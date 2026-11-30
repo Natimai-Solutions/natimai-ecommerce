@@ -184,7 +184,9 @@ async def test_the_customer_orders_the_quote_at_the_quoted_prices(
 ) -> None:
     seed = await _seed(db_session)
 
-    async def plain_product(session: Any, *, product_id: uuid.UUID) -> Product:
+    async def plain_product(
+        session: Any, *, product_id: uuid.UUID, **_: Any
+    ) -> Product:
         product = await session.get(Product, product_id)
         assert isinstance(product, Product)
         return product
