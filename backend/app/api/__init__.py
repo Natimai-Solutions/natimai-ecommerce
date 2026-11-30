@@ -71,6 +71,8 @@ from app.api.routes.order import router as order_router
 from app.api.routes.order_line import router as order_line_router
 from app.api.routes.order_status import router as order_status_router
 from app.api.routes.orders_me import router as orders_me_router
+from app.api.routes.packs import admin_router as admin_packs_router
+from app.api.routes.packs import router as packs_router
 from app.api.routes.password_reset import router as password_reset_router
 from app.api.routes.payment import router as payment_router
 from app.api.routes.payment_method import (
@@ -82,6 +84,7 @@ from app.api.routes.product import (
     router as product_router,
 )
 from app.api.routes.product_catalog import router as product_catalog_router
+from app.api.routes.quote_direct import router as quote_direct_router
 from app.api.routes.reviews import router as reviews_router
 from app.api.routes.shipping import shipping_router
 from app.api.routes.signup import router as signup_router
@@ -141,12 +144,15 @@ api_router.include_router(product_catalog_router)
 api_router.include_router(product_router)
 api_router.include_router(discount_router)
 api_router.include_router(cart_router)
+api_router.include_router(quote_direct_router)
 
 # Product related routes
 api_router.include_router(category_router)
 api_router.include_router(brand_router)
 api_router.include_router(brand_pages_router)
 api_router.include_router(admin_brands_router)
+api_router.include_router(packs_router)
+api_router.include_router(admin_packs_router)
 api_router.include_router(admin_messaging_router)
 api_router.include_router(canned_replies_router)
 api_router.include_router(messaging_router)

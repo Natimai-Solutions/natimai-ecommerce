@@ -151,6 +151,16 @@ export const useProductsStore = defineStore('products', () => {
     return data.updated;
   }
 
+  /** Sell products on quote only, or directly again (lot C). */
+  async function setSaleMode(ids: string[], saleMode: 'direct' | 'quote'): Promise<number> {
+    const { data } = await api.post<{ updated: number; missing: string[] }>(
+      '/admin/products/sale-mode',
+      { product_ids: ids, sale_mode: saleMode },
+    );
+    await fetchPage();
+    return data.updated;
+  }
+
   /**
    * Release one field lock. The admin value stays until the next supplier sync
    * or Icecat enrichment brings the supplier value back — nothing is restored
@@ -212,6 +222,7 @@ export const useProductsStore = defineStore('products', () => {
     createProduct,
     updateProduct,
     publishProducts,
+    setSaleMode,
     releaseOverride,
     publishDrafts,
     priceHistory,

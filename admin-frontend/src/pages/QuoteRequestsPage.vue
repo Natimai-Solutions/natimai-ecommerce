@@ -27,6 +27,19 @@
       >
         <template #prepend><q-icon name="ph:magnifying-glass" /></template>
       </q-input>
+      <q-select
+        v-model="contextFilter"
+        :options="contextOptions"
+        :label="$t('quotes.source')"
+        emit-value
+        map-options
+        dense
+        outlined
+        clearable
+        style="min-width: 180px"
+        data-testid="quote-source-filter"
+        @update:model-value="load"
+      />
       <q-toggle v-model="openOnly" :label="$t('quotes.todo_only')" @update:model-value="load" />
     </div>
 
@@ -40,7 +53,9 @@
       <q-icon name="ph:chat-text" size="28px" class="text-subtle" />
       <h3>{{ $t('quotes.none') }}</h3>
       <p>
-        {{ search || openOnly ? $t('quotes.none_filtered') : $t('quotes.none_yet') }}
+        {{
+          search || openOnly || contextFilter ? $t('quotes.none_filtered') : $t('quotes.none_yet')
+        }}
       </p>
     </div>
 
@@ -73,6 +88,9 @@
             :label="props.row.is_registered_customer ? $t('quotes.customer') : $t('quotes.visitor')"
           />
         </q-td>
+      </template>
+      <template #body-cell-source="props">
+        <q-td :props="props">{{ sourceLabel(props.row) }}</q-td>
       </template>
       <template #body-cell-total="props">
         <q-td :props="props" class="font-mono">{{ props.value }}</q-td>
@@ -120,6 +138,8 @@
             {{ $t('quotes.received_on', { date: formatDate(detail.created_at) }) }}
             {{ detail.is_registered_customer ? $t('quotes.registered') : $t('quotes.anonymous') }}
             <span v-if="detail.phone"> — {{ detail.phone }}</span>
+            <br />
+            {{ $t('quotes.sent_from', { source: sourceLabel(detail) }) }}
           </p>
         </q-card-section>
 
@@ -139,13 +159,13 @@
             </template>
           </dl>
 
-          <h3 class="admin-subtitle">
-            {{ $t('quotes.cart') }}
+          <h3 v-if="detail.items.length || detail.context_type === 'cart'" class="admin-subtitle">
+            {{ detail.context_type === 'cart' ? $t('quotes.cart') : $t('quotes.page_items') }}
             <span class="text-muted text-weight-regular">{{
               $t('quotes.n_items', { n: detail.item_count })
             }}</span>
           </h3>
-          <q-markup-table flat bordered dense class="q-mb-sm">
+          <q-markup-table v-if="detail.items.length" flat bordered dense class="q-mb-sm">
             <thead>
               <tr>
                 <th class="text-left">{{ $t('quotes.product') }}</th>
@@ -283,6 +303,28 @@
                 </tr>
               </tbody>
             </q-markup-table>
+            <q-select
+              :model-value="null"
+              :options="catalogueChoices"
+              :label="$t('quotes.catalogue_line')"
+              :hint="$t('quotes.catalogue_line_hint')"
+              use-input
+              input-debounce="300"
+              outlined
+              dense
+              hide-selected
+              class="q-mb-sm"
+              style="max-width: 420px"
+              data-testid="quote-catalogue-line"
+              @filter="filterCatalogue"
+              @update:model-value="addCatalogueLine"
+            >
+              <template #no-option>
+                <q-item>
+                  <q-item-section class="text-subtle">{{ $t('quotes.catalogue_none') }}</q-item-section>
+                </q-item>
+              </template>
+            </q-select>
             <q-btn
               flat
               dense
@@ -417,10 +459,12 @@ import {
   updateQuoteRequest,
   type AdminQuoteRequestDetail,
   type AdminQuoteRequestListItem,
+  type QuoteContext,
   type QuoteLine,
   type QuoteRequestStatus,
 } from '@/api/quoteRequests';
 import { extractApiError } from '@/api/errors';
+import { searchProducts, type ProductChoice } from '@/api/discounts';
 import { useAccessStore } from '@/stores/access';
 
 const { t } = useI18n();
@@ -499,6 +543,57 @@ async function issue() {
   }
 }
 
+// --- A catalogue article added to the quote (lot B): a request made from a
+// brand page has no line, and a free line keeps the quote from being ordered.
+type CatalogueChoice = { value: string; label: string; product: ProductChoice };
+const catalogueChoices = ref<CatalogueChoice[]>([]);
+function filterCatalogue(term: string, update: (fn: () => void) => void) {
+  const query = term.trim();
+  if (query.length < 2) {
+    update(() => (catalogueChoices.value = []));
+    return;
+  }
+  void searchProducts(query)
+    .then((found) =>
+      update(() => {
+        catalogueChoices.value = found.map((p) => ({
+          value: p.id,
+          label: p.supplier_sku ? `${p.name} · ${p.supplier_sku}` : p.name,
+          product: p,
+        }));
+      }),
+    )
+    .catch(() => update(() => (catalogueChoices.value = [])));
+}
+function addCatalogueLine(choice: CatalogueChoice | null) {
+  if (!choice) return;
+  const existing = issueLines.value.find((l) => l.product_id === choice.product.id);
+  if (existing) {
+    existing.quantity = (Number(existing.quantity) || 0) + 1;
+    return;
+  }
+  issueLines.value.push({
+    product_id: choice.product.id,
+    product_name: choice.product.name,
+    quantity: 1,
+    // The shop's price today as a starting point; the admin grants the price.
+    unit_price: String(Number(choice.product.sale_price_cached ?? 0) || 0),
+  });
+}
+
+// --- Where a request comes from (lot B) ---
+const contextFilter = ref<QuoteContext | null>(null);
+const contextOptions = computed(() =>
+  (['cart', 'brand', 'product', 'pack'] as QuoteContext[]).map((value) => ({
+    value,
+    label: t(`quotes.source_${value}`),
+  })),
+);
+function sourceLabel(row: AdminQuoteRequestListItem): string {
+  const kind = t(`quotes.source_${row.context_type ?? 'cart'}`);
+  return row.context_name ? `${kind} — ${row.context_name}` : kind;
+}
+
 const rows = ref<AdminQuoteRequestListItem[]>([]);
 const loading = ref(false);
 const error = ref<string | null>(null);
@@ -544,6 +639,7 @@ const columns = computed<QTableColumn[]>(() => [
     align: 'left',
   },
   { name: 'origin', label: t('quotes.col_origin'), field: 'is_registered_customer', align: 'left' },
+  { name: 'source', label: t('quotes.source'), field: 'context_type', align: 'left' },
   { name: 'items', label: t('quotes.col_items'), field: 'item_count', align: 'right' },
   {
     name: 'total',
@@ -564,6 +660,7 @@ async function load() {
     rows.value = await listQuoteRequests({
       search: search.value ?? undefined,
       openOnly: openOnly.value,
+      contextType: contextFilter.value,
     });
   } catch (err) {
     error.value = extractApiError(err) ?? t('common.load_failed');

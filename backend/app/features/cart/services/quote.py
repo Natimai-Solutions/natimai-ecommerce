@@ -45,8 +45,18 @@ from app.utils.money import quantize_amount
 
 logger = logging.getLogger(__name__)
 
-#: Default validity of a quote, from its issue date.
-QUOTE_VALIDITY_DAYS = 30
+#: Default validity of a quote, from its issue date, when the setting
+#: ``quote_validity_days`` cannot be read.
+QUOTE_VALIDITY_DAYS = 15
+
+
+async def default_validity_days(session: AsyncSession) -> int:
+    """The validity the shop gives a quote by default (setting, in days)."""
+    try:
+        value = int(await runtime_settings.get("quote_validity_days", session))
+    except (TypeError, ValueError):
+        return QUOTE_VALIDITY_DAYS
+    return value if value > 0 else QUOTE_VALIDITY_DAYS
 
 
 class QuoteLine(BaseModel):
@@ -143,7 +153,9 @@ async def issue_quote(
             }
         )
     shipping = quantize_amount(body.shipping_fee_amount, currency)
-    valid_until = body.valid_until or (now.date() + timedelta(days=QUOTE_VALIDITY_DAYS))
+    valid_until = body.valid_until or (
+        now.date() + timedelta(days=await default_validity_days(session))
+    )
     quote.quote_snapshot = {
         "quote_number": quote.quote_number,
         "issued_at": shop_local(now).strftime("%d/%m/%Y"),
@@ -332,6 +344,7 @@ __all__ = [
     "QuoteIssueBody",
     "QuoteLine",
     "check_convertible",
+    "default_validity_days",
     "issue_quote",
     "proposed_lines",
     "quote_currency",

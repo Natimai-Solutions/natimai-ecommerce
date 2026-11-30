@@ -7,6 +7,7 @@ type CartItemQuantityUpdateRequest = components['schemas']['CartItemQuantityUpda
 type CartReplaceRequest = components['schemas']['CartReplaceRequest'];
 type QuoteRequestSubmit = components['schemas']['QuoteRequestSubmit'];
 type QuoteRequestResponse = components['schemas']['QuoteRequestResponse'];
+export type DirectQuoteRequestSubmit = components['schemas']['DirectQuoteRequestSubmit'];
 // The generated schema lags the backend additions for the single-payment flow
 // (payment_method_id/return_url on the request; provider fields on the response).
 // Omit the fields we widen so these overrides win over the generated (narrower)
@@ -299,6 +300,8 @@ export interface CheckoutQuote extends DepositTerms {
   discount_error?: string | null;
   discount_error_code?: string | null;
   discount_error_details?: Record<string, string> | null;
+  /** Configurations held whole (lot D2): their discount is in discount_amount. */
+  packs?: components['schemas']['CheckoutPackDiscount'][];
 }
 
 /** What POST /cart/checkout will bill for the backend cart and these choices.
@@ -334,6 +337,20 @@ export async function createQuoteRequest(
   payload: QuoteRequestSubmit,
 ): Promise<QuoteRequestResponse> {
   const { data } = await api.post<QuoteRequestResponse>('/cart/quote-request', payload);
+  return data;
+}
+
+/**
+ * A quote request from a brand, product or configuration page, without a
+ * cart (signed in or not). `headers` carries the captcha token of a visitor.
+ */
+export async function createDirectQuoteRequest(
+  payload: DirectQuoteRequestSubmit,
+  headers: Record<string, string> = {},
+): Promise<QuoteRequestResponse> {
+  const { data } = await api.post<QuoteRequestResponse>('/cart/quote-request/direct', payload, {
+    headers,
+  });
   return data;
 }
 

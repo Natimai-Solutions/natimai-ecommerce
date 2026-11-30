@@ -2,10 +2,13 @@ import { api } from '@/boot/api';
 import type { components } from '@app/api-types';
 
 export type BrandPage = components['schemas']['BrandPagePublic'];
+/** The brand page itself: long text, banner and recommended models (lot A). */
+export type BrandPageFull = components['schemas']['BrandPageFull'];
+export type BrandHighlight = components['schemas']['BrandHighlightPublic'];
 
 /** Une marque validée par son adresse (`/marque/<slug>`). */
-export async function getBrandPage(slug: string): Promise<BrandPage> {
-  const { data } = await api.get<BrandPage>(`/brands/page/${encodeURIComponent(slug)}`);
+export async function getBrandPage(slug: string): Promise<BrandPageFull> {
+  const { data } = await api.get<BrandPageFull>(`/brands/page/${encodeURIComponent(slug)}`);
   return data;
 }
 

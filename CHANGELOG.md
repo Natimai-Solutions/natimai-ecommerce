@@ -92,6 +92,64 @@ takes a tag as its `ref`.
 
 ### Added
 
+- Quote requests from a page, without a cart (brand and quote chantier, lot
+  B): `POST /cart/quote-request/direct`, signed in or not (captcha for a
+  visitor), from a brand or a product page, with a need and zero to 50
+  articles priced by the server (nothing priced comes from the browser).
+  The request records where it was made from (`quote_requests.context_type`,
+  `context_id`; `notes` up to 2,000 characters, migration `n5e2a8c4f1b3`),
+  e-mails the shop with its origin and opens a sales conversation named
+  after the brand or product. Storefront: « Demander un devis » block on the
+  brand page and link under the add-to-cart button of every product page
+  (article and quantity prefilled, editable). Admin *Devis*: a source column
+  and filter, and a catalogue article can be added to a quote (at today's
+  shop price), so a request with no article still ends in an online order.
+  New error codes `cart.quote.context_not_found`, `cart.quote.need_required`.
+- Setting `quote_validity_days` (*Commandes et stock*): the validity proposed
+  when a quote is issued, 15 days by default (it was 30, hard-coded).
+- Brand pages that present and advise (brand and quote chantier, lot A): a
+  long text translated (`brands.long_description`, cleaned by DOMPurify on
+  the shop), a banner (`brands.hero_media_id`) and « Notre sélection »: the
+  recommended models in their order, each with who it is for and a pitch,
+  translated (`brand_highlights`, migration `o6f3b9d5a2c4`). A model the
+  catalogue no longer shows leaves the selection by itself; the page prices
+  it for who asks (`GET /brands/page/{slug}` reads the customer) and lists
+  it as a JSON-LD `ItemList`. Admin *Marques*: tabs « Page » (banner, long
+  text) and « Sélection » (search, order, label, pitch, translations),
+  replaced whole by `PUT /admin/brands/{id}/highlights`. The banner and the
+  images of the long text count as uses in the media library.
+- Products sold on quote only (lot C): `products.sale_mode` (`direct` or
+  `quote`) and `quote_price_hint` (`from`: « À partir de … F », the default;
+  `none`: no price), migration `p7a4c1e6b3d5`; a variant follows its parent.
+  The cart refuses them (`cart.item.quote_only`) except the cart rebuilt
+  from an accepted quote and its checkout; a hidden price leaves no public
+  answer (product lists and page, shipping modes, offers). The shop shows
+  « Demander un devis » instead of the cart button, without a JSON-LD offer.
+  Admin: « Mode de vente » on the product form and a bulk « Passer sur devis
+  / Remettre en vente directe » (`POST /admin/products/sale-mode`).
+- Configurations (lot D1): a list of catalogue products with quantities and
+  options (`packs`, `pack_items`, migration `q8b5d2f7c4e6`), shown at
+  `/configuration/<slug>` (server-rendered, in the sitemap) with a « à
+  partir de » price summing the required components at the customer's
+  prices, its availability, and a quote request carrying the components and
+  the options ticked (`context_type = pack`). A hidden component makes it
+  unavailable, one sold on quote puts it on quote. Listed on its brand's page
+  and named on its components' pages (« Fait partie de »). Admin screen
+  *Configurations* (`/admin/packs`).
+- Configurations bought directly (lot D2): « Ajouter la configuration au
+  panier » puts the required components (and the options ticked) in the
+  cart, and a discount set per configuration (`packs.discount_pct`, up to
+  50 %, migration `r9c6e3a8d5f7`) comes off the required components while
+  the cart holds them all in their quantities. A cart keeps one line per
+  product, so the discount is read from the cart's content, not from tagged
+  lines: a visitor's, merged or reordered cart gets it alike, and lowering a
+  component drops it; a unit counts for one configuration, the one worth the
+  most first. It goes on the lines' `discount_amount` (the promo-code
+  channel invoices and credit notes follow); on a line a promo code also
+  covers, the larger applies, never both. Not on an issued quote's order.
+  The checkout recap lists the configurations (`CheckoutQuoteResponse.packs`)
+  and the cart page shows an estimate (`POST /packs/cart-check`).
+
 - Two more back-office roles (`users.staff_role`, grid validated on
   19/11/2026): « Préparateur » (orders read-only, shipping and transport,
   grouped departures — supplier summary without costs —, inventory,

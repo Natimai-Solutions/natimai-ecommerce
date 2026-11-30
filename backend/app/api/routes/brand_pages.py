@@ -1,5 +1,6 @@
 """Brand sheets: the storefront brand page and the admin « Marques » screen
-(chantier accueil et messagerie, lot BR).
+(chantier accueil et messagerie, lot BR; long text, banner and recommended
+models: lot A of the brand and quote chantier).
 
 Products are linked to a sheet from the supplier's manufacturer name
 (``features/product/services/brands``). The storefront only shows validated
@@ -12,26 +13,28 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlmodel import col, select
 
-from app.api.deps import CurrentSuperUser, SessionDep
+from app.api.deps import CurrentSuperUser, CurrentUserOptional, SessionDep
 from app.api.routes.media import request_origin
 from app.core.content_i18n import (
     BRAND_FIELDS,
+    BRAND_HIGHLIGHT_FIELDS,
     InvalidTranslations,
     clean_translations,
     translated_values,
 )
 from app.core.errors import AppError
 from app.core.i18n import request_locale
+from app.features.inventory.services.availability import publish_with_availability
 from app.features.media.models import MediaAsset
 from app.features.media.service import public_base_url, to_public
 from app.features.product.crud.product import crud_product
-from app.features.product.models.brand import Brand, BrandAlias
-from app.features.product.models.product import Product
+from app.features.product.models.brand import Brand, BrandAlias, BrandHighlight
+from app.features.product.models.product import Product, ProductPublic
 from app.features.product.services import brands as brand_service
 
 router = APIRouter(prefix="/brands", tags=["brand"])
@@ -56,6 +59,50 @@ class BrandPagePublic(BaseModel):
     product_count: int = 0
 
 
+class BrandHighlightPublic(BaseModel):
+    """A recommended model of the brand page: the product, at the visitor's
+    price, who it is for and why."""
+
+    product: ProductPublic
+    label: str | None = None
+    pitch: str | None = None
+
+
+class BrandPageFull(BrandPagePublic):
+    """The brand page itself: the summary above plus the long text (HTML,
+    cleaned by the storefront), the banner and « Notre sélection »."""
+
+    long_description: str | None = None
+    hero: BrandLogo | None = None
+    highlights: list[BrandHighlightPublic] = []
+
+
+class AdminBrandHighlight(BaseModel):
+    """A line of « Notre sélection » in the admin, with the product's state
+    (``visible``: the storefront shows it; otherwise the page skips it)."""
+
+    product_id: uuid.UUID
+    product_name: str
+    supplier_sku: str | None = None
+    visible: bool
+    label: str | None = None
+    pitch: str | None = None
+    translations: dict[str, dict[str, Any]] = {}
+
+
+class BrandHighlightWrite(BaseModel):
+    product_id: uuid.UUID
+    label: str | None = Field(default=None, max_length=60)
+    pitch: str | None = Field(default=None, max_length=240)
+    translations: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
+class BrandHighlightsWrite(BaseModel):
+    """The whole selection, in its order (one call: no half-applied order)."""
+
+    items: list[BrandHighlightWrite] = Field(default_factory=list, max_length=24)
+
+
 class AdminBrand(BrandPagePublic):
     is_validated: bool
     #: The description in the other offered languages.
@@ -63,6 +110,10 @@ class AdminBrand(BrandPagePublic):
     is_active: bool
     aliases: list[str] = []
     media_id: uuid.UUID | None = None
+    long_description: str | None = None
+    hero_media_id: uuid.UUID | None = None
+    hero: BrandLogo | None = None
+    highlight_count: int = 0
 
 
 class AdminBrandList(BaseModel):
@@ -75,7 +126,9 @@ class BrandWrite(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     slug: str | None = Field(default=None, max_length=120)
     description: str | None = Field(default=None, max_length=500)
+    long_description: str | None = Field(default=None, max_length=20000)
     media_id: uuid.UUID | None = None
+    hero_media_id: uuid.UUID | None = None
     is_validated: bool = True
     is_active: bool = True
     aliases: list[str] = Field(default_factory=list, max_length=50)
@@ -96,6 +149,82 @@ def _description(brand: Brand) -> str | None:
     return texts.get("description") or brand.description
 
 
+def _long_description(brand: Brand) -> str | None:
+    texts = translated_values(brand.translations, BRAND_FIELDS, request_locale())
+    return texts.get("long_description") or brand.long_description
+
+
+async def _media_image(
+    session: SessionDep, media_id: uuid.UUID | None, base_url: str
+) -> BrandLogo | None:
+    if media_id is None:
+        return None
+    media = await session.get(MediaAsset, media_id)
+    if media is None or not media.is_active:
+        return None
+    described = to_public(media, base_url)
+    return BrandLogo(
+        src=described.url,
+        srcset=described.srcset,
+        width=described.width,
+        height=described.height,
+    )
+
+
+async def highlights_of(
+    session: SessionDep, brand_id: uuid.UUID
+) -> list[BrandHighlight]:
+    return list(
+        (
+            await session.exec(
+                select(BrandHighlight)
+                .where(col(BrandHighlight.brand_id) == brand_id)
+                .order_by(col(BrandHighlight.position))
+            )
+        ).all()
+    )
+
+
+async def _public_highlights(
+    session: SessionDep, brand_id: uuid.UUID, customer: Any
+) -> list[BrandHighlightPublic]:
+    """« Notre sélection », only what the catalogue shows: a model unpublished
+    or at end of life leaves the selection without anyone touching it."""
+    rows = await highlights_of(session, brand_id)
+    if not rows:
+        return []
+    products = list(
+        (
+            await session.exec(
+                select(Product).where(
+                    col(Product.id).in_([r.product_id for r in rows]),
+                    *crud_product.storefront_conditions(),
+                )
+            )
+        ).all()
+    )
+    await crud_product._apply_runtime_sale_prices(session, products)  # noqa: SLF001
+    published = {
+        p.id: p
+        for p in await publish_with_availability(session, products, customer=customer)
+    }
+    locale = request_locale()
+    shown: list[BrandHighlightPublic] = []
+    for row in rows:
+        product = published.get(row.product_id)
+        if product is None:
+            continue
+        texts = translated_values(row.translations, BRAND_HIGHLIGHT_FIELDS, locale)
+        shown.append(
+            BrandHighlightPublic(
+                product=product,
+                label=texts.get("label") or row.label,
+                pitch=texts.get("pitch") or row.pitch,
+            )
+        )
+    return shown
+
+
 def _not_found() -> AppError:
     return AppError(code="brand.not_found", status_code=404, message="Brand not found.")
 
@@ -103,16 +232,9 @@ def _not_found() -> AppError:
 async def brand_logo(
     session: SessionDep, brand: Brand, base_url: str
 ) -> BrandLogo | None:
-    if brand.media_id:
-        media = await session.get(MediaAsset, brand.media_id)
-        if media is not None and media.is_active:
-            described = to_public(media, base_url)
-            return BrandLogo(
-                src=described.url,
-                srcset=described.srcset,
-                width=described.width,
-                height=described.height,
-            )
+    logo = await _media_image(session, brand.media_id, base_url)
+    if logo is not None:
+        return logo
     if brand.image_url:
         return BrandLogo(src=brand.image_url)
     return None
@@ -148,24 +270,37 @@ async def _product_counts(
 # --------------------------------------------------------------- storefront
 
 
-@router.get("/page/{slug}", response_model=BrandPagePublic, summary="Brand page")
+@router.get("/page/{slug}", response_model=BrandPageFull, summary="Brand page")
 async def get_brand_page(
-    slug: str, request: Request, session: SessionDep
-) -> BrandPagePublic:
-    """A validated, active brand by its path (``/marque/<slug>``)."""
+    slug: str,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    current_user: CurrentUserOptional,
+) -> BrandPageFull:
+    """A validated, active brand by its path (``/marque/<slug>``), with its
+    recommended models at the prices of who asks (a visitor: the default
+    group's)."""
     brand = (
         await session.exec(select(Brand).where(col(Brand.slug) == slug.lower()))
     ).first()
     if brand is None or not brand.is_validated or not brand.is_active:
         raise _not_found()
+    if current_user is not None:
+        # The prices of the selection are this customer's.
+        response.headers["Cache-Control"] = "no-store"
+    base_url = public_base_url(request_origin(request))
     counts = await _product_counts(session, [brand.id])
-    return BrandPagePublic(
+    return BrandPageFull(
         id=brand.id,
         name=brand.name,
         slug=brand.slug or slug,
         description=_description(brand),
-        logo=await brand_logo(session, brand, public_base_url(request_origin(request))),
+        logo=await brand_logo(session, brand, base_url),
         product_count=counts.get(brand.id, 0),
+        long_description=_long_description(brand),
+        hero=await _media_image(session, brand.hero_media_id, base_url),
+        highlights=await _public_highlights(session, brand.id, current_user),
     )
 
 
@@ -273,6 +408,16 @@ async def _admin_view(
             )
         ).all():
             aliases.setdefault(row.brand_id, []).append(row.alias)
+    highlight_counts: dict[uuid.UUID, int] = {}
+    if ids:
+        for brand_id, count in (
+            await session.exec(
+                select(col(BrandHighlight.brand_id), func.count())
+                .where(col(BrandHighlight.brand_id).in_(ids))
+                .group_by(col(BrandHighlight.brand_id))
+            )
+        ).all():
+            highlight_counts[brand_id] = int(count)
     return [
         AdminBrand(
             id=b.id,
@@ -286,6 +431,10 @@ async def _admin_view(
             aliases=aliases.get(b.id, []),
             media_id=b.media_id,
             translations=b.translations or {},
+            long_description=b.long_description,
+            hero_media_id=b.hero_media_id,
+            hero=await _media_image(session, b.hero_media_id, base_url),
+            highlight_count=highlight_counts.get(b.id, 0),
         )
         for b in brands
     ]
@@ -354,14 +503,19 @@ async def _check(
             message="Another brand already uses the address {slug}.",
             details={"slug": slug, "field": "slug"},
         )
-    if body.media_id is not None:
-        media = await session.get(MediaAsset, body.media_id)
+    for field, media_id in (
+        ("media_id", body.media_id),
+        ("hero_media_id", body.hero_media_id),
+    ):
+        if media_id is None:
+            continue
+        media = await session.get(MediaAsset, media_id)
         if media is None or not media.is_active:
             raise AppError(
                 code="brand.media_not_found",
                 status_code=422,
                 message="Image not found.",
-                details={"field": "media_id"},
+                details={"field": field},
             )
     return slug
 
@@ -373,11 +527,15 @@ async def _save(
     brand.name = body.name.strip()
     brand.slug = slug
     brand.description = (body.description or "").strip() or None
+    brand.long_description = (body.long_description or "").strip() or None
     try:
         brand.translations = clean_translations(
             body.translations,
             previous=brand.translations,
-            source_values={"description": brand.description},
+            source_values={
+                "description": brand.description,
+                "long_description": brand.long_description,
+            },
             fields=BRAND_FIELDS,
         )
     except InvalidTranslations as exc:
@@ -388,6 +546,7 @@ async def _save(
             details={"field": "translations", "problem": str(exc)},
         ) from exc
     brand.media_id = body.media_id
+    brand.hero_media_id = body.hero_media_id
     brand.is_validated = body.is_validated
     brand.is_active = body.is_active
     session.add(brand)
@@ -511,3 +670,133 @@ async def admin_link_products(
 ) -> LinkResult:
     """Link now the products without a sheet (the worker does it hourly)."""
     return LinkResult(linked=await brand_service.link_unbranded_products(session))
+
+
+async def _admin_highlights(
+    session: SessionDep, brand_id: uuid.UUID
+) -> list[AdminBrandHighlight]:
+    rows = await highlights_of(session, brand_id)
+    if not rows:
+        return []
+    ids = [r.product_id for r in rows]
+    products = {
+        p.id: p
+        for p in (
+            await session.exec(select(Product).where(col(Product.id).in_(ids)))
+        ).all()
+    }
+    visible = set(
+        (
+            await session.exec(
+                select(Product.id).where(
+                    col(Product.id).in_(ids), *crud_product.storefront_conditions()
+                )
+            )
+        ).all()
+    )
+    out: list[AdminBrandHighlight] = []
+    for row in rows:
+        product = products.get(row.product_id)
+        if product is None:
+            continue
+        out.append(
+            AdminBrandHighlight(
+                product_id=row.product_id,
+                product_name=product.name,
+                supplier_sku=product.supplier_sku,
+                visible=row.product_id in visible,
+                label=row.label,
+                pitch=row.pitch,
+                translations=row.translations or {},
+            )
+        )
+    return out
+
+
+@admin_router.get(
+    "/{brand_id}/highlights",
+    response_model=list[AdminBrandHighlight],
+    summary="Recommended models of a brand page",
+)
+async def admin_get_highlights(
+    brand_id: uuid.UUID, session: SessionDep, _admin: CurrentSuperUser
+) -> list[AdminBrandHighlight]:
+    if await session.get(Brand, brand_id) is None:
+        raise _not_found()
+    return await _admin_highlights(session, brand_id)
+
+
+@admin_router.put(
+    "/{brand_id}/highlights",
+    response_model=list[AdminBrandHighlight],
+    summary="Replace the recommended models of a brand page",
+)
+async def admin_replace_highlights(
+    brand_id: uuid.UUID,
+    body: BrandHighlightsWrite,
+    session: SessionDep,
+    _admin: CurrentSuperUser,
+) -> list[AdminBrandHighlight]:
+    """The whole selection in its order. A product appears once; it need not
+    be of this brand (an accessory of another make can be recommended), but
+    it must exist."""
+    if await session.get(Brand, brand_id) is None:
+        raise _not_found()
+    seen: set[uuid.UUID] = set()
+    for item in body.items:
+        if item.product_id in seen:
+            raise AppError(
+                code="brand.highlight_duplicate",
+                status_code=422,
+                message="A product appears twice in the selection.",
+                details={"product_id": str(item.product_id), "field": "items"},
+            )
+        seen.add(item.product_id)
+    if seen:
+        found = set(
+            (
+                await session.exec(select(Product.id).where(col(Product.id).in_(seen)))
+            ).all()
+        )
+        missing = seen - found
+        if missing:
+            raise AppError(
+                code="brand.highlight_product_not_found",
+                status_code=422,
+                message="A product of the selection no longer exists.",
+                details={"product_id": str(next(iter(missing))), "field": "items"},
+            )
+    previous = {r.product_id: r for r in await highlights_of(session, brand_id)}
+    for row in previous.values():
+        await session.delete(row)
+    await session.flush()
+    for position, item in enumerate(body.items):
+        label = (item.label or "").strip() or None
+        pitch = (item.pitch or "").strip() or None
+        before = previous.get(item.product_id)
+        try:
+            translations = clean_translations(
+                item.translations,
+                previous=before.translations if before else None,
+                source_values={"label": label, "pitch": pitch},
+                fields=BRAND_HIGHLIGHT_FIELDS,
+            )
+        except InvalidTranslations as exc:
+            raise AppError(
+                code="brand.translations",
+                status_code=400,
+                message="Invalid translations.",
+                details={"field": "translations", "problem": str(exc)},
+            ) from exc
+        session.add(
+            BrandHighlight(
+                brand_id=brand_id,
+                product_id=item.product_id,
+                position=position,
+                label=label,
+                pitch=pitch,
+                translations=translations,
+            )
+        )
+    await session.commit()
+    return await _admin_highlights(session, brand_id)

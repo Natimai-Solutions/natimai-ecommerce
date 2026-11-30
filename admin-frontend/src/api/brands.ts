@@ -4,6 +4,25 @@ import type { components } from '@app/api-types';
 export type AdminBrand = components['schemas']['AdminBrand'];
 export type AdminBrandList = components['schemas']['AdminBrandList'];
 export type BrandWrite = components['schemas']['BrandWrite'];
+export type AdminBrandHighlight = components['schemas']['AdminBrandHighlight'];
+export type BrandHighlightWrite = components['schemas']['BrandHighlightWrite'];
+
+/** « Notre sélection » of a brand page, in its order (lot A). */
+export async function getBrandHighlights(id: string): Promise<AdminBrandHighlight[]> {
+  const { data } = await api.get<AdminBrandHighlight[]>(`/admin/brands/${id}/highlights`);
+  return data;
+}
+
+/** Replaces the whole selection (order included) in one call. */
+export async function saveBrandHighlights(
+  id: string,
+  items: BrandHighlightWrite[],
+): Promise<AdminBrandHighlight[]> {
+  const { data } = await api.put<AdminBrandHighlight[]>(`/admin/brands/${id}/highlights`, {
+    items,
+  });
+  return data;
+}
 
 /** Les fiches marque, celles à valider d'abord (lot BR). */
 export async function listBrands(params: {

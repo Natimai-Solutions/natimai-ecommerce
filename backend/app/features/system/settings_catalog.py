@@ -653,6 +653,19 @@ register(
         order=50,
         extra={"unit": "s"},
     ),
+    SettingSpec(
+        "quote_validity_days",
+        "int",
+        "orders",
+        "Validité d'un devis (jours)",
+        "Durée proposée à l'émission d'un devis (modifiable devis par devis). "
+        "Les prix fournisseur et le change bougent : 15 jours par défaut.",
+        default=15,
+        minimum=_d(1),
+        maximum=_d(365),
+        order=60,
+        extra={"unit": "j"},
+    ),
 )
 
 # --------------------------------------------------------------------------

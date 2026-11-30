@@ -40,6 +40,7 @@ from app.features.user.models.user import User
 _TEXTS: dict[str, tuple[str, str]] = {
     # (English, French)
     "quote.subject": ("Quote request", "Demande de devis"),
+    "quote.subject_about": ("Quote request — {name}", "Demande de devis — {name}"),
     "quote.body": (
         "Quote request sent from my cart ({count} item(s)).",
         "Demande de devis envoyée depuis mon panier ({count} article(s)).",
@@ -105,9 +106,15 @@ async def conversation_about(
 
 
 async def open_for_quote(
-    session: AsyncSession, quote: QuoteRequest, *, customer: User | None
+    session: AsyncSession,
+    quote: QuoteRequest,
+    *,
+    customer: User | None,
+    about: str | None = None,
 ) -> Conversation | None:
-    """The conversation of a new quote request (no commit)."""
+    """The conversation of a new quote request (no commit). ``about`` names
+    the brand, product or configuration a request made from a page is about:
+    it goes in the subject."""
     if not await module_enabled(session, "messaging"):
         return None
     lang = await _customer_lang(session, customer.id if customer else None)
@@ -124,7 +131,11 @@ async def open_for_quote(
     conversation = await service.open_conversation(
         session,
         topic="quote",
-        subject=text("quote.subject", lang),
+        subject=(
+            text("quote.subject_about", lang, name=about)
+            if about
+            else text("quote.subject", lang)
+        ),
         body=body,
         customer=customer,
         guest=guest,

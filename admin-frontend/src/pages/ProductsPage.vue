@@ -101,6 +101,25 @@
         :loading="publishing"
         @click="publishSelected(false)"
       />
+      <q-btn
+        flat
+        no-caps
+        icon="ph:file-text"
+        :label="$t('products.to_quote')"
+        :loading="publishing"
+        data-testid="products-to-quote"
+        @click="setSaleMode('quote')"
+      >
+        <q-tooltip>{{ $t('products.to_quote_hint') }}</q-tooltip>
+      </q-btn>
+      <q-btn
+        flat
+        no-caps
+        icon="ph:shopping-bag"
+        :label="$t('products.to_direct')"
+        :loading="publishing"
+        @click="setSaleMode('direct')"
+      />
     </div>
 
     <q-table
@@ -517,6 +536,27 @@ async function publishSelected(published: boolean) {
     selected.value = [];
   } catch (err: unknown) {
     store.error = extractApiError(err) ?? t('products.publish_failed');
+  } finally {
+    publishing.value = false;
+  }
+}
+
+async function setSaleMode(mode: 'direct' | 'quote') {
+  if (!selected.value.length) return;
+  publishing.value = true;
+  notice.value = null;
+  try {
+    const updated = await store.setSaleMode(
+      selected.value.map((p) => p.id),
+      mode,
+    );
+    notice.value =
+      mode === 'quote'
+        ? t('products.to_quote_done', { n: updated })
+        : t('products.to_direct_done', { n: updated });
+    selected.value = [];
+  } catch (err: unknown) {
+    store.error = extractApiError(err) ?? t('common.save_failed');
   } finally {
     publishing.value = false;
   }

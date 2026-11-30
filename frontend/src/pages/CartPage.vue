@@ -132,6 +132,17 @@
           <span>{{ $t('cart.subtotal') }}</span>
           <span class="font-mono">{{ moneyNumberLabel(cartStore.totalAmount) }}</span>
         </div>
+        <div
+          v-for="pack in packDiscounts"
+          :key="pack.pack_id"
+          class="cart__row cart__row--credit"
+          data-testid="cart-pack-discount"
+        >
+          <span>{{
+            $t('cart.pack_discount', { name: pack.name, n: pack.times }, pack.times)
+          }}</span>
+          <span class="font-mono">−{{ moneyNumberLabel(Number(pack.amount)) }}</span>
+        </div>
         <!-- Imported articles are priced freight included, on one import
              mode: the customer chooses it here, for the whole cart. -->
         <q-select
@@ -229,6 +240,7 @@ import ShippingEstimate from '@/components/ShippingEstimate.vue';
 import { getRelatedToProducts } from '@/api/products';
 import { listImportModes, type ImportMode } from '@/api/cart';
 import QuoteRequestDialog from '@/components/QuoteRequestDialog.vue';
+import { checkCartPacks, type PackCartCheck } from '@/api/packs';
 import { useShopModulesStore } from '@/stores/shopModules';
 import type { components } from '@app/api-types';
 import { getProductRoute } from '@/utils/productRoute';
@@ -237,6 +249,35 @@ const { t } = useI18n();
 const cartStore = useCartStore();
 const shopModules = useShopModulesStore();
 const quoteDialog = ref(false);
+
+// Configurations held whole (lot D2): their discount, estimated by the
+// server from the cart's lines; the checkout bills the real one.
+const packDiscounts = ref<PackCartCheck['packs']>([]);
+let packTimer: ReturnType<typeof setTimeout> | null = null;
+watch(
+  () => cartStore.items.map((item) => `${item.product_id}:${item.quantity}`).join('|'),
+  () => {
+    if (packTimer) clearTimeout(packTimer);
+    packTimer = setTimeout(() => void refreshPackDiscounts(), 300);
+  },
+  { immediate: true },
+);
+async function refreshPackDiscounts() {
+  const items = cartStore.items.map((item) => ({
+    product_id: item.product_id,
+    quantity: item.quantity,
+    import_service_level: item.import_service_level ?? null,
+  }));
+  if (!items.length || import.meta.env.QUASAR_SERVER) {
+    packDiscounts.value = [];
+    return;
+  }
+  try {
+    packDiscounts.value = (await checkCartPacks(items)).packs;
+  } catch {
+    packDiscounts.value = []; // an estimate: the cart stands without it
+  }
+}
 const currencyStore = useCurrencyStore();
 const router = useRouter();
 
@@ -538,6 +579,10 @@ usePageMeta(() => ({ title: t('cart.title'), noindex: true }));
   align-items: baseline;
   font-size: 14px;
   color: var(--n-ink-2);
+
+  &--credit {
+    color: var(--n-ok);
+  }
 
   &--total {
     padding-top: 12px;

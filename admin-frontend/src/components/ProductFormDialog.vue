@@ -330,6 +330,30 @@
                   />
                   <p class="product-form__help">{{ availabilityModeHint }}</p>
                 </div>
+
+                <div class="product-form__choice" data-testid="product-sale-mode">
+                  <span class="product-form__choice-label">
+                    {{ $t('product_form.sale_mode') }}
+                  </span>
+                  <q-option-group
+                    v-model="form.sale_mode"
+                    :options="saleModeOptions"
+                    inline
+                    dense
+                  />
+                  <p class="product-form__help">{{ $t('product_form.sale_mode_hint') }}</p>
+                  <template v-if="form.sale_mode === 'quote'">
+                    <span class="product-form__choice-label">
+                      {{ $t('product_form.quote_price_hint') }}
+                    </span>
+                    <q-option-group
+                      v-model="form.quote_price_hint"
+                      :options="quotePriceHintOptions"
+                      inline
+                      dense
+                    />
+                  </template>
+                </div>
               </div>
             </section>
 
@@ -1039,6 +1063,9 @@ interface FormState {
   local_quantity: string;
   pricing_mode: PricingMode;
   availability_mode: AvailabilityMode;
+  /** Lot C: sold directly, or on quote only (« from » price, or none). */
+  sale_mode: 'direct' | 'quote';
+  quote_price_hint: 'from' | 'none';
   condition: ProductCondition;
   condition_grade: string;
   battery_health_pct: string;
@@ -1095,6 +1122,8 @@ function emptyForm(): FormState {
     local_quantity: '0',
     pricing_mode: isSimpleShop.value ? 'fixed' : 'import',
     availability_mode: 'stock',
+    sale_mode: 'direct',
+    quote_price_hint: 'from',
     condition: 'new',
     condition_grade: '',
     battery_health_pct: '',
@@ -1181,6 +1210,14 @@ const availabilityModeOptions = computed<{ label: string; value: AvailabilityMod
   { label: t('product_form.am_on_demand'), value: 'on_demand' },
   { label: t('product_form.am_continuous'), value: 'continuous' },
   { label: t('product_form.am_lot'), value: 'lot' },
+]);
+const saleModeOptions = computed(() => [
+  { label: t('product_form.sm_direct'), value: 'direct' },
+  { label: t('product_form.sm_quote'), value: 'quote' },
+]);
+const quotePriceHintOptions = computed(() => [
+  { label: t('product_form.qph_from'), value: 'from' },
+  { label: t('product_form.qph_none'), value: 'none' },
 ]);
 const conditionOptions = computed<{ label: string; value: ProductCondition }[]>(() => [
   { label: t('product_form.c_new'), value: 'new' },
@@ -1466,6 +1503,8 @@ const FIELD_LABELS: Record<string, string> = labels({
   supplier_quantity: 'product_form.f_supplier_quantity',
   pricing_mode: 'product_form.f_pricing_mode',
   availability_mode: 'product_form.f_availability_mode',
+  sale_mode: 'product_form.sale_mode',
+  quote_price_hint: 'product_form.quote_price_hint',
   condition: 'product_form.f_condition',
   condition_grade: 'product_form.f_condition_grade',
   battery_health_pct: 'product_form.f_battery_health_pct',
@@ -1624,6 +1663,8 @@ function loadFromProduct(p: ProductPublic | null, asCopy = false) {
       availability === 'on_demand' || availability === 'continuous' || availability === 'lot'
         ? availability
         : 'stock';
+    base.sale_mode = str(rec.sale_mode) === 'quote' ? 'quote' : 'direct';
+    base.quote_price_hint = str(rec.quote_price_hint) === 'none' ? 'none' : 'from';
     base.condition = str(rec.condition) === 'refurbished' ? 'refurbished' : 'new';
     base.condition_grade = str(rec.condition_grade);
     base.battery_health_pct = str(rec.battery_health_pct);

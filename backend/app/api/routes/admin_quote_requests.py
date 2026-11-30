@@ -30,6 +30,7 @@ from app.api.deps import (
 from app.core.errors import AppError
 from app.features.cart.models.quote_request import (
     CLOSED_QUOTE_STATUSES,
+    QuoteContext,
     QuoteRequest,
     QuoteRequestStatus,
 )
@@ -47,6 +48,9 @@ from app.features.messaging.links import (
     quote_email_not_sent,
     quote_issued,
 )
+from app.features.product.models.brand import Brand
+from app.features.product.models.pack import Pack
+from app.features.product.models.product import Product
 
 router = APIRouter(
     prefix="/admin/quote-requests",
@@ -71,6 +75,11 @@ class AdminQuoteRequestListItem(BaseModel):
     subtotal_amount: str | None = None
     handled_at: datetime.datetime | None = None
     quote_number: str | None = None
+    #: Where the request was made from: ``cart``, ``brand``, ``product``,
+    #: ``pack`` — and, for a page, what it was about (its id and name).
+    context_type: str = QuoteContext.CART.value
+    context_id: uuid.UUID | None = None
+    context_name: str | None = None
 
 
 class AdminQuoteRequestDetail(AdminQuoteRequestListItem):
@@ -102,9 +111,40 @@ def _snapshot(quote: QuoteRequest) -> dict[str, object]:
     return quote.items_snapshot or {}
 
 
-def _to_list_item(quote: QuoteRequest) -> AdminQuoteRequestListItem:
+async def context_names(
+    session: SessionDep, quotes: list[QuoteRequest]
+) -> dict[uuid.UUID, str]:
+    """``context_id → name`` of the brands, products and configurations the
+    requests were made from (one query per kind)."""
+    wanted: dict[str, set[uuid.UUID]] = {}
+    for quote in quotes:
+        context_id = getattr(quote, "context_id", None)
+        if context_id is not None:
+            wanted.setdefault(quote.context_type, set()).add(context_id)
+    names: dict[uuid.UUID, str] = {}
+    models: dict[str, Any] = {
+        QuoteContext.BRAND.value: Brand,
+        QuoteContext.PRODUCT.value: Product,
+        QuoteContext.PACK.value: Pack,
+    }
+    for kind, ids in wanted.items():
+        model = models.get(kind)
+        if model is None:
+            continue
+        rows = await session.exec(
+            select(model.id, model.name).where(col(model.id).in_(ids))
+        )
+        names.update({row[0]: row[1] for row in rows.all()})
+    return names
+
+
+def _to_list_item(
+    quote: QuoteRequest, names: dict[uuid.UUID, str] | None = None
+) -> AdminQuoteRequestListItem:
     snapshot = _snapshot(quote)
     items = snapshot.get("items")
+    # Read loosely: tests build requests without the page context.
+    context_id: uuid.UUID | None = getattr(quote, "context_id", None)
     return AdminQuoteRequestListItem(
         quote_request_id=quote.id,
         created_at=quote.created_at,
@@ -122,10 +162,15 @@ def _to_list_item(quote: QuoteRequest) -> AdminQuoteRequestListItem:
         ),
         handled_at=quote.handled_at,
         quote_number=getattr(quote, "quote_number", None),
+        context_type=getattr(quote, "context_type", None) or QuoteContext.CART.value,
+        context_id=context_id,
+        context_name=(names or {}).get(context_id) if context_id is not None else None,
     )
 
 
-def _to_detail(quote: QuoteRequest) -> AdminQuoteRequestDetail:
+def _to_detail(
+    quote: QuoteRequest, names: dict[uuid.UUID, str] | None = None
+) -> AdminQuoteRequestDetail:
     snapshot = _snapshot(quote)
     raw_items = snapshot.get("items")
     issued = getattr(quote, "quote_snapshot", None) or None
@@ -143,7 +188,7 @@ def _to_detail(quote: QuoteRequest) -> AdminQuoteRequestDetail:
         else proposed_lines(quote)
     )
     return AdminQuoteRequestDetail(
-        **_to_list_item(quote).model_dump(),
+        **_to_list_item(quote, names).model_dump(),
         shipping_address=quote.shipping_address,
         notes=quote.notes,
         admin_comment=quote.admin_comment,
@@ -154,6 +199,10 @@ def _to_detail(quote: QuoteRequest) -> AdminQuoteRequestDetail:
         quote_snapshot=issued,
         proposed_lines=proposed,
     )
+
+
+async def _detail(session: SessionDep, quote: QuoteRequest) -> AdminQuoteRequestDetail:
+    return _to_detail(quote, await context_names(session, [quote]))
 
 
 async def _read_quote(session: SessionDep, quote_id: uuid.UUID) -> QuoteRequest:
@@ -177,6 +226,7 @@ async def list_quote_requests(
     status: QuoteRequestStatus | None = None,
     search: str | None = None,
     open_only: bool = False,
+    context_type: QuoteContext | None = None,
 ) -> list[AdminQuoteRequestListItem]:
     """Lister les demandes, les plus récentes d'abord.
 
@@ -187,6 +237,10 @@ async def list_quote_requests(
     statement = select(QuoteRequest)
     if status is not None:
         statement = statement.where(col(QuoteRequest.status) == status.value)
+    if context_type is not None:
+        statement = statement.where(
+            col(QuoteRequest.context_type) == context_type.value
+        )
     if open_only:
         statement = statement.where(
             col(QuoteRequest.status).notin_([s.value for s in CLOSED_QUOTE_STATUSES])
@@ -204,8 +258,9 @@ async def list_quote_requests(
         .offset(skip)
         .limit(limit)
     )
-    result = await session.exec(statement)
-    return [_to_list_item(quote) for quote in result.all()]
+    quotes = list((await session.exec(statement)).all())
+    names = await context_names(session, quotes)
+    return [_to_list_item(quote, names) for quote in quotes]
 
 
 @router.get("/{quote_id}", response_model=AdminQuoteRequestDetail)
@@ -215,7 +270,7 @@ async def get_quote_request(
     _admin: CurrentQuoteReader,
 ) -> AdminQuoteRequestDetail:
     """Le détail d'une demande, panier figé compris."""
-    return _to_detail(await _read_quote(session, quote_id))
+    return await _detail(session, await _read_quote(session, quote_id))
 
 
 @router.patch("/{quote_id}", response_model=AdminQuoteRequestDetail)
@@ -253,7 +308,7 @@ async def update_quote_request(
     session.add(quote)
     await session.commit()
     await session.refresh(quote)
-    return _to_detail(quote)
+    return await _detail(session, quote)
 
 
 class QuoteIssueResponse(AdminQuoteRequestDetail):
@@ -296,7 +351,9 @@ async def issue_quote_request(
         # A visitor has no account where « a reply is waiting » would show.
         await notify_guest_of_quote(session, quote)
         quote = await _read_quote(session, quote_id)
-    return QuoteIssueResponse(**_to_detail(quote).model_dump(), email_sent=sent)
+    return QuoteIssueResponse(
+        **(await _detail(session, quote)).model_dump(), email_sent=sent
+    )
 
 
 @router.get("/{quote_id}/pdf")

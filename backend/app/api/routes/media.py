@@ -203,7 +203,15 @@ async def media_usages(session: SessionDep, asset_id: uuid.UUID) -> list[str]:
     ).all()
     usages += [f"Accueil : {title}" for title in tiles if title not in blocks]
     logos = (
-        await session.exec(select(Brand.name).where(col(Brand.media_id) == asset_id))
+        await session.exec(
+            select(Brand.name).where(
+                or_(
+                    col(Brand.media_id) == asset_id,
+                    col(Brand.hero_media_id) == asset_id,
+                    col(Brand.long_description).like(pattern),
+                )
+            )
+        )
     ).all()
     usages += [f"Marque : {name}" for name in logos]
     products = (

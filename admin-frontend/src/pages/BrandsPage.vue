@@ -138,9 +138,159 @@
             {{ editingId ? $t('brands.edit_title') : $t('brands.new') }}
           </h2>
         </q-card-section>
+        <q-tabs v-model="tab" dense align="left" no-caps class="q-px-md" data-testid="brand-tabs">
+          <q-tab name="sheet" :label="$t('brands.tab_sheet')" />
+          <q-tab name="page" :label="$t('brands.tab_page')" data-testid="brand-tab-page" />
+          <q-tab
+            name="picks"
+            :label="$t('brands.tab_picks')"
+            :disable="!editingId"
+            data-testid="brand-tab-picks"
+          >
+            <q-tooltip v-if="!editingId">{{ $t('brands.picks_after_create') }}</q-tooltip>
+          </q-tab>
+        </q-tabs>
+        <q-separator />
         <q-form @submit.prevent="submit">
-          <q-card-section class="q-gutter-sm">
-            <AppNotice v-if="dialogError" tone="error" dense>{{ dialogError }}</AppNotice>
+          <AppNotice v-if="dialogError" tone="error" dense class="q-ma-md">{{
+            dialogError
+          }}</AppNotice>
+          <q-card-section v-show="tab === 'page'" class="q-gutter-sm">
+            <p class="text-subtle q-ma-none">{{ $t('brands.page_hint') }}</p>
+            <div class="row items-center q-gutter-sm">
+              <img v-if="formHero" :src="formHero" alt="" class="brands__hero" />
+              <q-btn
+                outline
+                no-caps
+                icon="ph:image"
+                :label="$t('brands.choose_hero')"
+                @click="openPicker('hero')"
+              />
+              <q-btn
+                v-if="form.hero_media_id"
+                flat
+                no-caps
+                color="negative"
+                :label="$t('brands.remove_hero')"
+                @click="clearHero"
+              />
+            </div>
+            <div class="text-caption text-subtle">{{ $t('brands.long_description') }}</div>
+            <RichTextEditor v-model="form.long_description" data-testid="brand-long" />
+            <template v-for="lang in otherLocales" :key="`long-${lang}`">
+              <div class="text-caption text-subtle">
+                {{ `${$t('brands.long_description')} (${lang.toUpperCase()})` }}
+              </div>
+              <RichTextEditor v-model="form.long_translations[lang]!" />
+            </template>
+          </q-card-section>
+          <q-card-section v-show="tab === 'picks'" class="q-gutter-sm" data-testid="brand-picks">
+            <p class="text-subtle q-ma-none">{{ $t('brands.picks_hint') }}</p>
+            <q-inner-loading :showing="picksLoading" />
+            <div v-if="!picks.length && !picksLoading" class="text-subtle">
+              {{ $t('brands.picks_empty') }}
+            </div>
+            <q-card v-for="(pick, index) in picks" :key="pick.product_id" flat bordered>
+              <q-card-section class="q-gutter-sm">
+                <div class="row items-center no-wrap q-gutter-sm">
+                  <div class="col">
+                    <div class="text-weight-medium">{{ pick.product_name }}</div>
+                    <div class="text-caption text-subtle">
+                      <span v-if="pick.supplier_sku" class="font-mono">{{ pick.supplier_sku }}</span>
+                      <span v-if="!pick.visible" class="text-warning">
+                        — {{ $t('brands.pick_hidden') }}</span
+                      >
+                    </div>
+                  </div>
+                  <q-btn
+                    flat
+                    round
+                    dense
+                    icon="ph:arrow-up"
+                    :disable="index === 0"
+                    :aria-label="$t('brands.move_up')"
+                    @click="movePick(index, -1)"
+                  />
+                  <q-btn
+                    flat
+                    round
+                    dense
+                    icon="ph:arrow-down"
+                    :disable="index === picks.length - 1"
+                    :aria-label="$t('brands.move_down')"
+                    @click="movePick(index, 1)"
+                  />
+                  <q-btn
+                    flat
+                    round
+                    dense
+                    icon="ph:x"
+                    :aria-label="$t('brands.pick_remove')"
+                    @click="picks.splice(index, 1)"
+                  />
+                </div>
+                <div class="row q-col-gutter-sm">
+                  <q-input
+                    v-model="pick.label"
+                    class="col-12 col-sm-4"
+                    outlined
+                    dense
+                    maxlength="60"
+                    :label="$t('brands.pick_label')"
+                    :hint="$t('brands.pick_label_hint')"
+                  />
+                  <q-input
+                    v-model="pick.pitch"
+                    class="col-12 col-sm-8"
+                    outlined
+                    dense
+                    autogrow
+                    maxlength="240"
+                    :label="$t('brands.pick_pitch')"
+                  />
+                </div>
+                <div v-for="lang in otherLocales" :key="lang" class="row q-col-gutter-sm">
+                  <q-input
+                    v-model="pick.texts[lang]!.label"
+                    class="col-12 col-sm-4"
+                    outlined
+                    dense
+                    maxlength="60"
+                    :label="`${$t('brands.pick_label')} (${lang.toUpperCase()})`"
+                  />
+                  <q-input
+                    v-model="pick.texts[lang]!.pitch"
+                    class="col-12 col-sm-8"
+                    outlined
+                    dense
+                    autogrow
+                    maxlength="240"
+                    :label="`${$t('brands.pick_pitch')} (${lang.toUpperCase()})`"
+                  />
+                </div>
+              </q-card-section>
+            </q-card>
+            <q-select
+              :model-value="null"
+              :options="pickChoices"
+              :label="$t('brands.pick_add')"
+              use-input
+              input-debounce="300"
+              outlined
+              dense
+              hide-selected
+              data-testid="brand-pick-add"
+              @filter="filterPicks"
+              @update:model-value="addPick"
+            >
+              <template #no-option>
+                <q-item>
+                  <q-item-section class="text-subtle">{{ $t('brands.pick_none') }}</q-item-section>
+                </q-item>
+              </template>
+            </q-select>
+          </q-card-section>
+          <q-card-section v-show="tab === 'sheet'" class="q-gutter-sm">
             <q-input
               v-model="form.name"
               outlined
@@ -171,7 +321,7 @@
             <q-input
               v-for="lang in otherLocales"
               :key="lang"
-              v-model="form.translations[lang]"
+              v-model="form.translations[lang]!"
               type="textarea"
               autogrow
               outlined
@@ -186,7 +336,7 @@
                 no-caps
                 icon="ph:image"
                 :label="$t('brands.choose_logo')"
-                @click="pickerOpen = true"
+                @click="openPicker('logo')"
               />
               <q-btn
                 v-if="form.media_id"
@@ -275,14 +425,18 @@ import AppNotice from '@app/ui/AppNotice.vue';
 
 import MediaPicker from '@/components/MediaPicker.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RichTextEditor from '@/components/RichTextEditor.vue';
+import { searchProducts, type ProductChoice } from '@/api/discounts';
 import { useConfirm } from '@/composables/useConfirm';
 import { extractApiError } from '@/api/errors';
 import {
   deleteBrand,
+  getBrandHighlights,
   linkBrands,
   listBrands,
   mergeBrand,
   saveBrand,
+  saveBrandHighlights,
   type AdminBrand,
 } from '@/api/brands';
 import type { MediaAsset } from '@/api/media';
@@ -310,15 +464,23 @@ const dialogError = ref<string | null>(null);
 const saving = ref(false);
 const editingId = ref<string | null>(null);
 const pickerOpen = ref(false);
+/** What the media library picks for: the logo or the page banner. */
+const pickerFor = ref<'logo' | 'hero'>('logo');
 const formLogo = ref<string | null>(null);
+const formHero = ref<string | null>(null);
+const tab = ref<'sheet' | 'page' | 'picks'>('sheet');
 
 interface BrandForm {
   /** The description in the other offered languages. */
   translations: Record<string, string>;
+  /** The long text in the other offered languages. */
+  long_translations: Record<string, string>;
   name: string;
   slug: string;
   description: string;
+  long_description: string;
   media_id: string | null;
+  hero_media_id: string | null;
   aliases: string[];
   is_validated: boolean;
   is_active: boolean;
@@ -326,10 +488,13 @@ interface BrandForm {
 
 const form = reactive<BrandForm>({
   translations: {},
+  long_translations: {},
   name: '',
   slug: '',
   description: '',
+  long_description: '',
   media_id: null,
+  hero_media_id: null,
   aliases: [],
   is_validated: true,
   is_active: true,
@@ -366,6 +531,9 @@ function bodyOf(brand: AdminBrand) {
     name: brand.name,
     slug: brand.slug,
     description: brand.description ?? null,
+    // Sent back as they are: the save replaces every field of the sheet.
+    long_description: brand.long_description ?? null,
+    hero_media_id: brand.hero_media_id ?? null,
     media_id: brand.media_id ?? null,
     aliases: brand.aliases ?? [],
     is_validated: brand.is_validated,
@@ -375,30 +543,176 @@ function bodyOf(brand: AdminBrand) {
   };
 }
 
+function translatedText(brand: AdminBrand | null, lang: string, field: string): string {
+  const texts = (brand?.translations ?? {})[lang] as Record<string, unknown> | undefined;
+  const value = texts?.[field];
+  return typeof value === 'string' ? value : '';
+}
+
 function openEdit(brand: AdminBrand | null) {
   editingId.value = brand?.id ?? null;
   dialogError.value = null;
+  tab.value = 'sheet';
   form.name = brand?.name ?? '';
   form.slug = brand?.slug ?? '';
   form.description = brand?.description ?? '';
+  form.long_description = brand?.long_description ?? '';
   form.media_id = brand?.media_id ?? null;
+  form.hero_media_id = brand?.hero_media_id ?? null;
+  form.long_translations = Object.fromEntries(
+    otherLocales.value.map((lang) => [lang, translatedText(brand, lang, 'long_description')]),
+  );
+  formHero.value = brand?.hero?.src ?? null;
+  void loadPicks(brand);
   form.aliases = [...(brand?.aliases ?? [])];
   form.is_validated = brand?.is_validated ?? true;
   form.is_active = brand?.is_active ?? true;
   form.translations = Object.fromEntries(
-    otherLocales.value.map((lang) => {
-      const texts = (brand?.translations ?? {})[lang] as Record<string, unknown> | undefined;
-      return [lang, typeof texts?.['description'] === 'string' ? texts['description'] : ''];
-    }),
+    otherLocales.value.map((lang) => [lang, translatedText(brand, lang, 'description')]),
   );
   formLogo.value = brand?.logo?.src ?? null;
   dialog.value = true;
 }
 
+function openPicker(target: 'logo' | 'hero') {
+  pickerFor.value = target;
+  pickerOpen.value = true;
+}
+
 function onPick(asset: MediaAsset) {
-  form.media_id = asset.id;
-  formLogo.value = asset.url;
+  if (pickerFor.value === 'hero') {
+    form.hero_media_id = asset.id;
+    formHero.value = asset.url;
+  } else {
+    form.media_id = asset.id;
+    formLogo.value = asset.url;
+  }
   pickerOpen.value = false;
+}
+
+function clearHero() {
+  form.hero_media_id = null;
+  formHero.value = null;
+}
+
+// --- « Notre sélection » (lot A): recommended models, saved with the sheet ---
+interface PickForm {
+  product_id: string;
+  product_name: string;
+  supplier_sku: string | null;
+  visible: boolean;
+  label: string;
+  pitch: string;
+  /** label / pitch in the other offered languages. */
+  texts: Record<string, { label: string; pitch: string }>;
+}
+const picks = ref<PickForm[]>([]);
+const picksLoading = ref(false);
+/** Loaded for this sheet: only then is the selection sent back. */
+const picksLoadedFor = ref<string | null>(null);
+
+function pickTexts(translations: Record<string, unknown> | undefined) {
+  return Object.fromEntries(
+    otherLocales.value.map((lang) => {
+      const entry = (translations ?? {})[lang] as Record<string, unknown> | undefined;
+      return [
+        lang,
+        {
+          label: typeof entry?.['label'] === 'string' ? entry['label'] : '',
+          pitch: typeof entry?.['pitch'] === 'string' ? entry['pitch'] : '',
+        },
+      ];
+    }),
+  );
+}
+
+async function loadPicks(brand: AdminBrand | null) {
+  picks.value = [];
+  picksLoadedFor.value = null;
+  if (!brand) return;
+  picksLoading.value = true;
+  try {
+    const rows = await getBrandHighlights(brand.id);
+    picks.value = rows.map((row) => ({
+      product_id: row.product_id,
+      product_name: row.product_name,
+      supplier_sku: row.supplier_sku ?? null,
+      visible: row.visible,
+      label: row.label ?? '',
+      pitch: row.pitch ?? '',
+      texts: pickTexts(row.translations as Record<string, unknown> | undefined),
+    }));
+    picksLoadedFor.value = brand.id;
+  } catch (err) {
+    dialogError.value = extractApiError(err) ?? t('common.load_failed');
+  } finally {
+    picksLoading.value = false;
+  }
+}
+
+function movePick(index: number, step: number) {
+  const target = index + step;
+  if (target < 0 || target >= picks.value.length) return;
+  const list = [...picks.value];
+  const [moved] = list.splice(index, 1);
+  if (moved) list.splice(target, 0, moved);
+  picks.value = list;
+}
+
+type PickChoice = { value: string; label: string; product: ProductChoice };
+const pickChoices = ref<PickChoice[]>([]);
+function filterPicks(term: string, update: (fn: () => void) => void) {
+  const query = term.trim();
+  if (query.length < 2) {
+    update(() => (pickChoices.value = []));
+    return;
+  }
+  void searchProducts(query)
+    .then((found) =>
+      update(() => {
+        pickChoices.value = found
+          .filter((p) => !picks.value.some((pick) => pick.product_id === p.id))
+          .map((p) => ({
+            value: p.id,
+            label: p.supplier_sku ? `${p.name} · ${p.supplier_sku}` : p.name,
+            product: p,
+          }));
+      }),
+    )
+    .catch(() => update(() => (pickChoices.value = [])));
+}
+
+function addPick(choice: PickChoice | null) {
+  if (!choice) return;
+  picks.value.push({
+    product_id: choice.product.id,
+    product_name: choice.product.name,
+    supplier_sku: choice.product.supplier_sku,
+    visible: true,
+    label: '',
+    pitch: '',
+    texts: pickTexts(undefined),
+  });
+}
+
+function pickBody(pick: PickForm) {
+  return {
+    product_id: pick.product_id,
+    label: pick.label.trim() || null,
+    pitch: pick.pitch.trim() || null,
+    translations: Object.fromEntries(
+      Object.entries(pick.texts)
+        .map(([lang, texts]) => [
+          lang,
+          Object.fromEntries(
+            Object.entries(texts)
+              .map(([field, text]) => [field, text.trim()])
+              .filter(([, text]) => text),
+          ),
+        ])
+        .filter(([, texts]) => Object.keys(texts as object).length),
+    ),
+  };
 }
 
 function clearLogo() {
@@ -410,23 +724,38 @@ async function submit() {
   saving.value = true;
   dialogError.value = null;
   try {
-    await saveBrand(
+    const longHtml = form.long_description.replace(/<p>(<br\s*\/?>)?<\/p>/g, '').trim();
+    const saved = await saveBrand(
       {
         name: form.name.trim(),
         slug: form.slug.trim() || null,
         description: form.description.trim() || null,
+        long_description: longHtml ? form.long_description : null,
         media_id: form.media_id,
+        hero_media_id: form.hero_media_id,
         aliases: form.aliases,
         is_validated: form.is_validated,
         is_active: form.is_active,
         translations: Object.fromEntries(
-          Object.entries(form.translations)
-            .filter(([, text]) => text.trim())
-            .map(([lang, text]) => [lang, { description: text.trim() }]),
+          otherLocales.value
+            .map((lang) => {
+              const texts: Record<string, string> = {};
+              const description = (form.translations[lang] ?? '').trim();
+              const long = (form.long_translations[lang] ?? '').trim();
+              if (description) texts['description'] = description;
+              if (long.replace(/<p>(<br\s*\/?>)?<\/p>/g, '').trim()) {
+                texts['long_description'] = long;
+              }
+              return [lang, texts] as const;
+            })
+            .filter(([, texts]) => Object.keys(texts).length),
         ),
       },
       editingId.value ?? undefined,
     );
+    if (picksLoadedFor.value === saved.id) {
+      await saveBrandHighlights(saved.id, picks.value.map(pickBody));
+    }
     dialog.value = false;
     await load();
   } catch (err) {
@@ -497,6 +826,14 @@ onMounted(load);
 </script>
 
 <style scoped lang="scss">
+.brands__hero {
+  width: 240px;
+  height: 80px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--n-line);
+}
+
 .brands__search {
   min-width: 260px;
 }

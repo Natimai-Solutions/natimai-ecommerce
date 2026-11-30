@@ -172,6 +172,11 @@ async def publish_with_availability(
             session, customer, (public.id for public in publics)
         )
         price_publics(publics, pricing)
+    if customer is not STAFF and publics:
+        from app.features.product.services.sale_mode import apply_to_publics
+
+        # Sold on quote: the effective mode, and no price when it is hidden.
+        await apply_to_publics(session, publics)
     local = await local_quantities(session, (public.id for public in publics))
     parents = await children_availability(
         session, [public.id for public in publics if public.has_variants]

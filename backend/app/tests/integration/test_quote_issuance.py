@@ -139,7 +139,8 @@ async def test_issuing_freezes_the_quote_numbers_it_and_mails_the_pdf(
     issued = await issue_quote_request(seed.quote_id, body, db_session, seed.admin)
     assert issued.quote_number == "DEV-2026-00001"
     assert issued.status == QuoteRequestStatus.QUOTED.value
-    assert issued.valid_until == date.today() + timedelta(days=30)
+    # The shop setting `quote_validity_days` (15 by default).
+    assert issued.valid_until == date.today() + timedelta(days=15)
     snapshot = issued.quote_snapshot or {}
     assert (
         snapshot["subtotal_amount"] == "224000" and snapshot["total_amount"] == "229000"

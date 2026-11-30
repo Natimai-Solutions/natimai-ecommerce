@@ -429,10 +429,18 @@
               <span class="font-mono">{{ formatMoney(quote.payment_fee_amount) }}</span>
             </div>
             <div
-              v-if="quote.discount_code && hasFee(quote.discount_amount ?? '0')"
+              v-if="hasFee(quote.discount_amount ?? '0') && (quote.discount_code || quote.packs?.length)"
               class="app-kv app-kv--credit"
             >
-              <span>{{ $t('checkout.discount', { code: quote.discount_code }) }}</span>
+              <span
+                >{{
+                  quote.discount_code
+                    ? $t('checkout.discount', { code: quote.discount_code })
+                    : $t('checkout.pack_discount')
+                }}<small v-if="quote.packs?.length" class="checkout__packs" data-testid="checkout-packs">
+                  {{ quote.packs.map((p) => p.name).join(', ') }}</small
+                ></span
+              >
               <span class="font-mono" data-testid="checkout-quote-discount"
                 >−{{ formatMoney(quote.discount_amount ?? '0') }}</span
               >

@@ -73,6 +73,7 @@ from app.features.product.services.publication import (
     publication_blockers,
 )
 from app.features.product.services.related import related_products
+from app.features.product.services.sale_mode import effective_rules, hides_price
 from app.features.product.services.spec_projection import (
     get_effective_spec_definitions,
 )
@@ -256,11 +257,17 @@ async def get_product_shipping_modes(
         default_mode = fallback.service_level if fallback is not None else None
 
     lead_days = await _supplier_lead_days(session, product)
+    modes = [_mode_price(m, product, group_pricing, lead_days) for m in mode_prices]
+    if not is_admin:
+        rule = (await effective_rules(session, [product]))[product.id]
+        if hides_price(rule):
+            # Sold on quote, price not shown: none leaves the API (lot C).
+            for priced in modes:
+                priced.sale_price = Decimal("0")
+                priced.regular_price = None
     return ProductShippingModesResponse(
         product_id=product_id,
-        shipping_modes=[
-            _mode_price(m, product, group_pricing, lead_days) for m in mode_prices
-        ],
+        shipping_modes=modes,
         default_mode=default_mode,
         supplier_lead_days=lead_days,
     )
@@ -377,6 +384,15 @@ async def get_product_offers(
 
     # Cheapest priced offer first; a priced offer beats an unpriced one and,
     # at equal price, the one in stock.
+    hidden = {
+        product_id
+        for product_id, rule in (await effective_rules(session, everyone)).items()
+        if hides_price(rule)
+    }
+    for offer in offers:
+        if offer.product_id in hidden:
+            # Sold on quote, price not shown (lot C).
+            offer.sale_price = Decimal("0")
     offers.sort(key=lambda o: (o.sale_price <= 0, o.sale_price, not o.in_stock, o.name))
     cheapest = next((o for o in offers if o.sale_price > 0), None)
 

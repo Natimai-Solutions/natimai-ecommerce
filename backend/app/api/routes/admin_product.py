@@ -52,6 +52,8 @@ from app.features.product.models.product import (
     ProductCreate,
     ProductPublic,
     ProductUpdate,
+    QuotePriceHint,
+    SaleMode,
 )
 from app.features.product.models.product_group_price import ProductGroupPrice
 from app.features.product.models.product_link import (
@@ -653,6 +655,45 @@ async def set_group_prices(
     await session.commit()
     stored = await _stored_group_prices(session, product_id)
     return [GroupPriceStored(price_group_id=k, price=v) for k, v in stored.items()]
+
+
+class ProductSaleModeRequest(BaseModel):
+    """Put products on quote, or back to direct sale (lot C)."""
+
+    product_ids: list[uuid.UUID] = Field(..., min_length=1, max_length=500)
+    sale_mode: SaleMode
+    #: Kept as it is when omitted.
+    quote_price_hint: QuotePriceHint | None = None
+
+
+@router.post("/sale-mode", response_model=ProductPublishResponse)
+async def admin_set_sale_mode(
+    session: SessionDep,
+    current_user: CurrentSuperUser,
+    payload: ProductSaleModeRequest,
+) -> ProductPublishResponse:
+    """Sell the selected products on quote only, or directly again."""
+    actor_id = current_user.id
+    wanted = list(dict.fromkeys(payload.product_ids))
+    rows = (
+        await session.exec(select(Product).where(col(Product.id).in_(wanted)))
+    ).all()
+    found = {row.id for row in rows}
+    for row in rows:
+        row.sale_mode = payload.sale_mode
+        if payload.quote_price_hint is not None:
+            row.quote_price_hint = payload.quote_price_hint
+        session.add(row)
+    await session.commit()
+    logger.info(
+        "Admin %s set sale_mode=%s on %d products",
+        actor_id,
+        payload.sale_mode.value,
+        len(rows),
+    )
+    return ProductPublishResponse(
+        updated=len(rows), missing=[pid for pid in wanted if pid not in found]
+    )
 
 
 @router.post("/publish-drafts", response_model=PublishDraftsResponse)

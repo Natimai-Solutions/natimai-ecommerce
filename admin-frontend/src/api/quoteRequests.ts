@@ -2,6 +2,9 @@ import { labels } from '@/i18n/global';
 import { api } from '@/boot/api';
 import type { StatusTone } from '@app/ui/statusTone';
 
+/** Where a request was made from (lot B): the cart, or a page. */
+export type QuoteContext = 'cart' | 'brand' | 'product' | 'pack';
+
 /** Cycle de vie d'une demande, aligné sur QuoteRequestStatus côté backend. */
 export type QuoteRequestStatus =
   'requested' | 'email_failed' | 'in_progress' | 'quoted' | 'won' | 'lost' | 'cancelled';
@@ -21,6 +24,10 @@ export interface AdminQuoteRequestListItem {
   handled_at: string | null;
   /** DEV-AAAA-NNNNN une fois le devis émis. */
   quote_number: string | null;
+  /** Where it was made from and, for a page, what about (id and name). */
+  context_type: QuoteContext;
+  context_id: string | null;
+  context_name: string | null;
 }
 
 /** Une ligne du panier figé au moment de la demande. */
@@ -95,6 +102,8 @@ export async function downloadQuotePdf(id: string, quoteNumber: string | null): 
 }
 
 export interface QuoteRequestFilters {
+  /** Where the requests were made from: the cart, a brand or a product page. */
+  contextType?: QuoteContext | null;
   status?: QuoteRequestStatus | undefined;
   search?: string | undefined;
   openOnly?: boolean | undefined;
@@ -108,6 +117,7 @@ export async function listQuoteRequests(
   const search = filters.search?.trim();
   if (search) params.search = search;
   if (filters.openOnly) params.open_only = true;
+  if (filters.contextType) params.context_type = filters.contextType;
 
   const { data } = await api.get<AdminQuoteRequestListItem[]>('/admin/quote-requests', {
     params,

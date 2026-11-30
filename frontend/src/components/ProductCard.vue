@@ -24,7 +24,9 @@
       <div class="product-card__meta">
         <span v-if="isQuote" class="product-card__price">{{ $t('card.on_quote') }}</span>
         <span v-else class="product-card__price">
-          <span v-if="product.has_variants" class="product-card__from">{{ $t('card.from') }}</span>
+          <span v-if="product.has_variants || onQuote" class="product-card__from">{{
+            $t('card.from')
+          }}</span>
           <span class="font-mono" :class="{ 'product-card__promo-price': regularPrice }">{{
             displayPrice
           }}</span>
@@ -85,7 +87,17 @@
         <q-icon name="ph:scales" size="18px" />
       </button>
       <router-link
-        v-if="product.has_variants"
+        v-if="onQuote"
+        :to="productRoute"
+        class="product-card__add"
+        data-testid="product-card-quote"
+        :aria-label="$t('card.request_quote', { name: product.name })"
+        :title="$t('card.request_quote', { name: product.name })"
+      >
+        <q-icon name="ph:file-text" size="20px" />
+      </router-link>
+      <router-link
+        v-else-if="product.has_variants"
         :to="productRoute"
         class="product-card__add"
         data-testid="product-choose-variant"
@@ -159,6 +171,8 @@ const showDeparture = computed(
 const variantsCount = computed(() => props.product.variants_count ?? 0);
 
 const isQuote = computed(() => parseFloat(props.product.base_price) === 0);
+/** Sold on quote only (lot C): no cart button, the page offers the request. */
+const onQuote = computed(() => props.product.sale_mode === 'quote');
 // A parent is listed at its cheapest variant, prefixed « À partir de ».
 const displayPrice = computed(() => currencyStore.format(parseFloat(props.product.base_price)));
 // Promotion : le prix habituel du client, barré, et la remise obtenue.

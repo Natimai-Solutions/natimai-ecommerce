@@ -8,7 +8,7 @@
       />
       <h1>{{ $t('quote_sent.title') }}</h1>
       <p>
-        {{ $t('quote_sent.text') }}
+        {{ fromPage ? $t('quote_sent.text_page') : $t('quote_sent.text') }}
       </p>
       <p v-if="customerEmail">
         <i18n-t keypath="quote_sent.sent_to" tag="span"
@@ -49,6 +49,9 @@ const customerEmail = computed(() => {
   const normalized = value.trim().toLowerCase();
   return /^(?:[^\s@]+)@(?:[^\s@]+)\.[^\s@]+$/.test(normalized) ? normalized : '';
 });
+
+/** Sent from a brand or product page: no cart was sent. */
+const fromPage = computed(() => route.query.from === 'page');
 
 const { t } = useI18n();
 usePageMeta(() => ({ title: t('quote_sent.title'), noindex: true }));

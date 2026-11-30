@@ -2,12 +2,39 @@
   <q-dialog :model-value="modelValue" @update:model-value="emit('update:modelValue', $event)">
     <q-card class="app-dialog">
       <q-card-section class="app-dialog__head">
-        <h2 class="app-dialog__title">{{ $t('quote_request.title') }}</h2>
-        <p class="app-dialog__subtitle">{{ $t('quote_request.intro') }}</p>
+        <h2 class="app-dialog__title">
+          {{ context ? $t('quote_request.title_about', { name: context.name }) : $t('quote_request.title') }}
+        </h2>
+        <p class="app-dialog__subtitle">
+          {{ context ? $t('quote_request.intro_page') : $t('quote_request.intro') }}
+        </p>
       </q-card-section>
       <q-form @submit.prevent="submit">
         <q-card-section class="q-pt-none">
           <AppNotice v-if="error" dense tone="error" class="q-mb-md">{{ error }}</AppNotice>
+          <ul v-if="context && lines.length" class="quote-lines" data-testid="quote-lines">
+            <li v-for="line in lines" :key="line.product_id" class="quote-lines__row">
+              <span class="quote-lines__name">{{ line.name }}</span>
+              <q-input
+                v-model.number="line.quantity"
+                type="number"
+                min="1"
+                max="9999"
+                dense
+                outlined
+                class="quote-lines__qty"
+                :aria-label="$t('quote_request.quantity_of', { name: line.name })"
+              />
+              <q-btn
+                flat
+                round
+                dense
+                icon="ph:x"
+                :aria-label="$t('quote_request.remove_line', { name: line.name })"
+                @click="removeLine(line.product_id)"
+              />
+            </li>
+          </ul>
           <template v-if="!authStore.isAuthenticated">
             <q-input
               v-model="email"
@@ -52,8 +79,9 @@
           <q-input
             v-model="notes"
             type="textarea"
-            :label="$t('quote_request.notes')"
-            :hint="$t('quote_request.notes_hint')"
+            :label="needRequired ? $t('quote_request.need') : $t('quote_request.notes')"
+            :hint="context ? $t('quote_request.need_hint') : $t('quote_request.notes_hint')"
+            :rules="needRequired ? [(v: string) => !!v.trim() || $t('quote_request.need_missing')] : []"
             outlined
             dense
             autogrow
@@ -81,12 +109,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import AppNotice from '@app/ui/AppNotice.vue';
-import { createQuoteRequest, replaceMyCartItems } from '@/api/cart';
+import { createDirectQuoteRequest, createQuoteRequest, replaceMyCartItems } from '@/api/cart';
 import { useTurnstile } from '@/composables/useTurnstile';
 import { useAuthStore } from '@/stores/auth';
 import { useCartStore } from '@/stores/cart';
@@ -99,8 +127,27 @@ import { apiErrorMessage } from '@/utils/errors';
  *
  * Signed in: the cart is sent as it is and the quote lands in « Mes devis ».
  * A visitor leaves an e-mail (and passes the captcha); the quote is e-mailed.
+ *
+ * With a `context` (a brand, product or configuration page) the cart is left
+ * alone: the request carries the need and the articles given in `items`,
+ * which the customer may change or remove; the server prices them.
  */
-defineProps<{ modelValue: boolean }>();
+export interface QuoteContextRef {
+  type: 'brand' | 'product' | 'pack';
+  id: string;
+  name: string;
+}
+export interface QuoteDialogItem {
+  product_id: string;
+  name: string;
+  quantity: number;
+  import_service_level?: string | null;
+}
+const props = defineProps<{
+  modelValue: boolean;
+  context?: QuoteContextRef | null;
+  items?: QuoteDialogItem[];
+}>();
 const emit = defineEmits<{ 'update:modelValue': [open: boolean] }>();
 
 const { t, locale } = useI18n();
@@ -118,11 +165,62 @@ const shippingAddress = ref('');
 const notes = ref('');
 const sending = ref(false);
 const error = ref<string | null>(null);
+const lines = ref<QuoteDialogItem[]>([]);
+
+// Opened again from another page or quantity: start from what it gives.
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (open) lines.value = (props.items ?? []).map((item) => ({ ...item }));
+  },
+  { immediate: true },
+);
+
+/** From a page without any article, the need is the request. */
+const needRequired = computed(() => !!props.context && lines.value.length === 0);
+
+function removeLine(productId: string) {
+  lines.value = lines.value.filter((line) => line.product_id !== productId);
+}
+
+async function submitFromPage(context: QuoteContextRef) {
+  const visitor = !authStore.isAuthenticated;
+  await createDirectQuoteRequest(
+    {
+      context_type: context.type,
+      context_id: context.id,
+      items: lines.value.map((line) => ({
+        product_id: line.product_id,
+        quantity: Math.min(9999, Math.max(1, Math.round(Number(line.quantity) || 1))),
+        import_service_level: line.import_service_level ?? null,
+      })),
+      notes: notes.value.trim() || null,
+      shipping_address: shippingAddress.value.trim() || null,
+      customer_email: visitor ? email.value.trim() : null,
+      customer_name: visitor ? name.value.trim() || null : null,
+      customer_phone: visitor ? phone.value.trim() || null : null,
+    },
+    visitor ? captcha.headers() : {},
+  );
+  if (visitor) captcha.reset(); // a Turnstile token is single-use
+  emit('update:modelValue', false);
+  await router.push({
+    name: 'cart-quote-confirmation',
+    query: {
+      from: 'page',
+      ...(visitor ? { email: email.value.trim().toLowerCase() } : {}),
+    },
+  });
+}
 
 async function submit() {
   sending.value = true;
   error.value = null;
   try {
+    if (props.context) {
+      await submitFromPage(props.context);
+      return;
+    }
     if (authStore.isAuthenticated) {
       // The quote is made from the account's server cart: send it first.
       await replaceMyCartItems({
@@ -167,6 +265,25 @@ async function submit() {
 </script>
 
 <style scoped lang="scss">
+.quote-lines {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.quote-lines__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.quote-lines__name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+}
+.quote-lines__qty {
+  width: 84px;
+}
 .app-dialog__subtitle {
   margin: 6px 0 0;
   color: var(--n-ink-2);

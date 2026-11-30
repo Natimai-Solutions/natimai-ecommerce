@@ -531,6 +531,17 @@ class LastLegOption(SQLModel):
     )
 
 
+class CheckoutPackDiscount(SQLModel):
+    """A configuration the cart holds whole (lot D2), and what it takes off."""
+
+    pack_id: uuid.UUID
+    name: str
+    slug: str
+    times: int
+    discount_pct: Decimal
+    amount: Decimal
+
+
 class CheckoutQuoteResponse(DepositTerms):
     """What ``POST /cart/checkout`` will bill for the current cart and choices.
 
@@ -562,6 +573,8 @@ class CheckoutQuoteResponse(DepositTerms):
         default=None,
         description="Why the code was not applied: English fallback text",
     )
+    #: Configurations held whole: their discount is part of discount_amount.
+    packs: list[CheckoutPackDiscount] = Field(default_factory=list)
     discount_error_code: str | None = Field(
         default=None,
         description=(

@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import type { components } from '@app/api-types';
 
-import { getBrandPage, type BrandPage } from '@/api/brands';
+import { getBrandPage, type BrandPageFull } from '@/api/brands';
 import { searchProducts } from '@/api/products';
 import { apiErrorMessage } from '@/utils/errors';
 
@@ -17,7 +17,7 @@ export const BRAND_PAGE_PRODUCTS = 24;
  * de décalage d'hydratation sur une page faite pour le référencement.
  */
 export const useBrandPageStore = defineStore('brandPage', () => {
-  const brand = ref<BrandPage | null>(null);
+  const brand = ref<BrandPageFull | null>(null);
   const products = ref<ProductPublic[]>([]);
   /** Entries listed (variants grouped under their product), not raw rows. */
   const total = ref(0);

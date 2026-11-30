@@ -3,7 +3,7 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import Column
+from sqlalchemy import Column, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
@@ -39,6 +39,11 @@ class BrandBase(Base):
     is_validated: bool = Field(
         default=True, sa_column_kwargs={"server_default": "true"}
     )
+    #: Banner of the brand page, from the media library (lot A of the brand
+    #: and quote chantier).
+    hero_media_id: uuid.UUID | None = Field(
+        default=None, foreign_key="media_assets.id", ondelete="SET NULL"
+    )
 
 
 class BrandCreate(BrandBase, BaseCreate):
@@ -68,6 +73,12 @@ class Brand(BrandBase, table=True):
         index=True,
         description="Unique identifier for the brand",
     )
+    #: The brand page's long text (HTML from the admin editor, cleaned when
+    #: shown): why this brand, warranty, after-sales (lot A). ``description``
+    #: stays the summary (page head, meta description).
+    long_description: str | None = Field(
+        default=None, sa_column=Column(Text, nullable=True)
+    )
     #: The description in the other offered languages (R9 / T3).
     translations: dict[str, dict[str, Any]] = Field(
         default_factory=dict,
@@ -85,6 +96,30 @@ class BrandAlias(SQLModel, table=True):
     brand_id: uuid.UUID = Field(foreign_key="brands.id", index=True, ondelete="CASCADE")
     alias: str = Field(max_length=100)
     key: str = Field(max_length=100, unique=True, index=True)
+
+
+class BrandHighlight(SQLModel, table=True):
+    """A model the brand page recommends (« Notre sélection », lot A): the
+    product, its place, who it is for (« TPE, 5 postes ») and a pitch."""
+
+    __tablename__ = "brand_highlights"
+    __table_args__ = (
+        UniqueConstraint("brand_id", "product_id", name="uq_brand_highlights_pair"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    brand_id: uuid.UUID = Field(foreign_key="brands.id", index=True, ondelete="CASCADE")
+    product_id: uuid.UUID = Field(
+        foreign_key="products.id", index=True, ondelete="CASCADE"
+    )
+    position: int = Field(default=0)
+    label: str | None = Field(default=None, max_length=60)
+    pitch: str | None = Field(default=None, max_length=240)
+    #: ``label`` and ``pitch`` in the other offered languages.
+    translations: dict[str, dict[str, Any]] = Field(
+        default_factory=dict,
+        sa_column=Column(JSONB, nullable=False, server_default="{}"),
+    )
 
 
 class BrandPublic(BrandBase, BasePublic):

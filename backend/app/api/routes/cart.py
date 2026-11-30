@@ -40,6 +40,7 @@ from app.features.cart.models.cart import (
     CartItemDetail,
     CartItemQuantityUpdateRequest,
     CartReplaceRequest,
+    CheckoutPackDiscount,
     CheckoutQuoteResponse,
     CheckoutRequest,
     CheckoutResponse,
@@ -136,6 +137,11 @@ from app.features.product.services.group_pricing import (
     customer_price,
     resolve_customer_group,
 )
+from app.features.product.services.pack_discounts import (
+    PackDiscounts,
+    cart_pack_discounts,
+    combine_line_discounts,
+)
 from app.features.product.services.pricing import (
     PricingContext,
     calculate_sale_price,
@@ -146,6 +152,7 @@ from app.features.product.services.pricing import (
     resolve_tax_rate,
 )
 from app.features.product.services.publication import publication_blockers
+from app.features.product.services.sale_mode import is_quote_only
 from app.features.shipping.crud import (
     crud_shipping_route,
     crud_shipping_route_tracking,
@@ -1545,8 +1552,14 @@ async def _get_active_product_or_404(
     product_id: uuid.UUID,
     user: Any = None,
     service_level: str | None = None,
+    allow_quote_only: bool = False,
 ) -> Product:
     """Get active product or 404, priced for ``user`` (``product.base_price``).
+
+    A product sold on quote only (``sale_mode = quote``, or its parent's) is
+    refused (``cart.item.quote_only``) unless ``allow_quote_only``: a quote
+    request, the cart rebuilt from an accepted quote and its checkout, a
+    wishlist or a delivery estimate take it.
 
     The price is the customer's: their group's price or discount on the
     reference price (product/services/group_pricing.py). It is set without
@@ -1578,6 +1591,13 @@ async def _get_active_product_or_404(
     # (see services/publication.py). Refuse the sale rather than honour a
     # price we know to be wrong — this also covers carts filled before the
     # product lost its rate.
+    if not allow_quote_only and await is_quote_only(session, product):
+        raise AppError(
+            code="cart.item.quote_only",
+            status_code=409,
+            message="This item is sold on quote: request a quote.",
+            details={"product_id": str(product_id)},
+        )
     blockers = await publication_blockers(session, product)
     if blockers:
         raise AppError(
@@ -2339,6 +2359,7 @@ async def create_quote_request(
             product_id=item.product_id,
             user=current_user,
             service_level=getattr(item, "import_service_level", None),
+            allow_quote_only=True,
         )
         line_total = quantize_amount(item.unit_price * item.quantity, cart.currency)
         subtotal_amount += line_total
@@ -2502,7 +2523,12 @@ async def _install_quote_in_cart(
     for product_id, (quantity, _price) in prices.items():
         entries.append(
             # Priced by the quote below, not by the customer's group.
-            (await _get_active_product_or_404(session, product_id=product_id), quantity)
+            (
+                await _get_active_product_or_404(
+                    session, product_id=product_id, allow_quote_only=True
+                ),
+                quantity,
+            )
         )
     items = await crud_cart_item.replace_cart_items(
         session, cart_id=cart_id, entries=entries, levels=line_levels
@@ -2753,11 +2779,21 @@ class CheckoutQuote:
     total_amount: Decimal
     #: Promo code applied (validated and priced server-side), if any.
     discount: AppliedDiscount | None = None
+    #: Configurations the cart holds whole (lot D2), and what they take off.
+    pack_discount: PackDiscounts | None = None
+
+    def line_discounts(self) -> dict[uuid.UUID, Decimal]:
+        """Per cart line, the promo code's or the configuration's discount,
+        whichever is larger (they never stack)."""
+        return combine_line_discounts(
+            self.discount.line_amounts if self.discount is not None else None,
+            self.pack_discount.lines if self.pack_discount is not None else None,
+        )
 
     @property
     def discount_amount(self) -> Decimal:
-        """What the promo code takes off the lines (0 without one)."""
-        return self.discount.amount if self.discount is not None else Decimal("0.00")
+        """What the promo code and the configurations take off the lines."""
+        return sum(self.line_discounts().values(), Decimal("0.00"))
 
     # Deposit terms (all zero / "full" when the customer pays everything now).
     payment_plan: str = PLAN_FULL
@@ -2856,6 +2892,7 @@ async def _quote_checkout(
     fixed_shipping_fee: Decimal | None = None,
     store_credit_available: Decimal = Decimal("0.00"),
     use_store_credit: bool = False,
+    pack_discount: PackDiscounts | None = None,
 ) -> CheckoutQuote:
     """Resolve the routes and the amounts of a checkout (no writes).
 
@@ -2963,7 +3000,13 @@ async def _quote_checkout(
         payment_method_id=payment_method_id,
         currency=currency,
     )
-    discount_amount = discount.amount if discount is not None else Decimal("0.00")
+    discount_amount = sum(
+        combine_line_discounts(
+            discount.line_amounts if discount is not None else None,
+            pack_discount.lines if pack_discount is not None else None,
+        ).values(),
+        Decimal("0.00"),
+    )
     # The deposit fee is a share of what the order would cost without it
     # (promo discount included: the fee follows what is actually billed).
     deposit_fee_amount = Decimal("0.00")
@@ -3025,6 +3068,7 @@ async def _quote_checkout(
         total_fees_amount=total_fees_amount,
         total_amount=total_amount,
         discount=discount,
+        pack_discount=pack_discount,
     )
 
 
@@ -3237,6 +3281,8 @@ async def get_checkout_quote(
             product_id=item.product_id,
             user=current_user,
             service_level=getattr(item, "import_service_level", None),
+            # The recap of an issued quote: its articles may be sold on quote.
+            allow_quote_only=isinstance(quote_request_id, uuid.UUID),
         )
     fixed_shipping_fee: Decimal | None = None
     # isinstance: called directly (tests) the FastAPI defaults are Query objects.
@@ -3273,6 +3319,12 @@ async def get_checkout_quote(
         fixed_shipping_fee=fixed_shipping_fee,
         store_credit_available=credit_available,
         use_store_credit=use_store_credit is True,
+        # An issued quote is billed at its prices: no configuration discount.
+        pack_discount=(
+            None
+            if fixed_shipping_fee is not None
+            else await cart_pack_discounts(session, items, cart.currency)
+        ),
     )
     return CheckoutQuoteResponse(
         **quote.deposit_terms(),
@@ -3286,6 +3338,17 @@ async def get_checkout_quote(
         discount_amount=quote.discount_amount,
         discount_label=applied_discount.label if applied_discount else None,
         discount_error=refusal.message if refusal else None,
+        packs=[
+            CheckoutPackDiscount(
+                pack_id=applied.pack_id,
+                name=applied.name,
+                slug=applied.slug,
+                times=applied.times,
+                discount_pct=applied.discount_pct,
+                amount=applied.amount,
+            )
+            for applied in (quote.pack_discount.packs if quote.pack_discount else [])
+        ],
         discount_error_code=refusal.reason if refusal else None,
         discount_error_details=refusal.params if refusal else None,
         total_amount=quote.total_amount,
@@ -3331,6 +3394,7 @@ async def _priced_last_leg_options(
                 product_id=item.product_id,
                 user=user,
                 service_level=getattr(item, "import_service_level", None),
+                allow_quote_only=True,
             )
     except AppError:
         # A cart line is no longer purchasable; no quote to show (checkout will
@@ -3504,7 +3568,9 @@ async def estimate_product_shipping(
     """The delivery price of one product to an island, from its page, before
     anything is in the cart: priced like the cart estimate, at the reference
     price (the checkout bills the real shipment)."""
-    product = await _get_active_product_or_404(session, product_id=product_id)
+    product = await _get_active_product_or_404(
+        session, product_id=product_id, allow_quote_only=True
+    )
     weight = Decimal(str(product.weight)) if product.weight else Decimal("0")
     return await _price_last_legs(
         session,
@@ -3735,6 +3801,8 @@ async def checkout_my_cart(
             product_id=item.product_id,
             user=current_user,
             service_level=getattr(item, "import_service_level", None),
+            # Only the lines of the accepted quote are in the cart now.
+            allow_quote_only=issued_quote_id is not None,
         )
         products_by_id[item.product_id] = product
 
@@ -3799,6 +3867,12 @@ async def checkout_my_cart(
         shipping_route_ids=payload.shipping_route_ids,
         shipping_preference=payload.shipping_preference,
         discount=applied_discount,
+        # An issued quote is billed at its prices: no configuration discount.
+        pack_discount=(
+            None
+            if issued_quote_id is not None
+            else await cart_pack_discounts(session, items, cart.currency)
+        ),
         deposit_policy=await _deposit_policy(session, price_group),
         payment_plan=payload.payment_plan,
         fixed_shipping_fee=fixed_shipping_fee,
@@ -3943,7 +4017,7 @@ async def checkout_my_cart(
                         **exc.params,
                     },
                 ) from exc
-        line_discounts = applied_discount.line_amounts if applied_discount else {}
+        line_discounts = quote.line_discounts()
 
         # Keyed by (segment, origin place) so each distinct origin (own warehouse,
         # supplier A, supplier B…) gets its own tracking with its own first leg.

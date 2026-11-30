@@ -1,9 +1,11 @@
 # Chantier — pages marque, devis et configurations
 
-Document de travail du 30/11/2026, écrit après lecture du code. **Rien n'est
-livré** ; les décisions du §6 sont prises (30/11/2026), deux restent
-ouvertes. Un lot livré sort d'ici
-et du plan de travail ; git garde l'historique.
+Document de travail du 30/11/2026, écrit après lecture du code ; les
+décisions du §6 sont prises (30/11/2026). Un lot livré sort du plan de
+travail ; il reste décrit ici comme référence, marqué **livré** (détail dans
+le CHANGELOG).
+
+**État** : tous les lots livrés (30/11/2026). Restent au plan de travail : les articles de service (à confirmer) et un réglage de la recherche (§4).
 
 ## Pourquoi
 
@@ -89,7 +91,7 @@ texte par produit et liées à l'accueil.
 
 ---
 
-## 2. Lot B — demande de devis sans panier (S à M)
+## 2. Lot B — demande de devis sans panier (S à M) — **livré**
 
 À faire en premier : A, C et D s'appuient dessus.
 
@@ -151,7 +153,7 @@ serveur, devis émis puis accepté ; test du catalogue d'erreurs.
 
 ---
 
-## 3. Lot A — page marque enrichie (M)
+## 3. Lot A — page marque enrichie (M) — **livré**
 
 **Besoin** : une page marque qui présente et conseille : pourquoi la marque,
 quelques modèles choisis avec « pour qui », un appel au devis, puis le reste
@@ -211,7 +213,7 @@ route (sélection filtrée, traductions, ordre), CHANGELOG.
 
 ---
 
-## 4. Lot C — produit « sur devis » (M)
+## 4. Lot C — produit « sur devis » (M) — **livré**
 
 **Besoin** : décider qu'un article ne s'achète pas directement : prix
 masqué ou indicatif, bouton « Demander un devis ». Pour les références
@@ -241,7 +243,7 @@ comme le veut déjà `publication_blockers`.
   recherche, comparateur, sélections) : un prix masqué ne se lit pas dans le
   navigateur ;
 - recherche : ces articles sortent des tranches de prix et passent en fin de
-  tri par prix ;
+  tri par prix (**pas encore fait**, reporté au plan de travail) ;
 - pas d'offre dans le JSON-LD ni de prix dans un flux marchand.
 
 **Vitrine** : `ProductCard`, `ProductPage`, comparateur, liste d'envies,
@@ -279,7 +281,7 @@ facturés. Un « vrai » article composé (nomenclature, stock et facturation
 propres) toucherait la commande, le stock, les commandes fournisseur et les
 factures : écarté.
 
-### D1 — présentation et devis (M)
+### D1 — présentation et devis (M) — **livré**
 
 **Modèle** (une migration) :
 
@@ -311,9 +313,23 @@ devis, en ligne libre. Une ligne libre rend le devis non commandable en
 ligne ; pour l'éviter il faut des **articles de service** (sans stock ni
 expédition, comme la carte cadeau) : petit lot à part, à décider (§6).
 
-### D2 — achat direct de la configuration (L)
+### D2 — achat direct de la configuration (L) — **livré**
 
 Décidé le 30/11/2026 : lancé à la suite de D1, sans attendre ses retours.
+
+**Ce qui a été fait, et pourquoi c'est différent du découpage ci-dessous.** Un
+panier n'a qu'une ligne par produit (`cart_items` est unique sur le panier et
+le produit) et le panier de la vitrine vit dans le navigateur, recopié vers
+le serveur : une ligne ne peut pas porter l'étiquette d'une configuration
+sans casser ce fonctionnement. La remise est donc lue dans le contenu du
+panier : une configuration publiée avec remise, dont chaque composant
+obligatoire est présent dans sa quantité, est « complète » (autant de fois
+que les quantités le permettent) et sa remise s'applique à ces composants.
+Elle passe par `order_lines.discount_amount`, le canal des codes promo, que
+factures et avoirs suivent déjà ; sur une ligne qu'un code promo couvre
+aussi, la plus forte des deux s'applique, sans cumul. C'est la
+recommandation annoncée au §6 (calcul propre, transporté par le canal
+existant), appliquée.
 Touche le panier, les prix et la commande : tests d'intégration sur base
 réelle obligatoires.
 
@@ -341,9 +357,8 @@ réelle obligatoires.
 5. **Lot D2** — lancé d'office après D1.
 
 6. **Lot D** — adresse des pages : `/configuration/<slug>`.
-7. **Lot D2** — mécanisme de la remise (moteur de promotions existant ou
-   calcul propre) : recommandation à faire après lecture du moteur de
-   promotions, en ouvrant D2 (§5).
+7. **Lot D2** — mécanisme de la remise : calcul propre, porté par la remise
+   par ligne des codes promo, sans cumul avec eux (§5, D2).
 
 ### Attendues
 

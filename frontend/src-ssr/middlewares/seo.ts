@@ -91,14 +91,14 @@ interface BrandEntry {
   modify_at?: string | null;
 }
 
-/** The brand pages (lot BR): validated sheets with products on sale. */
-async function fetchBrands(): Promise<BrandEntry[]> {
+/** A list of pages by address (brands, configurations), empty on failure. */
+async function fetchSlugs(endpoint: string): Promise<BrandEntry[]> {
   const apiUrl = (process.env.API_URL || import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
   if (!apiUrl) return [];
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(`${apiUrl}/api/v1/brands/sitemap`, { signal: controller.signal });
+    const response = await fetch(`${apiUrl}/api/v1/${endpoint}`, { signal: controller.signal });
     if (!response.ok) return [];
     return (await response.json()) as BrandEntry[];
   } catch {
@@ -108,10 +108,21 @@ async function fetchBrands(): Promise<BrandEntry[]> {
   }
 }
 
+/** The brand pages (lot BR): validated sheets with products on sale. */
+function fetchBrands(): Promise<BrandEntry[]> {
+  return fetchSlugs('brands/sitemap');
+}
+
+/** The published configurations (lot D1). */
+function fetchPacks(): Promise<BrandEntry[]> {
+  return fetchSlugs('packs/sitemap');
+}
+
 function buildSitemap(
   origin: string,
   products: SitemapEntry[],
   brands: BrandEntry[] = [],
+  packs: BrandEntry[] = [],
 ): string {
   const urls: string[] = STATIC_PATHS.map(
     ({ path, changefreq, priority }) =>
@@ -129,6 +140,12 @@ function buildSitemap(
     const lastmod = brand.modify_at ? brand.modify_at.slice(0, 10) : null;
     urls.push(
       `<url><loc>${escapeXml(`${origin}/marque/${encodeURIComponent(brand.slug)}`)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}<changefreq>weekly</changefreq><priority>0.6</priority></url>`,
+    );
+  }
+  for (const pack of packs) {
+    const lastmod = pack.modify_at ? pack.modify_at.slice(0, 10) : null;
+    urls.push(
+      `<url><loc>${escapeXml(`${origin}/configuration/${encodeURIComponent(pack.slug)}`)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}<changefreq>weekly</changefreq><priority>0.6</priority></url>`,
     );
   }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
@@ -155,8 +172,16 @@ export default defineSsrMiddleware(({ app, resolve }) => {
   app.get(resolve.urlPath('/sitemap.xml'), async (req: Request, res: Response) => {
     const origin = siteOrigin(req);
     if (!cache || cache.origin !== origin || Date.now() - cache.builtAt > SITEMAP_TTL_MS) {
-      const [products, brands] = await Promise.all([fetchProducts(), fetchBrands()]);
-      cache = { origin, body: buildSitemap(origin, products, brands), builtAt: Date.now() };
+      const [products, brands, packs] = await Promise.all([
+        fetchProducts(),
+        fetchBrands(),
+        fetchPacks(),
+      ]);
+      cache = {
+        origin,
+        body: buildSitemap(origin, products, brands, packs),
+        builtAt: Date.now(),
+      };
     }
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');

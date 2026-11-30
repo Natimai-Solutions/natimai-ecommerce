@@ -16,6 +16,17 @@
     </div>
 
     <template v-else-if="page.brand">
+      <img
+        v-if="page.brand.hero"
+        class="brand__hero"
+        :src="page.brand.hero.src"
+        :srcset="page.brand.hero.srcset ?? undefined"
+        sizes="(max-width: 1279px) 100vw, 1280px"
+        :width="page.brand.hero.width ?? undefined"
+        :height="page.brand.hero.height ?? undefined"
+        alt=""
+        fetchpriority="high"
+      />
       <header class="brand__head">
         <img
           v-if="page.brand.logo"
@@ -37,6 +48,81 @@
       </header>
 
       <CartErrorToast v-model="cartError" />
+
+      <section
+        v-if="page.brand.highlights?.length"
+        class="brand__picks"
+        aria-labelledby="brand-picks-title"
+        data-testid="brand-highlights"
+      >
+        <h2 id="brand-picks-title" class="brand__section-title">
+          {{ $t('brand.picks_title') }}
+        </h2>
+        <div class="brand__picks-grid">
+          <article
+            v-for="(pick, index) in page.brand.highlights"
+            :key="pick.product.id"
+            class="pick"
+          >
+            <p v-if="pick.label" class="pick__label">{{ pick.label }}</p>
+            <ProductCard
+              :product="pick.product"
+              :eager="index < 2"
+              @add-to-cart="onAddToCart"
+              @compare-full="cartError = t('compare.full', { max: COMPARE_MAX })"
+            />
+            <p v-if="pick.pitch" class="pick__pitch">{{ pick.pitch }}</p>
+          </article>
+        </div>
+      </section>
+
+      <section
+        v-if="packs.length"
+        class="brand__picks"
+        aria-labelledby="brand-packs-title"
+        data-testid="brand-packs"
+      >
+        <h2 id="brand-packs-title" class="brand__section-title">
+          {{ $t('pack.brand_title') }}
+        </h2>
+        <div class="brand__packs">
+          <PackCard v-for="item in packs" :key="item.id" :pack="item" />
+        </div>
+      </section>
+
+      <section
+        v-if="shopModules.isOn('quotes')"
+        class="brand__quote"
+        aria-labelledby="brand-quote-title"
+        data-testid="brand-quote"
+      >
+        <div>
+          <h2 id="brand-quote-title" class="brand__quote-title">
+            {{ $t('quote_request.brand_title') }}
+          </h2>
+          <p class="brand__quote-text">{{ $t('quote_request.brand_text') }}</p>
+        </div>
+        <q-btn
+          unelevated
+          no-caps
+          color="primary"
+          icon="ph:file-text"
+          :label="$t('quote_request.from_page_link')"
+          @click="quoteDialog = true"
+        />
+      </section>
+      <QuoteRequestDialog
+        v-if="shopModules.isOn('quotes')"
+        v-model="quoteDialog"
+        :context="{ type: 'brand', id: page.brand.id, name: page.brand.name }"
+      />
+
+      <!-- eslint-disable-next-line vue/no-v-html -- nettoyé par DOMPurify -->
+      <div v-if="longHtml" class="brand__long" data-testid="brand-long" v-html="longHtml" />
+
+      <h2 v-if="page.products.length" class="brand__section-title">
+        {{ $t('brand.all_products', { name: page.brand.name }) }}
+      </h2>
 
       <p v-if="!page.products.length" class="text-subtle">{{ $t('brand.empty') }}</p>
       <div v-else class="product-grid">
@@ -86,28 +172,59 @@ export default defineComponent({
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useMeta } from 'quasar';
+import DOMPurify from 'isomorphic-dompurify';
 import { useI18n } from 'vue-i18n';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import type { components } from '@app/api-types';
 
 import CartErrorToast from '@/components/CartErrorToast.vue';
 import ProductCard from '@/components/ProductCard.vue';
+import QuoteRequestDialog from '@/components/QuoteRequestDialog.vue';
+import PackCard from '@/components/PackCard.vue';
+import { listPacks, type PackSummary } from '@/api/packs';
 import { useBrandPageStore } from '@/stores/brandPage';
 import { useCartStore } from '@/stores/cart';
 import { COMPARE_MAX } from '@/stores/compare';
 import { useShopModulesStore } from '@/stores/shopModules';
 import { useUiStore } from '@/stores/ui';
 import { absoluteUrl, breadcrumbList, jsonLd, NOINDEX } from '@/utils/seo';
+import { getProductRoute } from '@/utils/productRoute';
 
 type ProductPublic = components['schemas']['ProductPublic'];
 
 const { t, locale } = useI18n();
 const route = useRoute();
+const router = useRouter();
 const page = useBrandPageStore();
 const cartStore = useCartStore();
 const uiStore = useUiStore();
 const shopModules = useShopModulesStore();
 const cartError = ref<string | null>(null);
+const quoteDialog = ref(false);
+/** The brand's configurations (lot D1), loaded in the browser. */
+const packs = ref<PackSummary[]>([]);
+async function loadPacks() {
+  const id = page.brand?.id;
+  if (!id) {
+    packs.value = [];
+    return;
+  }
+  try {
+    packs.value = await listPacks({ brand_id: id, limit: 6 });
+  } catch {
+    packs.value = []; // the page stands without them
+  }
+}
+watch(
+  () => page.brand?.id,
+  () => void loadPacks(),
+);
+
+/** Written in the back-office, never shown unclean (server render included). */
+const longHtml = computed(() => {
+  const raw = page.brand?.long_description;
+  return raw ? DOMPurify.sanitize(raw) : '';
+});
 
 const slug = computed(() => (typeof route.params.slug === 'string' ? route.params.slug : ''));
 
@@ -144,11 +261,31 @@ useMeta(() => {
       ...(brand.logo ? { ogImage: { property: 'og:image', content: brand.logo.src } } : {}),
     },
     link: url ? { canonical: { rel: 'canonical', href: url } } : {},
-    script: breadcrumb ? { ldBreadcrumb: jsonLd(breadcrumb) } : {},
+    script: {
+      ...(breadcrumb ? { ldBreadcrumb: jsonLd(breadcrumb) } : {}),
+      ...(brand.highlights?.length
+        ? {
+            ldPicks: jsonLd({
+              '@context': 'https://schema.org',
+              '@type': 'ItemList',
+              name: t('brand.picks_title'),
+              itemListElement: brand.highlights.map((pick, index) => ({
+                '@type': 'ListItem',
+                position: index + 1,
+                name: pick.product.name,
+                url: absoluteUrl(router.resolve(getProductRoute(pick.product)).href),
+              })),
+            }),
+          }
+        : {}),
+    },
   };
 });
 
-onMounted(load);
+onMounted(async () => {
+  await load();
+  await loadPacks();
+});
 watch([slug, locale], load);
 </script>
 
@@ -195,6 +332,95 @@ watch([slug, locale], load);
   font-size: 14px;
 }
 
+.brand__hero {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: cover;
+  border-radius: 12px;
+  margin-bottom: 24px;
+}
+
+.brand__section-title {
+  margin: 0 0 16px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.brand__picks {
+  margin-bottom: 36px;
+}
+
+.brand__packs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 20px;
+}
+
+.brand__picks-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 20px;
+}
+
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pick__label {
+  align-self: flex-start;
+  margin: 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--n-paper);
+  border: 1px solid var(--n-line);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pick__pitch {
+  margin: 0;
+  color: var(--n-ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.brand__long {
+  max-width: 70ch;
+  margin: 0 0 36px;
+  color: var(--n-ink-2);
+  line-height: 1.6;
+}
+
+.brand__quote {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 32px;
+  padding: 20px 24px;
+  border: 1px solid var(--n-line);
+  border-radius: 12px;
+  background: var(--n-paper);
+}
+
+.brand__quote-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.brand__quote-text {
+  margin: 4px 0 0;
+  max-width: 60ch;
+  color: var(--n-ink-2);
+  font-size: 14px;
+}
+
 .brand__missing {
   display: flex;
   flex-direction: column;
@@ -209,6 +435,12 @@ watch([slug, locale], load);
 }
 
 @media (max-width: 599px) {
+  .brand__quote {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 16px;
+  }
+
   .brand__head {
     align-items: flex-start;
   }
