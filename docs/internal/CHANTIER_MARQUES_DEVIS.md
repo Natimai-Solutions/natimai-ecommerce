@@ -340,15 +340,17 @@ réelle obligatoires.
    le prix masqué reste possible article par article.
 5. **Lot D2** — lancé d'office après D1.
 
+6. **Lot D** — adresse des pages : `/configuration/<slug>`.
+7. **Lot D2** — mécanisme de la remise (moteur de promotions existant ou
+   calcul propre) : recommandation à faire après lecture du moteur de
+   promotions, en ouvrant D2 (§5).
+
 ### Attendues
 
-1. **Lot D** — adresse des pages : `/configuration/<slug>` (retenu ici faute
-   de choix) ou `/pack/<slug>` ? À confirmer avant D1.
-2. **Lot D** — articles de service (installation, paramétrage) vendables en
-   ligne : oui, non, plus tard ? À trancher avant D2 : sans eux une
-   configuration « installée » ne s'achète que par devis.
-3. **Lot D2** — remise de configuration : moteur de promotions existant ou
-   calcul propre (§5).
+1. **Lot D** — articles de service (installation, paramétrage) vendables en
+   ligne. Proposé : oui, en petit lot (S) entre D1 et D2, sur le modèle de
+   la carte cadeau (ni stock ni expédition) ; sans eux une configuration
+   « installée » ne s'achète que par devis. À confirmer.
 
 ---
 
