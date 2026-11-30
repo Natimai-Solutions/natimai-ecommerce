@@ -1,7 +1,8 @@
 # Chantier — pages marque, devis et configurations
 
 Document de travail du 30/11/2026, écrit après lecture du code. **Rien n'est
-livré** : ce document sert à décider puis à découper. Un lot livré sort d'ici
+livré** ; les décisions du §6 sont prises (30/11/2026), deux restent
+ouvertes. Un lot livré sort d'ici
 et du plan de travail ; git garde l'historique.
 
 ## Pourquoi
@@ -14,19 +15,20 @@ vendeur en ligne par le conseil : une sélection courte par marque, un prix
 quand il peut être affiché, un devis quand il ne le peut pas, et des
 configurations complètes plutôt que des références isolées.
 
-Quatre lots :
+Quatre lots, D en deux temps :
 
 | Lot | Contenu | Taille | Dépend de |
 |---|---|---|---|
 | A | Page marque enrichie : texte long, modèles recommandés, bloc devis | M | — (le bouton devis attend B) |
 | B | Demande de devis sans panier, depuis une marque ou un produit | S à M | — |
 | C | Produit « sur devis » : prix masqué ou indicatif, pas d'ajout au panier | M | B |
-| D | Configurations (packs) : D1 présentation et devis, D2 achat direct | M puis L | B (D1), C conseillé |
+| D1 | Configurations (packs) : présentation et devis | M | B, C conseillé |
+| D2 | Achat direct d'une configuration, avec remise | L | D1 |
 
-Ordre proposé : **B, A, C, D1**, puis D2 seulement si les premières demandes
-le justifient. A et B suffisent pour mettre en ligne une première page marque.
+Ordre décidé : **B, A, C, D1, D2**. A et B suffisent pour mettre en ligne
+une première page marque.
 
-Les décisions attendues sont au §6.
+Les décisions sont au §6.
 
 ---
 
@@ -125,8 +127,9 @@ sans remplir de panier, avec zéro, un ou plusieurs articles et un texte.
 
 - `QuoteRequestDialog.vue` reçoit un contexte et des lignes pré-remplies
   (aujourd'hui il lit le panier) ; la page de confirmation est réutilisée.
-- Fiche produit : un lien discret « Plusieurs exemplaires, une configuration ?
-  Demander un devis » sous le bouton d'achat, quantité reprise.
+- **Toutes** les fiches produit : un lien discret « Plusieurs exemplaires,
+  une configuration ? Demander un devis » sous le bouton d'achat, quantité
+  reprise.
 - Page marque : le bloc devis du lot A.
 - Textes dans `src/i18n/{fr,en}.ts`.
 
@@ -139,8 +142,8 @@ sans remplir de panier, avec zéro, un ou plusieurs articles et un texte.
 - une demande sans ligne s'ouvre sur un devis vide.
 
 **Réglage** : la validité par défaut d'un devis (30 jours, en dur) devient un
-paramètre système (`quote_validity_days`). 7 à 15 jours conviennent mieux à
-des prix fournisseur et à un change qui bougent.
+paramètre système (`quote_validity_days`), **15 jours** par défaut : des prix
+fournisseur et un change qui bougent ne tiennent pas un mois.
 
 **Tests** : intégration sur base réelle (la demande finit en commande) :
 demande sans ligne, avec lignes, visiteur et connecté, prix relus côté
@@ -218,8 +221,8 @@ ce qui ne se vend bien qu'accompagné.
 **Modèle** (`products`, une migration) :
 
 - `sale_mode` : `direct` (défaut) ou `quote` ;
-- `quote_price_hint` : `none` (« Sur devis ») ou `from` (« À partir de
-  … F », le prix calculé habituel, sans engagement).
+- `quote_price_hint` : `from` (défaut : « À partir de … F », le prix
+  calculé habituel, sans engagement) ou `none` (« Sur devis », prix masqué).
 
 Le prix à 0 cesse de vouloir dire « sur devis » : la vitrine lit `sale_mode`.
 Un article `direct` sans prix reste non publiable ou « prix indisponible »,
@@ -310,8 +313,9 @@ expédition, comme la carte cadeau) : petit lot à part, à décider (§6).
 
 ### D2 — achat direct de la configuration (L)
 
-À ne lancer que si D1 montre une demande. Touche le panier, les prix et la
-commande : tests d'intégration sur base réelle obligatoires.
+Décidé le 30/11/2026 : lancé à la suite de D1, sans attendre ses retours.
+Touche le panier, les prix et la commande : tests d'intégration sur base
+réelle obligatoires.
 
 - « Ajouter la configuration au panier » ajoute les composants, liés par un
   identifiant de groupe (`cart_items.pack_id`, `pack_group`) ; le panier, la
@@ -324,20 +328,27 @@ commande : tests d'intégration sur base réelle obligatoires.
 
 ---
 
-## 6. Décisions attendues
+## 6. Décisions
 
-1. **Ordre** : B, A, C, D1 comme proposé ?
-2. **Lot B** — le lien « Demander un devis » sur **toutes** les fiches
-   produit, ou seulement sur certaines catégories ? (Proposé : toutes.)
-3. **Lot B** — validité par défaut d'un devis : 30 jours aujourd'hui.
-   (Proposé : 15 jours, réglable.)
-4. **Lot C** — prix masqué ou « à partir de » par défaut ? (Proposé :
-   « à partir de » : un prix, même indicatif, retient le client.)
-5. **Lot D** — adresse des pages : `/configuration/<slug>` ou `/pack/<slug>` ?
-6. **Lot D** — articles de service (installation, paramétrage) vendables en
-   ligne : oui, non, plus tard ?
-7. **Lot D2** — à lancer d'office ou à attendre les retours de D1 ?
-   (Proposé : attendre.)
+### Prises le 30/11/2026
+
+1. **Ordre** : B, A, C, D1, puis D2.
+2. **Lot B** — le lien « Demander un devis » figure sur toutes les fiches
+   produit.
+3. **Lot B** — validité par défaut d'un devis : 15 jours, réglable.
+4. **Lot C** — un produit sur devis affiche « à partir de … F » par défaut ;
+   le prix masqué reste possible article par article.
+5. **Lot D2** — lancé d'office après D1.
+
+### Attendues
+
+1. **Lot D** — adresse des pages : `/configuration/<slug>` (retenu ici faute
+   de choix) ou `/pack/<slug>` ? À confirmer avant D1.
+2. **Lot D** — articles de service (installation, paramétrage) vendables en
+   ligne : oui, non, plus tard ? À trancher avant D2 : sans eux une
+   configuration « installée » ne s'achète que par devis.
+3. **Lot D2** — remise de configuration : moteur de promotions existant ou
+   calcul propre (§5).
 
 ---
 

@@ -116,7 +116,7 @@ Tous les constats sont corrigés ou tranchés (décisions du 18/11/2026) : voir 
 
 ## 6. Catalogue, prix et fournisseurs
 
-- **Pages marque, devis et configurations** — plan détaillé et décisions attendues : [`CHANTIER_MARQUES_DEVIS.md`](CHANTIER_MARQUES_DEVIS.md). Lot B : demande de devis sans panier, depuis une marque ou un produit (S à M) ; lot A : page marque enrichie, modèles recommandés et bloc devis (M) ; lot C : produit « sur devis », prix masqué ou indicatif (M) ; lot D : configurations, D1 présentation et devis (M), D2 achat direct (L, selon les retours).
+- **Pages marque, devis et configurations** — plan détaillé : [`CHANTIER_MARQUES_DEVIS.md`](CHANTIER_MARQUES_DEVIS.md) ; ordre décidé le 30/11/2026 : B, A, C, D1, D2. Lot B : demande de devis sans panier, depuis une marque ou un produit, validité du devis réglable, 15 jours (S à M) ; lot A : page marque enrichie, modèles recommandés et bloc devis (M) ; lot C : produit « sur devis », « à partir de » par défaut (M) ; lot D1 : configurations, présentation et devis (M) ; lot D2 : achat direct d'une configuration avec remise (L). Restent à trancher : adresse des pages de configuration, articles de service, mécanisme de la remise.
 - **Arrondi commercial** des prix calculés (à 10 / 100 F).
 - Prix par groupe saisissables sur les **variantes** (elles suivent aujourd'hui la remise du groupe) ; un prix saisi pour un groupe vaut pour tous les modes de transport d'un article importé — à affiner si besoin.
 - **Rafraîchissement stratifié des prix** : haute valeur / stock faible toutes les heures, ventre du catalogue chaque jour, longue traîne chaque semaine (tri par `last_supplier_sync` + score valeur / volatilité).
