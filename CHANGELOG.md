@@ -407,6 +407,9 @@ takes a tag as its `ref`.
 - An e-mail given up after its retries alerts the shop (at most once an
   hour): an expired provider key stopped every e-mail without a sound.
 
+- `docs/internal/CHANTIER_MARQUES_DEVIS.md`: plan (nothing delivered) for
+  richer brand pages, quote requests without a cart, quote-only products and
+  product configurations, with the decisions it waits for.
 - `docs/internal/AUDIT_FONCTIONNEL_2026-11.md`: functional audit (are the
   features solid, which ones are missing), three parallel reviews of the
   customer journey, the back office and operations, and the business engine.
