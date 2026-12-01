@@ -386,6 +386,9 @@ const en: MessageSchema = {
     clear: 'Empty the cart',
     product_n: 'Product {id}',
     complete_setup: 'Complete your setup',
+    line_on_quote: 'On quote',
+    line_quote_only: 'This item is now sold on quote: request a quote for your cart, or remove it to order the rest.',
+    checkout_quote_only: 'An item in your cart is sold on quote: request a quote, or remove it to check out.',
   },
   stores: {
     login_failed: 'Sign-in failed',

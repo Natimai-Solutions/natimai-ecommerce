@@ -389,6 +389,9 @@ const fr = {
     clear: 'Vider le panier',
     product_n: 'Produit {id}',
     complete_setup: 'Complétez votre équipement',
+    line_on_quote: 'Sur devis',
+    line_quote_only: 'Cet article se vend désormais sur devis : demandez un devis pour votre panier, ou retirez-le pour commander le reste.',
+    checkout_quote_only: 'Un article de votre panier se vend sur devis : demandez un devis, ou retirez-le pour passer commande.',
   },
   stores: {
     login_failed: 'Échec de connexion',

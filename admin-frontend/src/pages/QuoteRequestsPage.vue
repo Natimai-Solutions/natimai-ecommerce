@@ -234,7 +234,16 @@
             </thead>
             <tbody>
               <tr v-for="(line, index) in issueLines" :key="index">
-                <td>{{ line.product_name }}</td>
+                <td>
+                  {{ line.product_name }}
+                  <div
+                    v-if="line.logistics_warnings?.length"
+                    class="text-caption text-warning"
+                    data-testid="quote-line-logistics"
+                  >
+                    {{ $t('quotes.logistics_missing') }}
+                  </div>
+                </td>
                 <td class="text-right font-mono">{{ line.quantity }}</td>
                 <td class="text-right font-mono">{{ line.unit_price }}</td>
                 <td class="text-right font-mono">{{ lineTotal(line) }}</td>
@@ -263,6 +272,15 @@
                     />
                     <div v-if="!line.product_id" class="text-caption text-warning">
                       {{ $t('quotes.off_catalogue') }}
+                    </div>
+                    <!-- Sold on quote, published without weight or customs
+                         rate: the delivery and the customs are to check. -->
+                    <div
+                      v-if="line.logistics_warnings?.length"
+                      class="text-caption text-warning"
+                      data-testid="quote-line-logistics"
+                    >
+                      {{ $t('quotes.logistics_missing') }}
                     </div>
                   </td>
                   <td>

@@ -51,6 +51,11 @@ from app.features.messaging.links import (
 from app.features.product.models.brand import Brand
 from app.features.product.models.pack import Pack
 from app.features.product.models.product import Product
+from app.features.product.services.publication import (
+    CUSTOMS_RATE_UNRESOLVED,
+    WEIGHT_MISSING,
+    price_blockers,
+)
 
 router = APIRouter(
     prefix="/admin/quote-requests",
@@ -82,6 +87,20 @@ class AdminQuoteRequestListItem(BaseModel):
     context_name: str | None = None
 
 
+#: What a quote line's article lacks for the delivery and customs to be
+#: computed: the quote sets its price, the shipment still needs them.
+LOGISTICS_BLOCKERS = (WEIGHT_MISSING, CUSTOMS_RATE_UNRESOLVED)
+
+
+class ProposedQuoteLine(QuoteLine):
+    """A line offered for the issue, with what its article lacks."""
+
+    #: ``weight_missing``, ``customs_rate_unresolved``: to check before
+    #: quoting the delivery and the customs (an article sold on quote may be
+    #: published without them, decision of 01/12/2026).
+    logistics_warnings: list[str] = Field(default_factory=list)
+
+
 class AdminQuoteRequestDetail(AdminQuoteRequestListItem):
     """Le détail, avec le panier figé au moment de la demande et, une fois
     émis, le devis lui-même (numéro, validité, lignes consenties)."""
@@ -97,7 +116,7 @@ class AdminQuoteRequestDetail(AdminQuoteRequestListItem):
     quote_snapshot: dict[str, Any] | None = None
     #: Lignes pré-remplies pour l'émission : celles du devis émis, sinon le
     #: panier de la demande.
-    proposed_lines: list[QuoteLine] = Field(default_factory=list)
+    proposed_lines: list[ProposedQuoteLine] = Field(default_factory=list)
 
 
 class QuoteRequestUpdateBody(BaseModel):
@@ -176,7 +195,7 @@ def _to_detail(
     issued = getattr(quote, "quote_snapshot", None) or None
     proposed = (
         [
-            QuoteLine(
+            ProposedQuoteLine(
                 product_id=line.get("product_id") or None,
                 product_name=str(line.get("product_name") or "Article"),
                 quantity=int(line.get("quantity") or 1),
@@ -185,7 +204,7 @@ def _to_detail(
             for line in issued.get("lines", [])
         ]
         if issued
-        else proposed_lines(quote)
+        else [ProposedQuoteLine(**line.model_dump()) for line in proposed_lines(quote)]
     )
     return AdminQuoteRequestDetail(
         **_to_list_item(quote, names).model_dump(),
@@ -202,7 +221,26 @@ def _to_detail(
 
 
 async def _detail(session: SessionDep, quote: QuoteRequest) -> AdminQuoteRequestDetail:
-    return _to_detail(quote, await context_names(session, [quote]))
+    detail = _to_detail(quote, await context_names(session, [quote]))
+    for line in detail.proposed_lines:
+        line.logistics_warnings = await logistics_warnings(session, line.product_id)
+    return detail
+
+
+async def logistics_warnings(
+    session: SessionDep, product_id: uuid.UUID | None
+) -> list[str]:
+    """What the article lacks for its delivery and customs to be computed."""
+    if product_id is None:
+        return []
+    product = await session.get(Product, product_id)
+    if product is None:
+        return []
+    return [
+        reason
+        for reason in await price_blockers(session, product)
+        if reason in LOGISTICS_BLOCKERS
+    ]
 
 
 async def _read_quote(session: SessionDep, quote_id: uuid.UUID) -> QuoteRequest:

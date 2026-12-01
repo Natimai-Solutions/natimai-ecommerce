@@ -171,3 +171,42 @@ describe('the import mode of a cart line', () => {
     expect(store.totalAmount).toBe(20600);
   });
 });
+
+describe('a line gone on quote', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+  });
+
+  it('is marked from the server cart and left out of the total', () => {
+    const store = useCartStore();
+    store.adoptServerCart({
+      currency: 'XPF',
+      items: [
+        { product_id: 'p1', quantity: 2, unit_price: '1500' },
+        {
+          product_id: 'p2',
+          quantity: 1,
+          unit_price: '0',
+          unavailable_code: 'cart.item.quote_only',
+        },
+      ],
+    } as never);
+
+    expect(store.unavailableCode('p1')).toBeNull();
+    expect(store.unavailableCode('p2')).toBe('cart.item.quote_only');
+    expect(store.hasUnavailable).toBe(true);
+    expect(store.totalAmount).toBe(3000);
+  });
+
+  it('is marked when the product is now sold on quote', () => {
+    const store = useCartStore();
+    store.adoptServerCart({
+      currency: 'XPF',
+      items: [{ product_id: 'p3', quantity: 1, unit_price: '900' }],
+    } as never);
+    store.seedProduct({ id: 'p3', sale_mode: 'quote' } as never);
+
+    expect(store.unavailableCode('p3')).toBe('cart.item.quote_only');
+    expect(store.totalAmount).toBe(0);
+  });
+});

@@ -4373,9 +4373,10 @@ export interface paths {
          * @description Mirror the visitor's browser cart into their server cart (R8 / U9).
          *
          *     Same contract as ``PUT /cart/items`` for an account: whole content, one
-         *     transaction, products validated and priced at the reference price. The
-         *     server copy is what the abandoned-cart reminder and the merge at sign-in
-         *     read; the browser stays the source of truth until checkout.
+         *     transaction, products validated and priced at the reference price, an
+         *     article on quote kept and marked (``_mirror_line``). The server copy is
+         *     what the abandoned-cart reminder and the merge at sign-in read; the
+         *     browser stays the source of truth until checkout.
          */
         put: operations["cart-replace_guest_cart_items"];
         post?: never;
@@ -4405,8 +4406,9 @@ export interface paths {
          *     Lines of both carts are kept; a product present in both takes the larger
          *     quantity (never the sum: the browser mirrors the same cart as a guest and
          *     as a customer, summing would double it). A product no longer sellable is
-         *     dropped silently — the sign-in must not fail on a stale line. The guest
-         *     cart is then retired; the storefront forgets its token.
+         *     dropped silently — the sign-in must not fail on a stale line; one gone on
+         *     quote is kept, marked (``_mirror_line``). The guest cart is then retired;
+         *     the storefront forgets its token.
          */
         post: operations["cart-merge_guest_cart"];
         delete?: never;
@@ -4435,7 +4437,9 @@ export interface paths {
          *     one device was wiped by a checkout started on another.
          *
          *     Products are resolved and validated first (existence, availability,
-         *     sellability, current price), then written in a single transaction.
+         *     sellability, current price), then written in a single transaction. An
+         *     article gone on quote is kept and marked (``_mirror_line``): the quote
+         *     request from the cart, which sends the cart here first, takes it.
          */
         put: operations["cart-replace_my_cart_items"];
         /**
@@ -10673,7 +10677,7 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /** Proposed Lines */
-            proposed_lines?: components["schemas"]["QuoteLine-Output"][];
+            proposed_lines?: components["schemas"]["ProposedQuoteLine"][];
         };
         /**
          * AdminQuoteRequestListItem
@@ -11643,6 +11647,8 @@ export interface components {
             line_total: string;
             /** Import Service Level */
             import_service_level?: string | null;
+            /** Unavailable Code */
+            unavailable_code?: string | null;
         };
         /**
          * CartItemQuantityUpdateRequest
@@ -20918,6 +20924,24 @@ export interface components {
              */
             count: number;
         };
+        /**
+         * ProposedQuoteLine
+         * @description A line offered for the issue, with what its article lacks.
+         */
+        ProposedQuoteLine: {
+            /** Product Id */
+            product_id?: string | null;
+            /** Product Name */
+            product_name: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit Price */
+            unit_price: string;
+            /** Import Service Level */
+            import_service_level?: string | null;
+            /** Logistics Warnings */
+            logistics_warnings?: string[];
+        };
         /** PublicSetting */
         PublicSetting: {
             /** Key */
@@ -21013,7 +21037,7 @@ export interface components {
          */
         QuoteIssueBody: {
             /** Lines */
-            lines: components["schemas"]["QuoteLine-Input"][];
+            lines: components["schemas"]["QuoteLine"][];
             /**
              * Shipping Fee Amount
              * @default 0.00
@@ -21091,7 +21115,7 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /** Proposed Lines */
-            proposed_lines?: components["schemas"]["QuoteLine-Output"][];
+            proposed_lines?: components["schemas"]["ProposedQuoteLine"][];
             /**
              * Email Sent
              * @default false
@@ -21102,7 +21126,7 @@ export interface components {
          * QuoteLine
          * @description A line of the quote as the admin grants it.
          */
-        "QuoteLine-Input": {
+        QuoteLine: {
             /** Product Id */
             product_id?: string | null;
             /** Product Name */
@@ -21111,22 +21135,6 @@ export interface components {
             quantity: number;
             /** Unit Price */
             unit_price: number | string;
-            /** Import Service Level */
-            import_service_level?: string | null;
-        };
-        /**
-         * QuoteLine
-         * @description A line of the quote as the admin grants it.
-         */
-        "QuoteLine-Output": {
-            /** Product Id */
-            product_id?: string | null;
-            /** Product Name */
-            product_name: string;
-            /** Quantity */
-            quantity: number;
-            /** Unit Price */
-            unit_price: string;
             /** Import Service Level */
             import_service_level?: string | null;
         };

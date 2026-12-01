@@ -2426,6 +2426,7 @@ const fr = {
     to: 'Au (inclus)',
   },
   quotes: {
+    logistics_missing: 'Poids / taux de douane manquant : à vérifier pour la livraison et la douane',
     source: 'Provenance',
     source_cart: 'Panier',
     source_brand: 'Page marque',

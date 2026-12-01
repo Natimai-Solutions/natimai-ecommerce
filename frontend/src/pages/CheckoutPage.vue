@@ -658,6 +658,9 @@ const CART_LINE_ERRORS = new Set([
   'cart.stock.unavailable',
   'cart.product.not_found',
   'cart.product.not_purchasable',
+  // An article gone on quote since it was put in the cart: the cart page
+  // marks it and offers the quote request.
+  'cart.item.quote_only',
 ]);
 // Payment is tied to a user account (POST /payments/initiate requires auth).
 const isAuthenticated = computed(() => authStore.isAuthenticated);

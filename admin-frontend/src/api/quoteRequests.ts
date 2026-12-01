@@ -47,6 +47,11 @@ export interface QuoteLine {
   unit_price: string;
   /** Mode d'import du prix demandé ; conservé jusqu'au panier du client. */
   import_service_level?: string | null;
+  /**
+   * Lecture seule (lignes proposées) : ce qui manque à l'article pour chiffrer
+   * la livraison et la douane — `weight_missing`, `customs_rate_unresolved`.
+   */
+  logistics_warnings?: string[];
 }
 
 export interface AdminQuoteRequestDetail extends AdminQuoteRequestListItem {

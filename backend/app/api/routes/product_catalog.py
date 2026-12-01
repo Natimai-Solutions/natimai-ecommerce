@@ -70,6 +70,7 @@ from app.features.product.services.pricing import (
 from app.features.product.services.publication import (
     content_ready_condition,
     has_storefront_content,
+    price_blockers,
     publication_blockers,
 )
 from app.features.product.services.related import related_products
@@ -226,7 +227,10 @@ async def get_product_shipping_modes(
     route_result = await session.exec(route_stmt)
     import_routes = list(route_result.all())
 
-    if not import_routes:
+    # Sold on quote with no computable price (published all the same,
+    # decision of 01/12/2026): no mode has a price to show — the quote sets
+    # the price and the delivery.
+    if not import_routes or (not is_admin and await price_blockers(session, product)):
         return ProductShippingModesResponse(
             product_id=product_id,
             shipping_modes=[],

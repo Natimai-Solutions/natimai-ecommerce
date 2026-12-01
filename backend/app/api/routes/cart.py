@@ -1,6 +1,6 @@
 import logging
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -152,10 +152,14 @@ from app.features.product.services.pricing import (
     resolve_margin_rate_pct,
     resolve_tax_rate,
 )
-from app.features.product.services.publication import publication_blockers
+from app.features.product.services.publication import (
+    price_blockers,
+    publication_blockers,
+)
 from app.features.product.services.sale_mode import (
     effective_rules,
     hides_price,
+    is_quote,
     is_quote_only,
 )
 from app.features.shipping.crud import (
@@ -1527,8 +1531,13 @@ async def _deposit_policy(session: SessionDep, group: Any) -> DepositPolicy:
     return DepositPolicy.of(group)
 
 
-def _build_cart_detail(cart: Cart, items: list[CartItem]) -> CartDetailPublic:
-    """Build cart detail."""
+def _build_cart_detail(
+    cart: Cart,
+    items: list[CartItem],
+    unavailable: Mapping[uuid.UUID, str] | None = None,
+) -> CartDetailPublic:
+    """Build cart detail; ``unavailable``: ``product_id → reason`` of the
+    lines that cannot be ordered as they stand (see ``_cart_detail``)."""
     item_details = [
         CartItemDetail(
             id=item.id,
@@ -1537,6 +1546,7 @@ def _build_cart_detail(cart: Cart, items: list[CartItem]) -> CartDetailPublic:
             unit_price=item.unit_price,
             line_total=quantize_amount(item.unit_price * item.quantity, cart.currency),
             import_service_level=getattr(item, "import_service_level", None),
+            unavailable_code=(unavailable or {}).get(item.product_id),
         )
         for item in items
     ]
@@ -1549,6 +1559,66 @@ def _build_cart_detail(cart: Cart, items: list[CartItem]) -> CartDetailPublic:
         is_checked_out=cart.is_checked_out,
         items=item_details,
     )
+
+
+#: Reason of a cart line whose article went on quote after it was added: the
+#: line is kept, at no price, for a quote request; the checkout refuses it.
+QUOTE_ONLY_LINE = "cart.item.quote_only"
+
+
+async def _unavailable_lines(
+    session: SessionDep, items: Iterable[CartItem]
+) -> dict[uuid.UUID, str]:
+    """``product_id → reason`` of the lines that cannot be ordered as they
+    stand: today, an article sold on quote only (lot C of the brand and quote
+    chantier). The server says it; the storefront shows it on the line."""
+    products: list[Product] = []
+    for item in items:
+        product = await session.get(Product, item.product_id)
+        if product is not None:
+            products.append(product)
+    if not products:
+        return {}
+    return {
+        product_id: QUOTE_ONLY_LINE
+        for product_id, rule in (await effective_rules(session, products)).items()
+        if is_quote(rule)
+    }
+
+
+async def _cart_detail(
+    session: SessionDep, cart: Cart, items: list[CartItem]
+) -> CartDetailPublic:
+    """``_build_cart_detail`` with the unavailable lines marked."""
+    unavailable = await _unavailable_lines(session, items)
+    return _build_cart_detail(cart, items, unavailable)
+
+
+async def _mirror_line(
+    session: SessionDep,
+    *,
+    product_id: uuid.UUID,
+    user: Any = None,
+    service_level: str | None = None,
+) -> Product:
+    """The product of a line of a mirrored cart, priced for ``user``.
+
+    An article that went on quote after it was put in the cart is kept, at no
+    price (a hidden price is never stored for the cart to read back): the line
+    is marked unavailable, the checkout refuses it (``cart.item.quote_only``)
+    and a quote request from the cart takes it. Refusing the whole mirror made
+    it fail silently, and with it the quote request (review of 01/12/2026).
+    """
+    product, quote_only = await _resolve_product(
+        session,
+        product_id=product_id,
+        user=user,
+        service_level=service_level,
+        allow_quote_only=True,
+    )
+    if quote_only:
+        set_committed_value(product, "base_price", Decimal("0"))
+    return product
 
 
 async def _get_active_product_or_404(
@@ -1571,6 +1641,31 @@ async def _get_active_product_or_404(
     marking the row dirty — for a fixed-price article ``base_price`` *is* the
     stored reference price, which a later flush must never overwrite.
     """
+    product, _ = await _resolve_product(
+        session,
+        product_id=product_id,
+        user=user,
+        service_level=service_level,
+        allow_quote_only=allow_quote_only,
+    )
+    return product
+
+
+async def _resolve_product(
+    session: SessionDep,
+    *,
+    product_id: uuid.UUID,
+    user: Any = None,
+    service_level: str | None = None,
+    allow_quote_only: bool = False,
+) -> tuple[Product, bool]:
+    """``_get_active_product_or_404``, and whether the product is sold on
+    quote only.
+
+    A product on quote needs no computable price to be published (decision of
+    01/12/2026): when its price cannot be computed (no weight, no customs
+    rate…), ``base_price`` is left at 0 — the quote prices it.
+    """
     product = await session.get(Product, product_id)
     if product is None or not product.is_active or not product.is_admin_active:
         raise AppError(
@@ -1592,17 +1687,18 @@ async def _get_active_product_or_404(
             message="Choose a variant of this item.",
             details={"product_id": str(product_id)},
         )
-    # A product whose customs rate or weight is missing prices below cost
-    # (see services/publication.py). Refuse the sale rather than honour a
-    # price we know to be wrong — this also covers carts filled before the
-    # product lost its rate.
-    if not allow_quote_only and await is_quote_only(session, product):
+    quote_only = await is_quote_only(session, product)
+    if quote_only and not allow_quote_only:
         raise AppError(
             code="cart.item.quote_only",
             status_code=409,
             message="This item is sold on quote: request a quote.",
             details={"product_id": str(product_id)},
         )
+    # A product whose customs rate or weight is missing prices below cost
+    # (see services/publication.py). Refuse the sale rather than honour a
+    # price we know to be wrong — this also covers carts filled before the
+    # product lost its rate. A product on quote skips the price checks.
     blockers = await publication_blockers(session, product)
     if blockers:
         raise AppError(
@@ -1612,8 +1708,11 @@ async def _get_active_product_or_404(
             details={"product_id": str(product_id), "blockers": blockers},
         )
 
+    if quote_only and await price_blockers(session, product):
+        set_committed_value(product, "base_price", Decimal("0"))
+        return product, quote_only
     await _price_for_customer(session, product, user, service_level=service_level)
-    return product
+    return product, quote_only
 
 
 _REFERENCE_PRICES_KEY = "cart_reference_prices"
@@ -1713,7 +1812,7 @@ async def get_my_cart(
         user_id=current_user.id,
     )
     items = await crud_cart_item.get_by_cart_id(session=session, cart_id=cart.id)
-    return _build_cart_detail(cart, items)
+    return await _cart_detail(session, cart, items)
 
 
 #: The random token a visitor's browser keeps for its server cart (R8 / U9).
@@ -1754,7 +1853,7 @@ async def get_guest_cart(
             items=[],
         )
     items = await crud_cart_item.get_by_cart_id(session=session, cart_id=cart.id)
-    return _build_cart_detail(cart, items)
+    return await _cart_detail(session, cart, items)
 
 
 @router.put(
@@ -1766,9 +1865,10 @@ async def replace_guest_cart_items(
     """Mirror the visitor's browser cart into their server cart (R8 / U9).
 
     Same contract as ``PUT /cart/items`` for an account: whole content, one
-    transaction, products validated and priced at the reference price. The
-    server copy is what the abandoned-cart reminder and the merge at sign-in
-    read; the browser stays the source of truth until checkout.
+    transaction, products validated and priced at the reference price, an
+    article on quote kept and marked (``_mirror_line``). The server copy is
+    what the abandoned-cart reminder and the merge at sign-in read; the
+    browser stays the source of truth until checkout.
     """
     merged: dict[uuid.UUID, int] = {}
     for entry in payload.items:
@@ -1780,7 +1880,7 @@ async def replace_guest_cart_items(
     levels = await _levels_of(session, payload.items)
     entries: list[tuple[Product, int]] = []
     for product_id, quantity in merged.items():
-        product = await _get_active_product_or_404(
+        product = await _mirror_line(
             session, product_id=product_id, service_level=levels.get(product_id)
         )
         entries.append((product, quantity))
@@ -1790,7 +1890,7 @@ async def replace_guest_cart_items(
     await crud_cart.sync_total(session=session, cart_id=cart_id)
     await session.refresh(cart)
     items = await crud_cart_item.get_by_cart_id(session=session, cart_id=cart_id)
-    return _build_cart_detail(cart, items)
+    return await _cart_detail(session, cart, items)
 
 
 @router.delete(
@@ -1834,8 +1934,9 @@ async def merge_guest_cart(
     Lines of both carts are kept; a product present in both takes the larger
     quantity (never the sum: the browser mirrors the same cart as a guest and
     as a customer, summing would double it). A product no longer sellable is
-    dropped silently — the sign-in must not fail on a stale line. The guest
-    cart is then retired; the storefront forgets its token.
+    dropped silently — the sign-in must not fail on a stale line; one gone on
+    quote is kept, marked (``_mirror_line``). The guest cart is then retired;
+    the storefront forgets its token.
     """
     # Read once: the commits below expire every loaded instance.
     user_id = current_user.id
@@ -1863,7 +1964,7 @@ async def merge_guest_cart(
         entries: list[tuple[Product, int]] = []
         for product_id, quantity in wanted.items():
             try:
-                product = await _get_active_product_or_404(
+                product = await _mirror_line(
                     session,
                     product_id=product_id,
                     user=current_user,
@@ -1888,7 +1989,7 @@ async def merge_guest_cart(
     items = await crud_cart_item.get_by_cart_id(
         session=session, cart_id=account_cart_id
     )
-    return _build_cart_detail(account_cart, items)
+    return await _cart_detail(session, account_cart, items)
 
 
 @router.post(
@@ -1926,7 +2027,7 @@ async def add_cart_item(
     await session.refresh(cart)
 
     items = await crud_cart_item.get_by_cart_id(session=session, cart_id=cart_id)
-    return _build_cart_detail(cart, items)
+    return await _cart_detail(session, cart, items)
 
 
 class ReorderResponse(SQLModel):
@@ -1983,19 +2084,32 @@ async def reorder_into_cart(
         )
     entries: list[tuple[Product, int]] = []
     reordered = {product_id for product_id, _ in wanted}
+    in_cart = {item.product_id for item in current_items}
     for product_id, quantity in quantities.items():
         try:
-            product = await _get_active_product_or_404(
+            product, quote_only = await _resolve_product(
                 session,
                 product_id=product_id,
                 user=current_user,
                 service_level=levels.get(product_id),
+                allow_quote_only=True,
             )
         except AppError:
             if product_id in reordered:
                 skipped += 1
             continue
-        if product_id in reordered:
+        if quote_only:
+            # Gone on quote: not put back; a line already in the cart stays,
+            # marked, as the mirror keeps it.
+            if product_id in reordered:
+                skipped += 1
+            if product_id not in in_cart:
+                continue
+            quantity = next(
+                i.quantity for i in current_items if i.product_id == product_id
+            )
+            set_committed_value(product, "base_price", Decimal("0"))
+        elif product_id in reordered:
             added += 1
         entries.append((product, quantity))
     await crud_cart_item.replace_cart_items(
@@ -2005,7 +2119,7 @@ async def reorder_into_cart(
     cart = await crud_cart.get_or_create_active_cart(session=session, user_id=user_id)
     items = await crud_cart_item.get_by_cart_id(session=session, cart_id=cart_id)
     return ReorderResponse(
-        cart=_build_cart_detail(cart, items), added=added, skipped=skipped
+        cart=await _cart_detail(session, cart, items), added=added, skipped=skipped
     )
 
 
@@ -2047,7 +2161,7 @@ async def update_cart_item_quantity(
         )
 
     items = await crud_cart_item.get_by_cart_id(session=session, cart_id=cart.id)
-    return _build_cart_detail(cart, items)
+    return await _cart_detail(session, cart, items)
 
 
 @router.delete("/items/{item_id}", response_model=CartDetailPublic)
@@ -2083,7 +2197,7 @@ async def remove_cart_item(
         )
 
     items = await crud_cart_item.get_by_cart_id(session=session, cart_id=cart.id)
-    return _build_cart_detail(cart, items)
+    return await _cart_detail(session, cart, items)
 
 
 @router.put("/items", response_model=CartDetailPublic)
@@ -2102,7 +2216,9 @@ async def replace_my_cart_items(
     one device was wiped by a checkout started on another.
 
     Products are resolved and validated first (existence, availability,
-    sellability, current price), then written in a single transaction.
+    sellability, current price), then written in a single transaction. An
+    article gone on quote is kept and marked (``_mirror_line``): the quote
+    request from the cart, which sends the cart here first, takes it.
     """
     # Merge repeats before touching anything: two lines for the same product
     # would otherwise violate the one-row-per-product invariant of the cart.
@@ -2127,7 +2243,7 @@ async def replace_my_cart_items(
     levels = await _levels_of(session, payload.items)
     entries: list[tuple[Product, int]] = []
     for product_id, quantity in merged.items():
-        product = await _get_active_product_or_404(
+        product = await _mirror_line(
             session,
             product_id=product_id,
             user=current_user,
@@ -2145,7 +2261,7 @@ async def replace_my_cart_items(
     await session.refresh(cart)
 
     items = await crud_cart_item.get_by_cart_id(session=session, cart_id=cart_id)
-    return _build_cart_detail(cart, items)
+    return await _cart_detail(session, cart, items)
 
 
 @router.delete("/items", response_model=CartDetailPublic)
@@ -2359,14 +2475,22 @@ async def create_quote_request(
     item_snapshots: list[dict[str, str | None]] = []
     subtotal_amount = Decimal("0.00")
     for item in items:
-        product = await _get_active_product_or_404(
+        product, quote_only = await _resolve_product(
             session,
             product_id=item.product_id,
             user=current_user,
             service_level=getattr(item, "import_service_level", None),
             allow_quote_only=True,
         )
-        line_total = quantize_amount(item.unit_price * item.quantity, cart.currency)
+        # A line on quote is kept in the cart at no price: the request takes
+        # the price the server computes for the customer (0 when it cannot
+        # be computed), as a request made from a page does.
+        unit_price = (
+            quantize_amount(Decimal(str(product.base_price or 0)), cart.currency)
+            if quote_only
+            else item.unit_price
+        )
+        line_total = quantize_amount(unit_price * item.quantity, cart.currency)
         subtotal_amount += line_total
         item_snapshots.append(
             {
@@ -2375,7 +2499,7 @@ async def create_quote_request(
                 "image_url": getattr(product, "image_url", None)
                 or getattr(product, "supplier_image_url", None),
                 "quantity": str(item.quantity),
-                "unit_price": str(item.unit_price),
+                "unit_price": str(unit_price),
                 "line_total": str(line_total),
                 "import_service_level": getattr(item, "import_service_level", None),
             }
@@ -3814,6 +3938,10 @@ async def checkout_my_cart(
         cart = await crud_cart.get_or_create_active_cart(
             session=session, user_id=user_id
         )
+        # The rebuild committed, which expired the account the authentication
+        # loaded on this session: the order below reads it again.
+        if isinstance(current_user, User):
+            await session.refresh(current_user)
 
     # One checkout per cart. Two submissions at once (double click, two tabs,
     # a retry after a timeout) both read the same open cart and each created

@@ -76,7 +76,11 @@ async def effective_rules(
     ``_rule_over`` says; a parent with variants (not optional) whose price is
     not hidden takes the rule of its active variants (``_rolled_up``) when
     they are all on quote and it is not, or when they all hide their price.
-    Two queries at most, whatever the number of products."""
+    Two queries at most, whatever the number of products — plus, for a
+    product on quote « from », the check of its price: when it cannot be
+    computed truthfully (``publication.price_blockers``: no weight, no customs
+    rate…) it is shown as « Sur devis », its price hidden (decision of
+    01/12/2026: such a product stays published)."""
     rules = {p.id: own_rule(p) for p in products}
     parent_ids = {
         p.parent_product_id for p in products if getattr(p, "parent_product_id", None)
@@ -127,7 +131,30 @@ async def effective_rules(
                 not is_quote(rules[parent_id]) or hides_price(rolled)
             ):
                 rules[parent_id] = rolled
+    await _hide_unpriceable(session, products, rules)
     return rules
+
+
+async def _hide_unpriceable(
+    session: AsyncSession, products: Sequence[Any], rules: dict[uuid.UUID, Rule]
+) -> None:
+    """A product on quote « from » whose price cannot be computed hides it."""
+    from app.features.product.services.publication import price_blockers
+
+    hidden: Rule = (SaleMode.QUOTE.value, QuotePriceHint.NONE.value)
+    for product in products:
+        rule = rules.get(product.id)
+        if rule is None or not is_quote(rule) or hides_price(rule):
+            continue
+        # A serialized product (storefront) carries no pricing inputs: read
+        # the row (from the session's identity map when already loaded).
+        row = (
+            product
+            if isinstance(product, Product)
+            else await session.get(Product, product.id)
+        )
+        if row is not None and await price_blockers(session, row):
+            rules[product.id] = hidden
 
 
 def _quote_conditions(*, hidden: bool) -> Any:
@@ -169,8 +196,14 @@ def quote_condition() -> Any:
 
 def hidden_price_condition() -> Any:
     """SQL: the product's price is hidden from the storefront; it must not
-    weigh on anything public — price filters, price facets, price sort."""
-    return _quote_conditions(hidden=True)
+    weigh on anything public — price filters, price facets, price sort. A
+    product on quote whose price cannot be computed hides it too."""
+    from app.features.product.services.publication import price_ready_condition
+
+    return or_(
+        _quote_conditions(hidden=True),
+        and_(_quote_conditions(hidden=False), ~price_ready_condition()),
+    )
 
 
 class _Row:

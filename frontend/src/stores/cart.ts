@@ -44,6 +44,8 @@ type CartItemWithProduct = {
 };
 
 const STORAGE_KEY = 'frontend.cart.v1';
+/** A line whose article went on quote since it was added (shared catalogue). */
+export const QUOTE_ONLY_CODE = 'cart.item.quote_only';
 /** The visitor's server-cart token (R8 / U9); removed once merged at sign-in. */
 const TOKEN_KEY = 'frontend.cart.token.v1';
 /** Debounce of the server mirror: one PUT per burst of clicks, not per click. */
@@ -59,8 +61,35 @@ export const useCartStore = defineStore('cart', () => {
   const requiresAuth = ref(false); // kept for UI compatibility; guest mode does not require auth
   const quoteMessage = ref<string | null>(null);
   const quoteEmailDelivered = ref<boolean | null>(null);
+  /**
+   * `product_id → error code` of the lines the server says cannot be ordered
+   * as they stand (`unavailable_code` of its cart): an article gone on quote
+   * since it was added (`cart.item.quote_only`). Read from each server cart
+   * this store receives; the line stays, the checkout is closed to it.
+   */
+  const serverUnavailable = ref<Record<string, string>>({});
 
   const items = computed(() => cart.value.items);
+
+  /** Why the line cannot be ordered, as an error code; null when it can. */
+  function unavailableCode(productId: string): string | null {
+    const fromServer = serverUnavailable.value[productId];
+    if (fromServer) return fromServer;
+    // The product as the server last described it: sold on quote now.
+    return productsById.value[productId]?.sale_mode === 'quote' ? QUOTE_ONLY_CODE : null;
+  }
+
+  const hasUnavailable = computed(() =>
+    items.value.some((item) => unavailableCode(item.product_id) !== null),
+  );
+
+  function noteServerCart(detail: CartDetailPublic) {
+    const marks: Record<string, string> = {};
+    for (const item of detail.items ?? []) {
+      if (item.unavailable_code) marks[item.product_id] = item.unavailable_code;
+    }
+    serverUnavailable.value = marks;
+  }
 
   /**
    * Mirror the local cart into its server cart: the account's when logged
@@ -70,7 +99,9 @@ export const useCartStore = defineStore('cart', () => {
    * The cart lives in the browser; the server only saw it at checkout, so a
    * customer who added items and left was invisible to the abandoned-cart
    * reminder. Best effort and silent: a refused line (product gone) must not
-   * disturb the local cart, the checkout re-validates everything anyway.
+   * disturb the local cart, the checkout re-validates everything anyway. A
+   * line gone on quote is kept by the server and marked: its answer says
+   * which lines cannot be ordered.
    */
   let mirrorTimer: ReturnType<typeof setTimeout> | null = null;
   function scheduleServerMirror() {
@@ -94,14 +125,14 @@ export const useCartStore = defineStore('cart', () => {
     try {
       if (auth.isAuthenticated) {
         if (payload.items.length === 0) await clearMyCart();
-        else await replaceMyCartItems(payload);
+        else noteServerCart(await replaceMyCartItems(payload));
         return;
       }
       // A visitor: no token and nothing to send means no server cart at all.
       const token = guestToken(payload.items.length > 0);
       if (!token) return;
       if (payload.items.length === 0) await clearGuestCart(token);
-      else await replaceGuestCartItems(token, payload);
+      else noteServerCart(await replaceGuestCartItems(token, payload));
     } catch {
       // ignored on purpose: the local cart is the source of truth until checkout
     }
@@ -222,6 +253,7 @@ export const useCartStore = defineStore('cart', () => {
       clearTimeout(mirrorTimer);
       mirrorTimer = null;
     }
+    noteServerCart(detail);
     cart.value = {
       currency: detail.currency || cart.value.currency,
       total_amount: '0.00',
@@ -242,11 +274,14 @@ export const useCartStore = defineStore('cart', () => {
 
   const totalItems = computed(() => items.value.reduce((sum, item) => sum + item.quantity, 0));
 
-  const totalAmount = computed(() => {
-    const raw = cart.value.total_amount;
-    const parsed = Number.parseFloat(raw);
-    return Number.isFinite(parsed) ? parsed : 0;
-  });
+  /** What the cart can order: a line that cannot (gone on quote) is left out. */
+  const totalAmount = computed(() =>
+    items.value.reduce(
+      (sum, item) =>
+        unavailableCode(item.product_id) === null ? sum + parseMoney(item.line_total) : sum,
+      0,
+    ),
+  );
 
   const detailedItems = computed<CartItemWithProduct[]>(() =>
     items.value.map((item) => ({
@@ -539,6 +574,7 @@ export const useCartStore = defineStore('cart', () => {
     }
     cart.value = emptyCart(cart.value.currency);
     productsById.value = {};
+    serverUnavailable.value = {};
     error.value = null;
     quoteMessage.value = null;
     persistCart(cart.value);
@@ -566,6 +602,8 @@ export const useCartStore = defineStore('cart', () => {
     detailedItems,
     totalItems,
     totalAmount,
+    unavailableCode,
+    hasUnavailable,
     seedProduct,
     loadCart,
     addItem,

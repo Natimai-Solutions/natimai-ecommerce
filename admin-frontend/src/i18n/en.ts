@@ -2413,6 +2413,7 @@ const en: MessageSchema = {
     to: 'To (inclusive)',
   },
   quotes: {
+    logistics_missing: 'Weight / customs rate missing: check them for the delivery and the customs',
     source: 'Source',
     source_cart: 'Cart',
     source_brand: 'Brand page',

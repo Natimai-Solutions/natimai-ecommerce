@@ -254,6 +254,11 @@ class CartItemDetail(SQLModel):
     line_total: Decimal
     #: Import mode the unit price is computed on (None: not an import).
     import_service_level: str | None = None
+    #: Why the line cannot be ordered as it stands (an error code of the
+    #: shared catalogue, e.g. ``cart.item.quote_only``: the article went on
+    #: quote after it was added — kept at no price, for a quote request).
+    #: None when it can.
+    unavailable_code: str | None = None
 
 
 class CartDetailPublic(SQLModel):

@@ -20,3 +20,15 @@ def _no_pack_discount(monkeypatch: pytest.MonkeyPatch) -> None:
         return PackDiscounts()
 
     monkeypatch.setattr(cart_routes, "cart_pack_discounts", none)
+
+
+@pytest.fixture(autouse=True)
+def _no_unavailable_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The cart marks its lines gone on quote (lot C) with a query a mocked
+    session cannot answer: none here. Covered on a real database
+    (integration/test_quote_only_cart.py)."""
+
+    async def none(*_args: Any, **_kwargs: Any) -> dict[Any, str]:
+        return {}
+
+    monkeypatch.setattr(cart_routes, "_unavailable_lines", none)
