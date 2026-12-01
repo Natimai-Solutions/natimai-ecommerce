@@ -239,11 +239,24 @@
               <span class="font-mono">{{ money(order.payment_fee_amount) }}</span>
             </div>
             <div
-              v-if="order.discount_code && isPositiveAmount(order.discount_amount)"
+              v-if="order.discount_code && isPositiveAmount(codeDiscountAmount)"
               class="app-kv app-kv--credit"
             >
               <span>{{ $t('tracking.discount', { code: order.discount_code }) }}</span>
-              <span class="font-mono">−{{ money(order.discount_amount ?? '0') }}</span>
+              <span class="font-mono">−{{ money(codeDiscountAmount) }}</span>
+            </div>
+            <div
+              v-if="isPositiveAmount(order.pack_discount_amount)"
+              class="app-kv app-kv--credit"
+              data-testid="tracking-pack-discount"
+            >
+              <span
+                >{{ $t('tracking.pack_discount') }}
+                <small v-if="order.pack_discounts?.length">{{
+                  order.pack_discounts.map((p) => p.name).join(', ')
+                }}</small></span
+              >
+              <span class="font-mono">−{{ money(order.pack_discount_amount ?? '0') }}</span>
             </div>
             <div class="app-kv app-kv--total">
               <span>{{ $t('tracking.total') }}</span>
@@ -466,7 +479,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useCartStore } from '@/stores/cart';
 import { useCurrencyStore } from '@/stores/currency';
 import { apiErrorMessage } from '@/utils/errors';
-import { isPositiveAmount, orderMoney } from '@/utils/money';
+import { amountMinus, isPositiveAmount, orderMoney } from '@/utils/money';
 import {
   DELIVERY_TYPES,
   deliveryFacet as deliveryFacetIn,
@@ -527,6 +540,11 @@ const deliveryLabel = computed(() => {
   if (!type) return null;
   return DELIVERY_TYPES.includes(type) ? t(`order_status.delivery_type.${type}`) : type;
 });
+
+// The promo code's part of the discount (the rest is the configurations').
+const codeDiscountAmount = computed(() =>
+  amountMinus(order.value?.discount_amount, order.value?.pack_discount_amount),
+);
 
 function money(raw: string): string {
   return orderMoney(raw, order.value?.currency, currencyStore.reference);

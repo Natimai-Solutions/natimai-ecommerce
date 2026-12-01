@@ -514,9 +514,10 @@ onMounted(async () => {
   // page (sections of their audience, prices of their price group).
   await home.syncAudience();
 });
-// Signing in or out on the page changes it too.
+// Signing in or out on the page changes it too, and so does signing in to
+// another account without signing out first.
 watch(
-  () => authStore.isAuthenticated,
+  () => authStore.identity,
   () => void home.syncAudience(),
 );
 // Blocks, category tiles and product names follow the visitor's language (R9 / T3).

@@ -81,7 +81,10 @@
               <th scope="row">{{ $t('compare.price') }}</th>
               <td v-for="product in products" :key="product.id">
                 <span v-if="isQuote(product)">{{ $t('card.on_quote') }}</span>
-                <span v-else class="font-mono compare__price">{{ price(product) }}</span>
+                <template v-else>
+                  <span v-if="showsFrom(product)" class="compare__from">{{ $t('card.from') }}</span>
+                  <span class="font-mono compare__price">{{ price(product) }}</span>
+                </template>
               </td>
             </tr>
             <tr>
@@ -107,7 +110,17 @@
               <th scope="row"></th>
               <td v-for="product in products" :key="product.id">
                 <q-btn
-                  v-if="product.has_variants"
+                  v-if="onQuote(product)"
+                  outline
+                  no-caps
+                  color="primary"
+                  icon="ph:file-text"
+                  :label="$t('product.request_quote')"
+                  :to="getProductRoute(product)"
+                  data-testid="compare-quote"
+                />
+                <q-btn
+                  v-else-if="product.has_variants"
                   outline
                   no-caps
                   color="primary"
@@ -189,6 +202,14 @@ function valueOf(row: CompareRow, productId: string): string | null {
 }
 function isQuote(product: ProductPublic): boolean {
   return parseFloat(product.base_price) === 0;
+}
+/** Sold on quote only (lot C): no cart button, the product page takes the request. */
+function onQuote(product: ProductPublic): boolean {
+  return product.sale_mode === 'quote';
+}
+/** « À partir de »: a parent at its cheapest variant, or an indicative quote price. */
+function showsFrom(product: ProductPublic): boolean {
+  return !!product.has_variants || onQuote(product);
 }
 function price(product: ProductPublic): string {
   return currencyStore.format(parseFloat(product.base_price));
@@ -370,6 +391,12 @@ onMounted(load);
 
 .compare__price {
   font-weight: 600;
+}
+
+.compare__from {
+  margin-right: 4px;
+  color: var(--n-ink-3);
+  font-size: 12px;
 }
 
 @media (max-width: 599px) {

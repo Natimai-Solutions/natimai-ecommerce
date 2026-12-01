@@ -12,7 +12,7 @@
           <tr class="line">
             <td>{% if item.image_url %}<img class="thumb" src="{{ item.image_url }}" alt="">{% endif %}</td>
             <td>{{ item.name }}<br><span style="color:#666">× {{ item.quantity }}</span></td>
-            <td style="text-align:right">{{ item.line_total }} {{ currency }}</td>
+            <td style="text-align:right">{% if item.on_quote %}Sur devis{% else %}{{ item.line_total }} {{ currency }}{% endif %}</td>
           </tr>
           {% endfor %}
           <tr><td></td><td><strong>Total</strong></td><td style="text-align:right"><strong>{{ total_amount }} {{ currency }}</strong></td></tr>

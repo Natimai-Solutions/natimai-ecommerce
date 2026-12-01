@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import type { components } from '@app/api-types';
 
 import { accessToken } from '@/boot/api';
+import { accountKey } from '@/utils/accountKey';
 import {
   getHomepage,
   getHomepagePreview,
@@ -19,8 +20,9 @@ export { categoryTitle } from '@/utils/categories';
 
 type CategoryPublic = components['schemas']['CategoryPublic'];
 
-function currentAudience(): 'guest' | 'account' {
-  return accessToken.value ? 'account' : 'guest';
+/** `guest`, or the signed-in account (`account:<id>`, see `accountKey`). */
+function currentAudience(): string {
+  return accountKey(accessToken.value);
 }
 
 /**
@@ -52,7 +54,7 @@ export const useHomeStore = defineStore('home', () => {
    * a customer arriving signed in, or signing in / out on the page, gets
    * their own (sections of their audience, prices of their group).
    */
-  const pageFor = ref<'guest' | 'account'>('guest');
+  const pageFor = ref<string>('guest');
   /** Title and description typed in the admin (lot A4 / R11), else null. */
   const seo = ref<HomepageSeo | null>(null);
   /** The admin's preview (drafts, simulated date and audience): set in the
@@ -63,7 +65,7 @@ export const useHomeStore = defineStore('home', () => {
 
   function pageRequest(): Promise<HomepageContent> {
     if (preview.value) return getHomepagePreview(preview.value);
-    return currentAudience() === 'account' ? getPersonalHomepage() : getHomepage();
+    return currentAudience() === 'guest' ? getHomepage() : getPersonalHomepage();
   }
 
   function apply(page: HomepageContent): void {

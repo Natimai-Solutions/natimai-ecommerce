@@ -27,7 +27,7 @@ from app.features.cart.services.quote import QuoteIssueBody, QuoteLine, quoted_p
 from app.features.invoice.services.pdf import PdfRenderingUnavailableError
 from app.features.notification import mailer
 from app.features.notification.providers import NotificationResult
-from app.features.product.models.product import Product
+from app.features.product.models.product import PricingMode, Product
 from app.features.user.models.user import User
 
 
@@ -44,12 +44,17 @@ async def _seed(session: AsyncSession) -> SimpleNamespace:
         is_active=True,
         hashed_password="x",
     )
+    # Fixed prices: orderable as they stand (no weight or customs rate to
+    # compute), which issuing a quote now checks.
     laptop = Product(
         name="Station de travail",
         vendor_part_number="WS-1",
+        pricing_mode=PricingMode.FIXED,
         base_price=Decimal("150000"),
     )
-    screen = Product(name='Écran 27"', base_price=Decimal("45000"))
+    screen = Product(
+        name='Écran 27"', pricing_mode=PricingMode.FIXED, base_price=Decimal("45000")
+    )
     session.add_all([admin, buyer, laptop, screen])
     await session.flush()
     request = QuoteRequest(
@@ -139,7 +144,8 @@ async def test_issuing_freezes_the_quote_numbers_it_and_mails_the_pdf(
     issued = await issue_quote_request(seed.quote_id, body, db_session, seed.admin)
     assert issued.quote_number == "DEV-2026-00001"
     assert issued.status == QuoteRequestStatus.QUOTED.value
-    assert issued.valid_until == date.today() + timedelta(days=30)
+    # The shop setting `quote_validity_days` (15 by default).
+    assert issued.valid_until == date.today() + timedelta(days=15)
     snapshot = issued.quote_snapshot or {}
     assert (
         snapshot["subtotal_amount"] == "224000" and snapshot["total_amount"] == "229000"
@@ -183,7 +189,9 @@ async def test_the_customer_orders_the_quote_at_the_quoted_prices(
 ) -> None:
     seed = await _seed(db_session)
 
-    async def plain_product(session: Any, *, product_id: uuid.UUID) -> Product:
+    async def plain_product(
+        session: Any, *, product_id: uuid.UUID, **_: Any
+    ) -> Product:
         product = await session.get(Product, product_id)
         assert isinstance(product, Product)
         return product

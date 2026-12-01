@@ -44,7 +44,10 @@ REFRESH_KEY = "_refresh"
 PRODUCT_FIELDS: tuple[str, ...] = ("name", "description", "long_description")
 CATEGORY_FIELDS: tuple[str, ...] = ("display_name", "description")
 #: A brand sheet's translated text (lot BR).
-BRAND_FIELDS: tuple[str, ...] = ("description",)
+BRAND_FIELDS: tuple[str, ...] = ("description", "long_description")
+BRAND_HIGHLIGHT_FIELDS: tuple[str, ...] = ("label", "pitch")
+PACK_FIELDS: tuple[str, ...] = ("name", "summary", "description")
+PACK_ITEM_FIELDS: tuple[str, ...] = ("note",)
 CONTENT_PAGE_FIELDS: tuple[str, ...] = ("title", "body_html")
 HOMEPAGE_BLOCK_FIELDS: tuple[str, ...] = (
     "title",
@@ -179,8 +182,11 @@ def localize_all(items: Iterable[Any], fields: Sequence[str]) -> None:
 
 __all__ = [
     "BRAND_FIELDS",
+    "BRAND_HIGHLIGHT_FIELDS",
     "CATEGORY_FIELDS",
     "CONTENT_PAGE_FIELDS",
+    "PACK_FIELDS",
+    "PACK_ITEM_FIELDS",
     "HOMEPAGE_BLOCK_FIELDS",
     "PRODUCT_FIELDS",
     "REFRESH_KEY",

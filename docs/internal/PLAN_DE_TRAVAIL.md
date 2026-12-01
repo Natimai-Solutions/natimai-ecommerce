@@ -116,6 +116,8 @@ Tous les constats sont corrigés ou tranchés (décisions du 18/11/2026) : voir 
 
 ## 6. Catalogue, prix et fournisseurs
 
+- **Pages marque, devis et configurations** — [`CHANTIER_MARQUES_DEVIS.md`](CHANTIER_MARQUES_DEVIS.md) : tout est livré (30/11 et 01/12/2026, vérification et corrections comprises). Reste hors code (§7 du chantier) : marques, modèles, textes et accroches, conditions commerciales.
+- **Blog « Conseils »** — plan et décisions attendues : [`CHANTIER_BLOG.md`](CHANTIER_BLOG.md) (rien n'est livré). Lot 0 : nettoyage nh3 à l'enregistrement (S) et vrai 404 en rendu serveur (M, déjà au §7) ; lot 1 : publier des articles avec produits et configurations liés (M) ; lot 2 : devis depuis un article, aperçu (S + M) ; lot 3 : blocs marque, produit et accueil, RSS, entretien (M).
 - **Arrondi commercial** des prix calculés (à 10 / 100 F).
 - Prix par groupe saisissables sur les **variantes** (elles suivent aujourd'hui la remise du groupe) ; un prix saisi pour un groupe vaut pour tous les modes de transport d'un article importé — à affiner si besoin.
 - **Rafraîchissement stratifié des prix** : haute valeur / stock faible toutes les heures, ventre du catalogue chaque jour, longue traîne chaque semaine (tri par `last_supplier_sync` + score valeur / volatilité).

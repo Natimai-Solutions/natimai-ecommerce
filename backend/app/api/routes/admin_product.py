@@ -52,6 +52,8 @@ from app.features.product.models.product import (
     ProductCreate,
     ProductPublic,
     ProductUpdate,
+    QuotePriceHint,
+    SaleMode,
 )
 from app.features.product.models.product_group_price import ProductGroupPrice
 from app.features.product.models.product_link import (
@@ -655,6 +657,52 @@ async def set_group_prices(
     return [GroupPriceStored(price_group_id=k, price=v) for k, v in stored.items()]
 
 
+class ProductSaleModeRequest(BaseModel):
+    """Put products on quote, or back to direct sale (lot C)."""
+
+    product_ids: list[uuid.UUID] = Field(..., min_length=1, max_length=500)
+    sale_mode: SaleMode
+    #: Kept as it is when omitted.
+    quote_price_hint: QuotePriceHint | None = None
+
+
+@router.post("/sale-mode", response_model=ProductPublishResponse)
+async def admin_set_sale_mode(
+    session: SessionDep,
+    current_user: CurrentSuperUser,
+    payload: ProductSaleModeRequest,
+) -> ProductPublishResponse:
+    """Sell the selected products on quote only, or directly again."""
+    actor_id = current_user.id
+    wanted = list(dict.fromkeys(payload.product_ids))
+    rows = (
+        await session.exec(select(Product).where(col(Product.id).in_(wanted)))
+    ).all()
+    found = {row.id for row in rows}
+    for row in rows:
+        row.sale_mode = payload.sale_mode
+        if payload.quote_price_hint is not None:
+            row.quote_price_hint = payload.quote_price_hint
+        session.add(row)
+    # A variant whose price is now hidden must stop giving its parent the
+    # « à partir de » (and one shown again may give it back).
+    parent_ids = {row.parent_product_id for row in rows if row.parent_product_id}
+    for parent_id in parent_ids:
+        parent = await session.get(Product, parent_id)
+        if parent is not None:
+            await refresh_parent_from_variants(session, parent)
+    await session.commit()
+    logger.info(
+        "Admin %s set sale_mode=%s on %d products",
+        actor_id,
+        payload.sale_mode.value,
+        len(rows),
+    )
+    return ProductPublishResponse(
+        updated=len(rows), missing=[pid for pid in wanted if pid not in found]
+    )
+
+
 @router.post("/publish-drafts", response_model=PublishDraftsResponse)
 async def admin_publish_drafts(
     session: SessionDep,
@@ -764,10 +812,43 @@ async def admin_update_product(
     if updated.has_variants and "base_price" in changed:
         # The parent's price moved: the supplements follow (R9 / T6).
         await apply_price_extras(session, updated)
+        # Its « à partir de » is the roll-up of the variants at their new
+        # prices: the roll-up run by the update saw the old ones.
+        await refresh_parent_from_variants(session, updated)
         await session.commit()
         await session.refresh(updated)
+    if "is_service" in changed and updated.has_variants:
+        await _pass_service_to_variants(session, updated)
     await _refresh_parent_of(session, updated)
     return ProductPublic.model_validate(updated)
+
+
+async def _pass_service_to_variants(session: SessionDep, parent: Product) -> None:
+    """A parent switched to (or from) a service: its variants, the rows
+    actually sold, follow — they are copied the flag only when created, and a
+    variant left physical would be weighed, reserved, put on a departure and
+    on the supplier purchase order."""
+    flag = bool(parent.is_service)
+    variants = [
+        v
+        for v in await list_variants(session, parent.id, include_inactive=True)
+        if bool(v.is_service) != flag
+    ]
+    if not variants:
+        return
+    for variant in variants:
+        variant.is_service = flag
+        session.add(variant)
+    # The flush normalises each variant (fixed price, always orderable, no
+    # weight): price them on what they now are.
+    await session.flush()
+    context = await PricingContext.load(session)
+    await crud_product.refresh_cached_prices(
+        session, variants, context=context, reason="variant_service"
+    )
+    await refresh_parent_from_variants(session, parent)
+    await session.commit()
+    await session.refresh(parent)
 
 
 class SupplierAttachRequest(BaseModel):
@@ -955,6 +1036,7 @@ _INHERITED_FIELDS = (
     "category_id",
     "is_enriched",
     "published_without_enrichment",
+    "is_service",
 )
 
 

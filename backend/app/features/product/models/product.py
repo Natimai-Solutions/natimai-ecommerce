@@ -76,6 +76,31 @@ class AvailabilityMode(StrEnum):
     LOT = "lot"
 
 
+class SaleMode(StrEnum):
+    """How a product is sold (lot C of the brand and quote chantier).
+
+    * ``direct`` — added to the cart and ordered like any article;
+    * ``quote`` — only on quote: the storefront shows « Demander un devis »
+      instead of « Ajouter au panier »; the article reaches a cart only
+      through an accepted quote, at the quoted price.
+    """
+
+    DIRECT = "direct"
+    QUOTE = "quote"
+
+
+class QuotePriceHint(StrEnum):
+    """What the storefront shows of the price of a product sold on quote.
+
+    * ``from`` — « À partir de … F »: the usual computed price, without
+      commitment (the default: a price, even indicative, keeps the visitor);
+    * ``none`` — « Sur devis »: no price leaves the API.
+    """
+
+    FROM = "from"
+    NONE = "none"
+
+
 class SearchSort(StrEnum):
     """Order of the storefront search results."""
 
@@ -90,6 +115,12 @@ class ProductCondition(StrEnum):
 
     NEW = "new"
     REFURBISHED = "refurbished"
+
+
+def is_service_product(product: Any) -> bool:
+    """Whether ``product`` is a service article (``is_service``): nothing
+    ships. Read defensively: lightweight objects in tests have no column."""
+    return bool(getattr(product, "is_service", False))
 
 
 # Modes that accept an order the known stock does not cover.
@@ -169,6 +200,37 @@ class ProductBase(Base):
             "stock (must be covered and is reserved), on_demand (pre-order while "
             "the supplier shows stock, no reservation) or continuous (always "
             "orderable)"
+        ),
+    )
+    sale_mode: SaleMode = Field(
+        default=SaleMode.DIRECT,
+        sa_column=Column(
+            SAEnum(
+                SaleMode,
+                values_callable=lambda enum: [m.value for m in enum],
+                native_enum=False,
+                length=16,
+            ),
+            nullable=False,
+            server_default=SaleMode.DIRECT.value,
+            index=True,
+        ),
+        description="direct (cart) or quote (only through a quote request)",
+    )
+    quote_price_hint: QuotePriceHint = Field(
+        default=QuotePriceHint.FROM,
+        sa_column=Column(
+            SAEnum(
+                QuotePriceHint,
+                values_callable=lambda enum: [m.value for m in enum],
+                native_enum=False,
+                length=16,
+            ),
+            nullable=False,
+            server_default=QuotePriceHint.FROM.value,
+        ),
+        description=(
+            "Sold on quote: show the price as « from » (from) or not at all (none)"
         ),
     )
     condition: ProductCondition = Field(
@@ -277,6 +339,19 @@ class ProductBase(Base):
             "amount (reference currency) to the buyer once the order is paid "
             "(R8 / confort). The product is sold like any other (price, tax, "
             "availability « on_demand » since nothing ships)."
+        ),
+    )
+
+    is_service: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=sa_text("false")),
+        description=(
+            "A service (installation, configuration, on-site setup) sold like "
+            "an article: nothing ships. No stock nor supplier purchase, no "
+            "weight, no freight nor customs, never on a grouped departure; "
+            "fixed price (pricing_mode 'fixed'), always orderable "
+            "(availability 'continuous'). Invoiced like any line, with the "
+            "product's tax rate."
         ),
     )
 
@@ -555,6 +630,8 @@ class ProductUpdate(ProductBase, BaseUpdate):
     base_price: Decimal | None = None
     pricing_mode: PricingMode | None = None
     availability_mode: AvailabilityMode | None = None
+    sale_mode: SaleMode | None = None
+    quote_price_hint: QuotePriceHint | None = None
     condition: ProductCondition | None = None
     condition_grade: str | None = None
     battery_health_pct: int | None = None
@@ -570,6 +647,7 @@ class ProductUpdate(ProductBase, BaseUpdate):
     variant_options: dict[str, str] | None = None
     price_extra: Decimal | None = None
     gift_card_amount: Decimal | None = None
+    is_service: bool | None = None
     category_id: uuid.UUID | None = None
     supplier_quantity: Decimal | None = None
     supplier_price: Decimal | None = None
@@ -853,3 +931,22 @@ def _stamp_identity_key(_mapper: Any, _connection: Any, target: Product) -> None
 
 event.listen(Product, "before_insert", _stamp_identity_key)
 event.listen(Product, "before_update", _stamp_identity_key)
+
+
+def _normalize_service(_mapper: Any, _connection: Any, target: Product) -> None:
+    """A service article ships nothing (owner decision of 01/12/2026): its
+    price is the one the admin typed, it is always orderable, and it has no
+    weight nor dimensions the freight could read — on every write path."""
+    if not target.is_service:
+        return
+    target.pricing_mode = PricingMode.FIXED
+    target.availability_mode = AvailabilityMode.CONTINUOUS
+    target.gift_card_amount = None
+    target.weight = None
+    target.dimensions_length = None
+    target.dimensions_width = None
+    target.dimensions_height = None
+
+
+event.listen(Product, "before_insert", _normalize_service)
+event.listen(Product, "before_update", _normalize_service)

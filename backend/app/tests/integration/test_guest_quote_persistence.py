@@ -8,6 +8,7 @@ et un échec d'envoi les perdait définitivement — alors que l'endpoint répon
 
 from __future__ import annotations
 
+import uuid
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import cast
@@ -25,6 +26,7 @@ from app.features.cart.models.quote_request import (
     QuoteRequest,
     QuoteRequestStatus,
 )
+from app.features.product.models.product import PricingMode, Product
 
 
 def _request() -> Request:
@@ -34,7 +36,7 @@ def _request() -> Request:
     )
 
 
-def _payload() -> GuestQuoteRequestSubmit:
+def _payload(product_id: uuid.UUID | None = None) -> GuestQuoteRequestSubmit:
     return GuestQuoteRequestSubmit(
         customer_email="Visiteur@Example.PF",
         customer_name="Visiteur Anonyme",
@@ -44,10 +46,12 @@ def _payload() -> GuestQuoteRequestSubmit:
         currency="XPF",
         items=[
             GuestQuoteRequestItem(
+                product_id=product_id,
                 product_name="Station de travail",
                 quantity=10,
-                unit_price=Decimal("125000.00"),
-                line_total=Decimal("1250000.00"),
+                # What the browser claims: ignored, the server prices it.
+                unit_price=Decimal("1.00"),
+                line_total=Decimal("10.00"),
             )
         ],
     )
@@ -63,9 +67,18 @@ async def test_a_guest_request_is_persisted(
         return True
 
     monkeypatch.setattr(cart_routes, "_send_quote_support_email", _delivered)
+    station = Product(
+        name="Station de travail Z2",
+        pricing_mode=PricingMode.FIXED,
+        base_price=Decimal("125000"),
+    )
+    db_session.add(station)
+    await db_session.flush()
+    station_id = station.id
+    await db_session.commit()
 
     response = await cart_routes.create_guest_quote_request(
-        _payload(), _request(), db_session
+        _payload(station_id), _request(), db_session
     )
 
     assert response.email_delivered is True
@@ -102,8 +115,40 @@ async def test_a_guest_request_is_persisted(
 
     assert full_name == "Visiteur Anonyme"
     assert notes == "Devis pour un parc de 10 postes"
-    assert (snapshot or {})["subtotal_amount"] == "1250000.00"
-    assert (snapshot or {})["items"][0]["product_name"] == "Station de travail"
+    # Named and priced by the server, not by the browser.
+    line = (snapshot or {})["items"][0]
+    assert line["product_id"] == str(station_id)
+    assert line["product_name"] == "Station de travail Z2"
+    assert Decimal(line["unit_price"]) == Decimal("125000")
+    assert Decimal((snapshot or {})["subtotal_amount"]) == Decimal("1250000")
+
+
+@pytest.mark.asyncio
+async def test_a_guest_line_outside_the_catalogue_is_kept_unpriced(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A line without a catalogue article keeps its name for the team, at no
+    price: the browser's price is never trusted."""
+    monkeypatch.setattr(settings, "EMAIL_SUPPORT", "support@example.pf")
+
+    async def _delivered(**_: object) -> bool:
+        return True
+
+    monkeypatch.setattr(cart_routes, "_send_quote_support_email", _delivered)
+    await cart_routes.create_guest_quote_request(_payload(), _request(), db_session)
+
+    snapshot = (
+        await db_session.exec(
+            select(QuoteRequest.items_snapshot).where(
+                col(QuoteRequest.email) == "visiteur@example.pf"
+            )
+        )
+    ).one()
+    line = (snapshot or {})["items"][0]
+    assert line["product_id"] == "n/a"
+    assert line["product_name"] == "Station de travail"
+    assert Decimal(line["unit_price"]) == 0
+    assert Decimal((snapshot or {})["subtotal_amount"]) == 0
 
 
 @pytest.mark.asyncio

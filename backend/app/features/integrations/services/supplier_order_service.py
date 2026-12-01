@@ -144,7 +144,12 @@ async def lines_by_supplier(
     grouped: dict[str, list[PurchaseOrderLine]] = defaultdict(list)
     for order_line in await crud_order_line.get_by_order(session, order_id=order_id):
         product = await session.get(Product, order_line.product_id)
-        if product is None or not product.supplier_name or not product.supplier_sku:
+        if (
+            product is None
+            or product.is_service
+            or not product.supplier_name
+            or not product.supplier_sku
+        ):
             continue
         price = product.supplier_price
         grouped[product.supplier_name].append(

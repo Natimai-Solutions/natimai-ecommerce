@@ -25,6 +25,7 @@ from app.features.product.models.product import (
     ProductPublic,
     ProductsPublic,
     ProductUpdate,
+    SaleMode,
 )
 from app.features.product.services.publication import (
     content_ready_condition,
@@ -32,6 +33,7 @@ from app.features.product.services.publication import (
     publication_blockers,
     publication_conditions,
 )
+from app.features.product.services.sale_mode import quote_condition
 
 #: ``sort`` values of the admin listing (products without the figure last).
 ADMIN_SORTS: dict[str, Any] = {
@@ -128,6 +130,15 @@ class ProductRouter(
             status: str | None = None,
             search: str | None = None,
             sort: str | None = None,
+            sale_mode: Annotated[
+                SaleMode | None,
+                Query(
+                    description=(
+                        "Admin only: direct sale or sold on quote, as the "
+                        "storefront applies it (a variant follows its parent)"
+                    )
+                ),
+            ] = None,
             current_user: CurrentUser | None = Depends(get_current_user_optional),
         ) -> Any:
             await self._check_auth(session, "read", current_user)
@@ -157,6 +168,14 @@ class ProductRouter(
                     conditions.append(not_(content_ready_condition()))
                 elif status == "draft":
                     conditions.append(col(Product.is_draft).is_(True))
+                if sale_mode is not None:
+                    # The mode the storefront applies: a variant inherits
+                    # « on quote » from its parent, a parent whose active
+                    # variants are all on quote is on quote too.
+                    on_quote = quote_condition()
+                    conditions.append(
+                        on_quote if sale_mode is SaleMode.QUOTE else not_(on_quote)
+                    )
                 term = (search or "").strip()
                 if term:
                     pattern = f"%{term}%"

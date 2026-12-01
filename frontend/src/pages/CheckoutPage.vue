@@ -428,13 +428,26 @@
               <span>{{ $t('checkout.payment_fee') }}</span>
               <span class="font-mono">{{ formatMoney(quote.payment_fee_amount) }}</span>
             </div>
-            <div
-              v-if="quote.discount_code && hasFee(quote.discount_amount ?? '0')"
-              class="app-kv app-kv--credit"
-            >
+            <!-- Two rows: what the promo code takes off, what the configurations
+                 bought whole take off (each line goes to the larger). -->
+            <div v-if="quote.discount_code && hasFee(codeDiscountAmount)" class="app-kv app-kv--credit">
               <span>{{ $t('checkout.discount', { code: quote.discount_code }) }}</span>
               <span class="font-mono" data-testid="checkout-quote-discount"
-                >−{{ formatMoney(quote.discount_amount ?? '0') }}</span
+                >−{{ formatMoney(codeDiscountAmount) }}</span
+              >
+            </div>
+            <div
+              v-if="quote.packs?.length && hasFee(quote.pack_discount_amount ?? '0')"
+              class="app-kv app-kv--credit"
+            >
+              <span
+                >{{ $t('checkout.pack_discount')
+                }}<small class="checkout__packs" data-testid="checkout-packs">
+                  {{ quote.packs.map((p) => p.name).join(', ') }}</small
+                ></span
+              >
+              <span class="font-mono" data-testid="checkout-quote-pack-discount"
+                >−{{ formatMoney(quote.pack_discount_amount ?? '0') }}</span
               >
             </div>
             <div
@@ -557,7 +570,7 @@ import GuestAccountOffer from '@/components/GuestAccountOffer.vue';
 import GuestCheckoutForm from '@/components/GuestCheckoutForm.vue';
 import { useCurrencyStore } from '@/stores/currency';
 import { apiErrorCode, apiErrorMessage } from '@/utils/errors';
-import { orderMoney } from '@/utils/money';
+import { amountMinus, orderMoney } from '@/utils/money';
 import { useCartStore } from '@/stores/cart';
 import { useAuthStore } from '@/stores/auth';
 import { useDepartureStore } from '@/stores/departure';
@@ -645,6 +658,9 @@ const CART_LINE_ERRORS = new Set([
   'cart.stock.unavailable',
   'cart.product.not_found',
   'cart.product.not_purchasable',
+  // An article gone on quote since it was put in the cart: the cart page
+  // marks it and offers the quote request.
+  'cart.item.quote_only',
 ]);
 // Payment is tied to a user account (POST /payments/initiate requires auth).
 const isAuthenticated = computed(() => authStore.isAuthenticated);
@@ -770,12 +786,20 @@ function shippingOnlyAmount(q: CheckoutQuote): number {
 // la commande. Le code appliqué est celui que le dernier devis a accepté.
 const discountInput = ref('');
 const discountCode = ref<string | null>(null);
+// The promo code's part of the discount (the rest is the configurations').
+const codeDiscountAmount = computed(() =>
+  amountMinus(quote.value?.discount_amount, quote.value?.pack_discount_amount),
+);
 const appliedDiscountHint = computed(() => {
   const q = quote.value;
+  // A valid code the configuration discount beats on every line: not used.
+  if (q?.discount_notice_code === 'overridden_by_configuration') {
+    return t('checkout.discount_notice.overridden_by_configuration');
+  }
   if (!q?.discount_code) return undefined;
   return t('checkout.discount_hint', {
     label: q.discount_label ?? q.discount_code,
-    amount: formatMoney(q.discount_amount ?? '0'),
+    amount: formatMoney(codeDiscountAmount.value),
   });
 });
 

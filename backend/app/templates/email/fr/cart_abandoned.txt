@@ -2,7 +2,7 @@ Bonjour {{ full_name }},
 
 Vous avez laissé des articles dans votre panier :
 {% for item in items %}
-- {{ item.name }} × {{ item.quantity }} — {{ item.line_total }} {{ currency }}
+- {{ item.name }} × {{ item.quantity }} — {% if item.on_quote %}Sur devis{% else %}{{ item.line_total }} {{ currency }}{% endif %}
 {%- endfor %}
 
 Total : {{ total_amount }} {{ currency }}

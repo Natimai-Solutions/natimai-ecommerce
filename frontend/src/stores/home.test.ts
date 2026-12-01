@@ -66,4 +66,21 @@ describe('the homepage of whoever is signed in (R8, §12.1)', () => {
     await home.syncAudience();
     expect(home.sections[0]?.title).toBe('Coups de cœur');
   });
+
+  it('asks again when another account signs in without signing out', async () => {
+    const as = (sub: string) => `h.${btoa(JSON.stringify({ sub }))}.s`;
+    accessToken.value = as('user-1');
+    getPersonalHomepage.mockResolvedValueOnce(page('Pour les pros', '40500'));
+    const home = useHomeStore();
+    await home.load();
+    accessToken.value = as('user-1'); // refreshed: the same customer
+    await home.syncAudience();
+    expect(getPersonalHomepage).toHaveBeenCalledTimes(1);
+
+    accessToken.value = as('user-2');
+    getPersonalHomepage.mockResolvedValueOnce(page('Pour les particuliers', '45000'));
+    await home.syncAudience();
+    expect(getPersonalHomepage).toHaveBeenCalledTimes(2);
+    expect(home.sections[0]?.title).toBe('Pour les particuliers');
+  });
 });

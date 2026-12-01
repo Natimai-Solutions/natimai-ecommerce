@@ -21,6 +21,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.features.product.models.product import Product
+from app.features.product.services.sale_mode import effective_rules, hides_price
 from app.utils.money import reference_price
 
 ZERO = Decimal("0.00")
@@ -75,17 +76,39 @@ async def refresh_parent_from_variants(
 
     With ``variants_optional`` the parent is the base configuration, sold and
     priced as is: nothing is rolled up but ``has_variants``.
+
+    A variant whose price is hidden never gives the parent its price: the
+    « à partir de » would show it. Hidden = as the storefront applies it
+    (``sale_mode.effective_rules``): « Sur devis » on its own or through its
+    parent, or on quote with a price that cannot be computed. When no variant
+    is left to give a price and one of them hides its own, the parent's
+    figure is cleared (0, shown « Sur devis » by the storefront) rather than
+    kept: the old figure may be that hidden price.
+
+    With supplements, ``base_price`` stays the admin's reference: the
+    storefront shows ``sale_price_cached`` instead (:func:`public_from_price`).
     """
     variants = await list_variants(session, parent.id)
     parent.has_variants = bool(variants)
     if parent.variants_optional:
         session.add(parent)
         return parent
+    rules = await effective_rules(session, variants)
+    hidden = {v.id for v in variants if hides_price(rules[v.id])}
     priced = [
         v
         for v in variants
-        if v.sale_price_cached is not None and v.sale_price_cached > ZERO
+        if v.sale_price_cached is not None
+        and v.sale_price_cached > ZERO
+        and v.id not in hidden
     ]
+    if not priced and hidden:
+        parent.sale_price_cached = ZERO
+        if not any(v.price_extra is not None for v in variants):
+            parent.base_price = ZERO
+        parent.unit_cost_cached = None
+        parent.margin_cached = None
+        parent.margin_pct_cached = None
     if priced:
         cheapest = min(priced, key=lambda v: v.sale_price_cached or ZERO)
         parent.sale_price_cached = cheapest.sale_price_cached
@@ -100,6 +123,29 @@ async def refresh_parent_from_variants(
         parent.margin_pct_cached = cheapest.margin_pct_cached
     session.add(parent)
     return parent
+
+
+def rolls_up_variants(product: Any) -> bool:
+    """A parent never sold itself (variants not optional): what the
+    storefront shows of its price is the roll-up of its variants."""
+    return (
+        bool(getattr(product, "has_variants", False))
+        and not bool(getattr(product, "variants_optional", False))
+        and getattr(product, "parent_product_id", None) is None
+    )
+
+
+def public_from_price(product: Any) -> Decimal:
+    """The « à partir de » the storefront shows for a parent
+    (:func:`rolls_up_variants`): the roll-up of its variants whose price is
+    shown (``sale_price_cached``, :func:`refresh_parent_from_variants`), 0 —
+    « Sur devis » — when none gives one.
+
+    Never ``base_price``: with supplements (R9 / T6) it is the reference the
+    supplements add to, typed by the admin, and a variant whose price is
+    hidden with a supplement of 0 has that very price."""
+    cached = getattr(product, "sale_price_cached", None)
+    return Decimal(cached) if cached is not None and cached > 0 else ZERO
 
 
 def supplemented_price(parent: Product, price_extra: Decimal | None) -> Decimal | None:

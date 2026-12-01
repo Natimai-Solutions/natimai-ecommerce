@@ -37,14 +37,17 @@ export interface AvailabilityInput {
   stock_local?: string | number | null;
   /** Sellable stock at the supplier (longer delivery), variants included. */
   stock_supplier?: string | number | null;
+  /** A service (installation, configuration…): nothing ships, no stock. */
+  is_service?: boolean | null;
 }
 
 /**
  * Where the units come from: our warehouse (`local`), the supplier only
  * (`supplier`, longer delivery), bought to order (`order`), none (`none`).
- * `unknown` = in stock but the response does not say where.
+ * `unknown` = in stock but the response does not say where. `service` = a
+ * service article: no stock, no delivery delay.
  */
-export type StockSource = 'local' | 'supplier' | 'order' | 'none' | 'unknown';
+export type StockSource = 'local' | 'supplier' | 'order' | 'none' | 'unknown' | 'service';
 
 export interface Availability {
   /** Add-to-cart allowed. */
@@ -75,6 +78,18 @@ export function productAvailability(product: AvailabilityInput, t: Translate): A
   const local = toQuantity(product.stock_local);
   const supplier = toQuantity(product.stock_supplier);
   const split = { localQuantity: local ?? 0, supplierQuantity: supplier ?? 0 };
+
+  if (product.is_service) {
+    return {
+      orderable: true,
+      preorder: false,
+      quantity: 0,
+      label: t('availability.service'),
+      source: 'service',
+      ...split,
+      note: null,
+    };
+  }
 
   if (mode === 'continuous' || (mode === 'on_demand' && inStock)) {
     return {

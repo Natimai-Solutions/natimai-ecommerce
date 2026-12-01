@@ -30,6 +30,9 @@ const PAGE_SIZE = 25;
 
 export type ActiveFilter = 'all' | 'active' | 'enriched' | 'hidden' | 'inactive' | 'draft';
 
+/** Filtre par mode de vente (lot C) : le mode propre du produit. */
+export type SaleModeFilter = 'all' | 'direct' | 'quote';
+
 /** Tri serveur de la liste (vide = plus récents d'abord). */
 export type ProductSort =
   | ''
@@ -69,6 +72,7 @@ export const useProductsStore = defineStore('products', () => {
   const search = ref('');
   const activeFilter = ref<ActiveFilter>('all');
   const sort = ref<ProductSort>('');
+  const saleModeFilter = ref<SaleModeFilter>('all');
   const page = ref(1);
 
   async function fetchPage() {
@@ -84,6 +88,7 @@ export const useProductsStore = defineStore('products', () => {
           ...(activeFilter.value !== 'all' ? { status: activeFilter.value } : {}),
           ...(term ? { search: term } : {}),
           ...(sort.value ? { sort: sort.value } : {}),
+          ...(saleModeFilter.value !== 'all' ? { sale_mode: saleModeFilter.value } : {}),
         },
       });
       const list = (data.data ?? []) as ProductPublic[];
@@ -151,6 +156,16 @@ export const useProductsStore = defineStore('products', () => {
     return data.updated;
   }
 
+  /** Sell products on quote only, or directly again (lot C). */
+  async function setSaleMode(ids: string[], saleMode: 'direct' | 'quote'): Promise<number> {
+    const { data } = await api.post<{ updated: number; missing: string[] }>(
+      '/admin/products/sale-mode',
+      { product_ids: ids, sale_mode: saleMode },
+    );
+    await fetchPage();
+    return data.updated;
+  }
+
   /**
    * Release one field lock. The admin value stays until the next supplier sync
    * or Icecat enrichment brings the supplier value back — nothing is restored
@@ -186,10 +201,12 @@ export const useProductsStore = defineStore('products', () => {
     search?: string;
     activeFilter?: ActiveFilter;
     sort?: ProductSort;
+    saleMode?: SaleModeFilter;
   }) {
     if (next.search !== undefined) search.value = next.search;
     if (next.activeFilter !== undefined) activeFilter.value = next.activeFilter;
     if (next.sort !== undefined) sort.value = next.sort;
+    if (next.saleMode !== undefined) saleModeFilter.value = next.saleMode;
     page.value = 1;
     void fetchPage();
   }
@@ -204,6 +221,7 @@ export const useProductsStore = defineStore('products', () => {
     search,
     activeFilter,
     sort,
+    saleModeFilter,
     page,
     pageSize: PAGE_SIZE,
     fetchPage,
@@ -212,6 +230,7 @@ export const useProductsStore = defineStore('products', () => {
     createProduct,
     updateProduct,
     publishProducts,
+    setSaleMode,
     releaseOverride,
     publishDrafts,
     priceHistory,

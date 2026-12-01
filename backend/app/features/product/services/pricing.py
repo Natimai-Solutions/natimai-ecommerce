@@ -332,7 +332,11 @@ def resolve_pricing_mode(product: Product) -> PricingMode:
 
     Read defensively (tests and admin previews hand in lightweight objects):
     an unknown or missing value is the import mode, never a cheaper one.
+    A service article is always ``fixed``: it crosses no border and carries
+    no freight.
     """
+    if getattr(product, "is_service", False):
+        return PricingMode.FIXED
     raw = getattr(product, "pricing_mode", None)
     if isinstance(raw, PricingMode):
         return raw

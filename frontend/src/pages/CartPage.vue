@@ -40,7 +40,12 @@
 
     <div v-else class="cart__layout">
       <ul class="cart__lines">
-        <li v-for="entry in cartStore.detailedItems" :key="entry.item.id" class="cart-line">
+        <li
+          v-for="entry in cartStore.detailedItems"
+          :key="entry.item.id"
+          class="cart-line"
+          :class="{ 'cart-line--unavailable': !!cartStore.unavailableCode(entry.item.product_id) }"
+        >
           <router-link
             v-if="entry.product"
             :to="getProductRoute(entry.product)"
@@ -76,8 +81,23 @@
               <template v-if="entry.product?.vendor_part_number">
                 {{ entry.product.vendor_part_number }} ·
               </template>
-              {{ $t('cart.per_unit', { price: moneyLabel(entry.item.unit_price) }) }}
+              <template v-if="cartStore.unavailableCode(entry.item.product_id)">
+                {{ $t('cart.line_on_quote') }}
+              </template>
+              <template v-else>
+                {{ $t('cart.per_unit', { price: moneyLabel(entry.item.unit_price) }) }}
+              </template>
             </span>
+            <!-- Gone on quote since it was added: kept, not orderable (the
+                 server says so on its cart; the quote request takes it). -->
+            <p
+              v-if="cartStore.unavailableCode(entry.item.product_id)"
+              class="cart-line__unavailable"
+              data-testid="cart-line-unavailable"
+            >
+              <q-icon name="ph:file-text" size="16px" />
+              {{ $t('cart.line_quote_only') }}
+            </p>
 
             <div class="cart-line__controls">
               <div
@@ -118,7 +138,11 @@
             </div>
           </div>
 
-          <span class="cart-line__total font-mono">{{ moneyLabel(entry.item.line_total) }}</span>
+          <span class="cart-line__total font-mono">{{
+            cartStore.unavailableCode(entry.item.product_id)
+              ? $t('cart.line_on_quote')
+              : moneyLabel(entry.item.line_total)
+          }}</span>
         </li>
       </ul>
 
@@ -131,6 +155,17 @@
         <div class="cart__row cart__row--total">
           <span>{{ $t('cart.subtotal') }}</span>
           <span class="font-mono">{{ moneyNumberLabel(cartStore.totalAmount) }}</span>
+        </div>
+        <div
+          v-for="pack in packDiscounts"
+          :key="pack.pack_id"
+          class="cart__row cart__row--credit"
+          data-testid="cart-pack-discount"
+        >
+          <span>{{
+            $t('cart.pack_discount', { name: pack.name, n: pack.times }, pack.times)
+          }}</span>
+          <span class="font-mono">−{{ moneyNumberLabel(Number(pack.amount)) }}</span>
         </div>
         <!-- Imported articles are priced freight included, on one import
              mode: the customer chooses it here, for the whole cart. -->
@@ -156,13 +191,20 @@
         </p>
         <ShippingEstimate />
 
+        <p
+          v-if="cartStore.hasUnavailable"
+          class="cart__blocked"
+          data-testid="cart-checkout-blocked"
+        >
+          {{ $t('cart.checkout_quote_only') }}
+        </p>
         <q-btn
           unelevated
           data-testid="cart-checkout"
           color="primary"
           :label="$t('cart.checkout')"
           class="cart__checkout"
-          :disable="cartStore.items.length === 0 || cartStore.mutating"
+          :disable="cartStore.items.length === 0 || cartStore.mutating || cartStore.hasUnavailable"
           @click="goToCheckout"
         />
         <q-btn
@@ -229,6 +271,7 @@ import ShippingEstimate from '@/components/ShippingEstimate.vue';
 import { getRelatedToProducts } from '@/api/products';
 import { listImportModes, type ImportMode } from '@/api/cart';
 import QuoteRequestDialog from '@/components/QuoteRequestDialog.vue';
+import { checkCartPacks, type PackCartCheck } from '@/api/packs';
 import { useShopModulesStore } from '@/stores/shopModules';
 import type { components } from '@app/api-types';
 import { getProductRoute } from '@/utils/productRoute';
@@ -237,6 +280,35 @@ const { t } = useI18n();
 const cartStore = useCartStore();
 const shopModules = useShopModulesStore();
 const quoteDialog = ref(false);
+
+// Configurations held whole (lot D2): their discount, estimated by the
+// server from the cart's lines; the checkout bills the real one.
+const packDiscounts = ref<PackCartCheck['packs']>([]);
+let packTimer: ReturnType<typeof setTimeout> | null = null;
+watch(
+  () => cartStore.items.map((item) => `${item.product_id}:${item.quantity}`).join('|'),
+  () => {
+    if (packTimer) clearTimeout(packTimer);
+    packTimer = setTimeout(() => void refreshPackDiscounts(), 300);
+  },
+  { immediate: true },
+);
+async function refreshPackDiscounts() {
+  const items = cartStore.items.map((item) => ({
+    product_id: item.product_id,
+    quantity: item.quantity,
+    import_service_level: item.import_service_level ?? null,
+  }));
+  if (!items.length || import.meta.env.QUASAR_SERVER) {
+    packDiscounts.value = [];
+    return;
+  }
+  try {
+    packDiscounts.value = (await checkCartPacks(items)).packs;
+  } catch {
+    packDiscounts.value = []; // an estimate: the cart stands without it
+  }
+}
 const currencyStore = useCurrencyStore();
 const router = useRouter();
 
@@ -349,6 +421,25 @@ usePageMeta(() => ({ title: t('cart.title'), noindex: true }));
 </script>
 
 <style scoped lang="scss">
+.cart-line__unavailable {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--n-warn);
+  font-size: 14px;
+}
+
+.cart-line--unavailable .cart-line__media {
+  opacity: 0.6;
+}
+
+.cart__blocked {
+  margin: 16px 0 0;
+  color: var(--n-warn);
+  font-size: 14px;
+}
+
 .cart__quote {
   width: 100%;
   margin-top: 8px;
@@ -538,6 +629,10 @@ usePageMeta(() => ({ title: t('cart.title'), noindex: true }));
   align-items: baseline;
   font-size: 14px;
   color: var(--n-ink-2);
+
+  &--credit {
+    color: var(--n-ok);
+  }
 
   &--total {
     padding-top: 12px;

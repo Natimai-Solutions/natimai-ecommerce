@@ -47,8 +47,9 @@ from app.features.payment.models.payment_webhook_event import PaymentWebhookEven
 from app.features.payment.models.refund import Refund
 from app.features.payment.models.store_credit import StoreCreditEntry
 from app.features.place.models import Place, PlacePostalCode
-from app.features.product.models.brand import Brand, BrandAlias
+from app.features.product.models.brand import Brand, BrandAlias, BrandHighlight
 from app.features.product.models.category import Category
+from app.features.product.models.pack import Pack, PackItem
 from app.features.product.models.price_group import PriceGroup
 from app.features.product.models.price_history import ProductPriceEntry
 from app.features.product.models.product import Product
@@ -85,6 +86,9 @@ from app.features.user.models.wishlist import Wishlist, WishlistItem
 __all__ = [
     "HomepageSeo",
     "BrandAlias",
+    "BrandHighlight",
+    "Pack",
+    "PackItem",
     "CannedReply",
     "Conversation",
     "ConversationAttachment",

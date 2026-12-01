@@ -9,6 +9,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from fastapi import Response
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -134,7 +135,9 @@ async def test_spellings_link_merge_and_search(db_session: AsyncSession) -> None
     page = await brand_pages.get_brand_page(
         "hp",
         _Request(),  # type: ignore[arg-type]
+        Response(),
         db_session,
+        None,
     )
     assert page.name == "HP"
     logitech = (
@@ -144,7 +147,9 @@ async def test_spellings_link_merge_and_search(db_session: AsyncSession) -> None
         await brand_pages.get_brand_page(
             logitech.slug or "",
             _Request(),  # type: ignore[arg-type]
+            Response(),
             db_session,
+            None,
         )
     assert hidden.value.status_code == 404
 
@@ -360,7 +365,13 @@ async def test_brand_page_language_sitemap_and_product_link(
     await db_session.commit()
 
     monkeypatch.setattr(brand_pages, "request_locale", lambda: "en")
-    page = await brand_pages.get_brand_page("hp", _Request(), db_session)  # type: ignore[arg-type]
+    page = await brand_pages.get_brand_page(
+        "hp",
+        _Request(),  # type: ignore[arg-type]
+        Response(),
+        db_session,
+        None,
+    )
     assert page.description == "Computers and printers."
     # Only validated, shown brands with products go to the sitemap.
     assert [e.slug for e in await brand_pages.brand_sitemap(db_session)] == ["hp"]

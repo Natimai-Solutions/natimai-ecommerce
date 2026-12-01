@@ -470,12 +470,30 @@
               <span>{{ $t('order.payment_fee') }}</span>
               <span class="font-mono">{{ formatMoney(order.payment_fee_amount) }}</span>
             </div>
+            <!-- Two rows: the promo code's part, the configurations' part. -->
             <div v-if="order.discount_code" class="app-kv app-kv--credit">
               <span
                 >{{ $t('order.discount') }}
                 <span class="font-mono">{{ order.discount_code }}</span></span
               >
-              <span class="font-mono">-{{ formatMoney(order.discount_amount ?? 0) }}</span>
+              <span class="font-mono"
+                >-{{
+                  formatMoney(
+                    Math.max((order.discount_amount ?? 0) - (order.pack_discount_amount ?? 0), 0),
+                  )
+                }}</span
+              >
+            </div>
+            <div v-if="(order.pack_discount_amount ?? 0) > 0" class="app-kv app-kv--credit">
+              <span
+                >{{ $t('order.pack_discount') }}
+                <small v-if="order.pack_discounts?.length">{{
+                  order.pack_discounts
+                    .map((p) => (p.times > 1 ? `${p.name} × ${p.times}` : p.name))
+                    .join(', ')
+                }}</small></span
+              >
+              <span class="font-mono">-{{ formatMoney(order.pack_discount_amount ?? 0) }}</span>
             </div>
             <div v-if="order.deposit_fee_amount > 0" class="app-kv">
               <span>{{ $t('order.deposit_fee') }}</span>
@@ -745,8 +763,7 @@
               {{ $t('order.current_balance') }}
               <span class="font-mono">{{
                 storeCredit ? formatMoney(Number(storeCredit.balance)) : '—'
-              }}</span
-              >{{ $t('order.negative') }}
+              }}</span>{{ $t('order.negative') }}
             </p>
           </q-card-section>
           <q-form @submit.prevent="submitCredit">
@@ -855,8 +872,7 @@
               {{ $t('order.payment_amount') }}
               <span class="font-mono">{{
                 refundTarget ? formatMoney(refundTarget.amount) : ''
-              }}</span
-              >{{ $t('order.refund_hint') }}
+              }}</span>{{ $t('order.refund_hint') }}
             </p>
           </q-card-section>
           <q-form @submit.prevent="submitRefund">
@@ -1068,8 +1084,7 @@ const access = useAccessStore();
 // Unknown rights (not read yet) count as closed.
 /** The accountant (rôles fins, §4) collects, captures and refunds. */
 const canCollect = computed(
-  () =>
-    !!access.me && (access.me.is_superuser === true || access.me.staff_role === 'accountant'),
+  () => !!access.me && (access.me.is_superuser === true || access.me.staff_role === 'accountant'),
 );
 const canManage = computed(
   () => !!access.me && (!access.me.staff_role || access.me.is_superuser === true),
