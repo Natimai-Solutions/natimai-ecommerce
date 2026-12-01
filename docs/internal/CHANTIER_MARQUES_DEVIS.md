@@ -546,17 +546,13 @@ d'un article sur devis sans prix.
 - ~~Déclinaison comme composant d'une configuration~~ : décidé et livré le
   01/12/2026 (visible si son parent l'est et qu'elle est active et
   publiable ; lien vers la fiche du parent avec `?variante=`).
-- Un parent dont les déclinaisons ont des suppléments garde le prix de base
-  saisi : une déclinaison masquée à supplément nul a ce même prix (cas
-  antérieur, marginal).
-- Admin *Produits* : le filtre « sur devis » ne liste pas les déclinaisons
-  qui héritent du mode de leur parent.
-- Modules *Devis* et *Messagerie* éteints : « Nous contacter » renvoie à
-  l'adresse de contact de la boutique ; sans adresse renseignée, aucun bouton.
-- Les cartes de configuration (page marque, fiche produit) n'affichent pas
-  le délai, seule la page configuration le montre.
-- Page marque : passer d'un compte à un autre sans déconnexion ne recharge
-  pas les prix (comme l'accueil).
+- ~~Prix d'un parent à suppléments, filtre admin « sur devis » des
+  déclinaisons héritées, « Nous contacter » sans adresse, délai sur les cartes
+  de configuration, changement de compte sans déconnexion~~ : livrés le
+  01/12/2026 (relus, 5 constats corrigés). Le contact de repli est l'e-mail
+  puis le téléphone de contact ; la mise en route admin signale l'absence des
+  deux quand des articles sont sur devis et les modules *Devis* et
+  *Messagerie* éteints.
 - Factures en français seulement (existant) : les noms de configuration y
   sont en français.
 - Hors code (§7) : marques, modèles, textes et accroches, conditions

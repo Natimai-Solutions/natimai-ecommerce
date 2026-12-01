@@ -232,6 +232,20 @@ takes a tag as its `ref`.
     visibility filter runs before the limit). Admin: component search
     `GET /admin/packs/products`, variants labelled « Parent — 8 Go
     (déclinaison) ». The `pack.item_is_variant` code is removed.
+  - Last items of the chantier: a parent with variants shows as « from »
+    price the cheapest variant whose price is shown (« Sur devis » when
+    none), never its typed base price — on the product page, lists, shipping
+    modes (one « from » price only when variants carry supplements, the
+    promotion's struck price kept) and offers; supplements are hidden while a
+    sibling hides its price; changing a supplemented parent's price refreshes
+    its « from » price. Admin *Produits*: the sale-mode filter follows the
+    mode the storefront applies (inherited variants included). With the
+    Quotes and Messaging modules off, « Nous contacter » falls back to the
+    shop's contact e-mail, then its phone (« Nous appeler au … »); the setup
+    checklist warns when articles on quote or published configurations have
+    no contact channel. Configuration cards and « Fait partie de » show the
+    estimated delay. The brand page and the homepage reload the customer's
+    prices when another account signs in without signing out.
 - Two more back-office roles (`users.staff_role`, grid validated on
   19/11/2026): « Préparateur » (orders read-only, shipping and transport,
   grouped departures — supplier summary without costs —, inventory,
