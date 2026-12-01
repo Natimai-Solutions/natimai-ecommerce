@@ -5,18 +5,56 @@ import { extractApiError } from '@/api/errors';
 import { uploadMedia, type MediaAsset, type MediaKind } from '@/api/media';
 import {
   altForUpload,
+  checkImageFile,
   dragHasFiles,
   imageFilesOf,
   planUploads,
   progressRatio,
   queueSummary,
   type FileProblem,
+  type ImageSize,
   type UploadItem,
 } from '@/utils/mediaUpload';
 
 /**
+ * The pixel dimensions of an image file, read by the browser (an `Image` on an
+ * object URL, released afterwards), or null when it cannot read them: the
+ * file is then left to the server, which stays the judge.
+ */
+export function readImageSize(file: Blob): Promise<ImageSize | null> {
+  if (typeof Image === 'undefined' || typeof URL?.createObjectURL !== 'function') {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    let url: string;
+    try {
+      url = URL.createObjectURL(file);
+    } catch {
+      resolve(null);
+      return;
+    }
+    const image = new Image();
+    const finish = (size: ImageSize | null) => {
+      image.onload = null;
+      image.onerror = null;
+      URL.revokeObjectURL(url);
+      resolve(size);
+    };
+    image.onload = () =>
+      finish(
+        image.naturalWidth > 0 && image.naturalHeight > 0
+          ? { width: image.naturalWidth, height: image.naturalHeight }
+          : null,
+      );
+    image.onerror = () => finish(null);
+    image.src = url;
+  });
+}
+
+/**
  * The upload queue of a drop, a paste or a multiple file input (01/12/2026):
- * files are checked (type, size, room left) before anything is sent, then
+ * files are checked (type, size, pixel count, room left) before anything is
+ * sent, then
  * uploaded one after the other with their progress. `announcement` is the
  * text of an `aria-live` region, so a screen reader follows the upload.
  */
@@ -55,9 +93,20 @@ export function useMediaUpload(kind: Ref<MediaKind> | (() => MediaKind)) {
   ): Promise<MediaAsset[]> {
     if (!files.length || busy.value) return [];
     altSent.value = false;
+    busy.value = true;
+    let sizes: (ImageSize | null)[];
+    try {
+      // Only the files that pass the cheap checks are decoded for their size.
+      sizes = await Promise.all(
+        files.map((file) => (checkImageFile(file) ? Promise.resolve(null) : readImageSize(file))),
+      );
+    } finally {
+      busy.value = false;
+    }
     const plan = planUploads(files, {
       ...(options.room !== undefined ? { room: options.room } : {}),
       firstId: nextId,
+      sizes,
     });
     nextId += plan.items.length;
     items.value = plan.items;

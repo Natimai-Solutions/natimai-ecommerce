@@ -1922,6 +1922,8 @@ const fr = {
     file_empty: '{name} : fichier vide.',
     file_no_room: '{name} : non envoyée, plus de place pour une image ici.',
     file_too_large: '{name} : {size} Mo, au-delà des {max} Mo autorisés.',
+    file_too_many_pixels:
+      '{name} : {width} × {height} pixels, au-delà des {max} millions de pixels autorisés.',
     load_failed: 'Chargement de la médiathèque impossible.',
     new: 'Nouvelle image (JPEG, PNG, WebP, 8 Mo max)',
     none: 'Aucune image',

@@ -194,12 +194,13 @@ import { computed, nextTick, ref, watch } from 'vue';
 import AppNotice from '@app/ui/AppNotice.vue';
 import MediaUploadQueue from '@/components/MediaUploadQueue.vue';
 import {
+  readImageSize,
   useFileDrop,
   useMediaUpload,
   usePasteImages,
   useWindowDropGuard,
 } from '@/composables/useMediaUpload';
-import { MEDIA_ACCEPT } from '@/utils/mediaUpload';
+import { checkImageFile, MEDIA_ACCEPT } from '@/utils/mediaUpload';
 import { extractApiError } from '@/api/errors';
 import { useConfirm } from '@/composables/useConfirm';
 import { formatForKind, imageFormatLabelKey, type ImageFormatKey } from '@/utils/imageFormats';
@@ -291,6 +292,12 @@ async function upload() {
   uploading.value = true;
   error.value = null;
   try {
+    // Same checks as a drop (type, weight, pixel count); the server stays the judge.
+    const problem = checkImageFile(file.value, undefined, await readImageSize(file.value));
+    if (problem) {
+      error.value = t(problem.key, problem.params);
+      return;
+    }
     const asset = await uploadMedia(file.value, props.kind, alt.value.trim() || null);
     file.value = null;
     alt.value = '';

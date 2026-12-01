@@ -1923,6 +1923,8 @@ const en: MessageSchema = {
     file_empty: '{name}: empty file.',
     file_no_room: '{name}: not sent, there is no room left for an image here.',
     file_too_large: '{name}: {size} MB, more than the {max} MB allowed.',
+    file_too_many_pixels:
+      '{name}: {width} × {height} pixels, more than the {max} million pixels allowed.',
     load_failed: 'Could not load the media library.',
     new: 'New image (JPEG, PNG, WebP, 8 MB max)',
     none: 'No images',

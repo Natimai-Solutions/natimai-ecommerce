@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   altForUpload,
   checkImageFile,
+  checkImagePixels,
   dragHasFiles,
   imageFilesOf,
   imageTypeOf,
   lastUploadedId,
+  MEDIA_MAX_PIXELS,
   MEDIA_MAX_UPLOAD_BYTES,
   megabytes,
   planUploads,
@@ -57,7 +59,62 @@ describe('checkImageFile', () => {
   });
 });
 
+describe('checkImagePixels', () => {
+  it('mirrors the API cap of 40 million pixels', () => {
+    expect(MEDIA_MAX_PIXELS).toBe(40_000_000);
+  });
+
+  it('accepts an image up to the cap, refuses one beyond with its dimensions', () => {
+    expect(checkImagePixels('a.jpg', { width: 8000, height: 5000 })).toBeNull();
+    expect(checkImagePixels('big.jpg', { width: 8001, height: 5000 })).toEqual({
+      key: 'media.file_too_many_pixels',
+      params: { name: 'big.jpg', width: 8001, height: 5000, max: 40 },
+    });
+    expect(checkImagePixels('a.png', { width: 2000, height: 1000 }, 1_500_000)?.params['max']).toBe(
+      1.5,
+    );
+  });
+
+  it('leaves an image whose dimensions are unknown to the server', () => {
+    expect(checkImagePixels('a.jpg', null)).toBeNull();
+    expect(checkImagePixels('a.jpg', undefined)).toBeNull();
+    expect(checkImagePixels('a.jpg', { width: 0, height: 0 })).toBeNull();
+    expect(checkImagePixels('a.jpg', { width: Number.NaN, height: 10 })).toBeNull();
+  });
+
+  it('is applied by checkImageFile after the type and weight', () => {
+    const huge = { width: 10_000, height: 10_000 };
+    expect(checkImageFile(file('a.jpg', 'image/jpeg'), undefined, huge)?.key).toBe(
+      'media.file_too_many_pixels',
+    );
+    expect(checkImageFile(file('a.gif', 'image/gif'), undefined, huge)?.key).toBe(
+      'media.file_bad_type',
+    );
+    expect(checkImageFile(file('a.jpg', 'image/jpeg', 9 * MB), undefined, huge)?.key).toBe(
+      'media.file_too_large',
+    );
+  });
+});
+
 describe('planUploads', () => {
+  it('refuses a file over the pixel cap and keeps its room for the next one', () => {
+    const files = [
+      file('huge.jpg', 'image/jpeg'),
+      file('unknown.png', 'image/png'),
+      file('ok.webp', 'image/webp'),
+    ];
+    const { items, accepted } = planUploads(files, {
+      room: 2,
+      sizes: [{ width: 9000, height: 9000 }, null, { width: 1200, height: 800 }],
+    });
+    expect(items.map((i) => [i.name, i.status, i.problem?.key])).toEqual([
+      ['huge.jpg', 'refused', 'media.file_too_many_pixels'],
+      ['unknown.png', 'waiting', undefined],
+      ['ok.webp', 'waiting', undefined],
+    ]);
+    expect(accepted.map((a) => a.file.name)).toEqual(['unknown.png', 'ok.webp']);
+  });
+
   it('queues the valid files and refuses the others in order', () => {
     const files = [
       file('a.jpg', 'image/jpeg'),

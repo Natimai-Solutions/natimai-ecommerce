@@ -572,35 +572,41 @@
                     </div>
                   </q-item-section>
                   <q-item-section v-if="form.kind === 'categories'" side>
-                    <div class="row items-center no-wrap q-gutter-xs">
-                      <img
-                        v-if="entry.image_url"
-                        :src="entry.image_url"
-                        alt=""
-                        class="homepage-item-image"
-                      />
-                      <q-btn
-                        flat
-                        dense
-                        no-caps
-                        icon="ph:image"
-                        :label="
-                          entry.media_id
-                            ? $t('homepage.item_image_change')
-                            : $t('homepage.item_image')
-                        "
-                        @click="pickItemImage(index)"
-                      />
-                      <q-btn
-                        v-if="entry.media_id"
-                        flat
-                        round
-                        dense
-                        icon="ph:x"
-                        :aria-label="$t('homepage.remove_image')"
-                        @click="((entry.media_id = null), (entry.image_url = null))"
-                      />
-                    </div>
+                    <ImageDropTarget
+                      kind="homepage"
+                      :label="`${$t('homepage.item_image')} — ${entry.name}`"
+                      @uploaded="(uploaded) => onItemImageDropped(entry.id, uploaded)"
+                    >
+                      <div class="row items-center no-wrap q-gutter-xs">
+                        <img
+                          v-if="entry.image_url"
+                          :src="entry.image_url"
+                          alt=""
+                          class="homepage-item-image"
+                        />
+                        <q-btn
+                          flat
+                          dense
+                          no-caps
+                          icon="ph:image"
+                          :label="
+                            entry.media_id
+                              ? $t('homepage.item_image_change')
+                              : $t('homepage.item_image')
+                          "
+                          @click="pickItemImage(index)"
+                        />
+                        <q-btn
+                          v-if="entry.media_id"
+                          flat
+                          round
+                          dense
+                          icon="ph:x"
+                          :aria-label="$t('homepage.remove_image')"
+                          @click="((entry.media_id = null), (entry.image_url = null))"
+                        />
+                      </div>
+                    </ImageDropTarget>
                   </q-item-section>
                   <q-item-section side>
                     <div class="row no-wrap">
@@ -1463,6 +1469,18 @@ function onPick(asset: MediaAsset) {
 function onImageDropped(assets: MediaAsset[]) {
   const asset = assets[assets.length - 1];
   if (asset) onPick(asset);
+}
+
+/**
+ * A featured category's image dropped on its line, uploaded without the
+ * library; found again by id, the lines may have moved during the upload.
+ */
+function onItemImageDropped(id: string, uploaded: MediaAsset[]) {
+  const asset = uploaded[uploaded.length - 1];
+  const entry = form.items.find((item) => item.id === id);
+  if (!asset || !entry) return;
+  entry.media_id = asset.id;
+  entry.image_url = asset.variants?.[0]?.url ?? asset.url;
 }
 
 function clearImage() {
