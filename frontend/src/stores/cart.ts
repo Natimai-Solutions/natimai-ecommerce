@@ -29,6 +29,11 @@ type LocalCartItem = {
   line_total: string;
   /** Import mode the unit price is computed on (null: the default one). */
   import_service_level?: string | null;
+  /**
+   * Installed from an accepted quote (« Commander » on a quote), at its
+   * quoted price: an article sold on quote is then orderable on this line.
+   */
+  from_quote?: boolean;
 };
 
 type LocalCart = {
@@ -75,6 +80,10 @@ export const useCartStore = defineStore('cart', () => {
   function unavailableCode(productId: string): string | null {
     const fromServer = serverUnavailable.value[productId];
     if (fromServer) return fromServer;
+    // A line of an accepted quote is ordered through the quote, at its price.
+    if (cart.value.items.some((item) => item.product_id === productId && item.from_quote)) {
+      return null;
+    }
     // The product as the server last described it: sold on quote now.
     return productsById.value[productId]?.sale_mode === 'quote' ? QUOTE_ONLY_CODE : null;
   }
@@ -247,13 +256,21 @@ export const useCartStore = defineStore('cart', () => {
     }
   }
 
-  function adoptServerCart(detail: CartDetailPublic) {
+  /**
+   * `fromQuote`: the cart an accepted quote installed (« Commander » on a
+   * quote) — its lines are ordered through the quote, at the quoted prices.
+   * A line already from a quote stays so while the server does not mark it.
+   */
+  function adoptServerCart(detail: CartDetailPublic, options: { fromQuote?: boolean } = {}) {
     // The server's cart wins: a mirror still pending would overwrite it.
     if (mirrorTimer !== null) {
       clearTimeout(mirrorTimer);
       mirrorTimer = null;
     }
     noteServerCart(detail);
+    const quoted = new Set(
+      cart.value.items.filter((item) => item.from_quote).map((item) => item.product_id),
+    );
     cart.value = {
       currency: detail.currency || cart.value.currency,
       total_amount: '0.00',
@@ -265,6 +282,9 @@ export const useCartStore = defineStore('cart', () => {
         unit_price: toMoneyString(parseMoney(item.unit_price)),
         line_total: toMoneyString(parseMoney(item.unit_price) * item.quantity),
         import_service_level: item.import_service_level ?? null,
+        ...(options.fromQuote === true || (quoted.has(item.product_id) && !item.unavailable_code)
+          ? { from_quote: true }
+          : {}),
       })),
     };
     recomputeTotals();
@@ -730,6 +750,7 @@ function toLocalCartItem(value: unknown): LocalCartItem | null {
       : toMoneyString(parseMoney(unitPrice) * quantity);
 
   const stored = (value as { import_service_level?: unknown }).import_service_level;
+  const fromQuote = (value as { from_quote?: unknown }).from_quote === true;
   return {
     id: typeof item.id === 'string' && item.id.trim().length > 0 ? item.id : item.product_id,
     product_id: item.product_id,
@@ -737,6 +758,7 @@ function toLocalCartItem(value: unknown): LocalCartItem | null {
     unit_price: unitPrice,
     line_total: lineTotal,
     import_service_level: typeof stored === 'string' && stored ? stored : null,
+    ...(fromQuote ? { from_quote: true } : {}),
   };
 }
 

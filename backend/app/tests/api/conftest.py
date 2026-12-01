@@ -28,7 +28,10 @@ def _no_unavailable_line(monkeypatch: pytest.MonkeyPatch) -> None:
     session cannot answer: none here. Covered on a real database
     (integration/test_quote_only_cart.py)."""
 
-    async def none(*_args: Any, **_kwargs: Any) -> dict[Any, str]:
+    async def none(*_args: Any, **_kwargs: Any) -> dict[Any, Any]:
         return {}
 
     monkeypatch.setattr(cart_routes, "_unavailable_lines", none)
+    # Nor the customer's open quotes (their quoted prices keep a line of an
+    # accepted quote orderable): integration/test_quote_only_products.py.
+    monkeypatch.setattr(cart_routes, "_quoted_unit_prices", none)

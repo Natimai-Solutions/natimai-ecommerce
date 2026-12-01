@@ -388,7 +388,12 @@
 
           <ProductOffers :offers="offers" class="product__offers" />
           <ShippingEstimate
-            v-if="effectiveProduct && !needsVariantChoice && !effectiveProduct.is_service"
+            v-if="
+              effectiveProduct &&
+              !needsVariantChoice &&
+              !effectiveProduct.is_service &&
+              !quoteWithoutWeight
+            "
             :product-id="effectiveProduct.id"
             class="product__ship"
           />
@@ -969,6 +974,10 @@ const onQuote = computed(() => effectiveProduct.value?.sale_mode === 'quote');
 /** The quote module is on: without it, no quote button nor dialog — an
  * article on quote then offers « Contact us » instead. */
 const quotesOn = computed(() => shopModules.isOn('quotes'));
+// On quote with no weight: only the quote prices its delivery, no estimate.
+const quoteWithoutWeight = computed(
+  () => onQuote.value && !((effectiveProduct.value?.weight ?? 0) > 0),
+);
 
 // Tant qu'aucune déclinaison n'est choisie, le parent affiche la moins chère,
 // précédée de « À partir de ».

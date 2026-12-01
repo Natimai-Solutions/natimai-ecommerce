@@ -134,24 +134,27 @@ class DepartureDashboard(BaseModel):
 
 
 async def _receivable_lines(
-    session: AsyncSession, departure_id: uuid.UUID
+    session: AsyncSession, departure_id: uuid.UUID, *, with_services: bool = False
 ) -> list[tuple[Order, str, OrderLine, Product]]:
     """Order lines of the orders travelling with the departure, oldest order
-    first (the matching order)."""
+    first (the matching order). A service line is not received (nothing
+    travels): left out, unless ``with_services`` (the dashboard, whose
+    revenue is the orders' whole amount, counts its cost too)."""
+    conditions = [
+        col(Order.grouped_departure_id) == departure_id,
+        col(Order.is_active).is_(True),
+        col(OrderLine.is_active).is_(True),
+        col(OrderStatus.name).in_(RECEIVABLE_STATUSES),
+    ]
+    if not with_services:
+        conditions.append(col(Product.is_service).is_(False))
     rows = (
         await session.exec(
             select(Order, col(OrderStatus.name), OrderLine, Product)
             .join(OrderStatus, col(OrderStatus.id) == col(Order.order_status_id))
             .join(OrderLine, col(OrderLine.order_id) == col(Order.id))
             .join(Product, col(Product.id) == col(OrderLine.product_id))
-            .where(
-                col(Order.grouped_departure_id) == departure_id,
-                col(Order.is_active).is_(True),
-                col(OrderLine.is_active).is_(True),
-                # A service article is not received: nothing travels.
-                col(Product.is_service).is_(False),
-                col(OrderStatus.name).in_(RECEIVABLE_STATUSES),
-            )
+            .where(*conditions)
             .order_by(col(Order.created_at).asc(), col(Order.id), col(OrderLine.id))
         )
     ).all()
@@ -340,10 +343,15 @@ async def dashboard(
 ) -> DepartureDashboard:
     """Revenue, cash collected, goods cost (real when purchase orders are
     recorded, else the checkout cost snapshots), real shipment costs, margin."""
-    rows = await _receivable_lines(session, departure.id)
+    # Every line, services included: the revenue is each order's whole
+    # amount, so the estimated cost covers the same lines.
+    rows = await _receivable_lines(session, departure.id, with_services=True)
     orders = {order.id: order for order, _s, _l, _p in rows}
     revenue = sum((o.total_amount for o in orders.values()), Decimal(0))
-    units = sum(int(line.quantity) for _o, _s, line, _p in rows)
+    # Units that travel: a service ships nothing.
+    units = sum(
+        int(line.quantity) for _o, _s, line, product in rows if not product.is_service
+    )
     estimated = Decimal(0)
     for _o, _s, line, _p in rows:
         if line.cost_amount_snapshot is not None:

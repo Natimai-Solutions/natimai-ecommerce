@@ -23,6 +23,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.api.routes import cart as cart_routes
 from app.api.routes import packs as pack_routes
 from app.api.routes import quote_direct
+from app.api.routes.admin_product import admin_update_product
 from app.api.routes.admin_quote_requests import issue_quote_request
 from app.api.routes.cart import checkout_my_cart, replace_my_cart_items
 from app.api.routes.packs import PackItemWrite, PackWrite
@@ -36,6 +37,7 @@ from app.features.cart.models.cart import CartReplaceRequest, CheckoutRequest
 from app.features.cart.models.quote_request import QuoteContext
 from app.features.cart.services.quote import QuoteIssueBody, QuoteLine
 from app.features.departure.models import GroupedDeparture
+from app.features.departure.reception import dashboard
 from app.features.integrations.services.supplier_order_service import (
     lines_by_supplier,
 )
@@ -43,11 +45,13 @@ from app.features.inventory.models.inventory import Inventory
 from app.features.inventory.models.stock_movement import InventoryStockMovement
 from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine
+from app.features.order.models.order_status import OrderStatus
 from app.features.place.models import Place
 from app.features.product.models.product import (
     AvailabilityMode,
     PricingMode,
     Product,
+    ProductUpdate,
 )
 from app.features.product.services.publication import publication_blockers
 from app.features.shipping.models.route import ShippingRoute
@@ -406,3 +410,121 @@ async def test_an_installed_configuration_is_bought_online(
     }
     moved = {m.product_id for m in await _movements(db_session, order.id)}
     assert moved == {seed.nas}
+
+
+async def test_the_departure_margin_counts_the_service_cost_with_its_revenue(
+    db_session: AsyncSession,
+) -> None:
+    """A mixed order on a departure: its whole amount is revenue, so the
+    service's cost counts too (the service ships nothing: no unit)."""
+    seed = await _seed(db_session)
+    paid = OrderStatus(name="Paid")
+    departure = GroupedDeparture(
+        name=f"Marge {seed.tag}",
+        order_cutoff_at=datetime.now(UTC) + timedelta(days=10),
+        status="received",
+    )
+    db_session.add_all([paid, departure])
+    await db_session.flush()
+    order = Order(
+        user_id=seed.buyer,
+        order_status_id=paid.id,
+        order_number=f"CMD-{uuid.uuid4().hex[:6]}",
+        total_amount=Decimal("60000"),
+        grouped_departure_id=departure.id,
+    )
+    db_session.add(order)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            OrderLine(
+                order_id=order.id,
+                product_id=seed.nas,
+                quantity=1,
+                unit_price=Decimal("10000"),
+                cost_amount_snapshot=Decimal("7000"),
+            ),
+            OrderLine(
+                order_id=order.id,
+                product_id=seed.install,
+                quantity=1,
+                unit_price=Decimal("50000"),
+                cost_amount_snapshot=Decimal("6000"),
+            ),
+        ]
+    )
+    await db_session.commit()
+    await db_session.refresh(departure)
+
+    board = await dashboard(db_session, departure)
+    assert board.revenue == Decimal("60000")
+    assert board.goods_cost_estimated == Decimal("13000.00")
+    assert board.gross_margin == Decimal("47000.00")
+    assert board.units == 1
+
+
+async def test_a_parent_turned_into_a_service_turns_its_variants_too(
+    db_session: AsyncSession,
+) -> None:
+    """The variants are the rows sold: the parent's flag reaches them, and
+    they are normalised (fixed price, always orderable, no weight)."""
+    seed = await _seed(db_session)
+    admin = User(
+        email=f"admin2+{seed.tag}@test.local",
+        is_superuser=True,
+        is_active=True,
+        hashed_password="x",
+    )
+    parent = Product(
+        name=f"Installation {seed.tag}",
+        base_price=Decimal("20000"),
+        pricing_mode=PricingMode.FIXED,
+        has_variants=True,
+        is_supplier_managed=False,
+    )
+    db_session.add_all([admin, parent])
+    await db_session.flush()
+    variants = [
+        Product(
+            name=f"Installation {seed.tag} — {label}",
+            base_price=Decimal(price),
+            pricing_mode=PricingMode.FIXED,
+            availability_mode=AvailabilityMode.STOCK,
+            weight=1.5,
+            parent_product_id=parent.id,
+            variant_options={"Postes": label},
+            is_supplier_managed=False,
+        )
+        for label, price in (("1 poste", "20000"), ("5 postes", "80000"))
+    ]
+    db_session.add_all(variants)
+    await db_session.flush()
+    parent_id, variant_ids = parent.id, [v.id for v in variants]
+    await db_session.commit()
+    await db_session.refresh(admin)
+
+    await admin_update_product(
+        session=db_session,
+        current_user=admin,
+        product_id=parent_id,
+        payload=ProductUpdate(is_service=True),
+    )
+    db_session.expire_all()
+    for variant_id in variant_ids:
+        variant = await db_session.get(Product, variant_id)
+        assert variant is not None
+        assert variant.is_service is True
+        assert variant.weight is None
+        assert variant.availability_mode == AvailabilityMode.CONTINUOUS
+
+    await db_session.refresh(admin)
+    await admin_update_product(
+        session=db_session,
+        current_user=admin,
+        product_id=parent_id,
+        payload=ProductUpdate(is_service=False),
+    )
+    db_session.expire_all()
+    for variant_id in variant_ids:
+        variant = await db_session.get(Product, variant_id)
+        assert variant is not None and variant.is_service is False

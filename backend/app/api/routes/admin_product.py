@@ -814,8 +814,38 @@ async def admin_update_product(
         await apply_price_extras(session, updated)
         await session.commit()
         await session.refresh(updated)
+    if "is_service" in changed and updated.has_variants:
+        await _pass_service_to_variants(session, updated)
     await _refresh_parent_of(session, updated)
     return ProductPublic.model_validate(updated)
+
+
+async def _pass_service_to_variants(session: SessionDep, parent: Product) -> None:
+    """A parent switched to (or from) a service: its variants, the rows
+    actually sold, follow — they are copied the flag only when created, and a
+    variant left physical would be weighed, reserved, put on a departure and
+    on the supplier purchase order."""
+    flag = bool(parent.is_service)
+    variants = [
+        v
+        for v in await list_variants(session, parent.id, include_inactive=True)
+        if bool(v.is_service) != flag
+    ]
+    if not variants:
+        return
+    for variant in variants:
+        variant.is_service = flag
+        session.add(variant)
+    # The flush normalises each variant (fixed price, always orderable, no
+    # weight): price them on what they now are.
+    await session.flush()
+    context = await PricingContext.load(session)
+    await crud_product.refresh_cached_prices(
+        session, variants, context=context, reason="variant_service"
+    )
+    await refresh_parent_from_variants(session, parent)
+    await session.commit()
+    await session.refresh(parent)
 
 
 class SupplierAttachRequest(BaseModel):

@@ -22,7 +22,7 @@ from app.features.cart.services.abandonment import (
     open_carts_overview,
     remind_abandoned_carts,
 )
-from app.features.product.models.product import PricingMode, Product
+from app.features.product.models.product import PricingMode, Product, SaleMode
 from app.features.user.models.user import User
 from app.features.user.models.user_preference import UserPreference
 from app.outbox.models import OutboxEvent
@@ -165,3 +165,77 @@ async def test_a_guest_checkout_account_is_not_reminded(
     assert stats["reminded"] == 0 and stats["skipped_unverified"] == 1
     await db_session.refresh(cart)
     assert cart.abandonment_reminded_at is not None  # stamped, never mailed
+
+
+@pytest.mark.asyncio
+async def test_a_line_gone_on_quote_is_shown_on_quote_not_at_zero(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A line whose article went on quote is kept by the cart at 0: the
+    reminder says « Sur devis », and a cart holding only such lines (nothing
+    left to order online) is not reminded."""
+    from app.features.notification.email_renderer import render_email
+
+    monkeypatch.setattr(settings, "CART_ABANDONMENT_REMINDER_DELAY_HOURS", 24)
+    monkeypatch.setattr(settings, "CART_ABANDONMENT_MAX_AGE_DAYS", 14)
+    cable = Product(
+        name="Câble", pricing_mode=PricingMode.FIXED, base_price=Decimal("1500")
+    )
+    rack = Product(
+        name="Baie",
+        pricing_mode=PricingMode.FIXED,
+        base_price=Decimal("450000"),
+        sale_mode=SaleMode.QUOTE,
+    )
+    db_session.add_all([cable, rack])
+    await db_session.flush()
+    mixed = await _cart(db_session, await _user(db_session), cable, quiet_hours=30)
+    db_session.add(
+        CartItem(
+            cart_id=mixed.id, product_id=rack.id, quantity=2, unit_price=Decimal(0)
+        )
+    )
+    only_quote = Cart(
+        user_id=(await _user(db_session)).id,
+        currency="XPF",
+        total_amount=Decimal("0"),
+        created_at=NOW - timedelta(hours=30),
+        last_activity_at=NOW - timedelta(hours=30),
+    )
+    db_session.add(only_quote)
+    await db_session.flush()
+    db_session.add(
+        CartItem(
+            cart_id=only_quote.id, product_id=rack.id, quantity=1, unit_price=Decimal(0)
+        )
+    )
+    mixed_id = mixed.id
+    await db_session.commit()
+
+    stats = await remind_abandoned_carts(db_session, now=NOW)
+    assert stats["reminded"] == 1 and stats["skipped_on_quote"] == 1
+
+    [event] = (
+        await db_session.exec(
+            select(OutboxEvent).where(col(OutboxEvent.type) == EVENT_CART_ABANDONED)
+        )
+    ).all()
+    assert event.payload["cart_id"] == str(mixed_id)
+    flags = {line["name"]: line["on_quote"] for line in event.payload["items"]}
+    assert flags == {"Câble": False, "Baie": True}
+
+    for lang, label in (("fr", "Sur devis"), ("en", "On quote")):
+        email = render_email(
+            "cart_abandoned",
+            lang=lang,
+            full_name="Client",
+            items=event.payload["items"],
+            total_amount="1500.00",
+            currency="XPF",
+            cart_url="https://shop.test/panier",
+            preferences_url="https://shop.test/mon-compte",
+            shop_name="Boutique",
+        )
+        assert f"Baie × 2 — {label}" in email.text
+        assert "— 0.00 XPF" not in email.text
+        assert label in email.html

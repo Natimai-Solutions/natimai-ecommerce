@@ -327,7 +327,7 @@ const fr = {
     discount_hint: '{label} : -{amount}',
     discount_notice: {
       overridden_by_configuration:
-        "La remise de la configuration est plus forte sur chaque article que ce code couvre : le code n'est pas utilisé et reste disponible.",
+        "La remise de la configuration est au moins aussi forte sur chaque article que ce code couvre : le code n'est pas utilisé et reste disponible.",
     },
     methods_failed: 'Impossible de charger les moyens de paiement.',
     currency_unsupported:
@@ -443,6 +443,8 @@ const fr = {
     lead_days: 'Livraison estimée sous {n} jour environ | Livraison estimée sous {n} jours environ',
     option_quote: 'Sur devis : cochée, la configuration passe par une demande de devis.',
     quote_for_options: 'Une option cochée est sur devis : demandez un devis pour l’ensemble.',
+    option_quote_contact: 'Sur devis : cochée, la configuration ne se commande pas en ligne, contactez-nous.',
+    quote_for_options_contact: 'Une option cochée est sur devis : contactez-nous pour l’ensemble.',
   },
   brand: {
     not_found: 'Marque introuvable',

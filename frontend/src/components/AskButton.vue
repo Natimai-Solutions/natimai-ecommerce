@@ -11,12 +11,25 @@
     :class="primary ? 'ask-button--primary' : 'ask-button'"
     data-testid="ask-button"
   />
+  <q-btn
+    v-else-if="primary && mailto"
+    unelevated
+    no-caps
+    color="primary"
+    icon="ph:envelope-simple"
+    :label="label"
+    :href="mailto"
+    class="ask-button--primary"
+    data-testid="ask-button-mail"
+  />
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 
+import { isLegalPlaceholder } from '@/config/legalEntity';
 import { useAuthStore } from '@/stores/auth';
+import { useLegalEntityStore } from '@/stores/legalEntity';
 import { useShopModulesStore } from '@/stores/shopModules';
 
 /**
@@ -24,6 +37,11 @@ import { useShopModulesStore } from '@/stores/shopModules';
  * the customer's messages (topic and attachment set), or the public contact
  * page for a visitor (topic and subject set). Chantier accueil et
  * messagerie, lot MSG3.
+ *
+ * With messaging off, the page's main action (``primary``: an article on
+ * quote where quotes are off too) falls back to an e-mail to the shop's
+ * contact address, so the page keeps a way to reach the shop; the secondary
+ * « A question? » link is simply left out.
  */
 const props = defineProps<{
   label: string;
@@ -38,6 +56,19 @@ const props = defineProps<{
 
 const auth = useAuthStore();
 const shop = useShopModulesStore();
+const legal = useLegalEntityStore();
+
+const mailto = computed(() => {
+  const email = legal.entity.contactEmail.trim();
+  if (!email || isLegalPlaceholder(email)) return null;
+  return props.subject
+    ? `mailto:${email}?subject=${encodeURIComponent(props.subject)}`
+    : `mailto:${email}`;
+});
+
+onMounted(() => {
+  if (props.primary && !shop.isOn('messaging')) void legal.load();
+});
 
 const target = computed(() =>
   auth.isAuthenticated

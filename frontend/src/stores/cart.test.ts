@@ -222,4 +222,38 @@ describe('a line gone on quote', () => {
     expect(store.unavailableCode('p3')).toBe('cart.item.quote_only');
     expect(store.totalAmount).toBe(0);
   });
+
+  it('is not marked when an accepted quote installed it at its price', () => {
+    const store = useCartStore();
+    store.adoptServerCart(
+      {
+        currency: 'XPF',
+        items: [{ product_id: 'p4', quantity: 2, unit_price: '45000' }],
+      } as never,
+      { fromQuote: true },
+    );
+    store.seedProduct({ id: 'p4', sale_mode: 'quote' } as never);
+
+    expect(store.unavailableCode('p4')).toBeNull();
+    expect(store.totalAmount).toBe(90000);
+
+    // A later server cart (import mode changed) keeps it, unless it marks it.
+    store.adoptServerCart({
+      currency: 'XPF',
+      items: [{ product_id: 'p4', quantity: 2, unit_price: '45000' }],
+    } as never);
+    expect(store.unavailableCode('p4')).toBeNull();
+    store.adoptServerCart({
+      currency: 'XPF',
+      items: [
+        {
+          product_id: 'p4',
+          quantity: 2,
+          unit_price: '0',
+          unavailable_code: 'cart.item.quote_only',
+        },
+      ],
+    } as never);
+    expect(store.unavailableCode('p4')).toBe('cart.item.quote_only');
+  });
 });

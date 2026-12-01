@@ -21,7 +21,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.features.product.models.product import Product
-from app.features.product.services.sale_mode import hides_price, own_rule
+from app.features.product.services.sale_mode import effective_rules, hides_price
 from app.utils.money import reference_price
 
 ZERO = Decimal("0.00")
@@ -77,23 +77,35 @@ async def refresh_parent_from_variants(
     With ``variants_optional`` the parent is the base configuration, sold and
     priced as is: nothing is rolled up but ``has_variants``.
 
-    A variant whose price is hidden (on quote, « Sur devis ») never gives the
-    parent its price: the « à partir de » would show it. When every variant
-    hides its price, the parent keeps what it had and hides it too
-    (``sale_mode.effective_rules`` rolls the rule up).
+    A variant whose price is hidden never gives the parent its price: the
+    « à partir de » would show it. Hidden = as the storefront applies it
+    (``sale_mode.effective_rules``): « Sur devis » on its own or through its
+    parent, or on quote with a price that cannot be computed. When no variant
+    is left to give a price and one of them hides its own, the parent's
+    figure is cleared (0, shown « Sur devis » by the storefront) rather than
+    kept: the old figure may be that hidden price.
     """
     variants = await list_variants(session, parent.id)
     parent.has_variants = bool(variants)
     if parent.variants_optional:
         session.add(parent)
         return parent
+    rules = await effective_rules(session, variants)
+    hidden = {v.id for v in variants if hides_price(rules[v.id])}
     priced = [
         v
         for v in variants
         if v.sale_price_cached is not None
         and v.sale_price_cached > ZERO
-        and not hides_price(own_rule(v))
+        and v.id not in hidden
     ]
+    if not priced and hidden:
+        parent.sale_price_cached = ZERO
+        if not any(v.price_extra is not None for v in variants):
+            parent.base_price = ZERO
+        parent.unit_cost_cached = None
+        parent.margin_cached = None
+        parent.margin_pct_cached = None
     if priced:
         cheapest = min(priced, key=lambda v: v.sale_price_cached or ZERO)
         parent.sale_price_cached = cheapest.sale_price_cached

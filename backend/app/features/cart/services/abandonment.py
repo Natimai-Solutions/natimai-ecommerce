@@ -84,23 +84,40 @@ def abandoned_carts_statement(
 async def cart_lines_payload(
     session: AsyncSession, cart_id: uuid.UUID
 ) -> list[dict[str, Any]]:
-    """Lines of a cart with what the e-mail shows (name, image, price)."""
-    rows = await session.exec(
-        select(CartItem, Product)
-        .join(Product, col(Product.id) == col(CartItem.product_id))
-        .where(col(CartItem.cart_id) == cart_id, col(CartItem.is_active).is_(True))
-        .order_by(col(CartItem.created_at).asc())
+    """Lines of a cart with what the e-mail shows (name, image, price).
+
+    A line whose article went on quote is kept by the cart with no price
+    (``unit_price`` 0, marked unavailable): ``on_quote`` says so, and the
+    e-mail shows « Sur devis » instead of a price of 0. A line installed from
+    an accepted quote carries its quoted price and is shown with it.
+    """
+    from app.features.product.services.sale_mode import effective_rules, is_quote
+
+    rows = list(
+        (
+            await session.exec(
+                select(CartItem, Product)
+                .join(Product, col(Product.id) == col(CartItem.product_id))
+                .where(
+                    col(CartItem.cart_id) == cart_id, col(CartItem.is_active).is_(True)
+                )
+                .order_by(col(CartItem.created_at).asc())
+            )
+        ).all()
     )
+    rules = await effective_rules(session, [product for _, product in rows])
     lines: list[dict[str, Any]] = []
-    for item, product in rows.all():
+    for item, product in rows:
+        unit_price = Decimal(item.unit_price)
         lines.append(
             {
                 "product_id": str(product.id),
                 "name": product.name,
                 "quantity": int(item.quantity),
                 "unit_price": str(item.unit_price),
-                "line_total": str(Decimal(item.unit_price) * item.quantity),
+                "line_total": str(unit_price * item.quantity),
                 "image_url": product.image_url or product.supplier_image_url,
+                "on_quote": is_quote(rules[product.id]) and unit_price <= 0,
             }
         )
     return lines
@@ -176,6 +193,7 @@ async def remind_abandoned_carts(
     reminded = 0
     skipped = 0
     unverified = 0
+    skipped_quote = 0
     for (
         cart,
         cart_id,
@@ -202,6 +220,12 @@ async def remind_abandoned_carts(
             await session.commit()
             continue
         lines = await cart_lines_payload(session, cart_id)
+        if all(line["on_quote"] for line in lines):
+            # Nothing left to order online (every line went on quote): a
+            # reminder would show a cart worth 0. Stamped, not sent.
+            skipped_quote += 1
+            await session.commit()
+            continue
         await outbox_registry.publish(
             session=session,
             event_type=EVENT_CART_ABANDONED,
@@ -226,6 +250,7 @@ async def remind_abandoned_carts(
         "reminded": reminded,
         "skipped_opt_out": skipped,
         "skipped_unverified": unverified,
+        "skipped_on_quote": skipped_quote,
         "scanned": len(carts),
     }
 

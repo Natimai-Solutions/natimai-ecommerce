@@ -100,7 +100,10 @@ async def test_the_search_never_reads_a_hidden_price(
         pid: (await db_session.get(Product, pid)).sale_price_cached  # type: ignore[union-attr]
         for pid in (ids.hidden, ids.indicative, ids.cheap, ids.dear, ids.parent)
     }
-    assert all(price is not None and price > 0 for price in prices.values())
+    shown_prices = [price for pid, price in prices.items() if pid != ids.parent]
+    assert all(price is not None and price > 0 for price in shown_prices)
+    # The parent's only variant hides its price: the parent has none to show.
+    assert prices[ids.parent] == Decimal("0")
 
     everything = await _search_ids(db_session)
     assert set(everything) == {
@@ -352,3 +355,106 @@ async def test_the_admin_list_filters_by_sale_mode(db_session: AsyncSession) -> 
     assert direct_id not in await listed(SaleMode.QUOTE)
     assert direct_id in await listed(SaleMode.DIRECT)
     assert quote_id not in await listed(SaleMode.DIRECT)
+
+
+async def _rolled_up_parent(session: AsyncSession, parent_id: uuid.UUID) -> Any:
+    session.expire_all()
+    row = await session.get(Product, parent_id)
+    assert row is not None
+    await refresh_parent_from_variants(session, row)
+    await session.commit()
+    row = await session.get(Product, parent_id)
+    assert row is not None
+    return row
+
+
+async def test_a_parent_with_no_priced_visible_variant_drops_the_hidden_price(
+    db_session: AsyncSession,
+) -> None:
+    """One variant hides its price, the other has none yet: the parent's old
+    figure (the hidden price) is not kept as its « à partir de »."""
+    parent = _product("Onduleur", "100000", has_variants=True)
+    db_session.add(parent)
+    await db_session.flush()
+    hidden = _product(
+        "Onduleur — 3 kVA",
+        "100000",
+        parent_product_id=parent.id,
+        sale_mode=SaleMode.QUOTE,
+        quote_price_hint=QuotePriceHint.NONE,
+    )
+    unpriced = _product("Onduleur — 6 kVA", "0", parent_product_id=parent.id)
+    db_session.add_all([hidden, unpriced])
+    await db_session.flush()
+    parent_id = parent.id
+    parent.sale_price_cached = Decimal("100000")
+    hidden.sale_price_cached = Decimal("100000")
+    unpriced.sale_price_cached = None
+    await db_session.commit()
+
+    row = await _rolled_up_parent(db_session, parent_id)
+    assert row.sale_price_cached == Decimal("0")
+    assert row.base_price == Decimal("0")
+    [shown] = await publish_with_availability(db_session, [row], customer=None)
+    assert Decimal(shown.base_price) == Decimal("0")
+    for low, high in ((Decimal("100000"), Decimal("100000")), (Decimal("1"), None)):
+        result = await crud_product.search_products(
+            db_session, q="Onduleur", price_min=low, price_max=high
+        )
+        assert parent_id not in [p.id for p in result["data"]]
+
+
+async def test_a_parent_never_takes_the_price_of_an_unpriceable_variant(
+    db_session: AsyncSession,
+) -> None:
+    """On quote « from » under its parent, a variant with no weight has a
+    price computed without freight: hidden (« Sur devis »), it gives the
+    parent nothing."""
+    parent = _product(
+        "Baie de brassage",
+        "0",
+        has_variants=True,
+        sale_mode=SaleMode.QUOTE,
+        quote_price_hint=QuotePriceHint.FROM,
+    )
+    db_session.add(parent)
+    await db_session.flush()
+    weightless = _product(
+        "Baie de brassage — 12U",
+        "30000",
+        parent_product_id=parent.id,
+        pricing_mode=PricingMode.IMPORT,
+        weight=None,
+    )
+    weighed = _product("Baie de brassage — 42U", "90000", parent_product_id=parent.id)
+    db_session.add_all([weightless, weighed])
+    await db_session.flush()
+    parent_id = parent.id
+    weightless.sale_price_cached = Decimal("30000")
+    weighed.sale_price_cached = Decimal("90000")
+    await db_session.commit()
+
+    row = await _rolled_up_parent(db_session, parent_id)
+    assert row.sale_price_cached == Decimal("90000")
+
+
+async def test_no_delivery_estimate_for_an_article_on_quote_without_weight(
+    db_session: AsyncSession,
+) -> None:
+    island_id = await _value_rated_route(db_session)
+    weightless = _product(
+        "Baie sans poids",
+        "70000",
+        sale_mode=SaleMode.QUOTE,
+        quote_price_hint=QuotePriceHint.NONE,
+        weight=None,
+    )
+    db_session.add(weightless)
+    await db_session.flush()
+    product_id = weightless.id
+    await db_session.commit()
+
+    estimate = await estimate_product_shipping(
+        db_session, product_id, place_id=island_id, quantity=1
+    )
+    assert estimate.options == []

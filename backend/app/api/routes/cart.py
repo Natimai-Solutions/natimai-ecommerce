@@ -1579,23 +1579,69 @@ def _build_cart_detail(
 QUOTE_ONLY_LINE = "cart.item.quote_only"
 
 
+async def _quoted_unit_prices(
+    session: SessionDep, user_id: uuid.UUID | None
+) -> dict[uuid.UUID, Decimal]:
+    """``product_id → quoted unit price`` over the customer's quotes that can
+    still be ordered (issued, in date, not converted): what « Commander » on
+    a quote installs in the cart (``_install_quote_in_cart``). The newest
+    quote wins for a product quoted twice. Empty for a visitor."""
+    if user_id is None:
+        return {}
+    user = await session.get(User, user_id)
+    if user is None:
+        return {}
+    rows = (
+        await session.exec(
+            select(QuoteRequest)
+            .where(
+                or_(*_my_quotes_conditions(user)),
+                col(QuoteRequest.status) == QuoteRequestStatus.QUOTED.value,
+                col(QuoteRequest.order_id).is_(None),
+            )
+            .order_by(col(QuoteRequest.created_at).asc())
+        )
+    ).all()
+    out: dict[uuid.UUID, Decimal] = {}
+    for quote in rows:
+        try:
+            check_convertible(quote, user=user)
+        except AppError:
+            continue
+        for product_id, (_quantity, price) in quoted_prices(quote).items():
+            out[product_id] = price
+    return out
+
+
 async def _unavailable_lines(
-    session: SessionDep, items: Iterable[CartItem]
+    session: SessionDep,
+    items: Iterable[CartItem],
+    quoted: Mapping[uuid.UUID, Decimal] | None = None,
 ) -> dict[uuid.UUID, str]:
     """``product_id → reason`` of the lines that cannot be ordered as they
     stand: today, an article sold on quote only (lot C of the brand and quote
-    chantier). The server says it; the storefront shows it on the line."""
+    chantier). The server says it; the storefront shows it on the line.
+
+    A line installed from one of the customer's quotes (``quoted``: at the
+    quoted price) is not marked: it is ordered through that quote."""
+    lines = list(items)
     products: list[Product] = []
-    for item in items:
+    for item in lines:
         product = await session.get(Product, item.product_id)
         if product is not None:
             products.append(product)
     if not products:
         return {}
+    from_quote = {
+        item.product_id
+        for item in lines
+        if item.product_id in (quoted or {})
+        and Decimal(item.unit_price) == (quoted or {})[item.product_id]
+    }
     return {
         product_id: QUOTE_ONLY_LINE
         for product_id, rule in (await effective_rules(session, products)).items()
-        if is_quote(rule)
+        if is_quote(rule) and product_id not in from_quote
     }
 
 
@@ -1603,7 +1649,8 @@ async def _cart_detail(
     session: SessionDep, cart: Cart, items: list[CartItem]
 ) -> CartDetailPublic:
     """``_build_cart_detail`` with the unavailable lines marked."""
-    unavailable = await _unavailable_lines(session, items)
+    quoted = await _quoted_unit_prices(session, cart.user_id)
+    unavailable = await _unavailable_lines(session, items, quoted)
     return _build_cart_detail(cart, items, unavailable)
 
 
@@ -1613,6 +1660,7 @@ async def _mirror_line(
     product_id: uuid.UUID,
     user: Any = None,
     service_level: str | None = None,
+    quoted: Mapping[uuid.UUID, Decimal] | None = None,
 ) -> Product:
     """The product of a line of a mirrored cart, priced for ``user``.
 
@@ -1621,6 +1669,11 @@ async def _mirror_line(
     is marked unavailable, the checkout refuses it (``cart.item.quote_only``)
     and a quote request from the cart takes it. Refusing the whole mirror made
     it fail silently, and with it the quote request (review of 01/12/2026).
+
+    An article on quote that one of the customer's quotes prices (``quoted``,
+    from ``_quoted_unit_prices``) keeps the quoted price: the cart of an
+    accepted quote survives a mirror (a quantity or an import mode changed on
+    the cart page) without its lines falling to 0.
     """
     product, quote_only = await _resolve_product(
         session,
@@ -1630,7 +1683,8 @@ async def _mirror_line(
         allow_quote_only=True,
     )
     if quote_only:
-        set_committed_value(product, "base_price", Decimal("0"))
+        price = (quoted or {}).get(product_id, Decimal("0"))
+        set_committed_value(product, "base_price", price)
     return product
 
 
@@ -2029,6 +2083,7 @@ async def merge_guest_cart(
             wanted[item.product_id] = max(wanted.get(item.product_id, 0), item.quantity)
         # The import mode just chosen on this device wins over an older one.
         levels.update(await _levels_of(session, guest_items))
+        quoted = await _quoted_unit_prices(session, user_id)
         entries: list[tuple[Product, int]] = []
         for product_id, quantity in wanted.items():
             try:
@@ -2037,6 +2092,7 @@ async def merge_guest_cart(
                     product_id=product_id,
                     user=current_user,
                     service_level=levels.get(product_id),
+                    quoted=quoted,
                 )
             except AppError:
                 continue
@@ -2296,6 +2352,9 @@ async def replace_my_cart_items(
             merged.get(entry.product_id, 0) + entry.quantity, MAX_LINE_QUANTITY
         )
 
+    # The quoted prices of the customer's open quotes: a line of an accepted
+    # quote keeps its price (read before the commit below expires the user).
+    quoted = await _quoted_unit_prices(session, current_user.id)
     # Resolve the cart BEFORE the products: get_or_create_active_cart commits,
     # and a commit expires every loaded instance. Resolving products first
     # would leave them expired — and, worse, would discard the sale price
@@ -2316,6 +2375,7 @@ async def replace_my_cart_items(
             product_id=product_id,
             user=current_user,
             service_level=levels.get(product_id),
+            quoted=quoted,
         )
         entries.append((product, quantity))
 
@@ -2737,6 +2797,25 @@ async def _install_quote_in_cart(
     for item in items:
         await session.refresh(item)
     return items
+
+
+async def _quote_lines_as_items(
+    session: SessionDep, *, cart_id: uuid.UUID, quote: QuoteRequest
+) -> list[CartItem]:
+    """The lines ``_install_quote_in_cart`` would put in the cart, unsaved
+    (never added to the session): what the checkout of the quote bills."""
+    prices = quoted_prices(quote)
+    levels = quoted_levels(quote)
+    return [
+        CartItem(
+            cart_id=cart_id,
+            product_id=product_id,
+            quantity=quantity,
+            unit_price=price,
+            import_service_level=await _line_level(session, levels.get(product_id)),
+        )
+        for product_id, (quantity, price) in prices.items()
+    ]
 
 
 def _my_quotes_conditions(user: User) -> list[Any]:
@@ -3550,6 +3629,17 @@ async def get_checkout_quote(
         )
 
     items = await crud_cart_item.get_by_cart_id(session=session, cart_id=cart.id)
+    fixed_shipping_fee: Decimal | None = None
+    # isinstance: called directly (tests) the FastAPI defaults are Query objects.
+    if isinstance(quote_request_id, uuid.UUID):
+        issued = await _load_convertible_quote(session, quote_request_id, current_user)
+        fixed_shipping_fee = Decimal(
+            str((issued.quote_snapshot or {}).get("shipping_fee_amount") or 0)
+        )
+        # The checkout rebuilds the cart from the quote: the recap prices the
+        # quote's lines, not the cart's (a quantity or a mode changed on the
+        # cart page since does not reach the debit, so not the recap either).
+        items = await _quote_lines_as_items(session, cart_id=cart.id, quote=issued)
     products_by_id: dict[uuid.UUID, Product] = {}
     for item in items:
         products_by_id[item.product_id] = await _get_active_product_or_404(
@@ -3559,13 +3649,6 @@ async def get_checkout_quote(
             service_level=getattr(item, "import_service_level", None),
             # The recap of an issued quote: its articles may be sold on quote.
             allow_quote_only=isinstance(quote_request_id, uuid.UUID),
-        )
-    fixed_shipping_fee: Decimal | None = None
-    # isinstance: called directly (tests) the FastAPI defaults are Query objects.
-    if isinstance(quote_request_id, uuid.UUID):
-        issued = await _load_convertible_quote(session, quote_request_id, current_user)
-        fixed_shipping_fee = Decimal(
-            str((issued.quote_snapshot or {}).get("shipping_fee_amount") or 0)
         )
 
     applied_discount, refusal = await _quote_discount_throttled(
@@ -3842,7 +3925,7 @@ async def estimate_product_shipping(
     """The delivery price of one product to an island, from its page, before
     anything is in the cart: priced like the cart estimate, at the reference
     price (the checkout bills the real shipment)."""
-    product = await _get_active_product_or_404(
+    product, quote_only = await _resolve_product(
         session, product_id=product_id, allow_quote_only=True
     )
     weight = (
@@ -3850,6 +3933,11 @@ async def estimate_product_shipping(
         if product.weight and not is_service_product(product)
         else Decimal("0")
     )
+    if quote_only and weight <= 0 and not is_service_product(product):
+        # Sold on quote with no weight (published all the same, decision of
+        # 01/12/2026): an estimate would price an empty parcel. Only the
+        # quote prices its delivery — no option, as for its shipping modes.
+        return LastLegOptionsResponse(currency=settings.REFERENCE_CURRENCY)
     # A hidden price (on quote, « Sur devis ») must not be read back from a
     # value rate or a free-shipping threshold: the estimate then goes on the
     # weight alone (the quote prices the real delivery).

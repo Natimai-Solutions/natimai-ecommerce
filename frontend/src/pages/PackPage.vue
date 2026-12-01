@@ -98,7 +98,7 @@
             />
           </div>
           <AppNotice v-if="quoteOptionChosen" dense tone="info" class="q-mt-sm">{{
-            $t('pack.quote_for_options')
+            $t(quotesOn ? 'pack.quote_for_options' : 'pack.quote_for_options_contact')
           }}</AppNotice>
           <AppNotice v-if="addError" dense tone="error" class="q-mt-sm">{{ addError }}</AppNotice>
         </div>
@@ -136,7 +136,7 @@
                 v-if="line.is_optional && !isBuyable(line)"
                 class="part__note part__note--quote"
                 data-testid="pack-option-quote"
-                >{{ $t('pack.option_quote') }}</span
+                >{{ $t(quotesOn ? 'pack.option_quote' : 'pack.option_quote_contact') }}</span
               >
             </div>
             <span class="part__qty font-mono">× {{ line.quantity }}</span>

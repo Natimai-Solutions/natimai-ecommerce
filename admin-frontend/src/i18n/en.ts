@@ -1279,7 +1279,7 @@ const en: MessageSchema = {
       hidden: 'no longer shown on the storefront: the configuration is unavailable',
       on_quote: 'sold on quote: the whole configuration goes on quote',
       no_price: 'price cannot be computed: the configuration has no price',
-      variants: 'has variants: pick one of its variants instead',
+      variants: 'has variants: cannot be required, and a variant is not shown in a configuration',
     },
     quantity: 'Qty',
     optional: 'Option',

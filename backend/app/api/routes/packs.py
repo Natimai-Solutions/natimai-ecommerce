@@ -557,14 +557,31 @@ async def _check(
                         "field": "items",
                     },
                 )
+            if product.parent_product_id is not None:
+                # The storefront never shows a variant on its own (it is
+                # reached through its parent): the line would stay hidden.
+                raise AppError(
+                    code="pack.item_is_variant",
+                    status_code=422,
+                    message=(
+                        "{name} is a variant: a configuration cannot show it, "
+                        "add another product."
+                    ),
+                    details={
+                        "name": product.name,
+                        "product_id": str(product.id),
+                        "field": "items",
+                    },
+                )
             if not item.is_optional and needs_variant(product):
-                # The cart refuses a parent whose variant must be chosen.
+                # The cart refuses a parent whose variant must be chosen, and
+                # a variant cannot stand in for it (see above).
                 raise AppError(
                     code="pack.item_has_variants",
                     status_code=422,
                     message=(
-                        "Choose one of the variants of {name}: a product with "
-                        "variants cannot be a required item."
+                        "{name} has variants: it cannot be a required item, and "
+                        "a configuration cannot show one of its variants."
                     ),
                     details={
                         "name": product.name,

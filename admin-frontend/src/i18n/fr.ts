@@ -1286,7 +1286,7 @@ const fr = {
       hidden: 'plus visible sur la vitrine : la configuration est indisponible',
       on_quote: 'vendu sur devis : toute la configuration passe sur devis',
       no_price: 'prix non calculable : la configuration n’a pas de prix',
-      variants: 'à déclinaisons : choisissez plutôt une déclinaison',
+      variants: 'à déclinaisons : ne peut pas être obligatoire, et une déclinaison ne s’affiche pas dans une configuration',
     },
     quantity: 'Qté',
     optional: 'Option',

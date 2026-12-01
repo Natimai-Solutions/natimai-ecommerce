@@ -154,7 +154,9 @@ async def pack_state(session: AsyncSession, pack: Pack, *, customer: Any) -> Pac
         )
         required_ids = {line.item.product_id for line in required}
         days = await delivery_days(
-            session, [p for p in products if p.id in required_ids]
+            session,
+            [p for p in products if p.id in required_ids],
+            {line.item.product_id: line.item.quantity for line in required},
         )
         if days:
             state.lead_days = max(days.values())

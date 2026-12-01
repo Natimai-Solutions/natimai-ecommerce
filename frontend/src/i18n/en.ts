@@ -324,7 +324,7 @@ const en: MessageSchema = {
     discount_hint: '{label}: -{amount}',
     discount_notice: {
       overridden_by_configuration:
-        'The configuration discount is larger on every item this code covers: the code is not used and stays available.',
+        'The configuration discount is at least as large on every item this code covers: the code is not used and stays available.',
     },
     methods_failed: 'Payment methods could not be loaded.',
     currency_unsupported:
@@ -439,6 +439,8 @@ const en: MessageSchema = {
     lead_days: 'Estimated delivery in about {n} day | Estimated delivery in about {n} days',
     option_quote: 'On quote: once ticked, the configuration goes through a quote request.',
     quote_for_options: 'A ticked option is sold on quote: request a quote for the whole.',
+    option_quote_contact: 'On quote: once ticked, the configuration cannot be ordered online, contact us.',
+    quote_for_options_contact: 'A ticked option is sold on quote: contact us for the whole.',
   },
   brand: {
     not_found: 'Brand not found',

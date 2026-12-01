@@ -291,3 +291,50 @@ async def test_a_visitor_counts_against_the_public_form_limit(
     with pytest.raises(AppError) as limited:
         await create_direct_quote_request(payload, _request(ip), db_session, None)
     assert limited.value.code == "guest_quote.rate_limited"
+
+
+async def test_the_catalogue_search_reads_past_unorderable_matches(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first matches by name cannot be ordered (draft, no price): the
+    orderable ones further down the alphabet are still found."""
+    from app.api.routes import admin_quote_requests
+
+    monkeypatch.setattr(admin_quote_requests, "_CATALOGUE_CANDIDATES", 3)
+    seed = await _seed(db_session)
+    word = f"Toner {seed.tag}"
+    # Alphabetically first: a draft, a fixed price of 0, and an article
+    # whose cost has no currency rate (only Python can tell).
+    db_session.add_all(
+        [
+            _product(f"{word} A", is_draft=True),
+            _product(f"{word} B", base_price=Decimal("0")),
+            *[
+                _product(
+                    f"{word} C{i}",
+                    pricing_mode=PricingMode.DOMESTIC,
+                    cost_amount=Decimal("10"),
+                    cost_currency="ZZZ",
+                )
+                for i in range(4)
+            ],
+            _product(f"{word} D"),
+            _product(f"{word} E"),
+        ]
+    )
+    await db_session.commit()
+    response = await create_direct_quote_request(
+        DirectQuoteRequestSubmit(
+            context_type=QuoteContext.PRODUCT,
+            context_id=seed.variant,
+            items=[DirectQuoteItem(product_id=seed.variant, quantity=1)],
+        ),
+        _request(),
+        db_session,
+        await _stand_in(db_session, seed),
+    )
+
+    found = await search_quote_catalogue(
+        response.quote_request_id, db_session, seed.admin, search=word, limit=2
+    )
+    assert [item.name for item in found] == [f"{word} D", f"{word} E"]

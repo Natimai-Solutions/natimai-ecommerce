@@ -15,7 +15,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import case, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlmodel import col, select
 
 from app.api.deps import CurrentSuperUser, CurrentUserOptional, SessionDep
@@ -688,13 +688,28 @@ async def admin_link_products(
 
 
 def _on_sale_conditions() -> list[Any]:
-    """What may enter « Notre sélection »: a product on sale (active, not
-    archived), never a variant (reached through its parent)."""
-    return [
-        col(Product.is_active).is_(True),
-        col(Product.is_admin_active).is_(True),
-        col(Product.parent_product_id).is_(None),
-    ]
+    """What may enter « Notre sélection »: what the storefront shows (active,
+    not archived, with content, publishable), never a variant (reached
+    through its parent) — the same test as the public page, so a product
+    offered and accepted here is one the page shows."""
+    return crud_product.storefront_conditions()
+
+
+async def _brand_keys(session: SessionDep, brand_id: uuid.UUID) -> set[str]:
+    """The normalized names of a brand: its own and its aliases'."""
+    keys = {
+        row
+        for row in (
+            await session.exec(
+                select(BrandAlias.key).where(col(BrandAlias.brand_id) == brand_id)
+            )
+        ).all()
+        if row
+    }
+    brand = await session.get(Brand, brand_id)
+    if brand is not None and brand_service.brand_key(brand.name):
+        keys.add(brand_service.brand_key(brand.name))
+    return keys
 
 
 async def _brand_names(
@@ -710,12 +725,19 @@ async def _brand_names(
 
 
 def _brand_of(
-    product: Product, names: dict[uuid.UUID, str], brand_id: uuid.UUID
+    product: Product,
+    names: dict[uuid.UUID, str],
+    brand_id: uuid.UUID,
+    keys: set[str],
 ) -> tuple[str | None, bool]:
-    """The product's brand name, and whether it is another brand's."""
+    """The product's brand name, and whether it is another brand's. A
+    product not linked to a sheet yet is the page's own when its
+    manufacturer is one of the brand's names (``keys``)."""
     name = (names.get(product.brand_id) if product.brand_id else None) or (
         product.manufacturer
     )
+    if product.brand_id is None:
+        return name, brand_service.brand_key(product.manufacturer) not in keys
     return name, product.brand_id != brand_id
 
 
@@ -742,12 +764,13 @@ async def _admin_highlights(
         ).all()
     )
     names = await _brand_names(session, list(products.values()))
+    keys = await _brand_keys(session, brand_id)
     out: list[AdminBrandHighlight] = []
     for row in rows:
         product = products.get(row.product_id)
         if product is None:
             continue
-        brand_name, other_brand = _brand_of(product, names, brand_id)
+        brand_name, other_brand = _brand_of(product, names, brand_id, keys)
         out.append(
             AdminBrandHighlight(
                 product_id=row.product_id,
@@ -781,7 +804,19 @@ async def admin_highlight_candidates(
     if await session.get(Brand, brand_id) is None:
         raise _not_found()
     pattern = f"%{search.strip()}%"
-    own_first = case((col(Product.brand_id) == brand_id, 0), else_=1)
+    keys = await _brand_keys(session, brand_id)
+    # The page's brand first: linked to it, or not linked yet and made by it.
+    own_first = case(
+        (col(Product.brand_id) == brand_id, 0),
+        (
+            and_(
+                col(Product.brand_id).is_(None),
+                func.lower(func.trim(col(Product.manufacturer))).in_(sorted(keys)),
+            ),
+            0,
+        ),
+        else_=1,
+    )
     products = list(
         (
             await session.exec(
@@ -802,7 +837,7 @@ async def admin_highlight_candidates(
     names = await _brand_names(session, products)
     out: list[BrandHighlightCandidate] = []
     for product in products:
-        brand_name, other_brand = _brand_of(product, names, brand_id)
+        brand_name, other_brand = _brand_of(product, names, brand_id, keys)
         out.append(
             BrandHighlightCandidate(
                 product_id=product.id,

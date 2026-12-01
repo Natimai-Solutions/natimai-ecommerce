@@ -61,6 +61,7 @@ from app.features.product.services.publication import (
     CUSTOMS_RATE_UNRESOLVED,
     WEIGHT_MISSING,
     price_blockers,
+    publication_conditions,
 )
 from app.features.user.models.user import User
 from app.utils.money import quantize_amount
@@ -358,8 +359,12 @@ class QuoteCatalogueItem(BaseModel):
     sale_mode: str
 
 
-#: Candidates read for a catalogue search before the orderable ones are kept.
+#: Candidates read per batch for a catalogue search before the orderable ones
+#: are kept; batches follow until ``limit`` are found or the matches run out.
 _CATALOGUE_CANDIDATES = 60
+#: Batches read at most (a search matching thousands of unorderable rows
+#: stops there).
+_CATALOGUE_BATCHES = 10
 
 
 @router.get("/{quote_id}/catalogue", response_model=list[QuoteCatalogueItem])
@@ -381,8 +386,8 @@ async def search_quote_catalogue(
     )
     currency = quote_currency(quote)
     pattern = f"%{search.strip()}%"
-    rows = await session.exec(
-        select(Product)
+    statement = (
+        select(col(Product.id))
         .where(
             col(Product.is_active).is_(True),
             col(Product.is_admin_active).is_(True),
@@ -390,39 +395,55 @@ async def search_quote_catalogue(
                 col(Product.has_variants).is_(False),
                 col(Product.variants_optional).is_(True),
             ),
+            # The publication checks SQL can make (draft, price inputs):
+            # the batches below then hold few rows the cart would refuse.
+            *publication_conditions(),
             or_(
                 col(Product.name).ilike(pattern),
                 col(Product.vendor_part_number).ilike(pattern),
                 col(Product.supplier_sku).ilike(pattern),
             ),
         )
-        .order_by(col(Product.name))
-        .limit(_CATALOGUE_CANDIDATES)
+        .order_by(col(Product.name), col(Product.id))
     )
     found: list[QuoteCatalogueItem] = []
-    for candidate in rows.all():
-        try:
-            product = await _get_active_product_or_404(
-                session,
-                product_id=candidate.id,
-                user=requester,
-                allow_quote_only=True,
-            )
-        except AppError:
-            continue  # not orderable as it stands (blockers…)
-        found.append(
-            QuoteCatalogueItem(
-                product_id=product.id,
-                name=product.name,
-                reference=product.vendor_part_number or product.supplier_sku,
-                image_url=product.image_url or product.supplier_image_url,
-                unit_price=quantize_amount(
-                    Decimal(str(product.base_price or 0)), currency
-                ),
-                sale_mode=str(getattr(product.sale_mode, "value", product.sale_mode)),
-            )
+    for batch in range(_CATALOGUE_BATCHES):
+        candidate_ids = list(
+            (
+                await session.exec(
+                    statement.offset(batch * _CATALOGUE_CANDIDATES).limit(
+                        _CATALOGUE_CANDIDATES
+                    )
+                )
+            ).all()
         )
-        if len(found) >= limit:
+        for candidate_id in candidate_ids:
+            try:
+                product = await _get_active_product_or_404(
+                    session,
+                    product_id=candidate_id,
+                    user=requester,
+                    allow_quote_only=True,
+                )
+            except AppError:
+                continue  # not orderable as it stands (currency rate…)
+            found.append(
+                QuoteCatalogueItem(
+                    product_id=product.id,
+                    name=product.name,
+                    reference=product.vendor_part_number or product.supplier_sku,
+                    image_url=product.image_url or product.supplier_image_url,
+                    unit_price=quantize_amount(
+                        Decimal(str(product.base_price or 0)), currency
+                    ),
+                    sale_mode=str(
+                        getattr(product.sale_mode, "value", product.sale_mode)
+                    ),
+                )
+            )
+            if len(found) >= limit:
+                return found
+        if len(candidate_ids) < _CATALOGUE_CANDIDATES:
             break
     return found
 

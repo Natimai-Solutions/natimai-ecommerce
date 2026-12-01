@@ -24,7 +24,7 @@ from app.api.routes.quote_direct import (
 )
 from app.core.config import settings
 from app.core.errors import AppError
-from app.features.cart.models.cart import CartItemAddRequest
+from app.features.cart.models.cart import CartItemAddRequest, CartReplaceRequest
 from app.features.cart.models.quote_request import QuoteContext
 from app.features.cart.services.quote import QuoteIssueBody, QuoteLine
 from app.features.inventory.services.availability import (
@@ -214,3 +214,82 @@ async def test_a_hidden_price_never_leaves_the_public_api(
         for p in await publish_with_availability(db_session, rows, customer=STAFF)
     }
     assert Decimal(staff[seed.rack_id].base_price) == Decimal("450000")
+
+
+async def test_the_cart_of_an_accepted_quote_survives_a_mirror(
+    db_session: AsyncSession,
+) -> None:
+    """« Commander » on a quote installs its articles on quote at the quoted
+    prices: a later mirror (a quantity changed on the cart page) keeps the
+    price and does not mark them, and the recap of the quote's checkout
+    prices the quote's lines — what the checkout debits."""
+    seed = await _seed(db_session)
+    response = await create_direct_quote_request(
+        DirectQuoteRequestSubmit(
+            context_type=QuoteContext.PRODUCT,
+            context_id=seed.rack_id,
+            items=[DirectQuoteItem(product_id=seed.rack_id, quantity=1)],
+        ),
+        _request(),
+        db_session,
+        seed.buyer,
+    )
+    quote_id = response.quote_request_id
+    await issue_quote_request(
+        quote_id,
+        QuoteIssueBody(
+            lines=[
+                QuoteLine(
+                    product_id=seed.rack_id,
+                    product_name="Baie de stockage 8 disques",
+                    quantity=1,
+                    unit_price=Decimal("430000"),
+                )
+            ],
+            send_email=False,
+        ),
+        db_session,
+        seed.admin,
+    )
+    accepted = await cart_routes.accept_my_quote(quote_id, db_session, seed.buyer)
+    assert [i.unavailable_code for i in accepted.items] == [None]
+
+    mirrored = await cart_routes.replace_my_cart_items(
+        db_session,
+        seed.buyer,
+        CartReplaceRequest.model_validate(
+            {"items": [{"product_id": str(seed.rack_id), "quantity": 2}]}
+        ),
+    )
+    [line] = mirrored.items
+    assert Decimal(str(line.unit_price)) == Decimal("430000")
+    assert line.unavailable_code is None
+    again = await cart_routes.get_my_cart(db_session, seed.buyer)
+    assert [i.unavailable_code for i in again.items] == [None]
+
+    recap = await cart_routes.get_checkout_quote(
+        session=db_session,
+        current_user=seed.buyer,
+        address_id=None,
+        delivery_type=None,
+        payment_method_id=None,
+        quote_request_id=quote_id,
+    )
+    # The quote's single unit, not the cart's two.
+    assert recap.subtotal_amount == Decimal("430000.00")
+
+    # Another article on quote, never quoted, is still marked.
+    other = await cart_routes.replace_my_cart_items(
+        db_session,
+        seed.buyer,
+        CartReplaceRequest.model_validate(
+            {
+                "items": [
+                    {"product_id": str(seed.rack_id), "quantity": 1},
+                    {"product_id": str(seed.switch_id), "quantity": 1},
+                ]
+            }
+        ),
+    )
+    marks = {i.product_id: i.unavailable_code for i in other.items}
+    assert marks == {seed.rack_id: None, seed.switch_id: "cart.item.quote_only"}

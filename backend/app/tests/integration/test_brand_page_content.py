@@ -290,6 +290,44 @@ async def test_a_product_added_must_be_on_sale_and_the_search_offers_only_those(
     ]
 
 
+async def test_offered_means_shown_and_an_unlinked_product_of_the_brand_is_its_own(
+    db_session: AsyncSession,
+) -> None:
+    """The search and the save use the page's test: a product active but not
+    publishable (a draft) is neither offered nor accepted. A product not
+    linked to a sheet yet whose manufacturer is the brand is not « another
+    brand »."""
+    brand_id, (small, medium, rack) = await _seed(db_session)
+    draft = _nas("TS-brouillon", brand_id, "40000")
+    draft.is_draft = True
+    unlinked = _nas("TS-433", brand_id, "60000")
+    unlinked.brand_id = None
+    unlinked.manufacturer = "Qnap"
+    db_session.add_all([draft, unlinked])
+    draft_id, unlinked_id = draft.id, unlinked.id
+    await db_session.commit()
+
+    found = await brand_pages.admin_highlight_candidates(
+        brand_id, db_session, ADMIN, search="TS-"
+    )
+    assert draft_id not in [c.product_id for c in found]
+    by_id = {c.product_id: c for c in found}
+    assert set(by_id) == {small, medium, rack, unlinked_id}
+    assert (by_id[unlinked_id].other_brand, by_id[unlinked_id].brand_name) == (
+        False,
+        "Qnap",
+    )
+
+    with pytest.raises(AppError) as refused:
+        await brand_pages.admin_replace_highlights(
+            brand_id,
+            BrandHighlightsWrite(items=[BrandHighlightWrite(product_id=draft_id)]),
+            db_session,
+            ADMIN,
+        )
+    assert refused.value.code == "brand.highlight_product_unavailable"
+
+
 async def test_a_merge_keeps_the_selection_and_the_packs(
     db_session: AsyncSession,
 ) -> None:
