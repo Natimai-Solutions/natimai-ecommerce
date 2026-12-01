@@ -99,12 +99,20 @@
         data-testid="blog-filter-issues"
         @update:model-value="reload"
       />
+      <q-space />
+      <ColumnChooser
+        :options="columnView.options.value"
+        :hidden="columnView.hidden.value"
+        @toggle="columnView.setHidden"
+        @reset="columnView.reset"
+      />
     </div>
 
     <q-table
       v-model:pagination="pagination"
       :rows="posts"
       :columns="columns"
+      :visible-columns="columnView.visibleColumns.value"
       row-key="id"
       :loading="loading"
       flat
@@ -112,6 +120,7 @@
       :rows-per-page-options="[25, 50, 100]"
       data-testid="blog-table"
       @request="onRequest"
+      @row-click="onRowClick"
     >
       <template #body-cell-title="props">
         <q-td :props="props" class="blog__title-cell">
@@ -792,6 +801,8 @@ import StatusTag from '@app/ui/StatusTag.vue';
 import { formatDate, formatDateTime, fromShopDateTimeInput, toShopDateTimeInput } from '@app/utils';
 
 import PageHeader from '@/components/PageHeader.vue';
+import ColumnChooser from '@/components/table/ColumnChooser.vue';
+import { useColumnChooser, useRowOpen } from '@/composables/useTableView';
 import RichTextEditor from '@/components/RichTextEditor.vue';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
@@ -916,7 +927,7 @@ const quotesColumn = computed<QTableColumn<AdminBlogPostRow>[]>(() =>
 );
 
 const columns = computed<QTableColumn<AdminBlogPostRow>[]>(() => [
-  { name: 'title', label: t('blog.col_title'), field: 'title', align: 'left' },
+  { name: 'title', label: t('blog.col_title'), field: 'title', align: 'left', required: true },
   {
     name: 'kind',
     label: t('blog.col_kind'),
@@ -948,8 +959,11 @@ const columns = computed<QTableColumn<AdminBlogPostRow>[]>(() => [
     align: 'left',
     format: (v: string | null) => formatDateTime(v),
   },
-  { name: 'actions', label: '', field: 'id', align: 'right' },
+  { name: 'actions', label: '', field: 'id', align: 'right', required: true },
 ]);
+const columnView = useColumnChooser('blog', columns);
+/** The whole row opens the article (the title button is the keyboard path). */
+const onRowClick = useRowOpen<AdminBlogPostRow>((row) => void openEdit(row.id));
 
 function rowFlags(row: AdminBlogPostRow): BlogTag[] {
   return blogRowFlags(row, shop.config?.default_locale ?? 'fr');

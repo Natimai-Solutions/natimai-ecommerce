@@ -44,6 +44,13 @@
   }
 }
 
+// Wide lists (decision of 01/12/2026): the « … » menu is a narrow last column.
+.table-actions-cell {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
 // Groupes de notices sous l'en-tête.
 .admin-notices {
   margin-bottom: 16px;

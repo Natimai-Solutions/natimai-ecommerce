@@ -31,15 +31,26 @@
       <AppNotice v-if="notice" tone="success" dense>{{ notice }}</AppNotice>
     </div>
 
+    <div class="admin-toolbar justify-end">
+      <ColumnChooser
+        :options="columnView.options.value"
+        :hidden="columnView.hidden.value"
+        @toggle="columnView.setHidden"
+        @reset="columnView.reset"
+      />
+    </div>
+
     <q-table
       :rows="visibleRows"
       :columns="columns"
+      :visible-columns="columnView.visibleColumns.value"
       row-key="id"
       :loading="loading"
       flat
       bordered
       :rows-per-page-options="[0]"
       hide-pagination
+      @row-click="onRowClick"
     >
       <template #body-cell-title="props">
         <q-td :props="props">
@@ -57,7 +68,13 @@
             />
             <div>
               <div class="text-body2">
-                {{ props.row.title }}
+                <RowLink
+                  v-if="!props.row.merged_into_id"
+                  :title="props.row.title"
+                  @open="openEdit(props.row)"
+                  >{{ props.row.title }}</RowLink
+                >
+                <template v-else>{{ props.row.title }}</template>
                 <span v-if="props.row.children_count" class="text-caption text-muted">
                   · {{ $t('categories.children_n', { n: props.row.children_count }) }}
                 </span>
@@ -157,43 +174,26 @@
         </q-td>
       </template>
       <template #body-cell-actions="props">
-        <q-td :props="props" align="right" class="no-wrap">
-          <template v-if="!props.row.merged_into_id">
-            <q-btn
-              :aria-label="$t('categories.edit')"
-              flat
-              round
-              dense
+        <q-td :props="props" class="table-actions-cell">
+          <RowActionsMenu v-if="!props.row.merged_into_id">
+            <RowAction
               icon="ph:pencil-simple"
+              :label="$t('categories.edit')"
               @click="openEdit(props.row)"
-            >
-              <q-tooltip>{{ $t('categories.edit') }}</q-tooltip>
-            </q-btn>
-            <q-btn
-              :aria-label="$t('categories.merge_into')"
-              flat
-              round
-              dense
+            />
+            <RowAction
               icon="ph:git-merge"
+              :label="$t('categories.merge_into')"
               @click="openMerge(props.row)"
-            >
-              <q-tooltip>{{ $t('categories.merge_into') }}</q-tooltip>
-            </q-btn>
-            <q-btn
-              :aria-label="props.row.is_active ? $t('categories.disable') : $t('categories.enable')"
-              flat
-              round
-              dense
+            />
+            <RowAction
               :icon="props.row.is_active ? 'ph:eye-slash' : 'ph:eye'"
-              :color="props.row.is_active ? 'negative' : undefined"
-              :loading="busyIds.has(props.row.id)"
+              :label="props.row.is_active ? $t('categories.disable') : $t('categories.enable')"
+              :danger="props.row.is_active"
+              :disable="busyIds.has(props.row.id)"
               @click="onToggleActive(props.row)"
-            >
-              <q-tooltip>{{
-                props.row.is_active ? $t('categories.disable') : $t('categories.enable')
-              }}</q-tooltip>
-            </q-btn>
-          </template>
+            />
+          </RowActionsMenu>
         </q-td>
       </template>
       <template #no-data>
@@ -488,6 +488,11 @@ import {
   type Translations,
 } from '@/composables/useContentTranslations';
 import PageHeader from '@/components/PageHeader.vue';
+import ColumnChooser from '@/components/table/ColumnChooser.vue';
+import RowAction from '@/components/table/RowAction.vue';
+import RowActionsMenu from '@/components/table/RowActionsMenu.vue';
+import RowLink from '@/components/table/RowLink.vue';
+import { useColumnChooser, useRowOpen } from '@/composables/useTableView';
 import {
   createAdminCategory,
   listAdminCategories,
@@ -520,7 +525,13 @@ const visibleRows = computed(() =>
 );
 
 const columns = computed<QTableColumn[]>(() => [
-  { name: 'title', label: t('categories.col_category'), field: 'title', align: 'left' },
+  {
+    name: 'title',
+    label: t('categories.col_category'),
+    field: 'title',
+    align: 'left',
+    required: true,
+  },
   { name: 'status', label: t('categories.col_status'), field: 'is_active', align: 'left' },
   {
     name: 'product_count',
@@ -548,8 +559,13 @@ const columns = computed<QTableColumn[]>(() => [
     field: (r) => (r.default_margin_rate_pct ? `${r.default_margin_rate_pct} %` : '—'),
     align: 'left',
   },
-  { name: 'actions', label: '', field: 'id', align: 'right' },
+  { name: 'actions', label: '', field: 'id', align: 'right', required: true },
 ]);
+const columnView = useColumnChooser('categories', columns);
+/** The whole row opens the edit form (a merged category stays read-only). */
+const onRowClick = useRowOpen<AdminCategory>((row) => {
+  if (!row.merged_into_id) openEdit(row);
+});
 
 const createDialog = ref(false);
 const creating = ref(false);

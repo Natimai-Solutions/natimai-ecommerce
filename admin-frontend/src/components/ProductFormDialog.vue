@@ -1029,6 +1029,8 @@ const props = defineProps<{
   product: ProductPublic | null;
   /** Création pré-remplie depuis cet article (ignoré quand `product` est fourni). */
   duplicateOf?: ProductPublic | null;
+  /** Section scrolled into view on opening (e.g. `variants`, from the list's « … » menu). */
+  focusSection?: string | null;
 }>();
 const mediaPickerOpen = ref(false);
 /** Where the next picked image goes: the main image or the gallery. */
@@ -1921,9 +1923,24 @@ watch(
       // Linked articles are edited on an existing product only.
       void loadLinks(props.product?.id ?? null);
       void loadGroupPrices(seed);
+      if (props.focusSection) scrollToSection(props.focusSection);
     }
   },
 );
+
+/**
+ * Once the dialog has opened, brings a section into view — again a moment
+ * later, as the sections above it (characteristics, prices) finish loading
+ * and push it down.
+ */
+function scrollToSection(section: string) {
+  const scroll = () =>
+    document
+      .querySelector(`[data-testid="product-section-${section}"]`)
+      ?.scrollIntoView({ block: 'start' });
+  setTimeout(scroll, 350);
+  setTimeout(scroll, 1200);
+}
 
 onMounted(() => {
   void loadLookups();

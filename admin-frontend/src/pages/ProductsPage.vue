@@ -71,6 +71,13 @@
         data-testid="products-sale-mode"
         @update:model-value="onSaleModeChange"
       />
+      <q-space />
+      <ColumnChooser
+        :options="columnView.options.value"
+        :hidden="columnView.hidden.value"
+        @toggle="columnView.setHidden"
+        @reset="columnView.reset"
+      />
     </div>
 
     <div v-if="store.error || notice" class="admin-notices">
@@ -138,6 +145,7 @@
       v-model:selected="selected"
       :rows="store.items"
       :columns="columns"
+      :visible-columns="columnView.visibleColumns.value"
       row-key="id"
       selection="multiple"
       :loading="store.loading"
@@ -145,29 +153,46 @@
       bordered
       hide-pagination
       :rows-per-page-options="[0]"
+      dense
+      @row-click="onRowClick"
     >
       <template #body-cell-image="props">
         <q-td :props="props">
-          <q-img
-            :src="props.row.image_url || props.row.supplier_image_url || placeholderImg"
-            :ratio="1"
-            width="48px"
-            no-spinner
-            fit="contain"
-            class="product-thumb"
+          <button
+            type="button"
+            class="product-thumb__btn"
+            :aria-label="`${$t('products.image_zoom')} — ${props.row.name}`"
           >
-            <template #error>
-              <div class="absolute-full flex flex-center product-thumb__fallback">
-                <q-icon name="ph:image-broken" class="text-subtle" />
-              </div>
-            </template>
-          </q-img>
+            <q-img
+              :src="props.row.image_url || props.row.supplier_image_url || placeholderImg"
+              :ratio="1"
+              width="48px"
+              no-spinner
+              fit="contain"
+              class="product-thumb"
+            >
+              <template #error>
+                <div class="absolute-full flex flex-center product-thumb__fallback">
+                  <q-icon name="ph:image-broken" class="text-subtle" />
+                </div>
+              </template>
+            </q-img>
+            <q-menu anchor="center right" self="center left">
+              <q-img
+                :src="props.row.image_url || props.row.supplier_image_url || placeholderImg"
+                :ratio="1"
+                width="280px"
+                fit="contain"
+                :alt="props.row.name"
+              />
+            </q-menu>
+          </button>
         </q-td>
       </template>
 
       <template #body-cell-name="props">
         <q-td :props="props">
-          <div class="text-body2 ellipsis" :title="props.row.name">
+          <div class="text-body2 row items-center no-wrap">
             <StatusTag
               v-if="props.row.is_draft"
               :label="$t('products.draft')"
@@ -176,7 +201,9 @@
               class="q-mr-xs"
               data-testid="product-draft-badge"
             />
-            {{ props.row.name }}
+            <RowLink :title="props.row.name" data-testid="product-open" @open="openEdit(props.row)">
+              {{ props.row.name }}
+            </RowLink>
           </div>
           <div class="text-caption text-muted">
             <q-chip
@@ -296,53 +323,42 @@
       </template>
 
       <template #body-cell-actions="props">
-        <q-td :props="props" align="right" class="no-wrap">
-          <q-btn
-            :aria-label="$t('products.publish')"
-            v-if="props.row.is_draft"
-            flat
-            dense
-            round
-            icon="ph:upload-simple"
-            :loading="publishing"
-            data-testid="product-publish"
-            @click="publish([props.row.id])"
-          >
-            <q-tooltip>{{ $t('products.publish') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            :aria-label="$t('products.price_log')"
-            flat
-            dense
-            round
-            icon="ph:clock-counter-clockwise"
-            data-testid="product-price-history"
-            @click="openHistory(props.row)"
-          >
-            <q-tooltip>{{ $t('products.price_log') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            flat
-            dense
-            round
-            icon="ph:pencil-simple"
-            :aria-label="$t('products.edit_aria')"
-            @click="openEdit(props.row)"
-          >
-            <q-tooltip>{{ $t('common.edit') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            v-if="!props.row.parent_product_id"
-            flat
-            dense
-            round
-            icon="ph:copy"
-            :aria-label="$t('products.duplicate')"
-            data-testid="product-duplicate"
-            @click="openDuplicate(props.row)"
-          >
-            <q-tooltip>{{ $t('products.duplicate_tip') }}</q-tooltip>
-          </q-btn>
+        <q-td :props="props" class="table-actions-cell">
+          <RowActionsMenu>
+            <RowAction
+              icon="ph:pencil-simple"
+              :label="$t('common.edit')"
+              @click="openEdit(props.row)"
+            />
+            <RowAction
+              v-if="props.row.is_draft"
+              icon="ph:upload-simple"
+              :label="$t('products.publish')"
+              :disable="publishing"
+              data-testid="product-publish"
+              @click="publish([props.row.id])"
+            />
+            <RowAction
+              v-if="!props.row.parent_product_id"
+              icon="ph:stack"
+              :label="$t('products.variants_menu')"
+              data-testid="product-variants"
+              @click="openEdit(props.row, 'variants')"
+            />
+            <RowAction
+              icon="ph:clock-counter-clockwise"
+              :label="$t('products.price_log')"
+              data-testid="product-price-history"
+              @click="openHistory(props.row)"
+            />
+            <RowAction
+              v-if="!props.row.parent_product_id"
+              icon="ph:copy"
+              :label="$t('products.duplicate_tip')"
+              data-testid="product-duplicate"
+              @click="openDuplicate(props.row)"
+            />
+          </RowActionsMenu>
         </q-td>
       </template>
 
@@ -399,6 +415,7 @@
       v-model="formOpen"
       :product="editingProduct"
       :duplicate-of="duplicateSource"
+      :focus-section="focusSection"
       @saved="store.fetchPage()"
     />
 
@@ -435,6 +452,11 @@ import {
 } from '@/stores/products';
 import { listPlaces, type Place } from '@/api/logistics';
 import ProductFormDialog from '@/components/ProductFormDialog.vue';
+import ColumnChooser from '@/components/table/ColumnChooser.vue';
+import RowAction from '@/components/table/RowAction.vue';
+import RowActionsMenu from '@/components/table/RowActionsMenu.vue';
+import RowLink from '@/components/table/RowLink.vue';
+import { useColumnChooser, useRowOpen } from '@/composables/useTableView';
 
 const { t } = useI18n();
 
@@ -445,20 +467,27 @@ const formOpen = ref(false);
 const editingProduct = ref<ProductPublic | null>(null);
 /** Article dont « Dupliquer » pré-remplit le formulaire de création. */
 const duplicateSource = ref<ProductPublic | null>(null);
+/** Form section brought into view on opening (« … » › Variants). */
+const focusSection = ref<string | null>(null);
 
 function openCreate() {
   editingProduct.value = null;
   duplicateSource.value = null;
+  focusSection.value = null;
   formOpen.value = true;
 }
-function openEdit(product: ProductPublic) {
+function openEdit(product: ProductPublic, section: string | null = null) {
   editingProduct.value = product;
   duplicateSource.value = null;
+  focusSection.value = section;
   formOpen.value = true;
 }
+/** The whole row opens the form; checkbox, image, fields and menu keep their action. */
+const onRowClick = useRowOpen<ProductPublic>((row) => openEdit(row));
 /** Nouveau produit pré-rempli depuis `product` ; l'original n'est pas touché. */
 function openDuplicate(product: ProductPublic) {
   editingProduct.value = null;
+  focusSection.value = null;
   duplicateSource.value = product;
   formOpen.value = true;
 }
@@ -652,7 +681,7 @@ async function publish(ids: string[]) {
 }
 
 const columns = computed<QTableColumn[]>(() => [
-  { name: 'image', label: '', field: 'image_url', align: 'left' },
+  { name: 'image', label: '', field: 'image_url', align: 'left', required: true },
   {
     name: 'sku',
     label: t('products.col_sku'),
@@ -665,6 +694,7 @@ const columns = computed<QTableColumn[]>(() => [
     label: t('products.col_name'),
     field: 'name',
     align: 'left',
+    required: true,
     style: 'max-width: 480px',
   },
   {
@@ -678,8 +708,12 @@ const columns = computed<QTableColumn[]>(() => [
   { name: 'margin', label: t('products.col_margin'), field: 'margin_cached', align: 'right' },
   { name: 'storefront', label: t('products.col_shop'), field: 'is_enriched', align: 'center' },
   { name: 'active', label: t('products.col_active'), field: 'is_admin_active', align: 'center' },
-  { name: 'actions', label: '', field: 'id', align: 'right' },
+  { name: 'actions', label: '', field: 'id', align: 'right', required: true },
 ]);
+
+// The origin selector (200 px wide, also in the form) is hidden by default
+// so the list fits a laptop screen; the chooser brings it back.
+const columnView = useColumnChooser('products', columns, { hidden: ['origin'] });
 
 const totalPages = computed(() => Math.max(1, Math.ceil(store.totalCount / store.pageSize)));
 
@@ -720,6 +754,18 @@ async function loadPlaces() {
 
 .product-thumb {
   border-radius: 6px;
+}
+
+.product-thumb__btn {
+  all: unset;
+  display: block;
+  cursor: zoom-in;
+  border-radius: 6px;
+
+  &:focus-visible {
+    outline: 2px solid var(--n-accent);
+    outline-offset: 2px;
+  }
 }
 
 .product-thumb__fallback {

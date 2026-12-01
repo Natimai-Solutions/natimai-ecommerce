@@ -23,7 +23,9 @@ test('the admin duplicates an article into a pre-filled new product', async ({ p
 
   const sourceRow = page.locator('tr', { hasText: name }).filter({ hasNotText: '(copie)' })
   await expect(sourceRow).toBeVisible()
-  await sourceRow.getByTestId('product-duplicate').click()
+  // Secondary actions live in the row's « … » menu (rendered outside the row).
+  await sourceRow.getByTestId('row-actions').click()
+  await page.getByTestId('product-duplicate').click()
 
   await expect(dialog.getByRole('heading', { name: 'Dupliquer le produit' })).toBeVisible()
   await expect(dialog.getByTestId('product-duplicate-notice')).toContainText(name)

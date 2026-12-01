@@ -32,8 +32,7 @@
         class="admin-link"
         >{{ $t('layout.nav.routes') }}</router-link
       >
-      <template v-else>{{ $t('layout.nav.routes') }}</template
-      >.
+      <template v-else>{{ $t('layout.nav.routes') }}</template>.
     </HelpPanel>
 
     <div v-if="error || notice" class="admin-notices">
@@ -41,16 +40,35 @@
       <AppNotice v-if="notice" tone="success" dense>{{ notice }}</AppNotice>
     </div>
 
+    <div class="admin-toolbar justify-end">
+      <ColumnChooser
+        :options="columnView.options.value"
+        :hidden="columnView.hidden.value"
+        @toggle="columnView.setHidden"
+        @reset="columnView.reset"
+      />
+    </div>
+
     <q-table
       :rows="rows"
       :columns="columns"
+      :visible-columns="columnView.visibleColumns.value"
       row-key="code"
       :loading="loading"
       flat
       bordered
+      dense
       :rows-per-page-options="[0]"
       hide-pagination
+      @row-click="onRowClick"
     >
+      <template #body-cell-name="props">
+        <q-td :props="props">
+          <RowLink :title="props.row.name" @open="openEdit(props.row)">
+            {{ props.row.name }}
+          </RowLink>
+        </q-td>
+      </template>
       <template #body-cell-code="props">
         <q-td :props="props" class="font-mono">{{ props.row.code }}</q-td>
       </template>
@@ -110,105 +128,66 @@
         </q-td>
       </template>
       <template #body-cell-actions="props">
-        <q-td :props="props" align="right">
-          <q-btn
-            :aria-label="$t('suppliers.import_tip')"
-            flat
-            round
-            dense
-            v-if="shopConfig.moduleOn('file_import')"
-            icon="ph:file-arrow-up"
-            :disable="!props.row.is_active"
-            @click="openImport(props.row)"
-          >
-            <q-tooltip>{{ $t('suppliers.import_tip') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            :aria-label="$t('suppliers.sync_tip')"
-            v-if="props.row.kind === 'api'"
-            flat
-            round
-            dense
-            icon="ph:arrows-clockwise"
-            :disable="!props.row.is_active || !props.row.configured"
-            :loading="busy === props.row.code"
-            @click="onSync(props.row)"
-          >
-            <q-tooltip>{{ $t('suppliers.sync_tip') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            :aria-label="$t('suppliers.test_tip')"
-            v-if="props.row.kind === 'api'"
-            flat
-            round
-            dense
-            icon="ph:heartbeat"
-            :disable="!props.row.is_active"
-            @click="onHealth(props.row)"
-          >
-            <q-tooltip>{{ $t('suppliers.test_tip') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            :aria-label="$t('suppliers.categories_tip')"
-            v-if="props.row.kind !== 'manual'"
-            flat
-            round
-            dense
-            icon="ph:tree-structure"
-            data-testid="supplier-categories"
-            @click="openCategories(props.row)"
-          >
-            <q-tooltip>{{ $t('suppliers.categories_tip') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            :aria-label="$t('suppliers.allowlist_title_tip')"
-            v-if="props.row.kind !== 'manual'"
-            flat
-            round
-            dense
-            icon="ph:list-checks"
-            :disable="!props.row.is_active"
-            data-testid="supplier-allowlist"
-            @click="openAllowlist(props.row)"
-          >
-            <q-tooltip>{{ $t('suppliers.allowlist_title_tip') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            :aria-label="$t('common.edit')"
-            flat
-            round
-            dense
-            icon="ph:pencil-simple"
-            @click="openEdit(props.row)"
-          >
-            <q-tooltip>{{ $t('common.edit') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            :aria-label="$t('suppliers.disable_tip')"
-            v-if="props.row.is_active"
-            flat
-            round
-            dense
-            icon="ph:prohibit"
-            color="negative"
-            data-testid="supplier-deactivate"
-            @click="openDeactivate(props.row)"
-          >
-            <q-tooltip>{{ $t('suppliers.disable_tip') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            :aria-label="$t('suppliers.enable_tip')"
-            v-else
-            flat
-            round
-            dense
-            icon="ph:power"
-            :loading="busy === props.row.code"
-            data-testid="supplier-reactivate"
-            @click="onReactivate(props.row)"
-          >
-            <q-tooltip>{{ $t('suppliers.enable_tip') }}</q-tooltip>
-          </q-btn>
+        <q-td :props="props" class="table-actions-cell">
+          <RowActionsMenu>
+            <RowAction
+              icon="ph:pencil-simple"
+              :label="$t('common.edit')"
+              @click="openEdit(props.row)"
+            />
+            <RowAction
+              v-if="shopConfig.moduleOn('file_import')"
+              icon="ph:file-arrow-up"
+              :label="$t('suppliers.import_tip')"
+              :disable="!props.row.is_active"
+              @click="openImport(props.row)"
+            />
+            <RowAction
+              v-if="props.row.kind === 'api'"
+              icon="ph:arrows-clockwise"
+              :label="$t('suppliers.sync_tip')"
+              :disable="!props.row.is_active || !props.row.configured || busy === props.row.code"
+              @click="onSync(props.row)"
+            />
+            <RowAction
+              v-if="props.row.kind === 'api'"
+              icon="ph:heartbeat"
+              :label="$t('suppliers.test_tip')"
+              :disable="!props.row.is_active"
+              @click="onHealth(props.row)"
+            />
+            <RowAction
+              v-if="props.row.kind !== 'manual'"
+              icon="ph:tree-structure"
+              :label="$t('suppliers.categories_tip')"
+              data-testid="supplier-categories"
+              @click="openCategories(props.row)"
+            />
+            <RowAction
+              v-if="props.row.kind !== 'manual'"
+              icon="ph:list-checks"
+              :label="$t('suppliers.allowlist_title_tip')"
+              :disable="!props.row.is_active"
+              data-testid="supplier-allowlist"
+              @click="openAllowlist(props.row)"
+            />
+            <RowAction
+              v-if="props.row.is_active"
+              icon="ph:prohibit"
+              :label="$t('suppliers.disable_tip')"
+              danger
+              data-testid="supplier-deactivate"
+              @click="openDeactivate(props.row)"
+            />
+            <RowAction
+              v-else
+              icon="ph:power"
+              :label="$t('suppliers.enable_tip')"
+              :disable="busy === props.row.code"
+              data-testid="supplier-reactivate"
+              @click="onReactivate(props.row)"
+            />
+          </RowActionsMenu>
         </q-td>
       </template>
       <template #no-data>
@@ -1010,6 +989,11 @@ import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import HelpPanel, { type HelpItem } from '@/components/HelpPanel.vue';
+import ColumnChooser from '@/components/table/ColumnChooser.vue';
+import RowAction from '@/components/table/RowAction.vue';
+import RowActionsMenu from '@/components/table/RowActionsMenu.vue';
+import RowLink from '@/components/table/RowLink.vue';
+import { useColumnChooser, useRowOpen } from '@/composables/useTableView';
 import {
   MAPPING_TARGET_LABELS,
   MATCH_KEY_LABELS,
@@ -1092,14 +1076,19 @@ const codeRules = [
 ];
 
 const columns = computed<QTableColumn[]>(() => [
-  { name: 'name', label: t('suppliers.col_name'), field: 'name', align: 'left' },
+  { name: 'name', label: t('suppliers.col_name'), field: 'name', align: 'left', required: true },
   { name: 'code', label: t('suppliers.col_code'), field: 'code', align: 'left' },
   { name: 'kind', label: t('suppliers.col_kind'), field: 'kind', align: 'left' },
   { name: 'origin', label: t('suppliers.col_origin'), field: 'origin_place_id', align: 'left' },
   { name: 'domestic', label: t('suppliers.col_regime'), field: 'is_domestic', align: 'left' },
   { name: 'status', label: t('suppliers.col_state'), field: 'is_active', align: 'left' },
-  { name: 'actions', label: '', field: 'code', align: 'right' },
+  { name: 'actions', label: '', field: 'code', align: 'right', required: true },
 ]);
+// Code and regime hidden by default so the list fits a laptop screen (both
+// are in the edit form); the chooser brings them back.
+const columnView = useColumnChooser('suppliers', columns, { hidden: ['code', 'domestic'] });
+/** The whole row opens the edit form; the « … » menu keeps the other actions. */
+const onRowClick = useRowOpen<Supplier>((row) => openEdit(row));
 
 const kindOptions = computed(() =>
   (Object.keys(SUPPLIER_KIND_LABELS) as SupplierKind[]).map((k) => ({

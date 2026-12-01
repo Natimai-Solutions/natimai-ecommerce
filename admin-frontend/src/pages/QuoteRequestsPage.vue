@@ -41,6 +41,13 @@
         @update:model-value="load"
       />
       <q-toggle v-model="openOnly" :label="$t('quotes.todo_only')" @update:model-value="load" />
+      <q-space />
+      <ColumnChooser
+        :options="columnView.options.value"
+        :hidden="columnView.hidden.value"
+        @toggle="columnView.setHidden"
+        @reset="columnView.reset"
+      />
     </div>
 
     <AppNotice v-if="error" tone="error" class="q-mb-md">{{ error }}</AppNotice>
@@ -63,11 +70,13 @@
       v-else
       :rows="rows"
       :columns="columns"
+      :visible-columns="columnView.visibleColumns.value"
       row-key="quote_request_id"
       flat
       bordered
       :rows-per-page-options="[0]"
       hide-pagination
+      @row-click="onRowClick"
     >
       <template #body-cell-client="props">
         <q-td :props="props">
@@ -379,7 +388,9 @@
             >
               <template #no-option>
                 <q-item>
-                  <q-item-section class="text-subtle">{{ $t('quotes.catalogue_none') }}</q-item-section>
+                  <q-item-section class="text-subtle">{{
+                    $t('quotes.catalogue_none')
+                  }}</q-item-section>
                 </q-item>
               </template>
             </q-select>
@@ -507,6 +518,8 @@ import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import { toneIcon } from '@app/ui/statusTone';
 import PageHeader from '@/components/PageHeader.vue';
+import ColumnChooser from '@/components/table/ColumnChooser.vue';
+import { useColumnChooser, useRowOpen } from '@/composables/useTableView';
 import {
   downloadQuotePdf,
   getQuoteRequest,
@@ -699,7 +712,13 @@ const columns = computed<QTableColumn[]>(() => [
     align: 'left',
     format: (v: string | null) => formatDate(v),
   },
-  { name: 'client', label: t('quotes.col_customer'), field: 'email', align: 'left' },
+  {
+    name: 'client',
+    label: t('quotes.col_customer'),
+    field: 'email',
+    align: 'left',
+    required: true,
+  },
   {
     name: 'number',
     label: t('quotes.col_quote'),
@@ -718,8 +737,13 @@ const columns = computed<QTableColumn[]>(() => [
       v ? `${v} ${row.currency ?? ''}`.trim() : '—',
   },
   { name: 'status', label: t('quotes.col_status'), field: 'status', align: 'left' },
-  { name: 'actions', label: '', field: 'quote_request_id', align: 'right' },
+  { name: 'actions', label: '', field: 'quote_request_id', align: 'right', required: true },
 ]);
+const columnView = useColumnChooser('quote-requests', columns);
+/** The whole row opens the request (the « Detail » button is the keyboard path). */
+const onRowClick = useRowOpen<AdminQuoteRequestListItem>(
+  (row) => void openDetail(row.quote_request_id),
+);
 
 async function load() {
   loading.value = true;
