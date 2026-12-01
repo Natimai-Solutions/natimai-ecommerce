@@ -70,6 +70,22 @@ describe('productAvailability', () => {
     });
   });
 
+  it('says a service has nothing to deliver, without a stock line', () => {
+    const service = productAvailability({
+      supplier_quantity: '0',
+      availability_mode: 'continuous',
+      is_service: true,
+    });
+    expect(service).toMatchObject({
+      orderable: true,
+      preorder: false,
+      quantity: 0,
+      source: 'service',
+      label: 'Prestation de service · rien à livrer',
+      note: null,
+    });
+  });
+
   it('treats a malformed quantity as none', () => {
     expect(productAvailability({ supplier_quantity: 'abc' }).orderable).toBe(false);
   });

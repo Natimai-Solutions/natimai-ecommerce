@@ -125,6 +125,7 @@ const fr = {
     french_only: "Cette page n'existe qu'en français.",
   },
   availability: {
+    service: 'Prestation de service · rien à livrer',
     on_order: 'Sur commande',
     lot_left_one: '{n} exemplaire restant sur ce lot',
     lot_left_many: '{n} exemplaires restants sur ce lot',

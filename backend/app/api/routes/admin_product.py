@@ -1003,6 +1003,7 @@ _INHERITED_FIELDS = (
     "category_id",
     "is_enriched",
     "published_without_enrichment",
+    "is_service",
 )
 
 

@@ -56,6 +56,8 @@ async def pack_items(session: AsyncSession, pack_id: uuid.UUID) -> list[PackItem
 
 def orderable(product: ProductPublic, quantity: int) -> bool:
     """The quantity can be ordered now (stock, or a mode that orders it)."""
+    if product.is_service:
+        return True  # nothing in stock to cover: always orderable
     mode = str(getattr(product.availability_mode, "value", product.availability_mode))
     if mode in BACKORDER_MODES:
         return True

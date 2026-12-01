@@ -2177,6 +2177,7 @@ const fr = {
     f_long_description: 'Description longue',
     f_manufacturer: 'Marque',
     f_gift_card_amount: 'Valeur de la carte cadeau',
+    f_is_service: 'Prestation de service',
     f_margin_rate_pct: 'Marge',
     f_name: 'Nom',
     f_os_licence: 'Licence OS',
@@ -2237,6 +2238,9 @@ const fr = {
     manual: 'Manuel',
     manufacturer: 'Marque / fabricant',
     margin: 'Marge (%)',
+    service: 'Prestation de service',
+    service_hint: "Installation, paramétrage, mise en service… Prix fixe, toujours commandable ; rien n'est expédié : ni stock ni achat fournisseur, ni poids, ni fret ni douane, ni départ groupé. Peut être composant d'une configuration ; figure sur la facture avec le taux de TVA choisi.",
+    service_logistics: 'Prestation de service : rien à expédier, ni poids ni dimensions.',
     gift_card: 'Carte cadeau',
     gift_card_amount: 'Valeur de la carte ({currency})',
     gift_card_hint:

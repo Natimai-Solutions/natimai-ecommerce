@@ -505,7 +505,11 @@ async def _sku_summary_rows(
             )
             .join(OrderLine, col(OrderLine.product_id) == col(Product.id))
             .join(Order, col(Order.id) == col(OrderLine.order_id))
-            .where(col(OrderLine.is_active).is_(True)),
+            # A service article is bought from no supplier.
+            .where(
+                col(OrderLine.is_active).is_(True),
+                col(Product.is_service).is_(False),
+            ),
             departure_id=departure_id,
             unassigned=unassigned,
             status=status,

@@ -2164,6 +2164,7 @@ const en: MessageSchema = {
     f_long_description: 'Long description',
     f_manufacturer: 'Brand',
     f_gift_card_amount: 'Gift card value',
+    f_is_service: 'Service',
     f_margin_rate_pct: 'Margin',
     f_name: 'Name',
     f_os_licence: 'OS licence',
@@ -2224,6 +2225,9 @@ const en: MessageSchema = {
     manual: 'Manual',
     manufacturer: 'Brand / manufacturer',
     margin: 'Margin (%)',
+    service: 'Service',
+    service_hint: 'Installation, configuration, on-site setup… Fixed price, always orderable; nothing ships: no stock nor supplier purchase, no weight, no freight nor customs, no grouped departure. Can be a configuration component; invoiced with the chosen VAT rate.',
+    service_logistics: 'Service: nothing to ship, no weight nor dimensions.',
     gift_card: 'Gift card',
     gift_card_amount: 'Card value ({currency})',
     gift_card_hint:

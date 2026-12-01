@@ -236,7 +236,12 @@
                   {{ linkNotice }}
                 </AppNotice>
                 <q-input
-                  v-if="suppliersOn && form.supplier_name && !product?.is_supplier_managed"
+                  v-if="
+                    suppliersOn &&
+                    form.supplier_name &&
+                    !product?.is_supplier_managed &&
+                    !form.is_service
+                  "
                   v-model="form.supplier_quantity"
                   :label="$t('product_form.supplier_stock')"
                   :hint="$t('product_form.supplier_stock_hint')"
@@ -248,6 +253,7 @@
                   hide-bottom-space
                 />
                 <q-input
+                  v-if="!form.is_service"
                   v-model="form.local_quantity"
                   :label="$t('product_form.local_stock')"
                   :hint="localStockHint"
@@ -318,7 +324,7 @@
                   />
                 </div>
 
-                <div class="product-form__choice">
+                <div v-if="!form.is_service" class="product-form__choice">
                   <span class="product-form__choice-label">
                     {{ $t('product_form.availability') }}
                   </span>
@@ -365,7 +371,17 @@
                 <p class="product-form__section-hint">{{ $t('product_form.pricing_hint') }}</p>
               </header>
               <div class="product-form__fields">
-                <div class="product-form__choice">
+                <div class="product-form__choice" data-testid="product-service">
+                  <q-toggle
+                    :model-value="form.is_service"
+                    :label="$t('product_form.service')"
+                    dense
+                    data-testid="product-is-service"
+                    @update:model-value="setService"
+                  />
+                  <p class="product-form__help">{{ $t('product_form.service_hint') }}</p>
+                </div>
+                <div v-if="!form.is_service" class="product-form__choice">
                   <q-option-group
                     v-model="form.pricing_mode"
                     :options="pricingModeOptions"
@@ -464,7 +480,7 @@
                     clearable
                   />
                 </div>
-                <div class="product-form__inline">
+                <div v-if="!form.is_service" class="product-form__inline">
                   <q-toggle
                     :model-value="form.gift_card_amount !== ''"
                     :label="$t('product_form.gift_card')"
@@ -519,7 +535,10 @@
                     map-options
                     clearable
                   />
-                  <div class="product-form__row product-form__row--dims">
+                  <p v-if="form.is_service" class="product-form__help">
+                    {{ $t('product_form.service_logistics') }}
+                  </p>
+                  <div v-else class="product-form__row product-form__row--dims">
                     <q-input
                       v-model.number="form.weight"
                       :label="$t('product_form.weight')"
@@ -1078,6 +1097,8 @@ interface FormState {
   base_price: string;
   /** Set: each unit sold issues a gift card of this amount (R8 / confort). */
   gift_card_amount: string;
+  /** A service (installation, configuration…): nothing ships, fixed price. */
+  is_service: boolean;
   /** The variants are options over the base product, which stays sellable as is. */
   variants_optional: boolean;
   category_id: string | null;
@@ -1135,6 +1156,7 @@ function emptyForm(): FormState {
     customs_rate_pct: '',
     base_price: '0.00',
     gift_card_amount: '',
+    is_service: false,
     variants_optional: false,
     category_id: null,
     tax_rate_id: null,
@@ -1230,6 +1252,22 @@ const AVAILABILITY_MODE_HINTS: Record<AvailabilityMode, string> = labels({
   lot: 'product_form.am_hint_lot',
 });
 const availabilityModeHint = computed(() => AVAILABILITY_MODE_HINTS[form.availability_mode]);
+
+/**
+ * A service ships nothing: the price is the one typed, it is always
+ * orderable, it weighs nothing (the server enforces the same on save).
+ */
+function setService(on: boolean): void {
+  form.is_service = on;
+  if (!on) return;
+  form.pricing_mode = 'fixed';
+  form.availability_mode = 'continuous';
+  form.gift_card_amount = '';
+  form.weight = null;
+  form.dimensions_length = null;
+  form.dimensions_width = null;
+  form.dimensions_height = null;
+}
 
 /**
  * The warehouse stock is what the checkout serves first; for a product with
@@ -1516,6 +1554,7 @@ const FIELD_LABELS: Record<string, string> = labels({
   customs_rate_pct: 'product_form.f_customs_rate_pct',
   base_price: 'product_form.f_base_price',
   gift_card_amount: 'product_form.f_gift_card_amount',
+  is_service: 'product_form.f_is_service',
   variants_optional: 'product_form.variants_optional',
   category_id: 'product_form.f_category_id',
   tax_rate_id: 'product_form.f_tax_rate_id',
@@ -1672,6 +1711,7 @@ function loadFromProduct(p: ProductPublic | null, asCopy = false) {
     base.warranty_months = str(rec.warranty_months);
     base.margin_rate_pct = str(rec.margin_rate_pct);
     base.gift_card_amount = str(rec.gift_card_amount);
+    base.is_service = rec.is_service === true;
     base.variants_optional = rec.variants_optional === true;
     base.cost_amount = str(rec.cost_amount) || '0.00';
     base.cost_currency = str(rec.cost_currency) || shopConfig.currency;

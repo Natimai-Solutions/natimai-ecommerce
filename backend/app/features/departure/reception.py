@@ -148,6 +148,8 @@ async def _receivable_lines(
                 col(Order.grouped_departure_id) == departure_id,
                 col(Order.is_active).is_(True),
                 col(OrderLine.is_active).is_(True),
+                # A service article is not received: nothing travels.
+                col(Product.is_service).is_(False),
                 col(OrderStatus.name).in_(RECEIVABLE_STATUSES),
             )
             .order_by(col(Order.created_at).asc(), col(Order.id), col(OrderLine.id))

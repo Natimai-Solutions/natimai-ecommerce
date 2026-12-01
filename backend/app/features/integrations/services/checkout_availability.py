@@ -44,6 +44,7 @@ def _eligible(product: Product) -> bool:
     """
     return bool(
         getattr(product, "is_supplier_managed", False)
+        and not getattr(product, "is_service", False)
         and getattr(product, "supplier_name", None)
         and getattr(product, "supplier_sku", None)
     )

@@ -49,14 +49,16 @@ async def delivery_days(
 ) -> dict[uuid.UUID, int] | None:
     """``product id → days`` to the customer on the default import route
     (the mode a price is computed on when none is chosen); None when that
-    route gives no delay."""
+    route gives no delay. A service article travels on no route: it has no
+    delay and is left out."""
     from app.features.shipping.services.import_routes import default_import_route
 
+    shipped = [p for p in products if not getattr(p, "is_service", False)]
     route = await default_import_route(session)
     if route is None or route.eta_days is None:
         return None
-    leads = await supplier_lead_days(session, products)
-    return {p.id: route.eta_days + leads.get(p.id, 0) for p in products}
+    leads = await supplier_lead_days(session, shipped)
+    return {p.id: route.eta_days + leads.get(p.id, 0) for p in shipped}
 
 
 __all__ = ["delivery_days", "supplier_lead_days"]

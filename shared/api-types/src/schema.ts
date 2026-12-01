@@ -19799,6 +19799,12 @@ export interface components {
              */
             gift_card_amount?: number | string | null;
             /**
+             * Is Service
+             * @description A service (installation, configuration, on-site setup) sold like an article: nothing ships. No stock nor supplier purchase, no weight, no freight nor customs, never on a grouped departure; fixed price (pricing_mode 'fixed'), always orderable (availability 'continuous'). Invoiced like any line, with the product's tax rate.
+             * @default false
+             */
+            is_service: boolean;
+            /**
              * Supplier Sku
              * @description Supplier/vendor SKU identifier
              */
@@ -20365,6 +20371,12 @@ export interface components {
              * @description Set: buying one unit of this product issues a gift card of this amount (reference currency) to the buyer once the order is paid (R8 / confort). The product is sold like any other (price, tax, availability « on_demand » since nothing ships).
              */
             gift_card_amount?: string | null;
+            /**
+             * Is Service
+             * @description A service (installation, configuration, on-site setup) sold like an article: nothing ships. No stock nor supplier purchase, no weight, no freight nor customs, never on a grouped departure; fixed price (pricing_mode 'fixed'), always orderable (availability 'continuous'). Invoiced like any line, with the product's tax rate.
+             * @default false
+             */
+            is_service: boolean;
             /** Supplier Sku */
             supplier_sku?: string | null;
             /** Vendor Part Number */
@@ -20841,6 +20853,8 @@ export interface components {
             price_extra?: number | string | null;
             /** Gift Card Amount */
             gift_card_amount?: number | string | null;
+            /** Is Service */
+            is_service?: boolean | null;
             /** Supplier Sku */
             supplier_sku?: string | null;
             /** Vendor Part Number */

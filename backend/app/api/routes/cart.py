@@ -132,6 +132,7 @@ from app.features.product.models.product import (
     BACKORDER_MODES,
     AvailabilityMode,
     Product,
+    is_service_product,
 )
 from app.features.product.services.group_pricing import (
     customer_price,
@@ -434,12 +435,18 @@ async def _customs_declaration_fees(
     several orders are consolidated into one declaration, each carries the
     whole fee. Set the amount to the expected per-order share until the
     logistics phase makes the billing consolidation-aware.
+
+    A service article clears no customs: a shipment of services only
+    declares nothing.
     """
     if products:
+        physical = [p for p in products if not is_service_product(p)]
+        if not physical:
+            return []
         origin_context = await load_origin_context(session)
         crossing = [
             await product_applies_customs(session, product, context=origin_context)
-            for product in products
+            for product in physical
         ]
         if not any(crossing):
             return []
@@ -614,12 +621,18 @@ def _compute_checkout_declared_value_and_weight(
     items: list[CartItem],
     products_by_id: dict[uuid.UUID, Product],
 ) -> tuple[Decimal, Decimal]:
-    """Compute checkout declared value and weight."""
+    """Compute checkout declared value and weight of what ships.
+
+    A service article (installation, configuration…) ships nothing: neither
+    its price nor a weight enters the freight.
+    """
     declared_value = Decimal("0")
     total_weight_kg = Decimal("0")
 
     for item in items:
         product = products_by_id[item.product_id]
+        if is_service_product(product):
+            continue
         item_quantity = Decimal(item.quantity)
         declared_value += item.unit_price * item_quantity
 
@@ -3223,6 +3236,13 @@ async def _quote_checkout(
         route.id != last_leg_route.id for route in priced_routes
     ):
         priced_routes.append(last_leg_route)
+    # Services only (installation, configuration…): nothing ships, so no
+    # route is billed nor tracked.
+    if items and all(
+        is_service_product(products_by_id[item.product_id]) for item in items
+    ):
+        selected_routes = []
+        priced_routes = []
 
     # Per-declaration customs charges: once per shipment, whatever the routing
     # and the number of lines (F3) — none when nothing crosses customs.
@@ -3711,11 +3731,13 @@ async def _price_last_legs(
         Decimal("0.00"),
     )
 
+    # Services only: nothing ships, every mode is free (as at the checkout).
+    ships_nothing = bool(products) and all(is_service_product(p) for p in products)
     options: list[LastLegOption] = []
     for offer in offers:
         route = offer.route
         summary = calculate_shipping_for_routes(
-            routes=[route],
+            routes=[] if ships_nothing else [route],
             total_weight_kg=total_weight_kg,
             declared_value=declared_value,
             currency=currency,
@@ -3823,12 +3845,20 @@ async def estimate_product_shipping(
     product = await _get_active_product_or_404(
         session, product_id=product_id, allow_quote_only=True
     )
-    weight = Decimal(str(product.weight)) if product.weight else Decimal("0")
+    weight = (
+        Decimal(str(product.weight))
+        if product.weight and not is_service_product(product)
+        else Decimal("0")
+    )
     # A hidden price (on quote, « Sur devis ») must not be read back from a
     # value rate or a free-shipping threshold: the estimate then goes on the
     # weight alone (the quote prices the real delivery).
     hidden = hides_price((await effective_rules(session, [product]))[product.id])
-    declared_value = Decimal("0") if hidden else product.base_price * quantity
+    declared_value = (
+        Decimal("0")
+        if hidden or is_service_product(product)
+        else product.base_price * quantity
+    )
     return await _price_last_legs(
         session,
         products=[product],
@@ -4188,9 +4218,18 @@ async def checkout_my_cart(
         # Départ groupé ouvert le plus proche (None = boutique classique, ou
         # module « Départs groupés » éteint), du mode d'import de la commande
         # quand toutes ses lignes en portent un seul (audit fonctionnel, D1).
+        # Service articles travel with no departure: an order of services
+        # only is attached to none.
+        shipped_items = [
+            item
+            for item in items
+            if not is_service_product(products_by_id[item.product_id])
+        ]
         order_modes = {
             level
-            for level in (getattr(item, "import_service_level", None) for item in items)
+            for level in (
+                getattr(item, "import_service_level", None) for item in shipped_items
+            )
             if level
         }
         departure = (
@@ -4198,7 +4237,7 @@ async def checkout_my_cart(
                 session,
                 service_level=order_modes.pop() if len(order_modes) == 1 else None,
             )
-            if await module_enabled(session, "grouped_departures")
+            if shipped_items and await module_enabled(session, "grouped_departures")
             else None
         )
 
@@ -4307,12 +4346,19 @@ async def checkout_my_cart(
                 session, product
             )
 
-            line_segments = await _reserve_stock_for_checkout(
-                session=session,
-                order_id=order.id,
-                product=product,
-                quantity=item.quantity,
-                current_user=current_user,
+            # A service article has no stock to reserve and no supplier to
+            # buy from: no allocation, no tracking segment.
+            service_line = is_service_product(product)
+            line_segments = (
+                []
+                if service_line
+                else await _reserve_stock_for_checkout(
+                    session=session,
+                    order_id=order.id,
+                    product=product,
+                    quantity=item.quantity,
+                    current_user=current_user,
+                )
             )
             line_segments = line_segments or []
 
@@ -4354,8 +4400,12 @@ async def checkout_my_cart(
                     # The mode the line is really priced on: the one asked may
                     # no longer be on offer (the price then falls back on the
                     # default route, and the customer re-confirmed it).
-                    import_service_level=await _line_level(
-                        session, getattr(item, "import_service_level", None)
+                    import_service_level=(
+                        None
+                        if service_line
+                        else await _line_level(
+                            session, getattr(item, "import_service_level", None)
+                        )
                     ),
                 ),
                 user=current_user,

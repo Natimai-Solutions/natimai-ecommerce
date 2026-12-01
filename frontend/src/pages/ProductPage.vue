@@ -159,7 +159,11 @@
           </div>
 
           <div
-            v-if="departureStore.next && availability.source !== 'local'"
+            v-if="
+              departureStore.next &&
+              availability.source !== 'local' &&
+              availability.source !== 'service'
+            "
             class="product__departure"
             data-testid="product-departure"
           >
@@ -384,7 +388,7 @@
 
           <ProductOffers :offers="offers" class="product__offers" />
           <ShippingEstimate
-            v-if="effectiveProduct && !needsVariantChoice"
+            v-if="effectiveProduct && !needsVariantChoice && !effectiveProduct.is_service"
             :product-id="effectiveProduct.id"
             class="product__ship"
           />

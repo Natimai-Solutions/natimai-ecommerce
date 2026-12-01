@@ -220,7 +220,12 @@ async def get_product_shipping_modes(
     # Sold on quote with no computable price (published all the same,
     # decision of 01/12/2026): no mode has a price to show — the quote sets
     # the price and the delivery.
-    if not import_routes or (not is_admin and await price_blockers(session, product)):
+    # A service article ships nothing: no import mode, its price is fixed.
+    if (
+        not import_routes
+        or product.is_service
+        or (not is_admin and await price_blockers(session, product))
+    ):
         return ProductShippingModesResponse(
             product_id=product_id,
             shipping_modes=[],

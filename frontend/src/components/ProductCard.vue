@@ -166,7 +166,10 @@ const refurbished = computed(() => isRefurbished(props.product));
 // Our warehouse stock does not wait for the grouped departure's date.
 const showDeparture = computed(
   () =>
-    !!nextDelivery.value && availability.value.orderable && availability.value.source !== 'local',
+    !!nextDelivery.value &&
+    availability.value.orderable &&
+    availability.value.source !== 'local' &&
+    availability.value.source !== 'service',
 );
 const variantsCount = computed(() => props.product.variants_count ?? 0);
 

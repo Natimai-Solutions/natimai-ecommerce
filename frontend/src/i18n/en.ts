@@ -125,6 +125,7 @@ const en: MessageSchema = {
     french_only: 'This page is only available in French; the French version is the reference.',
   },
   availability: {
+    service: 'Service · nothing to deliver',
     on_order: 'Made to order',
     lot_left_one: '{n} unit left in this lot',
     lot_left_many: '{n} units left in this lot',
