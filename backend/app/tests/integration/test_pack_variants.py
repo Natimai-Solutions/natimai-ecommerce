@@ -65,6 +65,7 @@ async def _with_variant(session: AsyncSession) -> SimpleNamespace:
         "PC bureau",
         "100000",
         has_variants=True,
+        variants_optional=False,
         image_url="https://img.test/pc.jpg",
     )
     session.add(parent)

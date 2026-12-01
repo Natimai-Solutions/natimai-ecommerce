@@ -88,7 +88,7 @@ async def _seed(session: AsyncSession) -> SimpleNamespace:
     )
     session.add(pro)
     await session.flush()
-    parent = _product(f"Onduleur {tag}", has_variants=True)
+    parent = _product(f"Onduleur {tag}", has_variants=True, variants_optional=False)
     session.add(parent)
     await session.flush()
     variant = _product(f"Onduleur {tag} 1500 VA", parent_product_id=parent.id)

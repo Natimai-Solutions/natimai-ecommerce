@@ -94,3 +94,30 @@ class ProductKeySpecsResponse(SQLModel):
 
     product_id: uuid.UUID
     specs: list[ProductKeySpec] = Field(default_factory=list)
+
+
+class SpecRowRef(SQLModel):
+    """A row of the characteristics table (``technical_specifications``)."""
+
+    group: str = ""
+    name: str
+
+
+class VariantSpecOverride(SQLModel):
+    """A characteristic the variant has a value of its own for."""
+
+    key: str
+    label: str
+    value: str
+    #: The parent's table rows this value replaces; empty: only the variant
+    #: has this characteristic (added to the table).
+    replaces: list[SpecRowRef] = Field(default_factory=list)
+
+
+class ProductVariantSpecsResponse(SQLModel):
+    """Response for GET /product/{id}/variants/{variant_id}/specs."""
+
+    product_id: uuid.UUID
+    variant_id: uuid.UUID
+    key_specs: list[ProductKeySpec] = Field(default_factory=list)
+    specs: list[VariantSpecOverride] = Field(default_factory=list)

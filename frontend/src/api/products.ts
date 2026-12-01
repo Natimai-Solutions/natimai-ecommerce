@@ -168,6 +168,20 @@ export async function getProductKeySpecs(productId: string): Promise<ProductKeyS
   return data;
 }
 
+export type ProductVariantSpecsResponse = components['schemas']['ProductVariantSpecsResponse'];
+
+/** Characteristics once a variant is picked: its tiles (the parent's, its own
+ * values in place) and what it changes in the parent's table. */
+export async function getProductVariantSpecs(
+  productId: string,
+  variantId: string,
+): Promise<ProductVariantSpecsResponse> {
+  const { data } = await api.get<ProductVariantSpecsResponse>(
+    `/product/${productId}/variants/${variantId}/specs`,
+  );
+  return data;
+}
+
 /** « Complétez votre équipement » (R9 / T7): accessories and alternatives of a product. */
 export interface RelatedProductsResponse {
   accessories: ProductPublic[];

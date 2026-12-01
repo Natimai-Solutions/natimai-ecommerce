@@ -2493,6 +2493,8 @@ const en: MessageSchema = {
     variants_optional: 'The base product stays orderable as is',
     variants_optional_hint:
       'On: the variants are options over the base product (e.g. i7 processor: + 3 000), which keeps its own price and stock; the storefront offers “Standard” and the options. Off: the parent page is only a shop entry, the customer must pick a variant.',
+    variants_optional_reminder:
+      'The base product is then sold as is: give it its own price and stock, otherwise it shows “On quote” or out of stock next to its variants.',
     vat: 'VAT rate',
     vat_hint: 'Empty = the category rate, else the default rate',
     warranty: 'Warranty (months)',

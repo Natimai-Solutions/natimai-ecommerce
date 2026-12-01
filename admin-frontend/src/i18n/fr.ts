@@ -2513,6 +2513,8 @@ const fr = {
     variants_optional: 'Le produit de base reste commandable tel quel',
     variants_optional_hint:
       "Coché : les variantes sont des options en plus du produit de base (ex. processeur i7 : + 3 000), qui garde son prix et son stock propres ; la vitrine propose « Standard » et les options. Décoché : la fiche parente n'est qu'une entrée boutique, le client doit choisir une variante.",
+    variants_optional_reminder:
+      'Le produit de base est alors vendu tel quel : donnez-lui son propre prix et son propre stock, sinon il apparaît « Sur devis » ou en rupture à côté de ses variantes.',
     vat: 'Taux de TVA',
     vat_hint: 'Vide = taux de la catégorie, sinon taux par défaut',
     warranty: 'Garantie (mois)',

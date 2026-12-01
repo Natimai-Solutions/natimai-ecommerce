@@ -3893,6 +3893,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/product/{product_id}/variants/{variant_id}/specs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Product Variant Specs
+         * @description The characteristics of the product page once a variant is picked.
+         *
+         *     ``key_specs``: the tiles, the parent's with the variant's own values in
+         *     place. ``specs``: what the variant changes in the parent's table (the
+         *     rows it replaces, and the characteristics only it has); the storefront
+         *     merges them into the table it already shows.
+         */
+        get: operations["product-get_product_variant_specs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/product/{product_id}/related": {
         parameters: {
             query?: never;
@@ -20707,8 +20732,8 @@ export interface components {
             has_variants: boolean;
             /**
              * Variants Optional
-             * @description The variants are options over the base product: the parent stays sellable as is (its own price and stock), a variant replaces it when the customer picks one. False (default): the parent is only the storefront entry, a variant must be chosen.
-             * @default false
+             * @description The variants are options over the base product: the parent stays sellable as is (its own price and stock), a variant replaces it when the customer picks one (default for new products). False: the parent is only the storefront entry, a variant must be chosen.
+             * @default true
              */
             variants_optional: boolean;
             /**
@@ -21280,8 +21305,8 @@ export interface components {
             has_variants: boolean;
             /**
              * Variants Optional
-             * @description The variants are options over the base product: the parent stays sellable as is (its own price and stock), a variant replaces it when the customer picks one. False (default): the parent is only the storefront entry, a variant must be chosen.
-             * @default false
+             * @description The variants are options over the base product: the parent stays sellable as is (its own price and stock), a variant replaces it when the customer picks one (default for new products). False: the parent is only the storefront entry, a variant must be chosen.
+             * @default true
              */
             variants_optional: boolean;
             /**
@@ -21919,6 +21944,26 @@ export interface components {
             }[] | null;
             /** Category Id */
             category_id?: string | null;
+        };
+        /**
+         * ProductVariantSpecsResponse
+         * @description Response for GET /product/{id}/variants/{variant_id}/specs.
+         */
+        ProductVariantSpecsResponse: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /**
+             * Variant Id
+             * Format: uuid
+             */
+            variant_id: string;
+            /** Key Specs */
+            key_specs?: components["schemas"]["ProductKeySpec"][];
+            /** Specs */
+            specs?: components["schemas"]["VariantSpecOverride"][];
         };
         /**
          * ProductVariantsAdminResponse
@@ -24650,6 +24695,19 @@ export interface components {
             suggestions?: string[];
         };
         /**
+         * SpecRowRef
+         * @description A row of the characteristics table (``technical_specifications``).
+         */
+        SpecRowRef: {
+            /**
+             * Group
+             * @default
+             */
+            group: string;
+            /** Name */
+            name: string;
+        };
+        /**
          * SpecValueWrite
          * @description A value typed in the form; blank removes the product's row.
          */
@@ -26624,6 +26682,20 @@ export interface components {
             image_url?: string | null;
             /** Weight */
             weight?: number | null;
+        };
+        /**
+         * VariantSpecOverride
+         * @description A characteristic the variant has a value of its own for.
+         */
+        VariantSpecOverride: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+            /** Replaces */
+            replaces?: components["schemas"]["SpecRowRef"][];
         };
         /**
          * VerifyOtpRequest
@@ -33686,6 +33758,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductKeySpecsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "product-get_product_variant_specs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+                variant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductVariantSpecsResponse"];
                 };
             };
             /** @description Validation Error */

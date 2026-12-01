@@ -923,6 +923,15 @@
               />
             </div>
             <p class="admin-hint q-mb-none">{{ $t('product_form.variants_optional_hint') }}</p>
+            <AppNotice
+              v-if="form.variants_optional"
+              tone="info"
+              dense
+              class="q-mt-sm"
+              data-testid="product-variants-optional-reminder"
+            >
+              {{ $t('product_form.variants_optional_reminder') }}
+            </AppNotice>
           </section>
           <p v-else-if="isEdit && product?.parent_product_id" class="admin-hint q-mt-md q-mb-none">
             {{ $t('product_form.variant_of') }}
@@ -1179,7 +1188,9 @@ function emptyForm(): FormState {
     base_price: '0.00',
     gift_card_amount: '',
     is_service: false,
-    variants_optional: false,
+    // New products: the base product stays orderable (decision of 01/12/2026);
+    // existing ones keep their value (loadFromProduct).
+    variants_optional: true,
     category_id: null,
     tax_rate_id: null,
     supplier_place_id: null,

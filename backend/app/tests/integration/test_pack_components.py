@@ -60,7 +60,9 @@ async def test_a_gift_card_or_a_required_parent_with_variants_is_refused(
 ) -> None:
     seed = await _seed(db_session)
     card = _product("Carte cadeau 10 000", "10000", gift_card_amount=Decimal("10000"))
-    parent = _product("Switch 24 ports", "30000", has_variants=True)
+    parent = _product(
+        "Switch 24 ports", "30000", has_variants=True, variants_optional=False
+    )
     card_id, parent_id = card.id, parent.id
     db_session.add_all([card, parent])
     await db_session.commit()
@@ -112,7 +114,9 @@ async def test_a_required_parent_with_variants_saved_before_is_not_orderable(
     """A configuration saved before the check: the page no longer offers the
     cart (checkout refused the parent), the admin list says why."""
     seed = await _seed(db_session)
-    parent = _product("Switch 48 ports", "50000", has_variants=True)
+    parent = _product(
+        "Switch 48 ports", "50000", has_variants=True, variants_optional=False
+    )
     pack = Pack(name="Réseau", slug=f"reseau-{uuid.uuid4().hex[:6]}", is_published=True)
     db_session.add_all([parent, pack])
     await db_session.flush()

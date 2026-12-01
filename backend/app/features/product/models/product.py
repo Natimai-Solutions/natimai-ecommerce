@@ -309,13 +309,13 @@ class ProductBase(Base):
         description="Indicates if the product has variants",
     )
     variants_optional: bool = Field(
-        default=False,
-        sa_column=Column(Boolean, nullable=False, server_default=sa_text("false")),
+        default=True,
+        sa_column=Column(Boolean, nullable=False, server_default=sa_text("true")),
         description=(
             "The variants are options over the base product: the parent stays "
             "sellable as is (its own price and stock), a variant replaces it "
-            "when the customer picks one. False (default): the parent is only "
-            "the storefront entry, a variant must be chosen."
+            "when the customer picks one (default for new products). False: "
+            "the parent is only the storefront entry, a variant must be chosen."
         ),
     )
     price_extra: Decimal | None = Field(

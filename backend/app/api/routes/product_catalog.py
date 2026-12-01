@@ -34,6 +34,7 @@ from app.features.product.models.product_spec import (
     CategorySpecFacetsResponse,
     ProductKeySpecsResponse,
     ProductSpec,
+    ProductVariantSpecsResponse,
     SpecFacet,
     SpecFacetValue,
 )
@@ -50,7 +51,10 @@ from app.features.product.services.group_pricing import (
     pricing_for_user,
 )
 from app.features.product.services.identity import product_identity_key
-from app.features.product.services.key_specs import compute_key_specs
+from app.features.product.services.key_specs import (
+    compute_key_specs,
+    compute_variant_spec_overrides,
+)
 from app.features.product.services.popularity import (
     DEFAULT_LIMIT,
     DEFAULT_WINDOW_DAYS,
@@ -525,6 +529,44 @@ async def get_product_key_specs(
     product = await _load_published_product(session, product_id, current_user)
     return ProductKeySpecsResponse(
         product_id=product_id, specs=await compute_key_specs(session, product)
+    )
+
+
+@router.get(
+    "/{product_id}/variants/{variant_id}/specs",
+    response_model=ProductVariantSpecsResponse,
+)
+async def get_product_variant_specs(
+    product_id: uuid.UUID,
+    variant_id: uuid.UUID,
+    session: SessionDep,
+    current_user: object = Depends(get_current_user_optional),
+) -> ProductVariantSpecsResponse:
+    """The characteristics of the product page once a variant is picked.
+
+    ``key_specs``: the tiles, the parent's with the variant's own values in
+    place. ``specs``: what the variant changes in the parent's table (the
+    rows it replaces, and the characteristics only it has); the storefront
+    merges them into the table it already shows.
+    """
+    parent = await _load_published_product(session, product_id, current_user)
+    is_admin = getattr(current_user, "is_superuser", False)
+    variant = next(
+        (v for v in await list_variants(session, parent.id) if v.id == variant_id),
+        None,
+    )
+    if variant is None or (not is_admin and not has_storefront_content(variant)):
+        raise AppError(
+            code="product.not_found",
+            status_code=404,
+            message="Product not found.",
+            details={"product_id": str(variant_id)},
+        )
+    return ProductVariantSpecsResponse(
+        product_id=parent.id,
+        variant_id=variant.id,
+        key_specs=await compute_key_specs(session, variant),
+        specs=await compute_variant_spec_overrides(session, parent, variant),
     )
 
 

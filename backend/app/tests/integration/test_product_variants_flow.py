@@ -80,6 +80,8 @@ async def test_variants_are_sold_and_listed_through_their_parent(
             name="T-shirt Natimai",
             pricing_mode=PricingMode.FIXED,
             base_price=Decimal("0"),
+            # A parent from before the 01/12/2026 default: a variant must be chosen.
+            variants_optional=False,
         ),
     )
     parent_id = parent.id
@@ -229,7 +231,10 @@ async def test_a_variant_supplement_follows_the_parent_price(
         session=db_session,
         current_user=admin,
         payload=ProductCreate(
-            name="PC fixe", pricing_mode=PricingMode.FIXED, base_price=Decimal("30000")
+            name="PC fixe",
+            pricing_mode=PricingMode.FIXED,
+            base_price=Decimal("30000"),
+            variants_optional=False,
         ),
     )
     parent_id = parent.id
