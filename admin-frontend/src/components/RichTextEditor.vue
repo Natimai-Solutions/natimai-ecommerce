@@ -7,6 +7,7 @@
       :min-height="minHeight"
       :toolbar="toolbar"
       :definitions="definitions"
+      :readonly="readonly"
       @update:model-value="(value: string) => emit('update:modelValue', value)"
     />
     <MediaPicker v-model="pickerOpen" :kind="mediaKind" @select="insertImage" />
@@ -32,8 +33,9 @@ withDefaults(
     label?: string;
     minHeight?: string;
     mediaKind?: MediaKind;
+    readonly?: boolean;
   }>(),
-  { minHeight: '12rem', mediaKind: 'page' },
+  { minHeight: '12rem', mediaKind: 'page', readonly: false },
 );
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 

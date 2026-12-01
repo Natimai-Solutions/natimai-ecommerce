@@ -272,7 +272,18 @@
               map-options
               clearable
               data-testid="user-staff-role"
-            />
+            >
+              <template #option="scope">
+                <q-item v-bind="scope.itemProps">
+                  <q-item-section>
+                    <q-item-label>{{ scope.opt.label }}</q-item-label>
+                    <q-item-label v-if="scope.opt.description" caption>
+                      {{ scope.opt.description }}
+                    </q-item-label>
+                  </q-item-section>
+                </q-item>
+              </template>
+            </q-select>
           </q-card-section>
           <q-card-actions align="right" class="app-dialog__actions">
             <q-btn flat no-caps :label="$t('common.cancel')" @click="editGuard.requestClose()" />
@@ -526,6 +537,9 @@ const roleChoices = computed(() => [
   { label: t('users.role_sales'), value: 'sales' },
   { label: t('users.role_preparer'), value: 'preparer' },
   { label: t('users.role_accountant'), value: 'accountant' },
+  // Blog « Conseils » (chantier blog, §8).
+  { label: t('users.role_writer'), value: 'writer', description: t('users.role_writer_desc') },
+  { label: t('users.role_editor'), value: 'editor', description: t('users.role_editor_desc') },
 ]);
 const editSnapshot = useFormSnapshot(() => editForm);
 const editGuard = useDialogGuard({

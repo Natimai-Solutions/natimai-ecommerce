@@ -256,6 +256,7 @@ const allNav: NavSection[] = [
     links: [
       { label: 'layout.nav.homepage', icon: 'ph:house', to: '/homepage' },
       { label: 'layout.nav.pages', icon: 'ph:article', to: '/pages' },
+      { label: 'layout.nav.blog', icon: 'ph:newspaper', to: '/blog' },
       { label: 'layout.nav.branding', icon: 'ph:paint-brush', to: '/branding' },
       { label: 'layout.nav.languages', icon: 'ph:translate', to: '/languages' },
       { label: 'layout.nav.modules', icon: 'ph:toggle-right', to: '/modules' },

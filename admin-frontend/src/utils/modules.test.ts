@@ -7,6 +7,7 @@ describe('moduleOfPath', () => {
     expect(moduleOfPath('/suppliers')).toBe('suppliers');
     expect(moduleOfPath('/suppliers/42/edit')).toBe('suppliers');
     expect(moduleOfPath('/grouped-departures/')).toBe('grouped_departures');
+    expect(moduleOfPath('/blog/0d1c')).toBe('blog');
   });
 
   it('knows no module for the always-on screens', () => {

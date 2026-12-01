@@ -16,6 +16,10 @@ export const ROLE_SCREENS: Record<string, string[]> = {
     '/currency-rates',
     '/audit-log',
   ],
+  // Blog « Conseils » (chantier blog, §8): « Rédacteur », « Responsable
+  // éditorial ».
+  writer: ['/blog'],
+  editor: ['/blog'],
 };
 
 interface Access {

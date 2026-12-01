@@ -91,7 +91,11 @@
         </div>
       </q-card-section>
 
-      <q-card-section v-if="selected" class="media-picker__edit" data-testid="media-edit">
+      <q-card-section
+        v-if="selected && isAdmin"
+        class="media-picker__edit"
+        data-testid="media-edit"
+      >
         <q-input
           v-model="editAlt"
           :label="$t('media.alt_edit')"
@@ -120,7 +124,7 @@
 
       <q-card-actions align="right" class="app-dialog__actions">
         <q-btn
-          v-if="selected"
+          v-if="selected && isAdmin"
           flat
           no-caps
           color="negative"
@@ -153,8 +157,10 @@ import AppNotice from '@app/ui/AppNotice.vue';
 import { extractApiError } from '@/api/errors';
 import { useConfirm } from '@/composables/useConfirm';
 import { formatForKind, imageFormatLabelKey, type ImageFormatKey } from '@/utils/imageFormats';
+import { useAccessStore } from '@/stores/access';
 import {
   deleteMedia,
+  EDITORIAL_MEDIA_KINDS,
   listMedia,
   MEDIA_KIND_LABELS,
   updateMedia,
@@ -200,11 +206,16 @@ watch(selected, (asset) => {
 });
 const filter = ref<MediaKind | null>(props.kind);
 
+// A team member of the blog (« Rédacteur », « Responsable éditorial ») reads
+// and uploads the blog and page images only; relabelling and deleting stay
+// with the administrator (the API refuses them anyway).
+const access = useAccessStore();
+const isAdmin = computed(() => !access.me || !!access.me.is_superuser);
+
 const kindOptions = computed<{ label: string; value: MediaKind | null }[]>(() => [
-  ...(Object.entries(MEDIA_KIND_LABELS) as [MediaKind, string][]).map(([value, label]) => ({
-    value,
-    label,
-  })),
+  ...(Object.entries(MEDIA_KIND_LABELS) as [MediaKind, string][])
+    .filter(([value]) => isAdmin.value || EDITORIAL_MEDIA_KINDS.includes(value))
+    .map(([value, label]) => ({ value, label })),
   { label: t('media.all'), value: null },
 ]);
 
