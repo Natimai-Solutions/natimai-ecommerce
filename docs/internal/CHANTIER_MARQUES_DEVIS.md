@@ -5,7 +5,9 @@ décisions du §6 sont prises (30/11/2026). Un lot livré sort du plan de
 travail ; il reste décrit ici comme référence, marqué **livré** (détail dans
 le CHANGELOG).
 
-**État** : tous les lots livrés (30/11/2026). Restent au plan de travail : les articles de service (à confirmer) et un réglage de la recherche (§4).
+**État** : tous les lots livrés (30/11/2026). La vérification du 01/12/2026
+(§9) a trouvé des défauts à corriger, des choix à valider et des manques :
+ils sont listés au §9 et reportés au plan de travail.
 
 ## Pourquoi
 
@@ -333,14 +335,17 @@ existant), appliquée.
 Touche le panier, les prix et la commande : tests d'intégration sur base
 réelle obligatoires.
 
-- « Ajouter la configuration au panier » ajoute les composants, liés par un
-  identifiant de groupe (`cart_items.pack_id`, `pack_group`) ; le panier, la
-  commande et la facture les affichent regroupés.
-- Remise de configuration (`packs.discount_pct`) accordée seulement si le
-  groupe est complet ; retirer un composant obligatoire la fait tomber.
-- À trancher avant de commencer : la remise passe-t-elle par le moteur de
-  promotions existant (règle du meilleur prix, prix de groupe) ou par un
-  calcul propre ; effet sur les avoirs et remboursements partiels.
+Découpage d'origine, tel qu'il a été traité :
+
+- ~~Composants liés par un identifiant de groupe (`cart_items.pack_id`,
+  `pack_group`)~~ : remplacé par la lecture du contenu du panier (ci-dessus).
+  Le panier montre « Configuration X complète : −Y » ; **la commande et la
+  facture ne nomment pas la configuration** (reste à faire, §9).
+- Remise accordée seulement si la configuration est complète ; retirer un
+  composant obligatoire la fait tomber : **fait**.
+- Mécanisme de la remise : calcul propre, porté par la remise par ligne
+  (décision 7). **Effet sur les avoirs et remboursements partiels : non
+  tranché** — aujourd'hui la remise reste sur les composants gardés (§9).
 
 ---
 
@@ -384,3 +389,137 @@ réelle obligatoires.
 - Article composé avec nomenclature, stock et facturation propres.
 - Pages catégorie indexables (M9 du plan de travail) et pages « par besoin »
   hors marque : à reprendre après le lot A, sur le même modèle.
+
+---
+
+## 9. Vérification du 01/12/2026
+
+Relecture du code livré (diff `b1af467..f348c99`) par six relecteurs
+indépendants (argent et commandes, prix masqués, devis depuis une page,
+pages marque, configurations, règles du dépôt), chaque constat contre-vérifié
+par trois sceptiques ; puis audit du plan puce par puce (46 puces : 30
+faites, 13 partielles, 3 non faites). 30 constats, 28 confirmés, 1 contesté,
+1 rejeté. Rien n'est encore corrigé.
+
+### Défauts confirmés
+
+Argent et commandes :
+
+1. **Coupon consommé pour rien** (`cart.py`, checkout) : quand la remise de
+   configuration l'emporte sur toutes les lignes, le code promo ne rapporte
+   rien mais il est enregistré sur la commande et `consume_coupon` décompte
+   un usage (coupon à usage unique perdu). Le récapitulatif l'affiche comme
+   appliqué. — M
+2. **Facture et détail de commande** : `order.discount_amount` additionne
+   code et configuration, mais la facture l'imprime sous « Remise — code X » ;
+   une commande sans code affiche « Remise » sans dire laquelle ; le suivi
+   client et le détail admin ne montrent la remise que s'il y a un code. — S
+3. Une carte cadeau mise dans une configuration est remisée (les codes promo
+   l'excluent) : la carte émise vaut moins que son montant. Refuser une carte
+   cadeau comme composant. — S
+4. `packs[].amount` du récapitulatif surestime la part de la configuration
+   quand un code l'emporte sur une ligne. — S
+
+Prix masqués (« sur devis », aucun prix) :
+
+5. **L'estimation de livraison publique** (`GET /cart/estimate/product/…`)
+   calcule sur le prix réel : il se lit à travers la valeur déclarée. — S
+6. **La recherche filtre et trie sur le prix réel** (`price_min` /
+   `price_max`) : en resserrant l'intervalle on retrouve le prix masqué. Le
+   CHANGELOG disait à tort qu'aucun prix masqué ne sort (corrigé). — S
+7. **Le prix « à partir de » d'un parent** prend une déclinaison au prix
+   masqué (`refresh_parent_from_variants`). — S
+
+Devis :
+
+8. **Demande de devis depuis le panier refusée** quand le panier contient un
+   article passé sur devis : le dialogue recopie d'abord le panier
+   (`PUT /cart/items`), qui refuse l'article. — S
+9. Une demande faite depuis un produit à déclinaisons (déclinaison non
+   choisie) garde le parent : le devis émis ne peut pas être commandé
+   (`cart.product.has_variants` à l'acceptation). — S
+10. La recherche « article du catalogue » de l'admin *Devis* propose les
+    archivés et les parents à déclinaisons : devis non commandable. Le prix
+    de départ est le prix de référence en cache, pas celui du groupe du
+    client. — S
+11. Visiteur : après un refus (e-mail invalide, besoin manquant…), le jeton
+    anti-robot n'est pas renouvelé ; toute nouvelle tentative échoue. — S
+12. Visiteur anonyme : 10 demandes / 10 min (limite des comptes) au lieu de
+    5 (limite des formulaires publics). — S
+13. La conversation ouverte par une demande de page sans texte dit « envoyée
+    depuis mon panier ». — S
+14. L'aide de l'admin indique encore « 30 jours par défaut » pour la validité
+    (réglage : 15). — S
+
+Pages marque et configurations :
+
+15. **« Notre sélection » montre au client connecté les prix visiteur** : le
+    rendu serveur est anonyme et le navigateur ne recharge pas. — S
+16. **Fusionner deux marques efface la sélection** de la marque fusionnée et
+    détache ses configurations. — S
+17. Médiathèque : une image utilisée par une configuration (image, texte) ou
+    seulement dans un texte traduit d'une marque peut être supprimée. — S
+18. **Achat direct d'une configuration** : une option sur devis cochée, ou un
+    composant parent à déclinaisons, part dans le panier local puis bloque à
+    la caisse. — S
+19. Ajouter une configuration remet au mode d'import par défaut un article
+    déjà au panier sur un autre mode. — S
+20. Configurations de la page marque et « Fait partie de » non rechargées au
+    changement de langue ; réponse tardive possible d'une autre marque ;
+    admin *Marques* : réponse tardive de la sélection d'une autre marque. — S
+21. Nom de la configuration non traduit dans le panier et le récapitulatif. — S
+22. Comparateur : un article sur devis y garde « Ajouter au panier ». — S
+
+Contesté (1 sceptique sur 3) : une déclinaison « sur devis, à partir de »
+sous un parent « sur devis, aucun prix » montre son prix ; à corriger par
+prudence (le « aucun prix » du parent doit l'emporter).
+
+### Choix faits à l'implémentation, à valider
+
+- **Remise D2 lue dans le contenu du panier** : un client qui achète les
+  mêmes articles un par un a la remise ; la commande ne dit pas quelle
+  configuration l'a justifiée.
+- **Remise de configuration et promotion catalogue se cumulent** (la remise
+  porte sur le prix payé, promotion ou prix de groupe compris) ; seul le code
+  promo ne se cumule pas. Plafond 50 %, options jamais remisées.
+- **Une unité compte pour une seule configuration**, la plus avantageuse
+  d'abord (pas forcément la meilleure combinaison pour le client).
+- **Retour partiel** : la remise reste sur les composants gardés (pas de
+  reprise) — c'est la question « avoirs » restée ouverte.
+- Pas de remise de configuration sur la commande d'un devis émis.
+- Prix « à partir de » d'une configuration sur le mode d'import par défaut
+  de chaque composant (le plan disait : le moins cher) ; délai de la
+  configuration non affiché.
+- Sélection d'une marque ouverte à tout article (accessoire d'une autre
+  marque possible) ; configurations de la marque affichées avec les cartes
+  standard, entre la sélection et le bloc devis.
+- Un article « sur devis » encore sans prix calculé reste non publiable
+  (même en « aucun prix ») : une référence en allocation jamais chiffrée ne
+  peut pas être mise en ligne sur devis.
+
+### Manques (non faits, ou partiels)
+
+- Panier : un article passé sur devis n'est pas marqué indisponible sur sa
+  ligne (le refus n'apparaît qu'à la caisse) — prévu au §4.
+- Recherche : tranches de prix et tri par prix pour les articles sur devis
+  (§4).
+- Admin *Produits* : filtre par mode de vente (§4).
+- Admin *Devis* : lien vers la marque / le produit / la configuration
+  d'origine (§2).
+- Admin *Configurations* : l'alerte ne signale que les composants invisibles,
+  pas ceux passés sur devis, non chiffrés ou à déclinaisons (§5).
+- Délai d'une configuration (le plus long de ses composants) (§5).
+- Commande et facture : nommer la configuration remisée (§5 D2).
+- Page configuration et fiche d'un article sur devis : le bouton « Demander
+  un devis » reste quand le module *Devis* est éteint.
+- Sitemap : une configuration dont aucun composant n'est visible y figure.
+- Base : pas de contrainte d'unicité `(pack_id, product_id)` sur
+  `pack_items` (seul l'admin l'empêche).
+- `POST /cart/guest-quote-request` recopie toujours les prix envoyés par le
+  navigateur (constat du §1, corrigé seulement pour le nouveau point
+  d'entrée).
+- Tests : aucun ne va jusqu'à la commande pour une demande de page, ni pour
+  le refus d'un article sur devis au checkout, ni pour la commande d'un devis
+  contenant un article sur devis.
+- Articles de service vendables en ligne : à confirmer (§6).
+

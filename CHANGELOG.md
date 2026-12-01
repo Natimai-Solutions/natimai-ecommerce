@@ -122,8 +122,9 @@ takes a tag as its `ref`.
   `quote`) and `quote_price_hint` (`from`: « À partir de … F », the default;
   `none`: no price), migration `p7a4c1e6b3d5`; a variant follows its parent.
   The cart refuses them (`cart.item.quote_only`) except the cart rebuilt
-  from an accepted quote and its checkout; a hidden price leaves no public
-  answer (product lists and page, shipping modes, offers). The shop shows
+  from an accepted quote and its checkout; a hidden price is removed from
+  the product lists and page, the shipping modes and the offers (the search
+  filters and the delivery estimate still use it: see the chantier's §9). The shop shows
   « Demander un devis » instead of the cart button, without a JSON-LD offer.
   Admin: « Mode de vente » on the product form and a bulk « Passer sur devis
   / Remettre en vente directe » (`POST /admin/products/sale-mode`).
