@@ -89,6 +89,24 @@ class OrderBase(Base):
         decimal_places=2,
         description="Remise totale déduite des articles au checkout",
     )
+    # The configurations' part of discount_amount (lot D2): the rest is the
+    # promo code's. Each line goes to the discount that wins it.
+    pack_discount_amount: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=0,
+        max_digits=12,
+        decimal_places=2,
+        description="Configuration discount, part of discount_amount",
+    )
+    pack_discounts: list[dict[str, Any]] | None = Field(
+        default=None,
+        sa_column=Column(JSON),
+        description=(
+            "Configurations bought whole, frozen at checkout: pack_id, slug, "
+            "name (source language), translations (name by language), times, "
+            "discount_pct, amount"
+        ),
+    )
     currency: str | None = Field(
         default=None,
         max_length=8,

@@ -133,7 +133,18 @@ export interface AdminOrderDetail {
   payment_fee_amount: number;
   total_fees_amount: number;
   discount_code?: string | null;
+  /** Total discount: the promo code's part plus the configurations' part. */
   discount_amount?: number;
+  /** The configurations' part of discount_amount (lot D2). */
+  pack_discount_amount?: number;
+  /** Configurations bought whole, frozen at checkout. */
+  pack_discounts?: {
+    pack_id: string | null;
+    name: string;
+    times: number;
+    discount_pct: number;
+    amount: number;
+  }[];
   total_amount: number;
   shipping_address: string | null;
   /** Destinataire et téléphone figés au checkout (absents avant le 18/11/2026). */

@@ -320,6 +320,10 @@ const en: MessageSchema = {
     plan_deposit_fee: 'Balance when your items arrive · option fee: {fee}',
     plan_deposit_caption: 'Balance due when your items arrive.',
     discount_hint: '{label}: -{amount}',
+    discount_notice: {
+      overridden_by_configuration:
+        'The configuration discount is larger on every item this code covers: the code is not used and stays available.',
+    },
     methods_failed: 'Payment methods could not be loaded.',
     currency_unsupported:
       '{method} does not accept payments in {display}. The payment will be made in {charge}: {amount} (about {approx}).',
@@ -1114,6 +1118,7 @@ const en: MessageSchema = {
     departure: 'Grouped departure “{name}”',
     deposit_paid: 'Deposit paid',
     discount: 'Discount {code}',
+    pack_discount: 'Configuration discount',
     due: 'Left to pay',
     eta: ' · estimated delivery on {date}',
     forbidden: 'You do not have access to this order.',

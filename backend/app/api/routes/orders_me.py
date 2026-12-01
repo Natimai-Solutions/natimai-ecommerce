@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import uuid
 from decimal import Decimal
+from typing import Any
 
 from fastapi import APIRouter
 from fastapi import status as http_status
+from pydantic import field_validator
 from sqlmodel import Field, SQLModel, col, select
 
 from app.api.deps import CurrentUser, SessionDep
@@ -18,6 +20,7 @@ from app.api.routes.shipping.tracking import (
     _derive_order_overall_status,
 )
 from app.core.errors import AppError
+from app.core.i18n import request_locale
 from app.features.base.crud import RecordNotFoundError
 from app.features.departure.reception import MyOrderLine, customer_lines
 from app.features.order.crud.order_crud import crud_order
@@ -42,6 +45,7 @@ from app.features.payment.services.receipts import (
     online_part_due,
     order_payment_summary,
 )
+from app.features.product.services.pack_discounts import snapshot_name
 from app.features.shipping.crud import (
     crud_shipping_route_tracking,
     crud_status_definition,
@@ -66,6 +70,17 @@ class MyOrderPublic(OrderPublic):
     # being asked for right now (goods received, balance not settled).
     balance_amount: Decimal = Decimal("0.00")
     balance_due: bool = False
+
+    @field_validator("pack_discounts", mode="after")
+    @classmethod
+    def _localized_pack_names(
+        cls, value: list[dict[str, Any]] | None
+    ) -> list[dict[str, Any]] | None:
+        """The configurations' names in the customer's language."""
+        if not value:
+            return value
+        lang = request_locale()
+        return [{**entry, "name": snapshot_name(entry, lang)} for entry in value]
 
 
 class CustomerOrderTrackingResponse(SQLModel):

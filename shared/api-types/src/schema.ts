@@ -10184,6 +10184,13 @@ export interface components {
              * @default 0
              */
             discount_amount: number;
+            /**
+             * Pack Discount Amount
+             * @default 0
+             */
+            pack_discount_amount: number;
+            /** Pack Discounts */
+            pack_discounts?: components["schemas"]["AdminOrderPackDiscount"][];
             /** Total Amount */
             total_amount: number;
             /** Currency */
@@ -10324,6 +10331,31 @@ export interface components {
             currency?: string | null;
             /** Grouped Departure Id */
             grouped_departure_id?: string | null;
+        };
+        /**
+         * AdminOrderPackDiscount
+         * @description A configuration bought whole and what it took off (lot D2).
+         */
+        AdminOrderPackDiscount: {
+            /** Pack Id */
+            pack_id?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Times
+             * @default 1
+             */
+            times: number;
+            /**
+             * Discount Pct
+             * @default 0
+             */
+            discount_pct: number;
+            /**
+             * Amount
+             * @default 0
+             */
+            amount: number;
         };
         /**
          * AdminOrderPaymentItem
@@ -11992,6 +12024,10 @@ export interface components {
         /**
          * CheckoutPackDiscount
          * @description A configuration the cart holds whole (lot D2), and what it takes off.
+         *
+         *     ``name`` is in the request's language. At checkout, ``amount`` leaves out
+         *     the lines a promo code wins; on the cart page (no code) it is the whole
+         *     configuration discount.
          */
         CheckoutPackDiscount: {
             /**
@@ -12123,6 +12159,17 @@ export interface components {
             discount_error?: string | null;
             /** Packs */
             packs?: components["schemas"]["CheckoutPackDiscount"][];
+            /**
+             * Pack Discount Amount
+             * @description The configurations' part of discount_amount; the rest is the promo code's
+             * @default 0.00
+             */
+            pack_discount_amount: string;
+            /**
+             * Discount Notice Code
+             * @description Why a valid promo code is not used, as a reason code the interfaces translate (« overridden_by_configuration »: the configuration discount is at least as large on every line)
+             */
+            discount_notice_code?: string | null;
             /**
              * Discount Error Code
              * @description Why the code was not applied, as a reason code the interfaces translate (checkout.discount.refused.<reason>; « throttled »)
@@ -16146,6 +16193,19 @@ export interface components {
              */
             discount_amount: string;
             /**
+             * Pack Discount Amount
+             * @description Configuration discount, part of discount_amount
+             * @default 0.00
+             */
+            pack_discount_amount: string;
+            /**
+             * Pack Discounts
+             * @description Configurations bought whole, frozen at checkout: pack_id, slug, name (source language), translations (name by language), times, discount_pct, amount
+             */
+            pack_discounts?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
              * Currency
              * @description Devise de facturation figée au checkout (null pour les commandes antérieures — on retombe alors sur la devise du paiement)
              */
@@ -16415,6 +16475,19 @@ export interface components {
              * @default 0.00
              */
             discount_amount: string;
+            /**
+             * Pack Discount Amount
+             * @description Configuration discount, part of discount_amount
+             * @default 0.00
+             */
+            pack_discount_amount: string;
+            /**
+             * Pack Discounts
+             * @description Configurations bought whole, frozen at checkout: pack_id, slug, name (source language), translations (name by language), times, discount_pct, amount
+             */
+            pack_discounts?: {
+                [key: string]: unknown;
+            }[] | null;
             /**
              * Currency
              * @description Devise de facturation figée au checkout (null pour les commandes antérieures — on retombe alors sur la devise du paiement)
@@ -16771,6 +16844,19 @@ export interface components {
              * @default 0.00
              */
             discount_amount: number | string;
+            /**
+             * Pack Discount Amount
+             * @description Configuration discount, part of discount_amount
+             * @default 0.00
+             */
+            pack_discount_amount: number | string;
+            /**
+             * Pack Discounts
+             * @description Configurations bought whole, frozen at checkout: pack_id, slug, name (source language), translations (name by language), times, discount_pct, amount
+             */
+            pack_discounts?: {
+                [key: string]: unknown;
+            }[] | null;
             /**
              * Currency
              * @description Devise de facturation figée au checkout (null pour les commandes antérieures — on retombe alors sur la devise du paiement)
@@ -17257,6 +17343,19 @@ export interface components {
              * @default 0.00
              */
             discount_amount: string;
+            /**
+             * Pack Discount Amount
+             * @description Configuration discount, part of discount_amount
+             * @default 0.00
+             */
+            pack_discount_amount: string;
+            /**
+             * Pack Discounts
+             * @description Configurations bought whole, frozen at checkout: pack_id, slug, name (source language), translations (name by language), times, discount_pct, amount
+             */
+            pack_discounts?: {
+                [key: string]: unknown;
+            }[] | null;
             /**
              * Currency
              * @description Devise de facturation figée au checkout (null pour les commandes antérieures — on retombe alors sur la devise du paiement)

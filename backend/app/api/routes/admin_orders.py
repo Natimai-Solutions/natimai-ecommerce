@@ -29,6 +29,7 @@ from app.api.deps import (
 from app.api.routes.admin_payments import ReceiptResult, receipt_result
 from app.core.datetimes import as_utc
 from app.core.errors import AppError
+from app.core.i18n import request_locale
 from app.features.base.crud import RecordNotFoundError
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_line_crud import crud_order_line
@@ -56,6 +57,7 @@ from app.features.payment.services.receipts import (
 from app.features.product.models.product import Product
 from app.features.product.models.tax_rate import TaxRate
 from app.features.product.services.margin import compute_margin, line_unit_cost
+from app.features.product.services.pack_discounts import snapshot_name
 from app.features.product.services.pricing import PricingContext
 from app.features.shipping.services.import_routes import import_mode_labels
 from app.features.user.models.user import User
@@ -173,6 +175,33 @@ class AdminOrderPaymentItem(BaseModel):
     accepts_receipts: bool = False
 
 
+class AdminOrderPackDiscount(BaseModel):
+    """A configuration bought whole and what it took off (lot D2)."""
+
+    pack_id: uuid.UUID | None = None
+    name: str
+    times: int = 1
+    discount_pct: float = 0.0
+    amount: float = 0.0
+
+
+def _pack_discounts(order: Order) -> list[AdminOrderPackDiscount]:
+    """The configurations frozen on the order, named in the request's language."""
+    lang = request_locale()
+    out: list[AdminOrderPackDiscount] = []
+    for entry in getattr(order, "pack_discounts", None) or []:
+        out.append(
+            AdminOrderPackDiscount(
+                pack_id=entry.get("pack_id"),
+                name=snapshot_name(entry, lang),
+                times=int(entry.get("times") or 1),
+                discount_pct=float(entry.get("discount_pct") or 0),
+                amount=float(entry.get("amount") or 0),
+            )
+        )
+    return out
+
+
 class AdminOrderDetail(BaseModel):
     """Represents the enriched admin order detail."""
 
@@ -188,7 +217,10 @@ class AdminOrderDetail(BaseModel):
     payment_fee_amount: float
     total_fees_amount: float
     discount_code: str | None = None
+    #: Total discount: the promo code's part plus the configurations' part.
     discount_amount: float = 0.0
+    pack_discount_amount: float = 0.0
+    pack_discounts: list[AdminOrderPackDiscount] = Field(default_factory=list)
     total_amount: float
     #: Currency of every amount of the order (frozen at checkout).
     currency: str | None = None
@@ -876,6 +908,8 @@ async def get_order_detail(
         total_fees_amount=float(order.total_fees_amount),
         discount_code=getattr(order, "discount_code", None),
         discount_amount=float(getattr(order, "discount_amount", None) or 0),
+        pack_discount_amount=float(getattr(order, "pack_discount_amount", None) or 0),
+        pack_discounts=_pack_discounts(order),
         total_amount=float(order.total_amount),
         shipping_address=order.shipping_address,
         shipping_recipient=order.shipping_recipient,

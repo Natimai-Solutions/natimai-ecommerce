@@ -532,7 +532,11 @@ class LastLegOption(SQLModel):
 
 
 class CheckoutPackDiscount(SQLModel):
-    """A configuration the cart holds whole (lot D2), and what it takes off."""
+    """A configuration the cart holds whole (lot D2), and what it takes off.
+
+    ``name`` is in the request's language. At checkout, ``amount`` leaves out
+    the lines a promo code wins; on the cart page (no code) it is the whole
+    configuration discount."""
 
     pack_id: uuid.UUID
     name: str
@@ -573,8 +577,23 @@ class CheckoutQuoteResponse(DepositTerms):
         default=None,
         description="Why the code was not applied: English fallback text",
     )
-    #: Configurations held whole: their discount is part of discount_amount.
+    #: Configurations held whole: their discount is part of discount_amount,
+    #: each with what it really takes off (lines a promo code wins excluded).
     packs: list[CheckoutPackDiscount] = Field(default_factory=list)
+    pack_discount_amount: Decimal = Field(
+        default=Decimal("0.00"),
+        description=(
+            "The configurations' part of discount_amount; the rest is the promo code's"
+        ),
+    )
+    discount_notice_code: str | None = Field(
+        default=None,
+        description=(
+            "Why a valid promo code is not used, as a reason code the "
+            "interfaces translate (« overridden_by_configuration »: the "
+            "configuration discount is at least as large on every line)"
+        ),
+    )
     discount_error_code: str | None = Field(
         default=None,
         description=(

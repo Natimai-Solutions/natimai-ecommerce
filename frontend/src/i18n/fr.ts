@@ -323,6 +323,10 @@ const fr = {
     plan_deposit_fee: "Solde à la réception de vos articles · frais de l'option : {fee}",
     plan_deposit_caption: 'Solde à régler à la réception de vos articles.',
     discount_hint: '{label} : -{amount}',
+    discount_notice: {
+      overridden_by_configuration:
+        "La remise de la configuration est plus forte sur chaque article que ce code couvre : le code n'est pas utilisé et reste disponible.",
+    },
     methods_failed: 'Impossible de charger les moyens de paiement.',
     currency_unsupported:
       "{method} n'accepte pas les paiements en {display}. Le paiement sera effectué en {charge} : {amount} (soit environ {approx}).",
@@ -1132,6 +1136,7 @@ const fr = {
     departure: 'Départ groupé « {name} »',
     deposit_paid: 'Acompte versé',
     discount: 'Remise {code}',
+    pack_discount: 'Remise configuration',
     due: 'Reste à régler',
     eta: ' · livraison estimée le {date}',
     forbidden: "Vous n'avez pas accès à cette commande.",

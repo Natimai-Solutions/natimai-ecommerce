@@ -15,6 +15,21 @@ export function orderMoney(
   return formatMoney(Number.isFinite(value) ? value : Number.NaN, currency || referenceCurrency);
 }
 
+/**
+ * `a − b` for two decimal amounts of the API (never below zero), as a decimal
+ * string: e.g. the promo code's part of a discount, the total less the
+ * configurations' part.
+ */
+export function amountMinus(
+  a: string | number | null | undefined,
+  b: string | number | null | undefined,
+): string {
+  const left = typeof a === 'number' ? a : Number.parseFloat(a ?? '');
+  const right = typeof b === 'number' ? b : Number.parseFloat(b ?? '');
+  const diff = (Number.isFinite(left) ? left : 0) - (Number.isFinite(right) ? right : 0);
+  return Math.max(diff, 0).toFixed(2);
+}
+
 /** Vrai si le montant décimal renvoyé par l'API est strictement positif. */
 export function isPositiveAmount(raw: string | number | null | undefined): boolean {
   const value = typeof raw === 'number' ? raw : Number.parseFloat(raw ?? '');

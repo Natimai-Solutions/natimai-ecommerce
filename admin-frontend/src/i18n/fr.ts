@@ -1856,6 +1856,7 @@ const fr = {
     deposit_at_order: 'Acompte à la commande',
     deposit_fee: 'Frais option acompte',
     discount: 'Remise',
+    pack_discount: 'Remise configuration',
     due: 'Reste dû',
     email: 'Email',
     follow_up: 'Suivi',

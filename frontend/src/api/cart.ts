@@ -300,8 +300,13 @@ export interface CheckoutQuote extends DepositTerms {
   discount_error?: string | null;
   discount_error_code?: string | null;
   discount_error_details?: Record<string, string> | null;
-  /** Configurations held whole (lot D2): their discount is in discount_amount. */
+  /** Configurations held whole (lot D2): their discount is in discount_amount,
+   * each with what it really takes off (lines a promo code wins excluded). */
   packs?: components['schemas']['CheckoutPackDiscount'][];
+  /** The configurations' part of discount_amount; the rest is the code's. */
+  pack_discount_amount?: string;
+  /** Why a valid code is not used (« overridden_by_configuration »), to translate. */
+  discount_notice_code?: string | null;
 }
 
 /** What POST /cart/checkout will bill for the backend cart and these choices.

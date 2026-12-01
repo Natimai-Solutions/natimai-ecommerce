@@ -18,7 +18,12 @@ export interface Order {
   total_fees_amount: string;
   /** Code promo appliqué au checkout et remise déduite des articles. */
   discount_code?: string | null;
+  /** Total discount: the code's part plus the configurations' part. */
   discount_amount?: string;
+  /** The configurations' part of discount_amount (lot D2). */
+  pack_discount_amount?: string;
+  /** Configurations bought whole, named in the customer's language. */
+  pack_discounts?: { name: string; times: number; amount: string }[] | null;
   shipping_address: string | null;
   /** Who receives the parcel and their phone (orders since 18/11/2026). */
   shipping_recipient?: string | null;

@@ -1,7 +1,7 @@
 import logging
 import uuid
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -141,6 +141,7 @@ from app.features.product.services.pack_discounts import (
     PackDiscounts,
     cart_pack_discounts,
     combine_line_discounts,
+    settle_line_discounts,
 )
 from app.features.product.services.pricing import (
     PricingContext,
@@ -2795,6 +2796,36 @@ class CheckoutQuote:
         """What the promo code and the configurations take off the lines."""
         return sum(self.line_discounts().values(), Decimal("0.00"))
 
+    @property
+    def pack_discount_amount(self) -> Decimal:
+        """The configurations' part of ``discount_amount`` (once settled by
+        :func:`_settle_discounts`, the rest is the promo code's)."""
+        return (
+            self.pack_discount.amount
+            if self.pack_discount is not None
+            else Decimal("0.00")
+        )
+
+    def pack_snapshot(self) -> list[dict[str, Any]] | None:
+        """The configurations frozen on the order (``orders.pack_discounts``)."""
+        if self.pack_discount is None or not self.pack_discount.packs:
+            return None
+        return [applied.snapshot() for applied in self.pack_discount.packs]
+
+    def pack_lines(self) -> list[CheckoutPackDiscount]:
+        """The configurations of the quote's response, what each takes off."""
+        return [
+            CheckoutPackDiscount(
+                pack_id=applied.pack_id,
+                name=applied.name,
+                slug=applied.slug,
+                times=applied.times,
+                discount_pct=applied.discount_pct,
+                amount=applied.amount,
+            )
+            for applied in (self.pack_discount.packs if self.pack_discount else [])
+        ]
+
     # Deposit terms (all zero / "full" when the customer pays everything now).
     payment_plan: str = PLAN_FULL
     deposit_policy: DepositPolicy = DepositPolicy()
@@ -2871,6 +2902,30 @@ class CheckoutQuote:
             if self.shipping_cost_summary is not None
             else None
         )
+
+
+#: The promo code gives nothing once the configurations are taken into
+#: account (each line it covers is won by a configuration): not applied, not
+#: consumed, and the quote says so (``discount_notice_code``).
+DISCOUNT_OVERRIDDEN_BY_CONFIGURATION = "overridden_by_configuration"
+
+
+def _settle_discounts(
+    discount: AppliedDiscount | None, packs: PackDiscounts | None
+) -> tuple[AppliedDiscount | None, PackDiscounts | None, bool]:
+    """Give each line to the promo code or the configuration that wins it.
+
+    Returns the code reduced to what it really takes off (``None`` when it
+    takes nothing off), the configurations reduced likewise, and whether the
+    code was dropped because the configurations beat it on every line.
+    """
+    if discount is None or packs is None:
+        return discount, packs, False
+    code_lines, settled = settle_line_discounts(discount.line_amounts, packs)
+    amount = sum(code_lines.values(), Decimal("0.00"))
+    if amount <= Decimal("0"):
+        return None, settled, True
+    return replace(discount, amount=amount, line_amounts=code_lines), settled, False
 
 
 async def _quote_checkout(
@@ -3300,6 +3355,13 @@ async def get_checkout_quote(
         products_by_id=products_by_id,
         currency=currency,
     )
+    # An issued quote is billed at its prices: no configuration discount.
+    applied_discount, pack_discount, overridden = _settle_discounts(
+        applied_discount,
+        None
+        if fixed_shipping_fee is not None
+        else await cart_pack_discounts(session, items, cart.currency),
+    )
     quote = await _quote_checkout(
         session,
         user_id=user_id,
@@ -3319,12 +3381,7 @@ async def get_checkout_quote(
         fixed_shipping_fee=fixed_shipping_fee,
         store_credit_available=credit_available,
         use_store_credit=use_store_credit is True,
-        # An issued quote is billed at its prices: no configuration discount.
-        pack_discount=(
-            None
-            if fixed_shipping_fee is not None
-            else await cart_pack_discounts(session, items, cart.currency)
-        ),
+        pack_discount=pack_discount,
     )
     return CheckoutQuoteResponse(
         **quote.deposit_terms(),
@@ -3338,17 +3395,11 @@ async def get_checkout_quote(
         discount_amount=quote.discount_amount,
         discount_label=applied_discount.label if applied_discount else None,
         discount_error=refusal.message if refusal else None,
-        packs=[
-            CheckoutPackDiscount(
-                pack_id=applied.pack_id,
-                name=applied.name,
-                slug=applied.slug,
-                times=applied.times,
-                discount_pct=applied.discount_pct,
-                amount=applied.amount,
-            )
-            for applied in (quote.pack_discount.packs if quote.pack_discount else [])
-        ],
+        pack_discount_amount=quote.pack_discount_amount,
+        packs=quote.pack_lines(),
+        discount_notice_code=(
+            DISCOUNT_OVERRIDDEN_BY_CONFIGURATION if overridden else None
+        ),
         discount_error_code=refusal.reason if refusal else None,
         discount_error_details=refusal.params if refusal else None,
         total_amount=quote.total_amount,
@@ -3833,6 +3884,15 @@ async def checkout_my_cart(
         currency=cart.currency,
         strict=True,
     )
+    # A code the configurations beat on every line is neither recorded nor
+    # consumed; one that wins some lines is credited with those only. An
+    # issued quote is billed at its prices: no configuration discount.
+    applied_discount, pack_discount, _ = _settle_discounts(
+        applied_discount,
+        None
+        if issued_quote_id is not None
+        else await cart_pack_discounts(session, items, cart.currency),
+    )
     # A delivery is chosen whenever one is offered: when the storefront failed
     # to load the modes, the order left with no delivery_type — no last leg
     # billed, no mode to deliver by (functional audit, November 2026). A
@@ -3867,12 +3927,7 @@ async def checkout_my_cart(
         shipping_route_ids=payload.shipping_route_ids,
         shipping_preference=payload.shipping_preference,
         discount=applied_discount,
-        # An issued quote is billed at its prices: no configuration discount.
-        pack_discount=(
-            None
-            if issued_quote_id is not None
-            else await cart_pack_discounts(session, items, cart.currency)
-        ),
+        pack_discount=pack_discount,
         deposit_policy=await _deposit_policy(session, price_group),
         payment_plan=payload.payment_plan,
         fixed_shipping_fee=fixed_shipping_fee,
@@ -3963,6 +4018,8 @@ async def checkout_my_cart(
                 discount_id=applied_discount.discount_id if applied_discount else None,
                 discount_code=applied_discount.code if applied_discount else None,
                 discount_amount=quote.discount_amount,
+                pack_discount_amount=quote.pack_discount_amount,
+                pack_discounts=quote.pack_snapshot(),
                 currency=cart.currency,
                 shipping_address=address_snapshot,
                 shipping_recipient=recipient,

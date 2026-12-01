@@ -1845,6 +1845,7 @@ const en: MessageSchema = {
     deposit_at_order: 'Deposit at order',
     deposit_fee: 'Deposit option fee',
     discount: 'Discount',
+    pack_discount: 'Configuration discount',
     due: 'Left to pay',
     email: 'E-mail',
     follow_up: 'Tracking',
