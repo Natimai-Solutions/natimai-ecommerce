@@ -129,7 +129,7 @@
       </template>
       <template #body-cell-actions="props">
         <q-td :props="props" class="table-actions-cell">
-          <RowActionsMenu>
+          <RowActionsMenu :loading="busy === props.row.code">
             <RowAction
               icon="ph:pencil-simple"
               :label="$t('common.edit')"

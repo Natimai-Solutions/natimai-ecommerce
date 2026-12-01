@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { extractApiError } from '@/api/errors';
 import { uploadMedia, type MediaAsset, type MediaKind } from '@/api/media';
 import {
+  altForUpload,
   dragHasFiles,
   imageFilesOf,
   planUploads,
@@ -24,6 +25,8 @@ export function useMediaUpload(kind: Ref<MediaKind> | (() => MediaKind)) {
   const items = ref<UploadItem[]>([]);
   const busy = ref(false);
   const announcement = ref('');
+  /** Whether the last upload attached the alt text given to an asset. */
+  const altSent = ref(false);
   let nextId = 1;
 
   const summary = computed(() => queueSummary(items.value));
@@ -51,6 +54,7 @@ export function useMediaUpload(kind: Ref<MediaKind> | (() => MediaKind)) {
     options: { room?: number; alt?: string | null } = {},
   ): Promise<MediaAsset[]> {
     if (!files.length || busy.value) return [];
+    altSent.value = false;
     const plan = planUploads(files, {
       ...(options.room !== undefined ? { room: options.room } : {}),
       firstId: nextId,
@@ -58,6 +62,7 @@ export function useMediaUpload(kind: Ref<MediaKind> | (() => MediaKind)) {
     nextId += plan.items.length;
     items.value = plan.items;
     const assets: MediaAsset[] = [];
+    const alt = altForUpload(plan.accepted.length, options.alt);
     if (!plan.accepted.length) {
       announcement.value = plan.items.map((i) => itemError(i)).join(' ');
       return assets;
@@ -73,18 +78,14 @@ export function useMediaUpload(kind: Ref<MediaKind> | (() => MediaKind)) {
           name: item.name,
         });
         try {
-          const asset = await uploadMedia(
-            file,
-            currentKind(),
-            plan.accepted.length === 1 ? (options.alt ?? null) : null,
-            (loaded, total) => {
-              item.progress = progressRatio(loaded, total);
-            },
-          );
+          const asset = await uploadMedia(file, currentKind(), alt, (loaded, total) => {
+            item.progress = progressRatio(loaded, total);
+          });
           item.status = 'done';
           item.progress = 1;
           item.assetId = asset.id;
           assets.push(asset);
+          if (alt) altSent.value = true;
         } catch (err) {
           item.status = 'failed';
           item.error = extractApiError(err) ?? t('media.upload_failed');
@@ -109,7 +110,7 @@ export function useMediaUpload(kind: Ref<MediaKind> | (() => MediaKind)) {
     items.value = [];
   }
 
-  return { items, busy, announcement, summary, upload, reset, itemError };
+  return { items, busy, announcement, altSent, summary, upload, reset, itemError };
 }
 
 /**

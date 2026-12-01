@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  altForUpload,
   checkImageFile,
   dragHasFiles,
   imageFilesOf,
@@ -139,5 +140,14 @@ describe('drag and paste', () => {
     ];
     expect(imageFilesOf(items)).toEqual([png]);
     expect(imageFilesOf(null)).toEqual([]);
+  });
+});
+
+describe('altForUpload', () => {
+  it('sends the typed alt with a single accepted file only', () => {
+    expect(altForUpload(1, 'Baie de serveurs')).toBe('Baie de serveurs');
+    expect(altForUpload(2, 'Baie de serveurs')).toBeNull();
+    expect(altForUpload(0, 'Baie de serveurs')).toBeNull();
+    expect(altForUpload(1, undefined)).toBeNull();
   });
 });

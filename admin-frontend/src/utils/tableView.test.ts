@@ -9,6 +9,7 @@ import {
   setColumnHidden,
   shouldOpenRow,
   visibleColumnNames,
+  wantsNewTab,
   writeHiddenColumns,
   type ClosestLike,
   type StorageLike,
@@ -127,5 +128,15 @@ describe('column chooser helpers', () => {
     };
     expect(readHiddenColumns(blocked, 'k', NAMES)).toBeNull();
     expect(() => writeHiddenColumns(blocked, 'k', ['sku'])).not.toThrow();
+  });
+});
+
+describe('wantsNewTab', () => {
+  it('follows the modifier keys of a link click', () => {
+    expect(wantsNewTab({ ctrlKey: true })).toBe(true);
+    expect(wantsNewTab({ metaKey: true })).toBe(true);
+    expect(wantsNewTab({ shiftKey: true })).toBe(true);
+    expect(wantsNewTab({})).toBe(false);
+    expect(wantsNewTab(null)).toBe(false);
   });
 });

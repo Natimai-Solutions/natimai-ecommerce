@@ -10,6 +10,7 @@ import {
   setColumnHidden,
   shouldOpenRow,
   visibleColumnNames,
+  wantsNewTab,
   writeHiddenColumns,
   type ChoosableColumn,
   type ClosestLike,
@@ -66,9 +67,18 @@ export function useColumnChooser<T extends ChoosableColumn>(
  * `@row-click` handler opening the record, unless the click landed on
  * something with its own action (checkbox, button, field, image…). Keyboard
  * users reach the same action through the row's link (`RowLink`).
+ *
+ * `href`: the record's own page, for a list whose rows lead to one — a
+ * Ctrl / Cmd / Shift click then opens it in a new tab, as on a link, and the
+ * list stays as it is.
  */
-export function useRowOpen<Row>(open: (row: Row) => void) {
+export function useRowOpen<Row>(open: (row: Row) => void, href?: (row: Row) => string) {
   return (event: Event, row: Row) => {
-    if (shouldOpenRow(event.target as ClosestLike | null, currentSelectionText())) open(row);
+    if (!shouldOpenRow(event.target as ClosestLike | null, currentSelectionText())) return;
+    if (href && wantsNewTab(event as MouseEvent)) {
+      window.open(href(row), '_blank', 'noopener');
+      return;
+    }
+    open(row);
   };
 }

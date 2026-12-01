@@ -201,6 +201,7 @@ const router = useRouter();
 /** The whole row opens the order (the order number is the keyboard path). */
 const onRowClick = useRowOpen<AdminOrderListItem>(
   (row) => void router.push(`/orders/${row.order_id}`),
+  (row) => router.resolve(`/orders/${row.order_id}`).href,
 );
 
 const rows = ref<AdminOrderListItem[]>([]);

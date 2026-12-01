@@ -91,6 +91,8 @@ _REL_TOKENS = frozenset(
 _TARGETS = frozenset({"_blank", "_self"})
 _SCHEME = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.\-]*):")
 _URL_IGNORED = re.compile(r"[\t\n\r]")
+#: C0 controls and space: the URL parser strips them at both ends.
+_C0_OR_SPACE = "".join(chr(code) for code in range(0x21))
 _ANCHOR = re.compile(r"<a\b[^>]*>")
 _ATTR = re.compile(r'\s([a-z\-]+)="([^"]*)"')
 
@@ -99,10 +101,12 @@ def _safe_url(value: str) -> bool:
     """An ``http(s)`` / ``mailto`` / ``tel`` URL or a path of the site; never
     a protocol-relative URL (``//elsewhere``) taking the visitor away.
 
-    Browsers drop ASCII tabs and newlines from a URL and read ``\\`` as ``/``
-    in an ``http(s)`` URL, so ``/\\elsewhere`` or ``\\/elsewhere`` lead off-site
-    too: the check runs on the URL as the browser will read it."""
-    url = _URL_IGNORED.sub("", value).replace("\\", "/").strip()
+    Browsers drop ASCII tabs and newlines from a URL, strip every leading and
+    trailing C0 control or space, and read ``\\`` as ``/`` in an ``http(s)``
+    URL, so ``/\\elsewhere``, ``\\/elsewhere`` or ``\\x01//elsewhere`` lead
+    off-site too: the check runs on the URL as the browser will read it."""
+    url = _URL_IGNORED.sub("", value).strip(_C0_OR_SPACE)
+    url = url.replace("\\", "/").strip()
     if url.startswith("//"):
         return False
     match = _SCHEME.match(url)

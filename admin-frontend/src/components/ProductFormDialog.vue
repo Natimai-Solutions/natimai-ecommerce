@@ -924,7 +924,16 @@
             </div>
             <p class="admin-hint q-mb-none">{{ $t('product_form.variants_optional_hint') }}</p>
             <AppNotice
-              v-if="form.variants_optional"
+              v-if="baseUnpriced"
+              tone="warning"
+              dense
+              class="q-mt-sm"
+              data-testid="product-variants-optional-unpriced"
+            >
+              {{ $t('product_form.variants_optional_unpriced') }}
+            </AppNotice>
+            <AppNotice
+              v-else-if="form.variants_optional"
               tone="info"
               dense
               class="q-mt-sm"
@@ -973,7 +982,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import { labels } from '@/i18n/global';
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
 import AppNotice from '@app/ui/AppNotice.vue';
@@ -1018,6 +1027,7 @@ import {
 } from '@/api/productLinks';
 import { useDialogGuard } from '@/composables/useUnsavedGuard';
 import ProductVariantsPanel from '@/components/ProductVariantsPanel.vue';
+import { baseProductUnpriced } from '@/utils/variants';
 import { useProductsStore, type ProductPublic } from '@/stores/products';
 import { useShopConfigStore } from '@/stores/shopConfig';
 
@@ -1260,6 +1270,8 @@ const PRICING_MODE_HINTS: Record<PricingMode, string> = labels({
   domestic: 'product_form.pm_hint_domestic',
   fixed: 'product_form.pm_hint_fixed',
 });
+/** A base product sold as is, at a fixed price of 0: not published. */
+const baseUnpriced = computed(() => baseProductUnpriced(form));
 const pricingModeHint = computed(() => PRICING_MODE_HINTS[form.pricing_mode]);
 
 const availabilityModeOptions = computed<{ label: string; value: AvailabilityMode }[]>(() => [
@@ -1924,6 +1936,8 @@ watch(
       void loadLinks(props.product?.id ?? null);
       void loadGroupPrices(seed);
       if (props.focusSection) scrollToSection(props.focusSection);
+    } else {
+      cancelSectionScroll();
     }
   },
 );
@@ -1933,18 +1947,36 @@ watch(
  * later, as the sections above it (characteristics, prices) finish loading
  * and push it down.
  */
+let sectionTimers: ReturnType<typeof setTimeout>[] = [];
+const USER_MOVES = ['keydown', 'wheel', 'pointerdown', 'touchstart'] as const;
+
+/** Stops the pending scrolls: the dialog closed, or the user took over. */
+function cancelSectionScroll() {
+  for (const timer of sectionTimers) clearTimeout(timer);
+  sectionTimers = [];
+  if (typeof document === 'undefined') return;
+  for (const move of USER_MOVES) document.removeEventListener(move, cancelSectionScroll, true);
+}
+
 function scrollToSection(section: string) {
-  const scroll = () =>
+  cancelSectionScroll();
+  const scroll = () => {
+    // Never into another form: the dialog may have closed and reopened.
+    if (!props.modelValue || props.focusSection !== section) return;
     document
       .querySelector(`[data-testid="product-section-${section}"]`)
       ?.scrollIntoView({ block: 'start' });
-  setTimeout(scroll, 350);
-  setTimeout(scroll, 1200);
+  };
+  sectionTimers = [setTimeout(scroll, 350), setTimeout(scroll, 1200)];
+  // Once the user types or scrolls, the view is theirs.
+  for (const move of USER_MOVES) document.addEventListener(move, cancelSectionScroll, true);
 }
 
 onMounted(() => {
   void loadLookups();
 });
+
+onBeforeUnmount(cancelSectionScroll);
 </script>
 
 <style scoped lang="scss">

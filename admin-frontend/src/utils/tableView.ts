@@ -50,6 +50,21 @@ export function shouldOpenRow(target: ClosestLike | null | undefined, selectedTe
   return !target.closest(ROW_CLICK_IGNORE);
 }
 
+/** The modifier keys of a click (only these are read). */
+export interface ClickModifiers {
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  shiftKey?: boolean;
+}
+
+/**
+ * Whether a row click asks for a new tab or window (Ctrl / Cmd / Shift), as
+ * it would on a link: the list the user filtered stays where it is.
+ */
+export function wantsNewTab(event: ClickModifiers | null | undefined): boolean {
+  return !!event && !!(event.ctrlKey || event.metaKey || event.shiftKey);
+}
+
 /** The text currently selected in the page (empty outside a browser). */
 export function currentSelectionText(): string {
   try {

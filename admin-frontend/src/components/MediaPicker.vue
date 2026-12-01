@@ -309,6 +309,7 @@ const {
   items: queueItems,
   busy: queueBusy,
   announcement,
+  altSent,
   upload: uploadQueue,
   reset: resetQueue,
   itemError: queueError,
@@ -323,7 +324,9 @@ async function uploadMany(files: File[]) {
   const uploaded = await uploadQueue(files, { alt: typedAlt });
   const last = uploaded[uploaded.length - 1];
   if (!last) return;
-  if (typedAlt && uploaded.length === 1) alt.value = '';
+  // Cleared only once it went with an image: never when several files were
+  // accepted (it was not sent), even if all but one failed.
+  if (altSent.value) alt.value = '';
   filter.value = props.kind;
   await load();
   selected.value = assets.value.find((a) => a.id === last.id) ?? last;

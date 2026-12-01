@@ -324,7 +324,7 @@
 
       <template #body-cell-actions="props">
         <q-td :props="props" class="table-actions-cell">
-          <RowActionsMenu>
+          <RowActionsMenu :loading="publishingIds.has(props.row.id)">
             <RowAction
               icon="ph:pencil-simple"
               :label="$t('common.edit')"
@@ -564,6 +564,8 @@ function variantLabel(product: ProductPublic): string {
     : t('products.variant');
 }
 const publishing = ref(false);
+/** The rows a « Publier » of their menu is running for. */
+const publishingIds = ref(new Set<string>());
 const notice = ref<string | null>(null);
 
 /** Same rule as the storefront: enriched, or manual, or published as it stands. */
@@ -665,6 +667,7 @@ async function openHistory(product: ProductPublic) {
 
 async function publish(ids: string[]) {
   publishing.value = true;
+  publishingIds.value = new Set(ids);
   notice.value = null;
   try {
     const res = await store.publishDrafts(ids);
@@ -677,6 +680,7 @@ async function publish(ids: string[]) {
     store.error = extractApiError(err) ?? t('products.publish_failed');
   } finally {
     publishing.value = false;
+    publishingIds.value = new Set();
   }
 }
 

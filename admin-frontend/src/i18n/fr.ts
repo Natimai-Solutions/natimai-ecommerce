@@ -1457,7 +1457,7 @@ const fr = {
     title: 'Conseils',
     title_field: 'Titre *',
     title_rule: 'Titre requis',
-    unpublish_saves: 'Vos modifications sont enregistrées avant.',
+    unpublish_saves: 'Vos modifications sont ensuite enregistrées sur le brouillon.',
     preview_live_q: 'Enregistrer et publier les modifications ?',
     preview_live_message:
       "L'article est en ligne : l'aperçu enregistre vos modifications, qui paraissent aussitôt sur le site.",
@@ -2514,7 +2514,9 @@ const fr = {
     variants_optional_hint:
       "Coché : les variantes sont des options en plus du produit de base (ex. processeur i7 : + 3 000), qui garde son prix et son stock propres ; la vitrine propose « Standard » et les options. Décoché : la fiche parente n'est qu'une entrée boutique, le client doit choisir une variante.",
     variants_optional_reminder:
-      'Le produit de base est alors vendu tel quel : donnez-lui son propre prix et son propre stock, sinon il apparaît « Sur devis » ou en rupture à côté de ses variantes.',
+      "Le produit de base est alors vendu tel quel : donnez-lui son propre prix et son propre stock. Sans prix propre, il n'est pas publié, ses variantes non plus ; sans stock, il apparaît en rupture à côté de ses variantes.",
+    variants_optional_unpriced:
+      "Le produit de base est vendu tel quel mais n'a pas de prix propre : il n'est pas publié, ses variantes non plus. Saisissez son prix, ou décochez cette option pour que le client doive choisir une variante.",
     vat: 'Taux de TVA',
     vat_hint: 'Vide = taux de la catégorie, sinon taux par défaut',
     warranty: 'Garantie (mois)',
@@ -3328,7 +3330,7 @@ const fr = {
     issue_same_origin:
       "Cette adresse est celle de l'administration, pas de la vitrine : corrigez FRONTEND_HOST dans le .env de l'API puis redémarrez-la.",
     issue_localhost:
-      "Cette adresse est locale alors que l'administration ne l'est pas : seul l'ordinateur du serveur pourrait l'ouvrir, et les liens des e-mails sont faux aussi. Corrigez FRONTEND_HOST dans le .env de l'API (l'adresse publique de la vitrine) puis redémarrez-la.",
+      "Cette adresse est locale alors que l'administration ne l'est pas : elle ne mène qu'à l'ordinateur de la personne qui l'ouvre, et les liens des e-mails sont faux aussi. Corrigez FRONTEND_HOST dans le .env de l'API (l'adresse publique de la vitrine) puis redémarrez-la.",
     issue_other_domain:
       "Cette adresse n'est pas sur le domaine de l'administration : vérifiez FRONTEND_HOST dans le .env de l'API.",
   },

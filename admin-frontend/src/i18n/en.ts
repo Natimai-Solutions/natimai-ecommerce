@@ -1444,7 +1444,7 @@ const en: MessageSchema = {
     title: 'Advice',
     title_field: 'Title *',
     title_rule: 'Title required',
-    unpublish_saves: 'Your changes are saved first.',
+    unpublish_saves: 'Your changes are then saved on the draft.',
     preview_live_q: 'Save and publish the changes?',
     preview_live_message:
       'The article is online: the preview saves your changes, which appear on the site at once.',
@@ -2494,7 +2494,9 @@ const en: MessageSchema = {
     variants_optional_hint:
       'On: the variants are options over the base product (e.g. i7 processor: + 3 000), which keeps its own price and stock; the storefront offers “Standard” and the options. Off: the parent page is only a shop entry, the customer must pick a variant.',
     variants_optional_reminder:
-      'The base product is then sold as is: give it its own price and stock, otherwise it shows “On quote” or out of stock next to its variants.',
+      'The base product is then sold as is: give it its own price and stock. Without a price of its own it is not published, nor are its variants; without stock it shows out of stock next to its variants.',
+    variants_optional_unpriced:
+      'The base product is sold as is but has no price of its own: it is not published, nor are its variants. Enter its price, or turn this option off so that the customer must pick a variant.',
     vat: 'VAT rate',
     vat_hint: 'Empty = the category rate, else the default rate',
     warranty: 'Warranty (months)',
@@ -3300,7 +3302,7 @@ const en: MessageSchema = {
     issue_same_origin:
       'This is the back office address, not the storefront: fix FRONTEND_HOST in the API .env, then restart the API.',
     issue_localhost:
-      'This is a local address while the back office is not: only the server itself could open it, and the e-mail links are wrong too. Set FRONTEND_HOST in the API .env to the public storefront address, then restart the API.',
+      'This is a local address while the back office is not: it only leads to the computer of whoever opens it, and the e-mail links are wrong too. Set FRONTEND_HOST in the API .env to the public storefront address, then restart the API.',
     issue_other_domain:
       "This address is not on the back office's domain: check FRONTEND_HOST in the API .env.",
   },

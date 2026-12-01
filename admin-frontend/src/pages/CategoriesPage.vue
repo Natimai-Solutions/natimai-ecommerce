@@ -175,7 +175,7 @@
       </template>
       <template #body-cell-actions="props">
         <q-td :props="props" class="table-actions-cell">
-          <RowActionsMenu v-if="!props.row.merged_into_id">
+          <RowActionsMenu v-if="!props.row.merged_into_id" :loading="busyIds.has(props.row.id)">
             <RowAction
               icon="ph:pencil-simple"
               :label="$t('categories.edit')"

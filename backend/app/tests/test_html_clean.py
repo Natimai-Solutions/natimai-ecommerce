@@ -87,6 +87,16 @@ def test_backslash_paths_leading_off_site_go(url: str) -> None:
         )
 
 
+@pytest.mark.parametrize("control", ["&#1;", "&#8;", "&#14;", "&#27;", "&#31;"])
+def test_leading_control_characters_leading_off_site_go(control: str) -> None:
+    # The URL parser strips every leading C0 control or space, so
+    # ``\x01//evil.test`` is ``//evil.test`` for the browser.
+    url = f"{control}//evil.test/x"
+    assert clean_html(f'<a href="{url}">x</a>') == "<a>x</a>"
+    assert clean_html(f'<img src="{url}">') == "<img>"
+    assert clean_html(f'<img src="/a.png" srcset="{url} 1x">') == '<img src="/a.png">'
+
+
 def test_safe_schemes() -> None:
     for href in (
         "https://a.test",

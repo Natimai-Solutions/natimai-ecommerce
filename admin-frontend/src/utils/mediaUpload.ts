@@ -88,6 +88,14 @@ export interface UploadItem {
 }
 
 /**
+ * The alt text sent with an upload: a typed alt describes one image, so it
+ * goes only when a single file is accepted (several share none).
+ */
+export function altForUpload(acceptedCount: number, alt: string | null | undefined): string | null {
+  return acceptedCount === 1 ? (alt ?? null) : null;
+}
+
+/**
  * The queue of a drop: every file gets a line; the valid ones wait for their
  * upload, the others are refused with their reason. `room` caps how many can
  * still be added (the gallery's free slots, 1 for a single image slot): the

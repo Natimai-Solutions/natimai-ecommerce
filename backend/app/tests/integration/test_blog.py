@@ -282,6 +282,27 @@ async def test_a_published_article_keeps_its_cover_and_excerpt(
     assert "{" not in refused.value.message
 
 
+async def test_unpublishing_then_saving_edits_lacking_a_cover(
+    db_session: AsyncSession,
+) -> None:
+    """The back office takes the article offline first, then saves the edits
+    on the draft: edits clearing the cover never keep it online."""
+    editor = await _user(db_session, "editor", staff_role="editor")
+    post = await _create(db_session, editor, cover_media_id=await _cover(db_session))
+    await _publish(db_session, post.id, editor)
+    offline = await blog_routes.admin_unpublish_post(
+        post.id, _request(), db_session, await _get(db_session, editor)
+    )
+    assert offline.state == "draft"
+    saved = await blog_routes.admin_update_post(
+        post.id, _body(excerpt="", cover_media_id=None), _request(), db_session,
+        await _get(db_session, editor),
+    )  # fmt: skip
+    assert saved.state == "draft" and saved.cover_media_id is None
+    with pytest.raises(AppError):
+        await _public(db_session, post.slug)
+
+
 async def test_the_author_is_told_on_the_first_publication_only(
     db_session: AsyncSession, mails: list[dict[str, Any]]
 ) -> None:

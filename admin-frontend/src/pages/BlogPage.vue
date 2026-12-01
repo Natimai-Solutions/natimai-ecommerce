@@ -1517,12 +1517,20 @@ async function run(action: BlogAction) {
             : t('blog.published');
       }
     } else if (action === 'unpublish' && current.value) {
-      // The edits are saved first, as by every other transition.
-      const saved = await persist();
-      if (saved) {
-        fill(await unpublishBlogPost(saved.id));
-        dialogNotice.value = t('blog.unpublished');
+      // The article goes offline first, then the edits are saved on the
+      // draft: saved while it is still published, edits lacking what
+      // publication requires (a cleared cover, say) would be refused and
+      // keep the article online.
+      const edits = has('save') && snapshot.isDirty() ? body() : null;
+      const offline = await unpublishBlogPost(current.value.id);
+      if (edits) {
+        // A failed save leaves the article offline and the edits in the form.
+        current.value = offline;
+        fill(await saveBlogPost(edits, offline.id));
+      } else {
+        fill(offline);
       }
+      dialogNotice.value = t('blog.unpublished');
     } else if (action === 'preview' || action === 'view') {
       const saved = action === 'preview' ? await persist() : current.value;
       if (saved) {
