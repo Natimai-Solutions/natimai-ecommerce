@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import datetime
 import html
+import uuid
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_
@@ -29,6 +30,7 @@ from app.core.datetimes import utcnow
 from app.core.operator_messages import operator_text
 from app.features.blog.models import BlogPost, BlogPostStatus
 from app.features.notification.mailer import queue_email
+from app.features.system.modules import module_enabled
 from app.features.user.models.user import User
 from app.features.user.staff import has_role
 
@@ -41,6 +43,17 @@ def visible_condition(now: datetime.datetime | None = None) -> ColumnElement[boo
         col(BlogPost.published_at) <= (now or utcnow()),
         col(BlogPost.is_active).is_(True),
     )
+
+
+async def published_post_title(session: AsyncSession, post_id: uuid.UUID) -> str | None:
+    """The title of an article the storefront shows (a quote request names
+    it), ``None`` when it is not published or the blog is off."""
+    if not await module_enabled(session, "blog"):
+        return None
+    rows = await session.exec(
+        select(BlogPost.title).where(col(BlogPost.id) == post_id, visible_condition())
+    )
+    return rows.first()
 
 
 def state_of(post: BlogPost, now: datetime.datetime | None = None) -> str:

@@ -49,6 +49,14 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "Quote request sent from the page « {name} » ({count} item(s)).",
         "Demande de devis envoyée depuis la page « {name} » ({count} article(s)).",
     ),
+    "quote.subject_article": (
+        "Quote request — article « {name} »",
+        "Demande de devis — article « {name} »",
+    ),
+    "quote.body_article": (
+        "Quote request sent from the article « {name} » ({count} item(s)).",
+        "Demande de devis envoyée depuis l'article « {name} » ({count} article(s)).",
+    ),
     "quote.issued": (
         "Your quote {number} is ready: you will find it in My account → Quotes, "
         "where you can order it until {valid_until}.",
@@ -115,20 +123,26 @@ async def open_for_quote(
     *,
     customer: User | None,
     about: str | None = None,
+    article: bool = False,
 ) -> Conversation | None:
     """The conversation of a new quote request (no commit). ``about`` names
-    the brand, product or configuration a request made from a page is about:
-    it goes in the subject."""
+    the brand, product, configuration or article (``article``) a request made
+    from a page is about: it goes in the subject."""
     if not await module_enabled(session, "messaging"):
         return None
     lang = await _customer_lang(session, customer.id if customer else None)
     count = len((quote.items_snapshot or {}).get("items") or [])
     # No cart behind a page request: its text names the page instead.
-    body = (quote.notes or "").strip() or (
-        text("quote.body_about", lang, name=about, count=count)
-        if about
-        else text("quote.body", lang, count=count)
-    )
+    if about and article:
+        subject = text("quote.subject_article", lang, name=about)
+        default_body = text("quote.body_article", lang, name=about, count=count)
+    elif about:
+        subject = text("quote.subject_about", lang, name=about)
+        default_body = text("quote.body_about", lang, name=about, count=count)
+    else:
+        subject = text("quote.subject", lang)
+        default_body = text("quote.body", lang, count=count)
+    body = (quote.notes or "").strip() or default_body
     guest = None
     if customer is None:
         guest = {
@@ -140,11 +154,7 @@ async def open_for_quote(
     conversation = await service.open_conversation(
         session,
         topic="quote",
-        subject=(
-            text("quote.subject_about", lang, name=about)
-            if about
-            else text("quote.subject", lang)
-        ),
+        subject=subject,
         body=body,
         customer=customer,
         guest=guest,

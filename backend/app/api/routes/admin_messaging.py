@@ -23,6 +23,7 @@ from app.api.deps import (
     SessionDep,
     module_required,
 )
+from app.api.routes.admin_quote_requests import context_names
 from app.api.routes.messaging import (
     AttachmentPublic,
     ConversationSummary,
@@ -250,7 +251,15 @@ async def _context_label(session: SessionDep, conversation: Conversation) -> str
         return (order.order_number or str(order.id)[:8]) if order else None
     if conversation.context_type == "quote_request":
         quote = await session.get(QuoteRequest, conversation.context_id)
-        return (quote.quote_number or quote.email) if quote else None
+        if quote is None:
+            return None
+        label = quote.quote_number or quote.email
+        # A request made from a page also names it (« … — Quel NAS ? »).
+        if quote.context_id is not None:
+            ref = (await context_names(session, [quote])).get(quote.context_id)
+            if ref is not None:
+                label = f"{label} — {ref.name}"
+        return label
     if conversation.context_type == "product":
         product = await session.get(Product, conversation.context_id)
         return product.name if product else None

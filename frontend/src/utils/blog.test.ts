@@ -12,7 +12,9 @@ import {
   blogPreviewTokenFromHash,
   blogSeoDescription,
   blogSeoTitle,
+  blogQuoteItems,
   blogShowsDate,
+  blogShowsQuote,
   citedProducts,
   formatArticleDate,
 } from './blog';
@@ -136,5 +138,30 @@ describe('blog article', () => {
         logo: { '@type': 'ImageObject', url: 'https://shop.example/logo.png' },
       },
     });
+  });
+});
+
+describe('quote block of an article', () => {
+  it('shows when the article asks for it and the quotes module is on', () => {
+    expect(blogShowsQuote({ quote_cta: true, preview_state: null }, true)).toBe(true);
+    expect(blogShowsQuote({ quote_cta: true, preview_state: null }, false)).toBe(false);
+    expect(blogShowsQuote({ quote_cta: false, preview_state: null }, true)).toBe(false);
+    expect(blogShowsQuote(null, true)).toBe(false);
+  });
+
+  it('is hidden in the preview of a draft (only a published article is named)', () => {
+    expect(blogShowsQuote({ quote_cta: true, preview_state: 'draft' }, true)).toBe(false);
+  });
+
+  it('pre-fills the request with the cited products, one of each', () => {
+    expect(
+      blogQuoteItems([
+        { product: { id: 'a', name: 'NAS' } },
+        { product: { id: 'b', name: 'Onduleur' } },
+      ]),
+    ).toEqual([
+      { product_id: 'a', name: 'NAS', quantity: 1 },
+      { product_id: 'b', name: 'Onduleur', quantity: 1 },
+    ]);
   });
 });

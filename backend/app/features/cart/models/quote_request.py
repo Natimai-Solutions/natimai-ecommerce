@@ -32,12 +32,14 @@ class QuoteRequestStatus(StrEnum):
 
 class QuoteContext(StrEnum):
     """Where a quote request was made from (lot B of the brand and quote
-    chantier): the cart, or a page — a brand, a product, a configuration."""
+    chantier): the cart, or a page — a brand, a product, a configuration, an
+    article of the blog « Conseils » (blog lot 2)."""
 
     CART = "cart"
     BRAND = "brand"
     PRODUCT = "product"
     PACK = "pack"
+    ARTICLE = "article"
 
 
 #: Statuts terminaux : ils figent `handled_at`.
@@ -61,7 +63,7 @@ class QuoteRequestBase(Base):
     notes: str | None = Field(default=None, max_length=2000)
     status: str = Field(default=QuoteRequestStatus.REQUESTED, max_length=50)
     #: Where the request was made from (``QuoteContext``) and, for a page,
-    #: the brand / product / configuration it was about.
+    #: the brand / product / configuration / article it was about.
     context_type: str = Field(
         default=QuoteContext.CART.value,
         max_length=16,

@@ -30,6 +30,7 @@ from app.api.deps import (
 from app.api.routes.cart import _get_active_product_or_404
 from app.core.config import settings
 from app.core.errors import AppError
+from app.features.blog.models import BlogPost
 from app.features.cart.models.quote_request import (
     CLOSED_QUOTE_STATUSES,
     QuoteContext,
@@ -90,13 +91,13 @@ class AdminQuoteRequestListItem(BaseModel):
     handled_at: datetime.datetime | None = None
     quote_number: str | None = None
     #: Where the request was made from: ``cart``, ``brand``, ``product``,
-    #: ``pack`` — and, for a page, what it was about (its id and name).
+    #: ``pack``, ``article`` — and, for a page, what it was about (its id and name).
     context_type: str = QuoteContext.CART.value
     context_id: uuid.UUID | None = None
     context_name: str | None = None
     #: The storefront page the request was made from (``/marque/<slug>``,
-    #: ``/produit/<id>``, ``/configuration/<slug>``), absolute; ``None`` for
-    #: the cart or a page without an address.
+    #: ``/produit/<id>``, ``/configuration/<slug>``, ``/conseils/<slug>``),
+    #: absolute; ``None`` for the cart or a page without an address.
     context_url: str | None = None
 
 
@@ -164,8 +165,9 @@ def _storefront(path: str) -> str:
 async def context_names(
     session: SessionDep, quotes: list[QuoteRequest]
 ) -> dict[uuid.UUID, ContextRef]:
-    """``context_id → (name, storefront url)`` of the brands, products and
-    configurations the requests were made from (one query per kind)."""
+    """``context_id → (name, storefront url)`` of the brands, products,
+    configurations and articles the requests were made from (one query per
+    kind)."""
     wanted: dict[str, set[uuid.UUID]] = {}
     for quote in quotes:
         context_id = getattr(quote, "context_id", None)
@@ -194,6 +196,15 @@ async def context_names(
             for pack_id, name, slug in packs.all():
                 url = _storefront(f"/configuration/{slug}")
                 refs[pack_id] = ContextRef(name=name, url=url)
+        elif kind == QuoteContext.ARTICLE.value:
+            posts = await session.exec(
+                select(BlogPost.id, BlogPost.title, BlogPost.slug).where(
+                    col(BlogPost.id).in_(ids)
+                )
+            )
+            for post_id, title, slug in posts.all():
+                url = _storefront(f"/conseils/{slug}")
+                refs[post_id] = ContextRef(name=title, url=url)
     return refs
 
 

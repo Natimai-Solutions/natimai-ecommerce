@@ -54,6 +54,7 @@ from app.features.blog.models import (
     BlogPostProduct,
     BlogPostStatus,
 )
+from app.features.cart.models.quote_request import QuoteContext, QuoteRequest
 from app.features.content.crud import is_valid_slug
 from app.features.media.models import MediaAsset
 from app.features.media.service import public_base_url
@@ -192,6 +193,8 @@ class AdminBlogPostRow(BaseModel):
     needs_review: bool = False
     #: Cited products the storefront no longer shows.
     hidden_products: int = 0
+    #: Quote requests sent from the article (blog lot 2).
+    quote_requests: int = 0
     modify_at: datetime.datetime | None = None
     #: What the signed-in user may do (the server checks it again).
     can_edit: bool = False
@@ -635,6 +638,7 @@ def _row_fields(
     cover: BrandLogo | None,
     hidden: int,
     today: datetime.date,
+    quotes: int = 0,
 ) -> dict[str, Any]:
     return {
         "id": post.id,
@@ -651,9 +655,29 @@ def _row_fields(
         "review_after": post.review_after,
         "needs_review": bool(post.review_after and post.review_after <= today),
         "hidden_products": hidden,
+        "quote_requests": quotes,
         "modify_at": post.modify_at or post.created_at,
         "can_edit": blog_service.can_edit(user, post),
     }
+
+
+async def _quote_counts(
+    session: SessionDep, post_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, int]:
+    """Quote requests sent from each article (``context_type == article``)."""
+    if not post_ids:
+        return {}
+    rows = (
+        await session.exec(
+            select(col(QuoteRequest.context_id), func.count())
+            .where(
+                col(QuoteRequest.context_type) == QuoteContext.ARTICLE.value,
+                col(QuoteRequest.context_id).in_(post_ids),
+            )
+            .group_by(col(QuoteRequest.context_id))
+        )
+    ).all()
+    return {post_id: int(count) for post_id, count in rows if post_id is not None}
 
 
 async def _admin_view(
@@ -719,6 +743,7 @@ async def _admin_view(
         await _media_image(session, post.cover_media_id, base_url),
         len([r for r in rows if not r.visible]),
         utcnow().date(),
+        (await _quote_counts(session, [post.id])).get(post.id, 0),
     )
     return AdminBlogPost(
         **fields,
@@ -1039,6 +1064,7 @@ async def admin_list_posts(
     base_url = public_base_url(request_origin(request))
     names = await _names(session, {p.author_id for p in shown if p.author_id})
     hidden = await _hidden_counts(session, [p.id for p in shown])
+    quotes = await _quote_counts(session, [p.id for p in shown])
     items = [
         AdminBlogPostRow(
             **_row_fields(
@@ -1048,6 +1074,7 @@ async def admin_list_posts(
                 await _media_image(session, p.cover_media_id, base_url),
                 hidden.get(p.id, 0),
                 today,
+                quotes.get(p.id, 0),
             )
         )
         for p in shown

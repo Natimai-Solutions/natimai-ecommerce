@@ -501,6 +501,7 @@
 import { useI18n } from 'vue-i18n';
 import { intlLocale } from '@app/utils';
 import { computed, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
@@ -519,6 +520,7 @@ import {
   type AdminQuoteRequestDetail,
   type AdminQuoteRequestListItem,
   type QuoteCatalogueItem,
+  QUOTE_CONTEXTS,
   type QuoteContext,
   type QuoteLine,
   type QuoteRequestStatus,
@@ -527,6 +529,7 @@ import { extractApiError } from '@/api/errors';
 import { useAccessStore } from '@/stores/access';
 
 const { t } = useI18n();
+const route = useRoute();
 const access = useAccessStore();
 /** Lot ROLE: sales issues and follows up; customer service only reads. */
 const canEdit = computed(
@@ -644,9 +647,12 @@ function addCatalogueLine(choice: CatalogueChoice | null) {
 }
 
 // --- Where a request comes from (lot B) ---
-const contextFilter = ref<QuoteContext | null>(null);
+/** `?source=article` (the « Conseils » list's link) opens the screen filtered. */
+const contextFilter = ref<QuoteContext | null>(
+  QUOTE_CONTEXTS.find((value) => value === route.query.source) ?? null,
+);
 const contextOptions = computed(() =>
-  (['cart', 'brand', 'product', 'pack'] as QuoteContext[]).map((value) => ({
+  QUOTE_CONTEXTS.map((value) => ({
     value,
     label: t(`quotes.source_${value}`),
   })),

@@ -250,6 +250,7 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "quote.origin.brand": ("brand {name}", "marque {name}"),
     "quote.origin.product": ("product {name}", "produit {name}"),
     "quote.origin.pack": ("configuration {name}", "configuration {name}"),
+    "quote.origin.article": ("article {name}", "article {name}"),
     "quote.user": ("Account", "Utilisateur"),
     "quote.email": ("E-mail", "Email"),
     "quote.name": ("Name", "Nom"),

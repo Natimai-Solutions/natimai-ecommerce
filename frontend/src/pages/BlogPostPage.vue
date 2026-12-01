@@ -137,6 +137,36 @@
       </div>
 
       <section
+        v-if="showsQuote"
+        class="post__quote"
+        aria-labelledby="post-quote-title"
+        data-testid="blog-quote"
+      >
+        <div class="post__quote-text">
+          <h2 id="post-quote-title" class="post__quote-title">{{ $t('blog.quote_title') }}</h2>
+          <p class="post__quote-lead">
+            {{ cited.length ? $t('blog.quote_lead_products') : $t('blog.quote_lead') }}
+          </p>
+        </div>
+        <q-btn
+          unelevated
+          no-caps
+          color="primary"
+          icon="ph:file-text"
+          :label="$t('blog.quote_button')"
+          data-testid="blog-request-quote"
+          @click="quoteDialog = true"
+        />
+      </section>
+
+      <QuoteRequestDialog
+        v-if="showsQuote"
+        v-model="quoteDialog"
+        :context="{ type: 'article', id: post.id, name: post.title }"
+        :items="quoteItems"
+      />
+
+      <section
         v-if="post.related.length"
         class="post__section post__related"
         aria-labelledby="post-related-title"
@@ -193,6 +223,7 @@ import BlogPostCard from '@/components/BlogPostCard.vue';
 import CartErrorToast from '@/components/CartErrorToast.vue';
 import PackCard from '@/components/PackCard.vue';
 import ProductCard from '@/components/ProductCard.vue';
+import QuoteRequestDialog from '@/components/QuoteRequestDialog.vue';
 import { listPacks, type PackSummary } from '@/api/packs';
 import { getProductsByIds } from '@/api/products';
 import { usePageMeta } from '@/composables/usePageMeta';
@@ -210,7 +241,9 @@ import {
   blogPreviewTokenFromHash,
   blogSeoDescription,
   blogSeoTitle,
+  blogQuoteItems,
   blogShowsDate,
+  blogShowsQuote,
   citedProducts,
   formatArticleDate,
 } from '@/utils/blog';
@@ -302,6 +335,15 @@ async function loadCommerce(): Promise<void> {
   products.value = foundProducts;
   packs.value = foundPacks;
 }
+
+// ---------------------------------------------------------------- quote
+
+/** « A question about this? » (lot 2): hidden without the quotes module,
+ *  when the article turns it off, and in a draft's preview. */
+const showsQuote = computed(() => blogShowsQuote(post.value, shopModules.isOn('quotes')));
+const quoteDialog = ref(false);
+/** Pre-filled with the products cited (the reader may change or remove them). */
+const quoteItems = computed(() => blogQuoteItems(cited.value));
 
 async function onAddToCart(product: ProductPublic) {
   cartError.value = null;
@@ -484,6 +526,36 @@ watch([() => post.value?.id, locale, () => authStore.identity], () => void loadC
   flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 40px;
+}
+
+.post__quote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin-bottom: 40px;
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--n-paper);
+  border: 1px solid var(--n-line);
+}
+
+.post__quote-text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.post__quote-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.post__quote-lead {
+  margin: 6px 0 0;
+  color: var(--n-ink-2);
 }
 
 .post__related-grid {

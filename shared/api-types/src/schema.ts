@@ -4755,7 +4755,7 @@ export interface paths {
         put?: never;
         /**
          * Create Direct Quote Request
-         * @description Send a quote request from a brand, product or configuration page.
+         * @description Send a quote request from a brand, product, configuration or article page.
          */
         post: operations["cart-create_direct_quote_request"];
         delete?: never;
@@ -10209,6 +10209,11 @@ export interface components {
              * @default 0
              */
             hidden_products: number;
+            /**
+             * Quote Requests
+             * @default 0
+             */
+            quote_requests: number;
             /** Modify At */
             modify_at?: string | null;
             /**
@@ -10330,6 +10335,11 @@ export interface components {
              * @default 0
              */
             hidden_products: number;
+            /**
+             * Quote Requests
+             * @default 0
+             */
+            quote_requests: number;
             /** Modify At */
             modify_at?: string | null;
             /**
@@ -21955,10 +21965,11 @@ export interface components {
         /**
          * QuoteContext
          * @description Where a quote request was made from (lot B of the brand and quote
-         *     chantier): the cart, or a page — a brand, a product, a configuration.
+         *     chantier): the cart, or a page — a brand, a product, a configuration, an
+         *     article of the blog « Conseils » (blog lot 2).
          * @enum {string}
          */
-        QuoteContext: "cart" | "brand" | "product" | "pack";
+        QuoteContext: "cart" | "brand" | "product" | "pack" | "article";
         /**
          * QuoteIssueBody
          * @description What the admin fills in to issue (or re-issue) the quote.

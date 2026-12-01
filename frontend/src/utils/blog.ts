@@ -157,3 +157,22 @@ export function citedProducts<P extends { id: string }>(
   }
   return out;
 }
+
+/**
+ * The quote block at the end of an article (lot 2): when the article asks
+ * for it, the quotes module is on, and the page is not a draft's preview
+ * (the server names only a published article in a request).
+ */
+export function blogShowsQuote(
+  post: Pick<BlogPost, 'quote_cta' | 'preview_state'> | null | undefined,
+  quotesOn: boolean,
+): boolean {
+  return !!post && quotesOn && post.quote_cta !== false && !post.preview_state;
+}
+
+/** The cited products, one of each, given to the quote request. */
+export function blogQuoteItems(
+  cited: readonly { product: { id: string; name: string } }[],
+): { product_id: string; name: string; quantity: number }[] {
+  return cited.map(({ product }) => ({ product_id: product.id, name: product.name, quantity: 1 }));
+}

@@ -141,6 +141,18 @@
           />
         </q-td>
       </template>
+      <template #body-cell-quotes="props">
+        <q-td :props="props" data-testid="blog-quotes">
+          <router-link
+            v-if="props.row.quote_requests && quotesLink"
+            :to="quotesLink"
+            class="text-link"
+            :aria-label="$t('blog.quotes_open', { n: props.row.quote_requests })"
+            >{{ props.row.quote_requests }}</router-link
+          >
+          <template v-else>{{ props.row.quote_requests || '—' }}</template>
+        </q-td>
+      </template>
       <template #body-cell-actions="props">
         <q-td :props="props" align="right">
           <q-btn
@@ -789,6 +801,7 @@ import { categoryPathOptions, listCategories } from '@/api/categories';
 import type { MediaAsset } from '@/api/media';
 import { useAccessStore } from '@/stores/access';
 import { useShopConfigStore } from '@/stores/shopConfig';
+import { canOpen } from '@/utils/staffAccess';
 import {
   BLOG_KINDS,
   BLOG_LIMITS,
@@ -856,6 +869,21 @@ const langOptions = computed(() => [
   { label: t('blog.f_lang_stale'), value: 'stale' },
 ]);
 
+/** Quote requests sent from each article (lot 2), with the quotes module. */
+const quotesOn = computed(() => shop.moduleOn('quotes'));
+/** The « Devis » screen, filtered on the articles, for who may open it. */
+const quotesLink = computed(() =>
+  canOpen(access.me, '/quote-requests')
+    ? { path: '/quote-requests', query: { source: 'article' } }
+    : null,
+);
+
+const quotesColumn = computed<QTableColumn<AdminBlogPostRow>[]>(() =>
+  quotesOn.value
+    ? [{ name: 'quotes', label: t('blog.col_quotes'), field: 'quote_requests', align: 'right' }]
+    : [],
+);
+
 const columns = computed<QTableColumn<AdminBlogPostRow>[]>(() => [
   { name: 'title', label: t('blog.col_title'), field: 'title', align: 'left' },
   {
@@ -880,6 +908,7 @@ const columns = computed<QTableColumn<AdminBlogPostRow>[]>(() => [
     align: 'left',
     format: (v: string | null) => (v ? formatDateTime(v) : '—'),
   },
+  ...quotesColumn.value,
   {
     name: 'modified',
     label: t('blog.col_modified'),
