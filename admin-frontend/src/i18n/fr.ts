@@ -551,6 +551,9 @@ const fr = {
     setup_payment_methods: 'Moyens de paiement',
     setup_payment_methods_hint: 'Aucun moyen de paiement actif : le client ne peut pas commander.',
     setup_progress: '{done} point(s) sur {total} réglé(s)',
+    setup_quote_contact: 'Contact pour les articles sur devis',
+    setup_quote_contact_hint:
+      '{n} article(s) sur devis ou configuration(s) en ligne sans aucun moyen de joindre la boutique : modules Devis et Messagerie éteints, ni e-mail ni téléphone de contact. Renseignez l’un des deux dans l’identité légale, ou allumez un module.',
     setup_status_check: 'À confirmer',
     setup_status_done: 'Fait',
     setup_status_todo: 'À faire',

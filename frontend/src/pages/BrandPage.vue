@@ -229,7 +229,7 @@ async function loadPacks() {
   }
 }
 // Names and summaries follow the language; prices follow the customer.
-watch([() => page.brand?.id, locale, () => authStore.isAuthenticated], () => void loadPacks());
+watch([() => page.brand?.id, locale, () => authStore.identity], () => void loadPacks());
 
 /** Written in the back-office, never shown unclean (server render included). */
 const longHtml = computed(() => {
@@ -299,9 +299,10 @@ onMounted(async () => {
 });
 watch([slug, locale], load);
 // The server render is anonymous: a signed-in customer's prices come from the
-// browser, and signing in or out on the page reloads them (finding #15).
+// browser, and signing in or out on the page — or into another account
+// without signing out — reloads them (finding #15).
 watch(
-  () => authStore.isAuthenticated,
+  () => authStore.identity,
   () => void load(),
 );
 </script>

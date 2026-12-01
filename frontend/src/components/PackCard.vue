@@ -27,6 +27,10 @@
     <span v-if="Number(pack.discount_pct) > 0" class="pack-card__deal">{{
       $t('pack.discount_short', { pct: Number(pack.discount_pct) })
     }}</span>
+    <span v-if="pack.lead_days != null" class="pack-card__lead" data-testid="pack-card-lead">
+      <q-icon name="ph:truck" size="16px" />
+      {{ $t('pack.lead_days', { n: pack.lead_days }, pack.lead_days) }}
+    </span>
     <span class="pack-card__count">{{ $t('pack.n_parts', { n: pack.item_count }) }}</span>
   </router-link>
 </template>
@@ -84,6 +88,14 @@ const currency = useCurrencyStore();
   font-size: 13px;
   font-weight: 600;
   color: var(--n-ok);
+}
+
+.pack-card__lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--n-ink-2);
 }
 
 .pack-card__count {

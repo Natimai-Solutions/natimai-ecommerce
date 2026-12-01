@@ -326,3 +326,98 @@ async def test_a_product_appears_once_per_configuration_in_the_database(
     with pytest.raises(IntegrityError):
         await db_session.commit()
     await db_session.rollback()
+
+
+async def test_the_cards_show_the_delay_of_the_page_for_a_bounded_cost(
+    db_session: AsyncSession,
+) -> None:
+    """The cards (brand page, « Fait partie de ») carry the very delay the
+    configuration page shows; listing more configurations costs a bounded
+    number of queries per card, not one per component."""
+    from sqlalchemy import event
+    from starlette.responses import Response
+
+    from app.features.product.models.brand import Brand
+
+    code = f"sup-{uuid.uuid4().hex[:6]}"
+    db_session.add(Supplier(code=code, name="Grossiste", lead_time_days=5))
+    origin = Place(name="Hub", type="warehouse", is_warehouse=True, country="FR")
+    papeete = Place(name="Papeete", type="warehouse", is_warehouse=True, country="PF")
+    brand = Brand(name="Ubiquiti", slug="ubiquiti")
+    db_session.add_all([origin, papeete, brand])
+    await db_session.flush()
+    db_session.add(
+        ShippingRoute(
+            from_place_id=origin.id,
+            to_place_id=papeete.id,
+            name="Import rapide",
+            mode="air",
+            service_level="rapide",
+            customer_label="Rapide",
+            is_default_import=True,
+            priority=1,
+            price_per_kg=Decimal("0"),
+            eta_days=3,
+        )
+    )
+    parts = [_product(f"Borne {n}", "15000", supplier_name=code) for n in range(4)]
+    db_session.add_all(parts)
+    await db_session.flush()
+    part_ids = [p.id for p in parts]
+    brand_id = brand.id
+    await db_session.commit()
+
+    async def create(n: int) -> None:
+        await pack_routes.admin_create_pack(
+            pack_routes.PackWrite(
+                name=f"Wi-Fi {n}",
+                brand_id=brand_id,
+                is_published=True,
+                items=[PackItemWrite(product_id=pid) for pid in part_ids],
+            ),
+            _Request(),  # type: ignore[arg-type]
+            db_session,
+            ADMIN,
+        )
+
+    statements: list[str] = []
+    engine = db_session.bind.sync_engine
+
+    def count(*args: Any) -> None:
+        statements.append(str(args[2]))
+
+    async def listed() -> tuple[list[Any], int]:
+        db_session.expire_all()
+        db_session.info.clear()  # the request's caches start empty
+        statements.clear()
+        event.listen(engine, "before_cursor_execute", count)
+        try:
+            cards = await pack_routes.list_packs(
+                _Request(),  # type: ignore[arg-type]
+                Response(),
+                db_session,
+                None,
+                brand_id=brand_id,
+                limit=48,
+            )
+        finally:
+            event.remove(engine, "before_cursor_execute", count)
+        return cards, len(statements)
+
+    await create(0)
+    cards, _ = await listed()
+    page = await _page(db_session, cards[0].slug)
+    assert cards[0].lead_days == page.lead_days == 8  # 5 at the supplier + 3
+
+    await create(1)
+    two, with_two = await listed()
+    for n in range(2, 6):
+        await create(n)
+    six, with_six = await listed()
+    assert len(two) == 2 and len(six) == 6
+    assert {card.lead_days for card in six} == {8}
+    # Measured on 01/12/2026: 8 queries per card, whatever its number of
+    # components (4 here) — the delay takes 2 of them (local stock and
+    # suppliers; the default route is read once per request).
+    per_card = (with_six - with_two) / 4
+    assert per_card <= 10, per_card

@@ -442,6 +442,7 @@ const fr = {
     discount: '−{pct} % sur l’ensemble, acheté complet',
     discount_short: '−{pct} % acheté complet',
     lead_days: 'Livraison estimée sous {n} jour environ | Livraison estimée sous {n} jours environ',
+    lead_short: 'livrée sous {n} jour environ | livrée sous {n} jours environ',
     option_quote: 'Sur devis : cochée, la configuration passe par une demande de devis.',
     quote_for_options: 'Une option cochée est sur devis : demandez un devis pour l’ensemble.',
     option_quote_contact: 'Sur devis : cochée, la configuration ne se commande pas en ligne, contactez-nous.',
@@ -695,6 +696,7 @@ const fr = {
   },
   contact: {
     attach: 'Retrouver la conversation dans mon compte',
+    call_us: 'Nous appeler au {phone}',
     body: 'Votre message *',
     body_rule: 'Écrivez votre message',
     company: 'Société',

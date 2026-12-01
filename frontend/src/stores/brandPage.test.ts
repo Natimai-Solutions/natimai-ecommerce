@@ -35,4 +35,18 @@ describe('brand page: prices of whoever is signed in (finding #15)', () => {
     await store.load('hp', 'fr');
     expect(getBrandPage).toHaveBeenCalledTimes(3);
   });
+
+  it('loads again when another account signs in without signing out', async () => {
+    const as = (sub: string) => `h.${btoa(JSON.stringify({ sub }))}.s`;
+    const store = useBrandPageStore();
+    accessToken.value = as('user-1');
+    await store.load('hp', 'fr');
+    accessToken.value = as('user-1'); // refreshed: the same customer
+    await store.load('hp', 'fr');
+    expect(getBrandPage).toHaveBeenCalledTimes(1);
+
+    accessToken.value = as('user-2');
+    await store.load('hp', 'fr');
+    expect(getBrandPage).toHaveBeenCalledTimes(2);
+  });
 });

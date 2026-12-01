@@ -367,7 +367,10 @@
                 item.variant_label
                   ? $t('pack.part_of_version', { name: item.name, version: item.variant_label })
                   : item.name
-              }}</router-link></template
+              }}</router-link
+              ><span v-if="item.lead_days != null" class="text-subtle">
+                ({{ $t('pack.lead_short', { n: item.lead_days }, item.lead_days) }})</span
+              ></template
             >
           </p>
 

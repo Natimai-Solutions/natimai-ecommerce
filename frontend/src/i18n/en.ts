@@ -438,6 +438,7 @@ const en: MessageSchema = {
     discount: '−{pct} % on the whole, bought complete',
     discount_short: '−{pct} % bought complete',
     lead_days: 'Estimated delivery in about {n} day | Estimated delivery in about {n} days',
+    lead_short: 'delivered in about {n} day | delivered in about {n} days',
     option_quote: 'On quote: once ticked, the configuration goes through a quote request.',
     quote_for_options: 'A ticked option is sold on quote: request a quote for the whole.',
     option_quote_contact: 'On quote: once ticked, the configuration cannot be ordered online, contact us.',
@@ -686,6 +687,7 @@ const en: MessageSchema = {
   },
   contact: {
     attach: 'Find the conversation in my account',
+    call_us: 'Call us on {phone}',
     body: 'Your message *',
     body_rule: 'Write your message',
     company: 'Company',

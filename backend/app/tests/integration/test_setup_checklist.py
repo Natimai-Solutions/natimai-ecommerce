@@ -184,3 +184,72 @@ async def test_import_routes_and_their_fixed_cost_are_checked(
     db_session.add(saved)
     await db_session.commit()
     assert (await statuses())["import_fixed_cost"] == ("done", 0)
+
+
+@pytest.mark.asyncio
+async def test_articles_on_quote_need_a_way_to_reach_the_shop(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Quotes and messaging off: an article on quote offers « Contact us » by
+    the contact e-mail, else the contact phone. With neither, the page has no
+    action at all: the checklist says so (verification of 01/12/2026)."""
+    from app.features.product.models.pack import Pack
+    from app.features.product.models.product import SaleMode
+
+    _settings(monkeypatch, {})
+    identity: dict[str, str] = {}
+    _legal(monkeypatch, identity)
+    modules = {"quotes": False, "messaging": False}
+
+    async def _modules(_session: object) -> dict[str, bool]:
+        return dict(modules)
+
+    monkeypatch.setattr(checklist, "enabled_modules", _modules)
+
+    async def status() -> tuple[str, int]:
+        result = await checklist.get_setup_checklist(db_session, cast(User, None))
+        return _statuses(result)["quote_contact"]
+
+    # Nothing sold on quote, no configuration: nothing to reach.
+    assert await status() == ("done", 0)
+
+    parent = Product(
+        name="Baie",
+        description="",
+        base_price=Decimal("0"),
+        pricing_mode=PricingMode.FIXED,
+        is_supplier_managed=False,
+        has_variants=True,
+        sale_mode=SaleMode.QUOTE,
+    )
+    db_session.add(parent)
+    await db_session.flush()
+    # Its variant inherits the mode: the storefront lists the parent once.
+    db_session.add(
+        Product(
+            name="Baie — 42U",
+            description="",
+            base_price=Decimal("90000"),
+            pricing_mode=PricingMode.FIXED,
+            is_supplier_managed=False,
+            parent_product_id=parent.id,
+        )
+    )
+    db_session.add(
+        Pack(name="Bureau complet", slug="bureau-complet", is_published=True)
+    )
+    await db_session.commit()
+    assert await status() == ("todo", 2)
+
+    # Any channel settles it: a phone, an e-mail, or a module back on.
+    identity["legal_contact_phone"] = "40 50 60 70"
+    assert await status() == ("done", 0)
+    del identity["legal_contact_phone"]
+    identity["legal_contact_email"] = "contact@example.pf"
+    assert await status() == ("done", 0)
+    del identity["legal_contact_email"]
+    modules["messaging"] = True
+    assert await status() == ("done", 0)
+    modules["messaging"] = False
+    modules["quotes"] = True
+    assert await status() == ("done", 0)

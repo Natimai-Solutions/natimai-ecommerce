@@ -17,6 +17,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.api.routes.admin_product import ProductSaleModeRequest, admin_set_sale_mode
 from app.api.routes.cart import estimate_product_shipping
 from app.api.routes.product import router as product_router
+from app.api.routes.product_catalog import (
+    get_product_offers,
+    get_product_shipping_modes,
+    get_product_variants,
+)
 from app.features.inventory.services.availability import publish_with_availability
 from app.features.place.models import Place
 from app.features.product.crud.product import crud_product
@@ -26,6 +31,7 @@ from app.features.product.models.product import (
     QuotePriceHint,
     SaleMode,
 )
+from app.features.product.services.pricing import ShippingModePrice
 from app.features.product.services.variants import refresh_parent_from_variants
 from app.features.shipping.models.route import ShippingRoute
 from app.features.shipping.models.route_served_place import RouteServedPlace
@@ -314,6 +320,8 @@ async def test_a_parent_hiding_its_price_hides_its_variants_own_from(
 
 
 async def test_the_admin_list_filters_by_sale_mode(db_session: AsyncSession) -> None:
+    """As the storefront applies it: a variant on quote through its parent is
+    listed under « on quote », never under « direct »."""
     admin = User(
         email=f"admin+{uuid.uuid4().hex[:8]}@test.local",
         is_superuser=True,
@@ -324,9 +332,19 @@ async def test_the_admin_list_filters_by_sale_mode(db_session: AsyncSession) -> 
         "Baie sur devis", "450000", sale_mode=SaleMode.QUOTE, is_admin_active=False
     )
     direct = _product("Disque en vente directe", "20000")
-    db_session.add_all([admin, on_quote, direct])
+    quote_parent = _product(
+        "Baie modulaire", "450000", has_variants=True, sale_mode=SaleMode.QUOTE
+    )
+    db_session.add_all([admin, on_quote, direct, quote_parent])
+    await db_session.flush()
+    # Its own mode is « direct »: it inherits « on quote » from its parent.
+    inheriting = _product(
+        "Baie modulaire — 42U", "480000", parent_product_id=quote_parent.id
+    )
+    db_session.add(inheriting)
     await db_session.flush()
     quote_id, direct_id = on_quote.id, direct.id
+    parent_id, inheriting_id = quote_parent.id, inheriting.id
     await db_session.commit()
     await db_session.refresh(admin)
 
@@ -351,10 +369,12 @@ async def test_the_admin_list_filters_by_sale_mode(db_session: AsyncSession) -> 
         )
         return {p.id for p in listing.data}
 
-    assert quote_id in await listed(SaleMode.QUOTE)
-    assert direct_id not in await listed(SaleMode.QUOTE)
-    assert direct_id in await listed(SaleMode.DIRECT)
-    assert quote_id not in await listed(SaleMode.DIRECT)
+    on_quote_ids = await listed(SaleMode.QUOTE)
+    assert {quote_id, parent_id, inheriting_id} <= on_quote_ids
+    assert direct_id not in on_quote_ids
+    direct_ids = await listed(SaleMode.DIRECT)
+    assert direct_id in direct_ids
+    assert not {quote_id, parent_id, inheriting_id} & direct_ids
 
 
 async def _rolled_up_parent(session: AsyncSession, parent_id: uuid.UUID) -> Any:
@@ -458,3 +478,162 @@ async def test_no_delivery_estimate_for_an_article_on_quote_without_weight(
         db_session, product_id, place_id=island_id, quantity=1
     )
     assert estimate.options == []
+
+
+async def test_a_parent_with_supplements_never_shows_a_variant_hidden_at_its_price(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Supplements (R9 / T6): the parent's base price is the reference they
+    add to. A variant hidden with a supplement of 0 has that very price: the
+    parent shows the cheapest variant whose price is shown instead — in its
+    page, the search, its shipping modes and its offers — and no variant
+    shows its supplement (price − supplement would give the reference)."""
+    origin = Place(name="Hub", type="warehouse", is_warehouse=True, country="FR")
+    papeete = Place(name="Papeete", type="warehouse", is_warehouse=True, country="PF")
+    db_session.add_all([origin, papeete])
+    await db_session.flush()
+    db_session.add(
+        ShippingRoute(
+            from_place_id=origin.id,
+            to_place_id=papeete.id,
+            name="Import rapide",
+            mode="air",
+            service_level="rapide",
+            customer_label="Rapide",
+            is_default_import=True,
+            priority=1,
+            price_per_kg=Decimal("0"),
+            eta_days=3,
+        )
+    )
+    parent = _product(f"Station {WORD}", "100000", has_variants=True)
+    db_session.add(parent)
+    await db_session.flush()
+    hidden = _product(
+        f"Station {WORD} — i5",
+        "100000",
+        parent_product_id=parent.id,
+        price_extra=Decimal("0"),
+        variant_options={"processeur": "i5"},
+        sale_mode=SaleMode.QUOTE,
+        quote_price_hint=QuotePriceHint.NONE,
+    )
+    shown = _product(
+        f"Station {WORD} — i7",
+        "120000",
+        parent_product_id=parent.id,
+        price_extra=Decimal("20000"),
+        variant_options={"processeur": "i7"},
+    )
+    db_session.add_all([hidden, shown])
+    await db_session.flush()
+    ids = SimpleNamespace(parent=parent.id, hidden=hidden.id, shown=shown.id)
+    await db_session.commit()
+    await refresh_sale_prices(db_session)
+
+    row = await _rolled_up_parent(db_session, ids.parent)
+    # The reference stays as typed (the supplements add to it)…
+    assert row.base_price == Decimal("100000")
+    assert row.sale_price_cached == Decimal("120000")
+
+    # … but the storefront never shows it: the page « à partir de » is the
+    # variant whose price is shown.
+    read = await crud_product.read(db_session, id=ids.parent)
+    [public] = await publish_with_availability(db_session, [read], customer=None)
+    assert Decimal(public.base_price) == Decimal("120000")
+    # The back office keeps the reference it edits.
+    read = await crud_product.read(db_session, id=ids.parent)
+    [staff] = await publish_with_availability(db_session, [read])
+    assert Decimal(staff.base_price) == Decimal("100000")
+
+    # The search neither: the hidden price answers no bounds.
+    assert ids.parent not in await _search_ids(
+        db_session, price_min=Decimal("100000"), price_max=Decimal("100000")
+    )
+    assert ids.parent in await _search_ids(
+        db_session, price_min=Decimal("120000"), price_max=Decimal("120000")
+    )
+
+    # The variants: the hidden one shows nothing, the other no supplement.
+    variants = await get_product_variants(db_session, ids.parent, current_user=None)
+    by_id = {v.id: v for v in variants.variants}
+    assert Decimal(by_id[ids.hidden].base_price) == Decimal("0")
+    assert by_id[ids.hidden].price_extra is None
+    assert Decimal(by_id[ids.shown].base_price) == Decimal("120000")
+    assert by_id[ids.shown].price_extra is None
+
+    # The shipping modes of the parent: its « à partir de », in every mode —
+    # never a price computed on its own row (an import-mode parent prices
+    # its reference per mode; a fixed one has no mode: priced on its row).
+    async def own_row_modes(_session: Any, product: Any, routes: Any, **_: Any) -> Any:
+        return [
+            ShippingModePrice(
+                route_id=str(route.id),
+                service_level=route.service_level,
+                customer_label=route.customer_label,
+                freight=Decimal("0"),
+                sale_price=Decimal(product.base_price),
+                eta_days=route.eta_days,
+                carbon_footprint_kg_co2e=None,
+            )
+            for route in routes
+        ]
+
+    monkeypatch.setattr(
+        "app.api.routes.product_catalog.calculate_price_by_mode", own_row_modes
+    )
+    modes = await get_product_shipping_modes(ids.parent, db_session, current_user=None)
+    assert modes.shipping_modes
+    assert {m.sale_price for m in modes.shipping_modes} == {Decimal("120000")}
+
+    # Its offers too.
+    offers = await get_product_offers(ids.parent, db_session, current_user=None)
+    assert [o.sale_price for o in offers.offers if o.product_id == ids.parent] == [
+        Decimal("120000")
+    ]
+
+    # The supplement comes back once no sibling hides its price.
+    variant = await db_session.get(Product, ids.hidden)
+    assert variant is not None
+    variant.sale_mode = SaleMode.DIRECT
+    await db_session.commit()
+    variants = await get_product_variants(db_session, ids.parent, current_user=None)
+    by_id = {v.id: v for v in variants.variants}
+    assert by_id[ids.shown].price_extra == Decimal("20000")
+
+
+async def test_a_parent_with_supplements_and_no_shown_price_is_on_quote(
+    db_session: AsyncSession,
+) -> None:
+    """Every priced variant hides its price (the other one has none): the
+    parent shows no price at all (« Sur devis »), not its reference."""
+    parent = _product(f"Serveur lame {WORD}", "300000", has_variants=True)
+    db_session.add(parent)
+    await db_session.flush()
+    hidden = _product(
+        f"Serveur lame {WORD} — 1 lame",
+        "300000",
+        parent_product_id=parent.id,
+        price_extra=Decimal("0"),
+        sale_mode=SaleMode.QUOTE,
+        quote_price_hint=QuotePriceHint.NONE,
+    )
+    unpriced = _product(
+        f"Serveur lame {WORD} — 2 lames",
+        "0",
+        parent_product_id=parent.id,
+        price_extra=Decimal("0"),
+    )
+    db_session.add_all([hidden, unpriced])
+    await db_session.flush()
+    parent_id = parent.id
+    hidden.sale_price_cached = Decimal("300000")
+    unpriced.sale_price_cached = None
+    await db_session.commit()
+
+    row = await _rolled_up_parent(db_session, parent_id)
+    assert row.base_price == Decimal("300000")  # the reference, kept
+    assert row.sale_price_cached == Decimal("0")
+    read = await crud_product.read(db_session, id=parent_id)
+    [public] = await publish_with_availability(db_session, [read], customer=None)
+    assert Decimal(public.base_price) == Decimal("0")

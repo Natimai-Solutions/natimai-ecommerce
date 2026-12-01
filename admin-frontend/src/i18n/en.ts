@@ -550,6 +550,9 @@ const en: MessageSchema = {
     setup_payment_methods: 'Payment methods',
     setup_payment_methods_hint: 'No active payment method: customers cannot order.',
     setup_progress: '{done} of {total} point(s) settled',
+    setup_quote_contact: 'Contact for items on quote',
+    setup_quote_contact_hint:
+      '{n} item(s) on quote or configuration(s) online with no way to reach the shop: the Quotes and Messaging modules are off, and there is no contact e-mail or phone. Fill in one of them in the legal identity, or switch a module on.',
     setup_status_check: 'To confirm',
     setup_status_done: 'Done',
     setup_status_todo: 'To do',

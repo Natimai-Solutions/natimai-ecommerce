@@ -78,7 +78,12 @@ from app.features.product.services.sale_mode import effective_rules, hides_price
 from app.features.product.services.spec_projection import (
     get_effective_spec_definitions,
 )
-from app.features.product.services.variants import list_variants, option_axes
+from app.features.product.services.variants import (
+    list_variants,
+    option_axes,
+    public_from_price,
+    rolls_up_variants,
+)
 from app.features.shipping.models.route import ShippingRoute
 from app.features.shipping.services.import_routes import default_import_route
 from app.features.user.crud.user_preference import get_preference_for_user
@@ -257,6 +262,21 @@ async def get_product_shipping_modes(
 
     lead_days = await _supplier_lead_days(session, product)
     modes = [_mode_price(m, product, group_pricing, lead_days) for m in mode_prices]
+    if not is_admin and rolls_up_variants(product):
+        # A parent is never sold: every mode shows its « à partir de » (the
+        # cheapest variant whose price is shown), never a price computed on
+        # its own row — with supplements, that row holds the reference a
+        # variant hidden with a supplement of 0 shares.
+        from_price = public_from_price(product)
+        for priced in modes:
+            priced.sale_price = (
+                group_pricing.price(
+                    product.id, from_price, category_id=product.category_id
+                )
+                if from_price > 0
+                else Decimal("0")
+            )
+            priced.regular_price = None
     if not is_admin:
         rule = (await effective_rules(session, [product]))[product.id]
         if hides_price(rule):
@@ -344,7 +364,13 @@ async def get_product_offers(
         mode = resolve_pricing_mode(candidate)
         route = default_route if mode is PricingMode.IMPORT else None
         try:
-            sale_price = context.price(candidate, import_route=route)
+            sale_price = (
+                # A parent shows the roll-up of its shown variants, never
+                # its own row's price (the product page's « à partir de »).
+                public_from_price(candidate)
+                if rolls_up_variants(candidate)
+                else context.price(candidate, import_route=route)
+            )
         except CurrencyRateMissing:
             # No rate for the cost currency: shown as unpriced, sorted last.
             sale_price = Decimal("0")

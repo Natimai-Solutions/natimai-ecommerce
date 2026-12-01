@@ -20,17 +20,20 @@ from app.api.routes.admin_dashboard import _count
 from app.core import runtime_settings
 from app.features.payment.models.payment_method import PaymentMethod
 from app.features.place.models import Place
+from app.features.product.models.pack import Pack
 from app.features.product.models.product import PricingMode, Product
 from app.features.product.services.publication import (
     content_ready_condition,
     customs_rate_condition,
     weight_condition,
 )
+from app.features.product.services.sale_mode import quote_condition
 from app.features.shipping.models.route import ShippingRoute
 from app.features.system.legal_identity import (
     load_legal_identity,
     missing_for_invoicing,
 )
+from app.features.system.modules import enabled_modules
 
 router = APIRouter(prefix="/admin/setup-checklist", tags=["admin-dashboard"])
 
@@ -71,7 +74,8 @@ async def get_setup_checklist(
     items: list[SetupChecklistItem] = []
 
     # Legal identity: printed on every invoice, refused when incomplete.
-    missing_legal = missing_for_invoicing(await load_legal_identity(session))
+    identity = await load_legal_identity(session)
+    missing_legal = missing_for_invoicing(identity)
     items.append(
         SetupChecklistItem(
             key="legal_identity",
@@ -203,6 +207,36 @@ async def get_setup_checklist(
             status="todo" if unspread_fixed else "done",
             count=unspread_fixed,
             to="/logistics-routes",
+        )
+    )
+
+    # Articles sold on quote (or configurations, which may need one) while
+    # the quotes are off: the storefront offers « Contact us » instead, by
+    # messaging, else the contact e-mail, else the contact phone. With none
+    # of them, the page has no action at all.
+    modules = await enabled_modules(session)
+    contact_channel = (
+        modules.get("quotes", False)
+        or modules.get("messaging", False)
+        or bool(identity.get("legal_contact_email", "").strip())
+        or bool(identity.get("legal_contact_phone", "").strip())
+    )
+    unreachable = 0
+    if not contact_channel:
+        # Storefront entries: a parent counts once, not per variant.
+        unreachable = await _count(
+            session,
+            Product,
+            *catalogue,
+            col(Product.parent_product_id).is_(None),
+            quote_condition(),
+        ) + await _count(session, Pack, col(Pack.is_published).is_(True))
+    items.append(
+        SetupChecklistItem(
+            key="quote_contact",
+            status="todo" if unreachable else "done",
+            count=unreachable,
+            to="/system-settings?category=legal",
         )
     )
 

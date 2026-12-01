@@ -242,6 +242,41 @@ async def apply_to_publics(session: AsyncSession, publics: Iterable[Any]) -> Non
     rules = await effective_rules(session, items)
     for public in items:
         mask_public(public, rules.get(public.id, DIRECT_RULE))
+    await _drop_revealing_supplements(session, items)
+
+
+async def _drop_revealing_supplements(
+    session: AsyncSession, publics: Sequence[Any]
+) -> None:
+    """A variant's supplement is its price minus its parent's reference
+    price: shown next to its price, it gives that reference away — and with
+    it the price of a sibling hidden with a supplement of 0. When one of a
+    parent's active variants hides its price, none of them shows its
+    supplement (one query)."""
+    shown = [
+        public
+        for public in publics
+        if getattr(public, "parent_product_id", None) is not None
+        and getattr(public, "price_extra", None) is not None
+    ]
+    if not shown:
+        return
+    rows = await session.exec(
+        select(col(Product.parent_product_id))
+        .where(
+            col(Product.parent_product_id).in_(
+                {public.parent_product_id for public in shown}
+            ),
+            col(Product.is_active).is_(True),
+            col(Product.is_admin_active).is_(True),
+            hidden_price_condition(),
+        )
+        .distinct()
+    )
+    hiding = set(rows.all())
+    for public in shown:
+        if public.parent_product_id in hiding:
+            public.price_extra = None
 
 
 __all__ = [

@@ -12,25 +12,36 @@
     data-testid="ask-button"
   />
   <q-btn
-    v-else-if="primary && mailto"
+    v-else-if="primary && fallback?.kind === 'mail'"
     unelevated
     no-caps
     color="primary"
     icon="ph:envelope-simple"
     :label="label"
-    :href="mailto"
+    :href="fallback.href"
     class="ask-button--primary"
     data-testid="ask-button-mail"
+  />
+  <q-btn
+    v-else-if="primary && fallback?.kind === 'phone'"
+    unelevated
+    no-caps
+    color="primary"
+    icon="ph:phone"
+    :label="$t('contact.call_us', { phone: fallback.phone })"
+    :href="fallback.href"
+    class="ask-button--primary"
+    data-testid="ask-button-phone"
   />
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue';
 
-import { isLegalPlaceholder } from '@/config/legalEntity';
 import { useAuthStore } from '@/stores/auth';
 import { useLegalEntityStore } from '@/stores/legalEntity';
 import { useShopModulesStore } from '@/stores/shopModules';
+import { shopContactLink } from '@/utils/shopContact';
 
 /**
  * « A question? »: opens a pre-filled request about what the page shows —
@@ -40,8 +51,10 @@ import { useShopModulesStore } from '@/stores/shopModules';
  *
  * With messaging off, the page's main action (``primary``: an article on
  * quote where quotes are off too) falls back to an e-mail to the shop's
- * contact address, so the page keeps a way to reach the shop; the secondary
- * « A question? » link is simply left out.
+ * contact address, else a call to its contact phone (``shopContactLink``),
+ * so the page keeps a way to reach the shop; the secondary « A question? »
+ * link is simply left out. With neither, nothing: the admin's setup
+ * checklist warns about it.
  */
 const props = defineProps<{
   label: string;
@@ -58,13 +71,9 @@ const auth = useAuthStore();
 const shop = useShopModulesStore();
 const legal = useLegalEntityStore();
 
-const mailto = computed(() => {
-  const email = legal.entity.contactEmail.trim();
-  if (!email || isLegalPlaceholder(email)) return null;
-  return props.subject
-    ? `mailto:${email}?subject=${encodeURIComponent(props.subject)}`
-    : `mailto:${email}`;
-});
+const fallback = computed(() =>
+  shopContactLink(legal.entity.contactEmail, legal.entity.contactPhone, props.subject),
+);
 
 onMounted(() => {
   if (props.primary && !shop.isOn('messaging')) void legal.load();

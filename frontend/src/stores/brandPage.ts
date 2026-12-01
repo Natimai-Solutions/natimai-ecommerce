@@ -5,6 +5,7 @@ import type { components } from '@app/api-types';
 import { getBrandPage, type BrandPageFull } from '@/api/brands';
 import { accessToken } from '@/boot/api';
 import { searchProducts } from '@/api/products';
+import { accountKey } from '@/utils/accountKey';
 import { apiErrorMessage } from '@/utils/errors';
 
 type ProductPublic = components['schemas']['ProductPublic'];
@@ -36,7 +37,9 @@ export const useBrandPageStore = defineStore('brandPage', () => {
   let latest = 0;
 
   async function load(slug: string, locale: string): Promise<void> {
-    const audience = accessToken.value ? 'account' : 'guest';
+    // Whose prices: another account signed in without signing out first
+    // changes the key too.
+    const audience = accountKey(accessToken.value);
     const key = `${slug}|${locale}|${audience}`;
     if (loadedKey.value === key && !loading.value && brand.value) return;
     const call = ++latest;
