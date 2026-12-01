@@ -476,6 +476,14 @@ prudence (le « aucun prix » du parent doit l'emporter).
 
 ### Choix faits à l'implémentation, à valider
 
+**Validés le 01/12/2026** : les cinq premiers ci-dessous (remise lue dans le
+panier ; cumul avec promotion catalogue et prix de groupe, pas avec un code ;
+une unité pour une seule configuration ; remise gardée sur les composants
+conservés en cas de retour partiel ; pas de remise sur la commande d'un devis)
+ainsi que le prix « à partir de » d'une configuration sur le mode par défaut.
+Restent en discussion : la sélection ouverte à toute marque et la publication
+d'un article sur devis sans prix.
+
 - **Remise D2 lue dans le contenu du panier** : un client qui achète les
   mêmes articles un par un a la remise ; la commande ne dit pas quelle
   configuration l'a justifiée.
