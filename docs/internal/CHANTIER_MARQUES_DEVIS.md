@@ -245,7 +245,8 @@ comme le veut déjà `publication_blockers`.
   recherche, comparateur, sélections) : un prix masqué ne se lit pas dans le
   navigateur ;
 - recherche : ces articles sortent des tranches de prix et passent en fin de
-  tri par prix (**pas encore fait**, reporté au plan de travail) ;
+  tri par prix (fait le 01/12/2026 : ils ne répondent plus non plus aux
+  filtres de prix) ;
 - pas d'offre dans le JSON-LD ni de prix dans un flux marchand.
 
 **Vitrine** : `ProductCard`, `ProductPage`, comparateur, liste d'envies,
@@ -339,8 +340,9 @@ Découpage d'origine, tel qu'il a été traité :
 
 - ~~Composants liés par un identifiant de groupe (`cart_items.pack_id`,
   `pack_group`)~~ : remplacé par la lecture du contenu du panier (ci-dessus).
-  Le panier montre « Configuration X complète : −Y » ; **la commande et la
-  facture ne nomment pas la configuration** (reste à faire, §9).
+  Le panier montre « Configuration X complète : −Y » ; la commande garde la
+  part des configurations et les nomme (`orders.pack_discount_amount`,
+  `orders.pack_discounts`) ; la facture imprime deux lignes (01/12/2026).
 - Remise accordée seulement si la configuration est complète ; retirer un
   composant obligatoire la fait tomber : **fait**.
 - Mécanisme de la remise : calcul propre, porté par la remise par ligne
@@ -399,7 +401,15 @@ indépendants (argent et commandes, prix masqués, devis depuis une page,
 pages marque, configurations, règles du dépôt), chaque constat contre-vérifié
 par trois sceptiques ; puis audit du plan puce par puce (46 puces : 30
 faites, 13 partielles, 3 non faites). 30 constats, 28 confirmés, 1 contesté,
-1 rejeté. Rien n'est encore corrigé.
+1 rejeté.
+
+**Corrigé le 01/12/2026** (commits `e552733` à `f5a988c`) : les 22 défauts
+confirmés et le constat contesté, les deux propositions (6 : sélection ouverte
+mais limitée aux produits en vente ; 7 : article sur devis publiable sans prix
+calculable), les manques ci-dessous et les articles de service ; chaque lot de
+corrections a été relu et ses défauts confirmés corrigés à leur tour (18
+constats). Le détail est dans le CHANGELOG. Ce qui reste est en fin de
+section.
 
 ### Défauts confirmés
 
@@ -505,7 +515,7 @@ d'un article sur devis sans prix.
   (même en « aucun prix ») : une référence en allocation jamais chiffrée ne
   peut pas être mise en ligne sur devis.
 
-### Manques (non faits, ou partiels)
+### Manques relevés le 01/12/2026 (tous traités depuis)
 
 - Panier : un article passé sur devis n'est pas marqué indisponible sur sa
   ligne (le refus n'apparaît qu'à la caisse) — prévu au §4.
@@ -531,3 +541,23 @@ d'un article sur devis sans prix.
   contenant un article sur devis.
 - Articles de service vendables en ligne : à confirmer (§6).
 
+### Ce qui reste après les corrections du 01/12/2026
+
+- **À décider** : une déclinaison comme composant d'une configuration est
+  refusée (la vitrine ne montre jamais une déclinaison seule) ; la rendre
+  possible demanderait de l'afficher sur la page configuration.
+- Un parent dont les déclinaisons ont des suppléments garde le prix de base
+  saisi : une déclinaison masquée à supplément nul a ce même prix (cas
+  antérieur, marginal).
+- Admin *Produits* : le filtre « sur devis » ne liste pas les déclinaisons
+  qui héritent du mode de leur parent.
+- Modules *Devis* et *Messagerie* éteints : « Nous contacter » renvoie à
+  l'adresse de contact de la boutique ; sans adresse renseignée, aucun bouton.
+- Les cartes de configuration (page marque, fiche produit) n'affichent pas
+  le délai, seule la page configuration le montre.
+- Page marque : passer d'un compte à un autre sans déconnexion ne recharge
+  pas les prix (comme l'accueil).
+- Factures en français seulement (existant) : les noms de configuration y
+  sont en français.
+- Hors code (§7) : marques, modèles, textes et accroches, conditions
+  commerciales.
