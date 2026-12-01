@@ -1410,6 +1410,8 @@ async function run(action: BlogAction) {
       });
       return;
     }
+  }
+  if (action === 'publish') {
     const at = fromShopDateTimeInput(form.published_at);
     const confirmed = await ask({
       title: isFuture(at) ? t('blog.schedule_q') : t('blog.publish_q'),

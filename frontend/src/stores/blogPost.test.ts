@@ -53,6 +53,20 @@ describe('blog article store', () => {
     expect(store.post).toBeNull();
   });
 
+  it('loads the public article again after an expired preview link', async () => {
+    const store = useBlogPostStore();
+    await store.load('quel-nas', 'fr'); // server render: the public article
+    getBlogPostPreview.mockRejectedValue(httpError(401));
+    await store.loadPreview('quel-nas', 'old', 'fr');
+    expect(store.error).toBe('preview');
+    // The page then asks for the public article: fetched again, not skipped.
+    await store.load('quel-nas', 'fr');
+    expect(getBlogPost).toHaveBeenCalledTimes(2);
+    expect(store.error).toBeNull();
+    expect(store.preview).toBe(false);
+    expect(store.post?.id).toBe('p1');
+  });
+
   it('never shows the previous article while another one loads', async () => {
     const store = useBlogPostStore();
     await store.load('quel-nas', 'fr');
