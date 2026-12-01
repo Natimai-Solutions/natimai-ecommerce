@@ -92,6 +92,13 @@ takes a tag as its `ref`.
 
 ### Added
 
+- `scripts/release/update.sh`: the manual update on the server (DEPLOYMENT
+  §8.2) in one command, POSIX sh (runs under BusyBox `ash`) — fast-forward
+  pull with a preview of the commits and new migrations, confirmation
+  (`-y` to skip), pre-deploy database dump (5 kept), `build --pull`,
+  migrations, `up -d`, health check on `VITE_API_URL`; on failure it prints
+  the previous commit and the dump to restore.
+
 - Quote requests from a page, without a cart (brand and quote chantier, lot
   B): `POST /cart/quote-request/direct`, signed in or not (captcha for a
   visitor), from a brand or a product page, with a need and zero to 50
