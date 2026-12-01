@@ -16,6 +16,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/pages/CataloguePage.vue'),
       },
       {
+        // Every brand the shop lists, logo or name, with its product count.
+        path: 'marques',
+        name: 'brands',
+        component: () => import('@/pages/BrandsIndexPage.vue'),
+      },
+      {
         path: 'marque/:slug',
         name: 'brand',
         component: () => import('@/pages/BrandPage.vue'),

@@ -459,11 +459,47 @@
               v-if="form.kind === 'categories' || form.kind === 'brand_strip'"
               v-model="form.mode"
               :options="[
-                { label: $t('homepage.mode_auto'), value: 'auto' },
+                {
+                  label:
+                    form.kind === 'brand_strip'
+                      ? $t('homepage.mode_auto_brands')
+                      : $t('homepage.mode_auto'),
+                  value: 'auto',
+                },
                 { label: $t('homepage.mode_manual'), value: 'manual' },
               ]"
               inline
             />
+            <template v-if="form.kind === 'brand_strip' && form.mode === 'auto' && brandStatus">
+              <AppNotice
+                v-if="!brandStatus.shown"
+                tone="warning"
+                dense
+                data-testid="homepage-brands-empty"
+              >
+                {{
+                  $t('homepage.brands_auto_empty', {
+                    to_validate: brandStatus.to_validate,
+                    hidden: brandStatus.hidden,
+                  })
+                }}
+                <template #action>
+                  <q-btn flat dense no-caps :label="$t('homepage.brands_open')" to="/brands" />
+                </template>
+              </AppNotice>
+              <p v-else class="admin-hint q-ma-none" data-testid="homepage-brands-auto">
+                {{
+                  $t('homepage.brands_auto_shown', {
+                    shown: brandStatus.shown,
+                    with_logo: brandStatus.with_logo,
+                    by_name: brandStatus.shown - brandStatus.with_logo,
+                  })
+                }}
+                <template v-if="brandStatus.to_validate">
+                  {{ $t('homepage.brands_auto_pending', { n: brandStatus.to_validate }) }}
+                </template>
+              </p>
+            </template>
             <div v-if="listsItems" class="homepage-items">
               <q-select
                 v-if="form.kind === 'collection'"
@@ -855,7 +891,12 @@ import { listCategories, type Category } from '@/api/categories';
 import { searchProducts } from '@/api/discounts';
 import { useShopConfigStore } from '@/stores/shopConfig';
 import type { MediaAsset } from '@/api/media';
-import { listBrands, type AdminBrand } from '@/api/brands';
+import {
+  getBrandShowcaseStatus,
+  listBrands,
+  type AdminBrand,
+  type BrandShowcaseStatus,
+} from '@/api/brands';
 
 const { t } = useI18n();
 const { confirmDelete } = useConfirm();
@@ -1141,6 +1182,8 @@ async function load() {
       listBrands({}).catch(() => null),
     ]);
     brands.value = brandList?.data ?? [];
+    // Only explains the automatic brand strip: the page stands without it.
+    brandStatus.value = await getBrandShowcaseStatus().catch(() => null);
     blocks.value = list;
     priceGroups.value = groups;
     categories.value = cats;
@@ -1274,6 +1317,8 @@ const iconOptions = computed(() =>
   })),
 );
 const brands = ref<AdminBrand[]>([]);
+/** What the automatic brand strip can show (explained when it is empty). */
+const brandStatus = ref<BrandShowcaseStatus | null>(null);
 const brandOptions = computed(() =>
   brands.value
     .filter((b) => b.is_active)
@@ -1349,7 +1394,8 @@ function openEdit(block: HomepageBlock) {
       (block.config as Record<string, number> | undefined)?.['max_age_days'] ?? 60,
     ),
     image_side: ((block.config as { image_side?: string } | undefined)?.image_side ?? 'right') as
-      'left' | 'right',
+      | 'left'
+      | 'right',
     reassurance: (
       (block.config as { items?: Partial<ReassuranceEntry>[] } | undefined)?.items ?? []
     ).map((entry) => ({

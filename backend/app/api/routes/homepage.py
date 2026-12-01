@@ -328,8 +328,10 @@ def _reassurance(block: HomepageBlock, *, localized: bool) -> list[HomepageReass
 async def _brand_tiles(
     session: SessionDep, block: HomepageBlock, base_url: str
 ) -> list[HomepageBrandTile]:
-    """The brands of a brand strip: chosen, or the best-stocked with a logo.
-    A brand without a logo, hidden or still to validate is left out."""
+    """The brands of a brand strip: chosen, or automatically the validated
+    ones with products on sale (logos first, best-stocked first, then the
+    brands without a logo, shown by their name). A brand hidden or still to
+    validate is left out."""
     config = stored_config(block.kind, block.config)
     tiles: list[HomepageBrandTile] = []
     if config is None:
@@ -341,16 +343,16 @@ async def _brand_tiles(
             )
             if brand is None or not (brand.is_validated and brand.is_active):
                 continue
-            logo = await brand_logo(session, brand, base_url)
-            if logo is None or not brand.slug:
+            if not brand.slug:
                 continue
+            logo = await brand_logo(session, brand, base_url)
             tiles.append(
                 HomepageBrandTile(
                     id=brand.id,
                     name=brand.name,
                     slug=brand.slug,
-                    logo=logo.src,
-                    logo_srcset=logo.srcset,
+                    logo=logo.src if logo else None,
+                    logo_srcset=logo.srcset if logo else None,
                 )
             )
         return tiles[: config["limit"]]
@@ -360,8 +362,8 @@ async def _brand_tiles(
                 id=brand.id,
                 name=brand.name,
                 slug=brand.slug or "",
-                logo=logo.src,
-                logo_srcset=logo.srcset,
+                logo=logo.src if logo else None,
+                logo_srcset=logo.srcset if logo else None,
             )
         )
     return tiles

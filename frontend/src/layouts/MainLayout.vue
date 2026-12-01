@@ -35,6 +35,14 @@
             {{ $t('layout.catalogue') }}
           </router-link>
           <router-link
+            :to="{ name: 'brands' }"
+            class="app-header__link"
+            :aria-current="isBrandRoute ? 'page' : undefined"
+            data-testid="nav-brands"
+          >
+            {{ $t('layout.brands') }}
+          </router-link>
+          <router-link
             v-if="blogOn"
             :to="{ name: 'blog' }"
             class="app-header__link"
@@ -239,6 +247,9 @@
         <router-link :to="{ name: 'catalogue' }" class="app-menu__link" @click="drawerOpen = false">
           {{ $t('layout.catalogue') }}
         </router-link>
+        <router-link :to="{ name: 'brands' }" class="app-menu__link" @click="drawerOpen = false">
+          {{ $t('layout.brands') }}
+        </router-link>
         <router-link
           v-if="blogOn"
           :to="{ name: 'blog' }"
@@ -323,6 +334,7 @@
         <span>{{ $t('layout.rights', { year: currentYear, name: ownerName }) }}</span>
         <nav class="app-footer__links" :aria-label="$t('layout.legal_nav')">
           <router-link :to="{ name: 'how-it-works' }">{{ $t('layout.how_it_works') }}</router-link>
+          <router-link :to="{ name: 'brands' }">{{ $t('layout.brands') }}</router-link>
           <router-link v-if="blogOn" :to="{ name: 'blog' }">{{ $t('layout.blog') }}</router-link>
           <router-link v-if="messagingOn" :to="{ name: 'contact' }">{{
             $t('layout.contact')
@@ -374,6 +386,7 @@ const messagingOn = computed(() => shop.isOn('messaging'));
 /** « Conseils » (blog module, off by default): in the header, the menu and the footer. */
 const blogOn = computed(() => shop.isOn('blog', false));
 const isBlogRoute = computed(() => route.name === 'blog' || route.name === 'blog-post');
+const isBrandRoute = computed(() => route.name === 'brands' || route.name === 'brand');
 /** « Write to us »: the customer's messages; a visitor the contact page.
  *  Switched after mount: the server render is anonymous, and a link changed
  *  during hydration keeps its server `href` in production. */

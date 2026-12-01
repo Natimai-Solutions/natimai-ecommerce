@@ -1046,6 +1046,13 @@ const fr = {
     category: 'Catégorie',
     sort: 'Ordre',
     mode_auto: 'Automatique (catégories principales)',
+    mode_auto_brands: 'Automatique (marques validées, avec produits en vente)',
+    brands_auto_empty:
+      'Aucune marque ne s’affiche : il faut une marque validée et active, avec des produits en vente. Avec des produits en vente : {to_validate} à valider, {hidden} masquée(s).',
+    brands_auto_shown:
+      '{shown} marque(s) affichable(s) : {with_logo} avec logo, puis {by_name} par leur nom.',
+    brands_auto_pending: '{n} marque(s) à valider restent invisibles.',
+    brands_open: 'Ouvrir Marques',
     mode_manual: "Choisies, dans l'ordre",
     add_product: 'Ajouter un produit (nom, SKU)',
     add_category: 'Ajouter une catégorie',
@@ -1149,7 +1156,8 @@ const fr = {
     icon_tag: 'Étiquette',
     icon_star: 'Étoile',
     add_brand: 'Ajouter une marque',
-    add_brand_hint: "Seules les marques validées, avec un logo, s'affichent sur la boutique.",
+    add_brand_hint:
+      "Seules les marques validées et actives s'affichent sur la boutique ; sans logo, par leur nom.",
     limit_brands: 'Nombre de marques',
     kind_hero: 'Hero (grand bandeau du haut)',
     link: 'Lien',
@@ -1469,6 +1477,14 @@ const fr = {
     choose_hero: 'Choisir un bandeau',
     remove_hero: 'Retirer le bandeau',
     long_description: 'Texte de la page',
+    quote_block: 'Bloc « demande de devis »',
+    quote_hint:
+      'Facultatifs : vides, la page montre le texte par défaut ci-dessous (traduit). Le bloc apparaît quand le module devis est actif.',
+    quote_title: 'Titre du bloc devis',
+    quote_text: 'Texte du bloc devis',
+    quote_default_title: 'Besoin d’un conseil ou d’une quantité particulière ?',
+    quote_default_text:
+      'Décrivez votre besoin : nous vous proposons le bon produit et un devis à prix fermes.',
     picks_hint:
       'Les modèles recommandés en tête de la page, dans cet ordre, avec pour qui ils sont faits. Un modèle que la vitrine ne montre plus est sauté.',
     picks_empty: 'Aucun modèle choisi : la page montre seulement la liste des produits.',
@@ -1490,6 +1506,9 @@ const fr = {
     only_to_validate: 'À valider seulement ({n})',
     empty: 'Aucune marque',
     to_validate: 'À valider',
+    to_validate_notice:
+      'Aucune marque à valider. | 1 marque à valider : invisible sur la boutique (page Marques, bande de l’accueil, filtres) tant qu’elle n’est pas validée. | {n} marques à valider : invisibles sur la boutique (page Marques, bande de l’accueil, filtres) tant qu’elles ne sont pas validées.',
+    show_to_validate: 'Les voir',
     hidden: 'Masquée',
     products: 'aucun produit | 1 produit | {n} produits',
     aliases_short: 'aussi :',

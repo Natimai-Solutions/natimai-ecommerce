@@ -28,6 +28,7 @@ const fr = {
     menu: 'Menu',
     main_nav: 'Navigation principale',
     blog: 'Conseils',
+    brands: 'Marques',
     catalogue: 'Catalogue',
     search_label: 'Rechercher dans le catalogue',
     search_placeholder: 'Produit, référence ou EAN',
@@ -526,7 +527,17 @@ const fr = {
     picks_title: 'Notre sélection',
     all_products: 'Tous les produits {name}',
   },
+  brand_index: {
+    title: 'Nos marques',
+    lead: 'Les marques vendues chez {shop} : chacune a sa page, avec ses produits en vente et nos modèles recommandés.',
+    letters: 'Marques par initiale',
+    empty: "Aucune marque n'est présentée pour le moment.",
+    load_failed: 'Les marques ne peuvent pas être affichées pour le moment.',
+    meta_title: 'Marques — {shop}',
+    meta_description: 'Toutes les marques disponibles chez {shop}, livrées en Polynésie.',
+  },
   catalogue: {
+    brand_page: 'Voir la page {name}',
     categories: 'Catégories',
     all: 'Tout le catalogue',
     back_to: 'Revenir à {name}',
@@ -1163,9 +1174,9 @@ const fr = {
     remove_line: 'Retirer {name}',
     from_page: 'Plusieurs exemplaires, une configuration, une installation ?',
     from_page_link: 'Demander un devis',
-    brand_title: 'Besoin d’un conseil ou d’une configuration complète ?',
+    brand_title: 'Besoin d’un conseil ou d’une quantité particulière ?',
     brand_text:
-      'Dites-nous combien de postes, pour quel usage et pour quand : nous vous proposons le bon modèle et un devis à prix fermes.',
+      'Décrivez votre besoin : nous vous proposons le bon produit et un devis à prix fermes.',
   },
   quote_sent: {
     back: 'Retour au catalogue',

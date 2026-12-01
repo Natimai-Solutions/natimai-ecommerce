@@ -25,6 +25,23 @@
 
     <AppNotice v-if="error" tone="error" class="q-mb-md">{{ error }}</AppNotice>
     <AppNotice v-if="info" tone="success" class="q-mb-md">{{ info }}</AppNotice>
+    <AppNotice
+      v-if="toValidate > 0 && !onlyToValidate"
+      tone="warning"
+      class="q-mb-md"
+      data-testid="brands-to-validate"
+    >
+      {{ $t('brands.to_validate_notice', { n: toValidate }, toValidate) }}
+      <template #action>
+        <q-btn
+          flat
+          dense
+          no-caps
+          :label="$t('brands.show_to_validate')"
+          @click="((onlyToValidate = true), load())"
+        />
+      </template>
+    </AppNotice>
 
     <div class="row items-center q-gutter-sm q-mb-md">
       <q-input
@@ -182,6 +199,48 @@
                 {{ `${$t('brands.long_description')} (${lang.toUpperCase()})` }}
               </div>
               <RichTextEditor v-model="form.long_translations[lang]!" />
+            </template>
+            <q-separator class="q-my-md" />
+            <div class="text-subtitle2">{{ $t('brands.quote_block') }}</div>
+            <p class="text-subtle q-ma-none">{{ $t('brands.quote_hint') }}</p>
+            <q-input
+              v-model="form.quote_title"
+              outlined
+              dense
+              maxlength="120"
+              :label="$t('brands.quote_title')"
+              stack-label
+              :placeholder="$t('brands.quote_default_title')"
+              data-testid="brand-quote-title"
+            />
+            <q-input
+              v-model="form.quote_text"
+              type="textarea"
+              autogrow
+              outlined
+              maxlength="300"
+              counter
+              :label="$t('brands.quote_text')"
+              stack-label
+              :placeholder="$t('brands.quote_default_text')"
+              data-testid="brand-quote-text"
+            />
+            <template v-for="lang in otherLocales" :key="`quote-${lang}`">
+              <q-input
+                v-model="form.quote_translations[lang]!.quote_title"
+                outlined
+                dense
+                maxlength="120"
+                :label="`${$t('brands.quote_title')} (${lang.toUpperCase()})`"
+              />
+              <q-input
+                v-model="form.quote_translations[lang]!.quote_text"
+                type="textarea"
+                autogrow
+                outlined
+                maxlength="300"
+                :label="`${$t('brands.quote_text')} (${lang.toUpperCase()})`"
+              />
             </template>
           </q-card-section>
           <q-card-section v-show="tab === 'picks'" class="q-gutter-sm" data-testid="brand-picks">
@@ -482,6 +541,10 @@ interface BrandForm {
   translations: Record<string, string>;
   /** The long text in the other offered languages. */
   long_translations: Record<string, string>;
+  /** The quote block's title and text in the other offered languages. */
+  quote_translations: Record<string, { quote_title: string; quote_text: string }>;
+  quote_title: string;
+  quote_text: string;
   name: string;
   slug: string;
   description: string;
@@ -496,6 +559,9 @@ interface BrandForm {
 const form = reactive<BrandForm>({
   translations: {},
   long_translations: {},
+  quote_translations: {},
+  quote_title: '',
+  quote_text: '',
   name: '',
   slug: '',
   description: '',
@@ -541,6 +607,8 @@ function bodyOf(brand: AdminBrand) {
     // Sent back as they are: the save replaces every field of the sheet.
     long_description: brand.long_description ?? null,
     hero_media_id: brand.hero_media_id ?? null,
+    quote_title: brand.quote_title ?? null,
+    quote_text: brand.quote_text ?? null,
     media_id: brand.media_id ?? null,
     aliases: brand.aliases ?? [],
     is_validated: brand.is_validated,
@@ -568,6 +636,17 @@ function openEdit(brand: AdminBrand | null) {
   form.hero_media_id = brand?.hero_media_id ?? null;
   form.long_translations = Object.fromEntries(
     otherLocales.value.map((lang) => [lang, translatedText(brand, lang, 'long_description')]),
+  );
+  form.quote_title = brand?.quote_title ?? '';
+  form.quote_text = brand?.quote_text ?? '';
+  form.quote_translations = Object.fromEntries(
+    otherLocales.value.map((lang) => [
+      lang,
+      {
+        quote_title: translatedText(brand, lang, 'quote_title'),
+        quote_text: translatedText(brand, lang, 'quote_text'),
+      },
+    ]),
   );
   formHero.value = brand?.hero?.src ?? null;
   void loadPicks(brand);
@@ -764,6 +843,8 @@ async function submit() {
         long_description: longHtml ? form.long_description : null,
         media_id: form.media_id,
         hero_media_id: form.hero_media_id,
+        quote_title: form.quote_title.trim() || null,
+        quote_text: form.quote_text.trim() || null,
         aliases: form.aliases,
         is_validated: form.is_validated,
         is_active: form.is_active,
@@ -777,6 +858,11 @@ async function submit() {
               if (long.replace(/<p>(<br\s*\/?>)?<\/p>/g, '').trim()) {
                 texts['long_description'] = long;
               }
+              const quote = form.quote_translations[lang];
+              const quoteTitle = (quote?.quote_title ?? '').trim();
+              const quoteText = (quote?.quote_text ?? '').trim();
+              if (quoteTitle) texts['quote_title'] = quoteTitle;
+              if (quoteText) texts['quote_text'] = quoteText;
               return [lang, texts] as const;
             })
             .filter(([, texts]) => Object.keys(texts).length),

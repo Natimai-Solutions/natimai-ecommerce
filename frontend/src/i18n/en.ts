@@ -30,6 +30,7 @@ const en: MessageSchema = {
     menu: 'Menu',
     main_nav: 'Main navigation',
     blog: 'Advice',
+    brands: 'Brands',
     catalogue: 'Catalogue',
     search_label: 'Search the catalogue',
     search_placeholder: 'Product, reference or EAN',
@@ -521,7 +522,17 @@ const en: MessageSchema = {
     picks_title: 'Our selection',
     all_products: 'All {name} products',
   },
+  brand_index: {
+    title: 'Our brands',
+    lead: 'The brands sold at {shop}: each has its page, with its products on sale and the models we recommend.',
+    letters: 'Brands by initial',
+    empty: 'No brand is presented yet.',
+    load_failed: 'The brands cannot be shown right now.',
+    meta_title: 'Brands — {shop}',
+    meta_description: 'Every brand available at {shop}, delivered in French Polynesia.',
+  },
   catalogue: {
+    brand_page: 'See the {name} page',
     categories: 'Categories',
     back_to: 'Back to {name}',
     all: 'Whole catalogue',
@@ -1145,9 +1156,8 @@ const en: MessageSchema = {
     remove_line: 'Remove {name}',
     from_page: 'Several units, a configuration, an installation?',
     from_page_link: 'Request a quote',
-    brand_title: 'Need advice or a complete configuration?',
-    brand_text:
-      'Tell us how many users, what for and when: we suggest the right model and send you a quote at firm prices.',
+    brand_title: 'Need advice or a particular quantity?',
+    brand_text: 'Describe what you need: we suggest the right product and a quote at firm prices.',
   },
   quote_sent: {
     back: 'Back to the catalogue',

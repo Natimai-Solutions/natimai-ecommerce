@@ -1039,6 +1039,13 @@ const en: MessageSchema = {
     category: 'Category',
     sort: 'Order',
     mode_auto: 'Automatic (main categories)',
+    mode_auto_brands: 'Automatic (validated brands with products on sale)',
+    brands_auto_empty:
+      'No brand shows: it takes a validated, active brand with products on sale. With products on sale: {to_validate} to validate, {hidden} hidden.',
+    brands_auto_shown:
+      '{shown} brand(s) can show: {with_logo} with a logo, then {by_name} by name.',
+    brands_auto_pending: '{n} brand(s) to validate stay hidden.',
+    brands_open: 'Open Brands',
     mode_manual: 'Chosen, in order',
     add_product: 'Add a product (name, SKU)',
     add_category: 'Add a category',
@@ -1142,7 +1149,7 @@ const en: MessageSchema = {
     icon_tag: 'Tag',
     icon_star: 'Star',
     add_brand: 'Add a brand',
-    add_brand_hint: 'Only validated brands with a logo show on the shop.',
+    add_brand_hint: 'Only validated, active brands show on the shop; without a logo, by name.',
     limit_brands: 'Number of brands',
     kind_hero: 'Hero (large top banner)',
     link: 'Link',
@@ -1457,6 +1464,14 @@ const en: MessageSchema = {
     choose_hero: 'Choose a banner',
     remove_hero: 'Remove the banner',
     long_description: 'Page text',
+    quote_block: 'Quote request block',
+    quote_hint:
+      'Optional: left empty, the page shows the default text below (translated). The block shows when the quotes module is on.',
+    quote_title: 'Quote block title',
+    quote_text: 'Quote block text',
+    quote_default_title: 'Need advice or a particular quantity?',
+    quote_default_text:
+      'Describe what you need: we suggest the right product and a quote at firm prices.',
     picks_hint:
       'The recommended models at the top of the page, in this order, with who they are for. A model the shop no longer shows is skipped.',
     picks_empty: 'No model chosen: the page only shows the product list.',
@@ -1478,6 +1493,9 @@ const en: MessageSchema = {
     only_to_validate: 'To validate only ({n})',
     empty: 'No brand',
     to_validate: 'To validate',
+    to_validate_notice:
+      'No brand to validate. | 1 brand to validate: hidden from the shop (Brands page, homepage strip, filters) until validated. | {n} brands to validate: hidden from the shop (Brands page, homepage strip, filters) until validated.',
+    show_to_validate: 'Show them',
     hidden: 'Hidden',
     products: 'no product | 1 product | {n} products',
     aliases_short: 'also:',

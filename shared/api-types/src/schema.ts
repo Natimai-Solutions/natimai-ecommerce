@@ -4892,11 +4892,32 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Brands with a logo
-         * @description The validated brands that have a logo and products on sale, the
-         *     best-stocked first.
+         * Brands to showcase
+         * @description The validated brands with products on sale: those with a logo, the
+         *     best-stocked first, then those without one.
          */
         get: operations["brand-brand_showcase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brands/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Brand index
+         * @description Every brand the shop lists (``/marques``): validated, shown, with
+         *     products on sale, by name.
+         */
+        get: operations["brand-brand_directory"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4915,9 +4936,31 @@ export interface paths {
         /**
          * Brand pages
          * @description The brand pages search engines should know: validated, active, with
-         *     products on sale (the storefront's sitemap.xml lists them).
+         *     products on sale (the storefront's sitemap.xml lists them, and the brand
+         *     index when there is one).
          */
         get: operations["brand-brand_sitemap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/brands/showcase-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the brand strip and the brand index can show
+         * @description Counts of the brands with products on sale, by why they are shown or
+         *     not: the homepage admin explains an empty automatic brand strip.
+         */
+        get: operations["admin-brand-admin_showcase_status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10478,6 +10521,10 @@ export interface components {
              * @default 0
              */
             highlight_count: number;
+            /** Quote Title */
+            quote_title?: string | null;
+            /** Quote Text */
+            quote_text?: string | null;
         };
         /**
          * AdminBrandHighlight
@@ -12144,6 +12191,10 @@ export interface components {
              * @default []
              */
             highlights: components["schemas"]["BrandHighlightPublic"][];
+            /** Quote Title */
+            quote_title?: string | null;
+            /** Quote Text */
+            quote_text?: string | null;
         };
         /**
          * BrandPagePublic
@@ -12223,6 +12274,21 @@ export interface components {
              */
             id: string;
         };
+        /**
+         * BrandShowcaseStatus
+         * @description Why the automatic brand strip and the brand index show what they show
+         *     (the admin explains an empty strip): brands with products on sale only.
+         */
+        BrandShowcaseStatus: {
+            /** Shown */
+            shown: number;
+            /** With Logo */
+            with_logo: number;
+            /** To Validate */
+            to_validate: number;
+            /** Hidden */
+            hidden: number;
+        };
         /** BrandSitemapEntry */
         BrandSitemapEntry: {
             /** Slug */
@@ -12300,6 +12366,10 @@ export interface components {
                     [key: string]: unknown;
                 };
             };
+            /** Quote Title */
+            quote_title?: string | null;
+            /** Quote Text */
+            quote_text?: string | null;
         };
         /**
          * BrandingIcon
@@ -16057,7 +16127,8 @@ export interface components {
         };
         /**
          * HomepageBrandTile
-         * @description A brand of a brand strip: its logo leads to its page.
+         * @description A brand of a brand strip: its logo, or its name when it has none,
+         *     leads to its page.
          */
         HomepageBrandTile: {
             /**
@@ -16070,7 +16141,7 @@ export interface components {
             /** Slug */
             slug: string;
             /** Logo */
-            logo: string;
+            logo?: string | null;
             /** Logo Srcset */
             logo_srcset?: string | null;
         };
@@ -35603,6 +35674,26 @@ export interface operations {
             };
         };
     };
+    "brand-brand_directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandPagePublic"][];
+                };
+            };
+        };
+    };
     "brand-brand_sitemap": {
         parameters: {
             query?: never;
@@ -35619,6 +35710,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrandSitemapEntry"][];
+                };
+            };
+        };
+    };
+    "admin-brand-admin_showcase_status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandShowcaseStatus"];
                 };
             };
         };

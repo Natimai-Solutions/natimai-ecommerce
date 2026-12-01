@@ -214,6 +214,12 @@ function buildSitemap(
       `<url><loc>${escapeXml(origin + path)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}<changefreq>weekly</changefreq><priority>0.7</priority></url>`,
     );
   }
+  // The brand index lists the same brands: there when one is.
+  if (brands.length) {
+    urls.push(
+      `<url><loc>${escapeXml(`${origin}/marques`)}</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>`,
+    );
+  }
   for (const brand of brands) {
     const lastmod = brand.modify_at ? brand.modify_at.slice(0, 10) : null;
     urls.push(

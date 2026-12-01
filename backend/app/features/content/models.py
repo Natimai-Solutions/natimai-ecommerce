@@ -284,12 +284,13 @@ class HomepageCategoryTile(SQLModel):
 
 
 class HomepageBrandTile(SQLModel):
-    """A brand of a brand strip: its logo leads to its page."""
+    """A brand of a brand strip: its logo, or its name when it has none,
+    leads to its page."""
 
     id: uuid.UUID
     name: str
     slug: str
-    logo: str
+    logo: str | None = None
     logo_srcset: str | None = None
 
 

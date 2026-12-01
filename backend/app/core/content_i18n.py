@@ -44,7 +44,12 @@ REFRESH_KEY = "_refresh"
 PRODUCT_FIELDS: tuple[str, ...] = ("name", "description", "long_description")
 CATEGORY_FIELDS: tuple[str, ...] = ("display_name", "description")
 #: A brand sheet's translated text (lot BR).
-BRAND_FIELDS: tuple[str, ...] = ("description", "long_description")
+BRAND_FIELDS: tuple[str, ...] = (
+    "description",
+    "long_description",
+    "quote_title",
+    "quote_text",
+)
 BRAND_HIGHLIGHT_FIELDS: tuple[str, ...] = ("label", "pitch")
 PACK_FIELDS: tuple[str, ...] = ("name", "summary", "description")
 PACK_ITEM_FIELDS: tuple[str, ...] = ("note",)

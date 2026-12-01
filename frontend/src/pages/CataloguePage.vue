@@ -289,6 +289,15 @@
           <button type="button" class="text-link" @click="resetFilters">
             {{ $t('catalogue.clear_all') }}
           </button>
+          <router-link
+            v-if="filteredBrand"
+            :to="`/marque/${filteredBrand.slug}`"
+            class="text-link catalogue__brand-link"
+            data-testid="catalogue-brand-page"
+          >
+            {{ $t('catalogue.brand_page', { name: filteredBrand.name }) }}
+            <q-icon name="ph:arrow-right" size="14px" />
+          </router-link>
         </div>
 
         <AppNotice
@@ -385,6 +394,8 @@ import { useModalSheet } from '@/composables/useModalSheet';
 import { specSelectionsFromQuery } from '@/utils/catalogueQuery';
 import { useRoute, useRouter, type LocationQuery } from 'vue-router';
 import { useProductsStore } from '@/stores/products';
+import { useBrandIndexStore } from '@/stores/brandIndex';
+import { brandForName } from '@/utils/brands';
 import { useCartStore } from '@/stores/cart';
 import { useCurrencyStore } from '@/stores/currency';
 import { useUiStore } from '@/stores/ui';
@@ -873,9 +884,19 @@ watch(
 // Product names and category titles follow the visitor's language (R9 / T3).
 watch(locale, () => void loadCatalogueData());
 
+// A brand filter leads to the brand's page when it has one (the brands the
+// shop lists, loaded in the browser the first time a brand is filtered).
+const brandIndex = useBrandIndexStore();
+const filteredBrand = computed(() => brandForName(selectedManufacturer.value, brandIndex.brands));
+function loadBrandIndex() {
+  if (selectedManufacturer.value) void brandIndex.load(locale.value);
+}
+watch([selectedManufacturer, locale], loadBrandIndex);
+
 onServerPrefetch(loadCatalogueData);
 
 onMounted(async () => {
+  loadBrandIndex();
   await loadCatalogueData();
 });
 </script>
@@ -1193,6 +1214,12 @@ onMounted(async () => {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.catalogue__brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .active-filter {

@@ -418,3 +418,97 @@ async def test_a_brand_selection_follows_a_merge_and_blocks_a_delete(
     assert row is not None
     await db_session.refresh(row)
     assert row.config == {"source": "brand", "brand_id": str(target_id), "limit": 8}
+
+
+async def test_brand_index_strip_status_and_quote_block(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The brand index lists the validated brands with products on sale (logo
+    or not), the automatic strip shows the logos first then the names, the
+    admin learns why a brand is missing, and the quote block of a brand page
+    has its own optional texts, translated (decisions of 01/12/2026)."""
+    from app.api.routes.homepage import _brand_tiles
+    from app.features.content.models import HomepageBlock
+
+    logo = Brand(name="Zebra", slug="zebra", image_url="https://cdn.example/z.png")
+    named = Brand(name="acer", slug="acer")
+    pending = Brand(name="Inconnue", slug="inconnue", is_validated=False)
+    hidden = Brand(name="Cachée", slug="cachee", is_active=False)
+    empty = Brand(name="Vide", slug="vide", image_url="https://cdn.example/v.png")
+    db_session.add_all([logo, named, pending, hidden, empty])
+    await db_session.flush()
+    rows = []
+    for brand, n in ((logo, 1), (named, 2), (pending, 1), (hidden, 1)):
+        for i in range(n):
+            product = _product(f"{brand.name} {i}", brand.name)
+            product.brand_id = brand.id
+            rows.append(product)
+    db_session.add_all(rows)
+    await db_session.commit()
+
+    request: Any = _Request()
+    directory = await brand_pages.brand_directory(request, db_session)
+    # By name, logo or not; nothing to validate, hidden or without products.
+    assert [(b.slug, b.product_count, b.logo is not None) for b in directory] == [
+        ("acer", 2, False),
+        ("zebra", 1, True),
+    ]
+    sitemap = await brand_pages.brand_sitemap(db_session)
+    assert [e.slug for e in sitemap] == ["acer", "zebra"]
+
+    # The automatic strip: the logo first though less stocked, then the name.
+    strip = HomepageBlock(kind="brand_strip", config={"mode": "auto", "limit": 12})
+    tiles = await _brand_tiles(db_session, strip, "http://test")
+    assert [(t.slug, t.logo is not None) for t in tiles] == [
+        ("zebra", True),
+        ("acer", False),
+    ]
+    short = HomepageBlock(kind="brand_strip", config={"mode": "auto", "limit": 3})
+    assert len(await _brand_tiles(db_session, short, "http://test")) == 2
+
+    status = await brand_pages.admin_showcase_status(db_session, None)  # type: ignore[arg-type]
+    assert (status.shown, status.with_logo, status.to_validate, status.hidden) == (
+        2,
+        1,
+        1,
+        1,
+    )
+
+    # Quote block: empty by default (the storefront's generic text)…
+    page = await brand_pages.get_brand_page(
+        "acer", request, Response(), db_session, None
+    )
+    assert (page.quote_title, page.quote_text) == (None, None)
+    # …then its own texts, translated; a missing translation falls back.
+    saved = await brand_pages.admin_update_brand(
+        named.id,
+        brand_pages.BrandWrite(
+            name="acer",
+            quote_title="  Équiper une classe ?  ",
+            quote_text="Dites-nous combien de postes.",
+            translations={"en": {"quote_title": "Equipping a classroom?"}},
+        ),
+        request,
+        db_session,
+        None,  # type: ignore[arg-type]
+    )
+    assert (saved.quote_title, saved.quote_text) == (
+        "Équiper une classe ?",
+        "Dites-nous combien de postes.",
+    )
+    monkeypatch.setattr(brand_pages, "request_locale", lambda: "en")
+    page = await brand_pages.get_brand_page(
+        "acer", request, Response(), db_session, None
+    )
+    assert page.quote_title == "Equipping a classroom?"
+    assert page.quote_text == "Dites-nous combien de postes."
+
+    # Emptied: back to the generic text.
+    cleared = await brand_pages.admin_update_brand(
+        named.id,
+        brand_pages.BrandWrite(name="acer", quote_title=" ", quote_text=None),
+        request,
+        db_session,
+        None,  # type: ignore[arg-type]
+    )
+    assert (cleared.quote_title, cleared.quote_text) == (None, None)

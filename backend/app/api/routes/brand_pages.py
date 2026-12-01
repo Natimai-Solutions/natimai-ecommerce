@@ -76,6 +76,10 @@ class BrandPageFull(BrandPagePublic):
     long_description: str | None = None
     hero: BrandLogo | None = None
     highlights: list[BrandHighlightPublic] = []
+    #: The quote block's own title and text, in the visitor's language;
+    #: ``None``: the storefront's generic text.
+    quote_title: str | None = None
+    quote_text: str | None = None
 
 
 class AdminBrandHighlight(BaseModel):
@@ -130,12 +134,28 @@ class AdminBrand(BrandPagePublic):
     hero_media_id: uuid.UUID | None = None
     hero: BrandLogo | None = None
     highlight_count: int = 0
+    quote_title: str | None = None
+    quote_text: str | None = None
 
 
 class AdminBrandList(BaseModel):
     data: list[AdminBrand]
     count: int
     to_validate: int
+
+
+class BrandShowcaseStatus(BaseModel):
+    """Why the automatic brand strip and the brand index show what they show
+    (the admin explains an empty strip): brands with products on sale only."""
+
+    #: Validated, shown brands: on the strip and the index.
+    shown: int
+    #: Of those, with a logo (the others are shown by their name).
+    with_logo: int
+    #: Brands still to validate: hidden from the shop until validated.
+    to_validate: int
+    #: Validated brands the admin hid.
+    hidden: int
 
 
 class BrandWrite(BaseModel):
@@ -149,6 +169,8 @@ class BrandWrite(BaseModel):
     is_active: bool = True
     aliases: list[str] = Field(default_factory=list, max_length=50)
     translations: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    quote_title: str | None = Field(default=None, max_length=120)
+    quote_text: str | None = Field(default=None, max_length=300)
 
 
 class BrandMerge(BaseModel):
@@ -168,6 +190,16 @@ def _description(brand: Brand) -> str | None:
 def _long_description(brand: Brand) -> str | None:
     texts = translated_values(brand.translations, BRAND_FIELDS, request_locale())
     return texts.get("long_description") or brand.long_description
+
+
+def _quote_texts(brand: Brand) -> tuple[str | None, str | None]:
+    """The quote block's own title and text in the visitor's language. Each
+    is optional: a missing one leaves the storefront's generic text."""
+    texts = translated_values(brand.translations, BRAND_FIELDS, request_locale())
+    return (
+        texts.get("quote_title") or brand.quote_title,
+        texts.get("quote_text") or brand.quote_text,
+    )
 
 
 async def _media_image(
@@ -307,6 +339,7 @@ async def get_brand_page(
         response.headers["Cache-Control"] = "no-store"
     base_url = public_base_url(request_origin(request))
     counts = await _product_counts(session, [brand.id])
+    quote_title, quote_text = _quote_texts(brand)
     return BrandPageFull(
         id=brand.id,
         name=brand.name,
@@ -317,63 +350,88 @@ async def get_brand_page(
         long_description=_long_description(brand),
         hero=await _media_image(session, brand.hero_media_id, base_url),
         highlights=await _public_highlights(session, brand.id, current_user),
+        quote_title=quote_title,
+        quote_text=quote_text,
     )
 
 
-async def showcase(
-    session: SessionDep, base_url: str, limit: int
-) -> list[tuple[Brand, BrandLogo, int]]:
-    """The validated brands that have a logo and products on sale, the
-    best-stocked first (the brand page list and the homepage brand strip)."""
+async def listed_brands(session: SessionDep) -> list[tuple[Brand, int]]:
+    """The brands the shop lists (index page, strip, sitemap): validated,
+    shown, with an address and products on sale, the best-stocked first."""
     brands = (
         await session.exec(
             select(Brand).where(
                 col(Brand.is_validated).is_(True),
                 col(Brand.is_active).is_(True),
                 col(Brand.slug).is_not(None),
-                or_(
-                    col(Brand.media_id).is_not(None),
-                    col(Brand.image_url).is_not(None),
-                ),
             )
         )
     ).all()
     counts = await _product_counts(session, [b.id for b in brands])
-    shown: list[tuple[Brand, BrandLogo, int]] = []
-    for brand in sorted(brands, key=lambda b: (-counts.get(b.id, 0), b.name.lower())):
-        if not counts.get(brand.id):
-            continue
+    return [
+        (brand, counts[brand.id])
+        for brand in sorted(
+            brands, key=lambda b: (-counts.get(b.id, 0), b.name.lower())
+        )
+        if counts.get(brand.id)
+    ]
+
+
+async def showcase(
+    session: SessionDep, base_url: str, limit: int
+) -> list[tuple[Brand, BrandLogo | None, int]]:
+    """The homepage brand strip in automatic mode: the brands with a logo,
+    best-stocked first, then those without one (shown by their name)."""
+    with_logo: list[tuple[Brand, BrandLogo | None, int]] = []
+    by_name: list[tuple[Brand, BrandLogo | None, int]] = []
+    for brand, count in await listed_brands(session):
         logo = await brand_logo(session, brand, base_url)
-        if logo is None:
-            continue
-        shown.append((brand, logo, counts[brand.id]))
-        if len(shown) >= limit:
+        (with_logo if logo is not None else by_name).append((brand, logo, count))
+        if len(with_logo) >= limit:
             break
-    return shown
+    return (with_logo + by_name)[:limit]
+
+
+def _listed(brand: Brand, logo: BrandLogo | None, count: int) -> BrandPagePublic:
+    return BrandPagePublic(
+        id=brand.id,
+        name=brand.name,
+        slug=brand.slug or "",
+        description=_description(brand),
+        logo=logo,
+        product_count=count,
+    )
 
 
 @router.get(
-    "/showcase", response_model=list[BrandPagePublic], summary="Brands with a logo"
+    "/showcase", response_model=list[BrandPagePublic], summary="Brands to showcase"
 )
 async def brand_showcase(
     request: Request,
     session: SessionDep,
     limit: Annotated[int, Query(ge=1, le=48)] = 24,
 ) -> list[BrandPagePublic]:
-    """The validated brands that have a logo and products on sale, the
-    best-stocked first."""
+    """The validated brands with products on sale: those with a logo, the
+    best-stocked first, then those without one."""
     return [
-        BrandPagePublic(
-            id=brand.id,
-            name=brand.name,
-            slug=brand.slug or "",
-            description=_description(brand),
-            logo=logo,
-            product_count=count,
-        )
+        _listed(brand, logo, count)
         for brand, logo, count in await showcase(
             session, public_base_url(request_origin(request)), limit
         )
+    ]
+
+
+@router.get("/directory", response_model=list[BrandPagePublic], summary="Brand index")
+async def brand_directory(
+    request: Request, session: SessionDep
+) -> list[BrandPagePublic]:
+    """Every brand the shop lists (``/marques``): validated, shown, with
+    products on sale, by name."""
+    base_url = public_base_url(request_origin(request))
+    listed = sorted(await listed_brands(session), key=lambda r: r[0].name.lower())
+    return [
+        _listed(brand, await brand_logo(session, brand, base_url), count)
+        for brand, count in listed
     ]
 
 
@@ -385,24 +443,17 @@ class BrandSitemapEntry(BaseModel):
 @router.get("/sitemap", response_model=list[BrandSitemapEntry], summary="Brand pages")
 async def brand_sitemap(session: SessionDep) -> list[BrandSitemapEntry]:
     """The brand pages search engines should know: validated, active, with
-    products on sale (the storefront's sitemap.xml lists them)."""
-    brands = (
-        await session.exec(
-            select(Brand).where(
-                col(Brand.is_validated).is_(True),
-                col(Brand.is_active).is_(True),
-                col(Brand.slug).is_not(None),
-            )
-        )
-    ).all()
-    counts = await _product_counts(session, [b.id for b in brands])
+    products on sale (the storefront's sitemap.xml lists them, and the brand
+    index when there is one)."""
     return [
         BrandSitemapEntry(
             slug=b.slug or "",
             modify_at=b.modify_at.isoformat() if b.modify_at else None,
         )
-        for b in sorted(brands, key=lambda b: b.slug or "")
-        if counts.get(b.id)
+        for b in sorted(
+            (brand for brand, _count in await listed_brands(session)),
+            key=lambda b: b.slug or "",
+        )
     ]
 
 
@@ -451,9 +502,34 @@ async def _admin_view(
             hero_media_id=b.hero_media_id,
             hero=await _media_image(session, b.hero_media_id, base_url),
             highlight_count=highlight_counts.get(b.id, 0),
+            quote_title=b.quote_title,
+            quote_text=b.quote_text,
         )
         for b in brands
     ]
+
+
+@admin_router.get(
+    "/showcase-status",
+    response_model=BrandShowcaseStatus,
+    summary="What the brand strip and the brand index can show",
+)
+async def admin_showcase_status(
+    session: SessionDep, _admin: CurrentSuperUser
+) -> BrandShowcaseStatus:
+    """Counts of the brands with products on sale, by why they are shown or
+    not: the homepage admin explains an empty automatic brand strip."""
+    brands = list((await session.exec(select(Brand))).all())
+    counts = await _product_counts(session, [b.id for b in brands])
+    selling = [b for b in brands if counts.get(b.id)]
+    shown = [b for b in selling if b.is_validated and b.is_active and b.slug]
+    return BrandShowcaseStatus(
+        shown=len(shown),
+        # The test of the strip itself (an inactive image is no logo).
+        with_logo=sum([await brand_logo(session, b, "") is not None for b in shown]),
+        to_validate=sum(1 for b in selling if not b.is_validated),
+        hidden=sum(1 for b in selling if b.is_validated and not b.is_active),
+    )
 
 
 @admin_router.get("", response_model=AdminBrandList, summary="Brand sheets")
@@ -544,6 +620,8 @@ async def _save(
     brand.slug = slug
     brand.description = (body.description or "").strip() or None
     brand.long_description = clean_html((body.long_description or "").strip()) or None
+    brand.quote_title = (body.quote_title or "").strip() or None
+    brand.quote_text = (body.quote_text or "").strip() or None
     try:
         brand.translations = clean_translations(
             clean_html_translations(body.translations, ("long_description",)),
@@ -553,6 +631,8 @@ async def _save(
             source_values={
                 "description": brand.description,
                 "long_description": brand.long_description,
+                "quote_title": brand.quote_title,
+                "quote_text": brand.quote_text,
             },
             fields=BRAND_FIELDS,
         )

@@ -110,9 +110,11 @@
       >
         <div>
           <h2 id="brand-quote-title" class="brand__quote-title">
-            {{ $t('quote_request.brand_title') }}
+            {{ page.brand.quote_title || $t('quote_request.brand_title') }}
           </h2>
-          <p class="brand__quote-text">{{ $t('quote_request.brand_text') }}</p>
+          <p class="brand__quote-text">
+            {{ page.brand.quote_text || $t('quote_request.brand_text') }}
+          </p>
         </div>
         <q-btn
           unelevated
@@ -270,7 +272,7 @@ useMeta(() => {
   const description = brand.description || t('brand.meta_description', { name: brand.name, shop });
   const url = absoluteUrl(`/marque/${brand.slug}`);
   const breadcrumb = breadcrumbList([
-    { name: t('layout.catalogue'), path: '/catalogue' },
+    { name: t('layout.brands'), path: '/marques' },
     { name: brand.name, path: `/marque/${brand.slug}` },
   ]);
   return {
