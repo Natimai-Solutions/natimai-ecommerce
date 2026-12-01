@@ -49,6 +49,15 @@ BRAND_HIGHLIGHT_FIELDS: tuple[str, ...] = ("label", "pitch")
 PACK_FIELDS: tuple[str, ...] = ("name", "summary", "description")
 PACK_ITEM_FIELDS: tuple[str, ...] = ("note",)
 CONTENT_PAGE_FIELDS: tuple[str, ...] = ("title", "body_html")
+#: A blog article (« Conseils ») and the label of a product it cites.
+BLOG_POST_FIELDS: tuple[str, ...] = (
+    "title",
+    "excerpt",
+    "body_html",
+    "seo_title",
+    "seo_description",
+)
+BLOG_POST_PRODUCT_FIELDS: tuple[str, ...] = ("label",)
 HOMEPAGE_BLOCK_FIELDS: tuple[str, ...] = (
     "title",
     "subtitle",
@@ -181,6 +190,8 @@ def localize_all(items: Iterable[Any], fields: Sequence[str]) -> None:
 
 
 __all__ = [
+    "BLOG_POST_FIELDS",
+    "BLOG_POST_PRODUCT_FIELDS",
     "BRAND_FIELDS",
     "BRAND_HIGHLIGHT_FIELDS",
     "CATEGORY_FIELDS",

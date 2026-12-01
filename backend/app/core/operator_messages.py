@@ -202,6 +202,37 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "messaging.channel.customer_service": ("customer service", "service client"),
     "messaging.channel.technical": ("technical support", "support technique"),
     "messaging.channel.sales": ("sales", "service commercial"),
+    # --- Blog « Conseils »: the editorial review --------------------------
+    "blog.submitted_subject": (
+        "Article to review: {title}",
+        "Article à relire : {title}",
+    ),
+    "blog.submitted_body": (
+        "{author} submitted the article “{title}” for review. Read it, then "
+        "publish it or return it to its author: {url}",
+        "{author} a soumis l'article « {title} » à relecture. Relisez-le, "
+        "puis publiez-le ou renvoyez-le à son auteur : {url}",
+    ),
+    "blog.returned_subject": (
+        "Article returned to draft: {title}",
+        "Article renvoyé en brouillon : {title}",
+    ),
+    "blog.returned_body": (
+        "{editor} returned your article “{title}” to draft with this "
+        "comment: {comment} — {url}",
+        "{editor} a renvoyé votre article « {title} » en brouillon avec ce "
+        "commentaire : {comment} — {url}",
+    ),
+    "blog.published_subject": (
+        "Article published: {title}",
+        "Article publié : {title}",
+    ),
+    "blog.published_body": (
+        "{editor} published your article “{title}”; it is visible on the "
+        "shop from {date}. {url}",
+        "{editor} a publié votre article « {title} » ; il est visible sur la "
+        "boutique à partir du {date}. {url}",
+    ),
     # --- Quote requests sent to the support address -----------------------
     "quote.subtitle_account": (
         "Request sent from a customer's cart.",

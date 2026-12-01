@@ -19,7 +19,12 @@ from sqlalchemy import and_, exists, not_, or_
 from sqlalchemy.orm import aliased
 from sqlmodel import col, func, select
 
-from app.api.deps import CurrentSuperUser, CurrentUserOptional, SessionDep
+from app.api.deps import (
+    CurrentEditorialStaff,
+    CurrentSuperUser,
+    CurrentUserOptional,
+    SessionDep,
+)
 from app.api.routes.brand_pages import BrandLogo, _media_image
 from app.api.routes.cart import _get_active_product_or_404
 from app.api.routes.media import request_origin
@@ -264,9 +269,13 @@ async def list_packs(
     brand_id: uuid.UUID | None = None,
     product_id: uuid.UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=48)] = 12,
+    ids: Annotated[list[uuid.UUID] | None, Query(max_length=24)] = None,
 ) -> list[PackSummaryPublic]:
-    """Published configurations — of a brand, or containing a product."""
+    """Published configurations — of a brand, containing a product, or among
+    ``ids`` (in that order: the configurations a blog article cites)."""
     query = select(Pack).where(col(Pack.is_published).is_(True))
+    if ids:
+        query = query.where(col(Pack.id).in_(ids))
     if brand_id is not None:
         query = query.where(col(Pack.brand_id) == brand_id)
     matched: set[uuid.UUID] = set()
@@ -293,11 +302,18 @@ async def list_packs(
                 )
             )
         )
-    packs = (
-        await session.exec(
-            query.order_by(col(Pack.position), func.lower(col(Pack.name))).limit(limit)
-        )
-    ).all()
+    packs = list(
+        (
+            await session.exec(
+                query.order_by(col(Pack.position), func.lower(col(Pack.name))).limit(
+                    limit
+                )
+            )
+        ).all()
+    )
+    if ids:
+        order = {pack_id: n for n, pack_id in enumerate(ids)}
+        packs.sort(key=lambda p: order.get(p.id, len(order)))
     if current_user is not None:
         response.headers["Cache-Control"] = "no-store"
     base_url = public_base_url(request_origin(request))
@@ -567,12 +583,13 @@ async def _issues(
 )
 async def admin_pack_products(
     session: SessionDep,
-    _admin: CurrentSuperUser,
+    _admin: CurrentEditorialStaff,
     search: Annotated[str, Query(min_length=2, max_length=100)],
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> list[PackProductChoice]:
     """Products and variants matching ``search`` (name, reference, or a
-    variant's parent's name), parents before their variants."""
+    variant's parent's name), parents before their variants. Read-only, also
+    open to the blog's editorial roles (the products an article cites)."""
     parent = aliased(Product, name="pack_choice_parent")
     pattern = f"%{search.strip()}%"
     rows = (
@@ -614,8 +631,10 @@ async def admin_pack_products(
 
 @admin_router.get("", response_model=list[AdminPack], summary="Configurations")
 async def admin_list_packs(
-    request: Request, session: SessionDep, _admin: CurrentSuperUser
+    request: Request, session: SessionDep, _admin: CurrentEditorialStaff
 ) -> list[AdminPack]:
+    """Every configuration. Read-only, also open to the blog's editorial roles
+    (the configurations an article cites)."""
     packs = (
         await session.exec(
             select(Pack).order_by(col(Pack.position), func.lower(col(Pack.name)))

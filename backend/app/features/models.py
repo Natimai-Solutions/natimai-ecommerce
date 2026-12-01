@@ -1,6 +1,7 @@
 from app.features.analytic.models.analytic_product import AnalyticsProduct
 from app.features.analytic.models.analytic_sale import AnalyticsSale
 from app.features.analytic.models.analytic_user import AnalyticsUser
+from app.features.blog.models import BlogPost, BlogPostPack, BlogPostProduct
 from app.features.cart.models.cart import Cart, CartItem
 from app.features.cart.models.quote_request import QuoteRequest
 from app.features.content.models import ContentPage, HomepageBlock, HomepageSeo
@@ -84,6 +85,9 @@ from app.features.user.models.user_preference import UserPreference
 from app.features.user.models.wishlist import Wishlist, WishlistItem
 
 __all__ = [
+    "BlogPost",
+    "BlogPostPack",
+    "BlogPostProduct",
     "HomepageSeo",
     "BrandAlias",
     "BrandHighlight",

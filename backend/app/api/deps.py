@@ -19,8 +19,9 @@ from app.core.field_visibility import reveal_internal_fields
 from app.core.rate_limit import get_client_ip
 from app.features.user.models.user import TokenPayload, User
 from app.features.user.staff import (
+    EDITORIAL_ROLES,
     MESSAGING_ROLES,
-    STAFF_ROLES,
+    ORDER_READER_ROLES,
     has_role,
     is_back_office,
 )
@@ -278,8 +279,9 @@ CurrentMessagingStaff = Annotated[User, Depends(get_current_messaging_staff)]
 
 
 async def get_current_order_reader(current_user: CurrentUser) -> User:
-    """Reading orders: superusers and every team role."""
-    return _require_role(current_user, *STAFF_ROLES)
+    """Reading orders: superusers and every team role but the editorial
+    ones (blog « Conseils »: a writer never sees an order)."""
+    return _require_role(current_user, *ORDER_READER_ROLES)
 
 
 CurrentOrderReader = Annotated[User, Depends(get_current_order_reader)]
@@ -389,6 +391,26 @@ async def get_current_journey_reader(
 
 
 CurrentJourneyReader = Annotated[User, Depends(get_current_journey_reader)]
+
+
+async def get_current_editorial_staff(current_user: CurrentUser) -> User:
+    """The blog « Conseils » (chantier blog, §8): superusers, the « Rédacteur »
+    and the « Responsable éditorial » roles. Also the media library (read and
+    upload, blog and page images) and the product and configuration search an
+    article cites. What each may do to an article is checked by the route."""
+    return _require_role(current_user, *EDITORIAL_ROLES)
+
+
+CurrentEditorialStaff = Annotated[User, Depends(get_current_editorial_staff)]
+
+
+async def get_current_editor(current_user: CurrentUser) -> User:
+    """Publishing, scheduling, unpublishing and returning an article to its
+    author: superusers and the « Responsable éditorial » role."""
+    return _require_role(current_user, "editor")
+
+
+CurrentEditor = Annotated[User, Depends(get_current_editor)]
 
 
 def module_required(key: str) -> Callable[..., Awaitable[None]]:
