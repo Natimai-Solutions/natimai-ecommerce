@@ -116,7 +116,7 @@ Tous les constats sont corrigés ou tranchés (décisions du 18/11/2026) : voir 
 
 ## 6. Catalogue, prix et fournisseurs
 
-- **Pages marque, devis et configurations** — plan : [`CHANTIER_MARQUES_DEVIS.md`](CHANTIER_MARQUES_DEVIS.md). Lots B, A, C, D1 et D2 livrés (30/11/2026) ; défauts de la vérification du 01/12/2026, manques et articles de service corrigés ou livrés le 01/12/2026. Reste (§9 du chantier, fin) : décider si une déclinaison peut être composant d'une configuration ; filtre admin « sur devis » pour les déclinaisons héritées ; délai sur les cartes de configuration ; quelques cas marginaux (prix d'un parent à suppléments, bouton de contact sans adresse, changement de compte sans déconnexion) — S chacun.
+- **Pages marque, devis et configurations** — plan : [`CHANTIER_MARQUES_DEVIS.md`](CHANTIER_MARQUES_DEVIS.md). Lots B, A, C, D1 et D2 livrés (30/11/2026) ; défauts de la vérification du 01/12/2026, manques et articles de service corrigés ou livrés le 01/12/2026. Reste (§9 du chantier, fin) : filtre admin « sur devis » pour les déclinaisons héritées ; délai sur les cartes de configuration ; quelques cas marginaux (prix d'un parent à suppléments, bouton de contact sans adresse, changement de compte sans déconnexion) — S chacun.
 - **Arrondi commercial** des prix calculés (à 10 / 100 F).
 - Prix par groupe saisissables sur les **variantes** (elles suivent aujourd'hui la remise du groupe) ; un prix saisi pour un groupe vaut pour tous les modes de transport d'un article importé — à affiner si besoin.
 - **Rafraîchissement stratifié des prix** : haute valeur / stock faible toutes les heures, ventre du catalogue chaque jour, longue traîne chaque semaine (tri par `last_supplier_sync` + score valeur / volatilité).

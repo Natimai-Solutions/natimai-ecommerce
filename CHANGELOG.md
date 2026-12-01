@@ -203,9 +203,9 @@ takes a tag as its `ref`.
     text or banner; the admin search offers only products on sale, the
     brand's first, others tagged « Autre marque : X », and the server refuses
     an archived or inactive one (`brand.highlight_product_unavailable`).
-  - Configurations: a gift card, a variant or (as a required component) a
-    product with variants is refused (`pack.item_gift_card`,
-    `pack.item_is_variant`, `pack.item_has_variants`); each component says
+  - Configurations: a gift card or (as a required component) a product
+    with variants is refused (`pack.item_gift_card`,
+    `pack.item_has_variants`); each component says
     whether it can be bought directly (`buyable`) and a ticked option sold on
     quote turns the purchase into a quote request; estimated delivery delay
     (the longest required component); the admin shows what blocks each
@@ -221,6 +221,17 @@ takes a tag as its `ref`.
     only pays no delivery); sellable on quote and as a configuration
     component; invoiced with the product's VAT rate. Admin: « Prestation de
     service » toggle; storefront: « Prestation de service · rien à livrer ».
+  - Configurations: a product variant can be a component (owner decision).
+    It is shown when its parent is shown and the variant itself is active
+    and publishable; it keeps its own name and price (supplement included),
+    uses its parent's picture when it has none and follows its parent's sale
+    rule. The configuration page links it to the parent's product page with
+    `?variante=<id>`, which preselects its options (kept through the slug
+    redirect). `GET /packs?product_id=<parent>` lists configurations holding
+    one of its variants and names it (`variant_id`, `variant_label`; the
+    visibility filter runs before the limit). Admin: component search
+    `GET /admin/packs/products`, variants labelled « Parent — 8 Go
+    (déclinaison) ». The `pack.item_is_variant` code is removed.
 - Two more back-office roles (`users.staff_role`, grid validated on
   19/11/2026): « Préparateur » (orders read-only, shipping and transport,
   grouped departures — supplier summary without costs —, inventory,

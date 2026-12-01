@@ -543,9 +543,9 @@ d'un article sur devis sans prix.
 
 ### Ce qui reste après les corrections du 01/12/2026
 
-- **À décider** : une déclinaison comme composant d'une configuration est
-  refusée (la vitrine ne montre jamais une déclinaison seule) ; la rendre
-  possible demanderait de l'afficher sur la page configuration.
+- ~~Déclinaison comme composant d'une configuration~~ : décidé et livré le
+  01/12/2026 (visible si son parent l'est et qu'elle est active et
+  publiable ; lien vers la fiche du parent avec `?variante=`).
 - Un parent dont les déclinaisons ont des suppléments garde le prix de base
   saisi : une déclinaison masquée à supplément nul a ce même prix (cas
   antérieur, marginal).
