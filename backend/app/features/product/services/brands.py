@@ -22,10 +22,11 @@ import unicodedata
 import uuid
 from typing import Any
 
-from sqlalchemy import func, update
+from sqlalchemy import exists, func, update
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.features.product.crud.product import crud_product
 from app.features.product.models.brand import Brand, BrandAlias, BrandHighlight
 from app.features.product.models.product import Product
 
@@ -95,6 +96,40 @@ async def find_brand(session: AsyncSession, name: str | None) -> Brand | None:
         if brand_key(brand.name) == key:
             return brand
     return None
+
+
+async def brand_page_for_name(session: AsyncSession, name: str | None) -> Brand | None:
+    """The brand page a catalogue manufacturer filter (``?mfr=``) leads to.
+
+    The facet's own name first (the validated brand the filter shows, as the
+    product filter matches it), then any other spelling of the sheet: an
+    alias (« HP Inc. », « Hewlett-Packard ») or the same key. Only a page
+    the storefront lists: validated, shown, with an address and products on
+    sale; a brand to validate or hidden has none (None).
+    """
+    clean = (name or "").strip()
+    if not clean:
+        return None
+    brand = (
+        await session.exec(
+            select(Brand).where(
+                col(Brand.is_validated).is_(True),
+                col(Brand.is_active).is_(True),
+                func.lower(col(Brand.name)) == clean.lower(),
+            )
+        )
+    ).first() or await find_brand(session, clean)
+    if brand is None or not (brand.is_validated and brand.is_active and brand.slug):
+        return None
+    on_sale = await session.exec(
+        select(
+            exists().where(
+                col(Product.brand_id) == brand.id,
+                *crud_product.storefront_conditions(),
+            )
+        )
+    )
+    return brand if on_sale.one() else None
 
 
 async def resolve_brand(session: AsyncSession, name: str | None) -> Brand | None:

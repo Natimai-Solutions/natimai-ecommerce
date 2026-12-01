@@ -13,6 +13,7 @@ import { apiErrorMessage } from '@/utils/errors';
 type ProductPublic = components['schemas']['ProductPublic'];
 type ProductSearchRequest = components['schemas']['ProductSearchRequest'];
 type ProductSearchFacets = components['schemas']['ProductSearchFacets'];
+type ProductSearchBrandPage = components['schemas']['ProductSearchBrandPage'];
 type SpecFacet = components['schemas']['SpecFacet'];
 
 const PAGE_SIZE = 24;
@@ -23,6 +24,10 @@ export const useProductsStore = defineStore('products', () => {
   const facets = ref<ProductSearchFacets | null>(null);
   /** Nothing had the words searched: the results only resemble them. */
   const approximate = ref(false);
+  /** The page of the filtered manufacturer's brand, resolved by the server
+   *  (aliases and spellings included): kept in the store so the server
+   *  render and the hydration show the same link. */
+  const brandPage = ref<ProductSearchBrandPage | null>(null);
   const categories = ref<CategoryPublic[]>([]);
   const specFacets = ref<SpecFacet[]>([]);
   const loading = ref(false);
@@ -68,6 +73,7 @@ export const useProductsStore = defineStore('products', () => {
       count.value = resp.count;
       facets.value = resp.facets ?? null;
       approximate.value = resp.approximate ?? false;
+      brandPage.value = resp.brand_page ?? null;
     } catch (e) {
       if (call !== latestSearch) return;
       // Never axios' English « Request failed with status code 503 » (U2).
@@ -121,6 +127,7 @@ export const useProductsStore = defineStore('products', () => {
     count,
     facets,
     approximate,
+    brandPage,
     categories,
     specFacets,
     loading,

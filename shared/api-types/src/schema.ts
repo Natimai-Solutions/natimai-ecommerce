@@ -21597,6 +21597,16 @@ export interface components {
             quote_price_hint?: components["schemas"]["QuotePriceHint"] | null;
         };
         /**
+         * ProductSearchBrandPage
+         * @description The brand page of the filtered manufacturer (« Voir la page HP »).
+         */
+        ProductSearchBrandPage: {
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+        };
+        /**
          * ProductSearchFacets
          * @description Represents product search facets.
          */
@@ -21689,6 +21699,7 @@ export interface components {
              * @default false
              */
             approximate: boolean;
+            brand_page?: components["schemas"]["ProductSearchBrandPage"] | null;
         };
         /**
          * ProductShippingModesResponse

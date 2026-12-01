@@ -1,4 +1,4 @@
-/** Brand helpers shared by the brand index (`/marques`) and the catalogue. */
+/** Brand helpers of the brand index (`/marques`). */
 
 export interface NamedBrand {
   name: string;
@@ -8,21 +8,6 @@ export interface NamedBrand {
 /** A brand name compared without case, accents or surrounding spaces. */
 export function brandNameKey(name: string): string {
   return name.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
-}
-
-/**
- * The brand page of a catalogue manufacturer filter (`?mfr=`): the listed
- * brand of that name, or null (a brand still to validate, hidden, or a
- * manufacturer without a sheet has no page to show).
- */
-export function brandForName<T extends NamedBrand>(
-  name: string | null | undefined,
-  brands: readonly T[],
-): T | null {
-  if (!name) return null;
-  const key = brandNameKey(name);
-  if (!key) return null;
-  return brands.find((brand) => brand.slug && brandNameKey(brand.name) === key) ?? null;
 }
 
 export interface BrandLetterGroup<T> {

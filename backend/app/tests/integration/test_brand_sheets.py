@@ -512,3 +512,56 @@ async def test_brand_index_strip_status_and_quote_block(
         None,  # type: ignore[arg-type]
     )
     assert (cleared.quote_title, cleared.quote_text) == (None, None)
+
+
+async def test_a_manufacturer_filter_leads_to_its_brand_page(
+    db_session: AsyncSession,
+) -> None:
+    """The catalogue filtered on a manufacturer links the brand page under
+    every spelling of the brand (its name, an alias, the same key), and only
+    a page the shop lists (follow-up of the brand index, 01/12/2026)."""
+    from app.api.routes.product_catalog import search_products
+    from app.features.product.models.product import ProductSearchRequest
+
+    hp = Brand(name="HP", slug="hp")
+    pending = Brand(name="Inconnue", slug="inconnue", is_validated=False)
+    hidden = Brand(name="Cachée", slug="cachee", is_active=False)
+    empty = Brand(name="Vide", slug="vide")
+    db_session.add_all([hp, pending, hidden, empty])
+    await db_session.flush()
+    await brands.set_aliases(db_session, hp, ["Hewlett-Packard"])
+    rows = []
+    for brand, maker in (
+        (hp, "HP Inc."),
+        (hp, "Hewlett-Packard"),
+        (pending, "Inconnue"),
+        (hidden, "Cachée"),
+    ):
+        product = _product(f"{maker} article", maker)
+        product.brand_id = brand.id
+        rows.append(product)
+    db_session.add_all(rows)
+    await db_session.commit()
+    await refresh_sale_prices(db_session)
+
+    async def page_of(manufacturer: str | None) -> str | None:
+        found = await search_products(
+            db_session, ProductSearchRequest(manufacturer=manufacturer), None
+        )
+        return found.brand_page.slug if found.brand_page else None
+
+    # The facet's name, another case, an alias, a spelling of the same key.
+    assert await page_of("HP") == "hp"
+    assert await page_of(" hp ") == "hp"
+    assert await page_of("Hewlett-Packard") == "hp"
+    assert await page_of("HP Inc.") == "hp"
+    found = await search_products(
+        db_session, ProductSearchRequest(manufacturer="HP Inc."), None
+    )
+    assert found.brand_page is not None and found.brand_page.name == "HP"
+    # No page: to validate, hidden, nothing on sale, unknown, no filter.
+    assert await page_of("Inconnue") is None
+    assert await page_of("Cachée") is None
+    assert await page_of("Vide") is None
+    assert await page_of("Lenovo") is None
+    assert await page_of(None) is None

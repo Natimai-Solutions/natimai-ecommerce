@@ -38,4 +38,20 @@ describe('catalogue search (audit 2026-11, F2 / U2)', () => {
     await store.search();
     expect(store.error).toBe('stores.catalogue_unavailable');
   });
+
+  it('keeps the brand page the search resolved, and drops it with the filter', async () => {
+    searchProducts
+      .mockResolvedValueOnce({ data: [], count: 0, brand_page: { name: 'HP', slug: 'hp' } })
+      .mockResolvedValueOnce({ data: [], count: 0 });
+    const store = useProductsStore();
+
+    await store.applyFilters({ manufacturer: 'HP Inc.' });
+    expect(searchProducts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ manufacturer: 'HP Inc.' }),
+    );
+    expect(store.brandPage).toEqual({ name: 'HP', slug: 'hp' });
+
+    await store.applyFilters({ manufacturer: null });
+    expect(store.brandPage).toBeNull();
+  });
 });

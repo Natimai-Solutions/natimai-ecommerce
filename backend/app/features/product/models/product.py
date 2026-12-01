@@ -865,6 +865,13 @@ class ProductSearchFacets(SQLModel):
     conditions: dict[str, int] = Field(default_factory=dict)
 
 
+class ProductSearchBrandPage(SQLModel):
+    """The brand page of the filtered manufacturer (« Voir la page HP »)."""
+
+    name: str
+    slug: str
+
+
 class ProductSearchResponse(SQLModel):
     """Represents product search response."""
 
@@ -873,6 +880,9 @@ class ProductSearchResponse(SQLModel):
     facets: ProductSearchFacets = Field(default_factory=ProductSearchFacets)
     #: No product has the words searched: these names only resemble them.
     approximate: bool = False
+    #: With a manufacturer filter: the page of its brand, under whatever
+    #: spelling or alias the filter names it; None when the shop lists none.
+    brand_page: ProductSearchBrandPage | None = None
 
 
 class ProductSuggestResponse(SQLModel):
