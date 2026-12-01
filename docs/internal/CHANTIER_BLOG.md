@@ -2,7 +2,7 @@
 
 Document de travail du 01/12/2026, écrit après lecture du code (quatre
 relectures de l'existant, trois conceptions indépendantes comparées).
-**Rien n'est livré.** Décisions prises le 01/12/2026 (§10) : les
+**Livré le 01/12/2026 : lots 0 à 3**, relus puis corrigés (voir CHANGELOG). Restent les points hors code du §12. Décisions prises le 01/12/2026 (§10) : les
 recommandations sont retenues, avec deux changements — les rôles de
 rédaction arrivent dès le lot 1 (§8), et la newsletter devient un chantier à
 prévoir, inscrit au plan de travail.

@@ -9,6 +9,19 @@ takes a tag as its `ref`.
 
 ### Security
 
+- Back-office HTML is cleaned server-side at save time with nh3 (new
+  dependency, `app/core/html_clean.py`), in addition to DOMPurify on the
+  storefront: content pages, brand long texts, configuration descriptions,
+  homepage rich text blocks and blog articles, translations included. Allowed:
+  paragraphs, h2–h4, lists, emphasis, links (http, https, mailto, tel or a site
+  path), media-library images with `srcset`, quotes, rules and tables.
+  Scripts, event handlers, `style`, iframes and `javascript:`/`data:` URLs are
+  removed; protocol-relative and backslash paths (`//host`, `/\host`) and
+  values starting with a control character (`&#1;//host`) are refused like
+  the browser reads them; new-tab links get `rel="noopener noreferrer"`.
+  Cleaning alone never marks a stale translation as up to date. Existing rows
+  are cleaned on their next save.
+
 - Préparateur role: the costs of a grouped departure (freight, customs,
   other costs, supplier order amounts, the dashboard) stay with the
   administrator — the preparer neither reads nor sets them; the CSV export of
@@ -54,6 +67,30 @@ takes a tag as its `ref`.
 
 ### Changed
 
+- Admin, wide lists (Products, Suppliers, Categories, Quote requests, Blog,
+  Orders): the whole row opens the record (checkboxes, image, inline fields,
+  toggles and buttons keep their action; the name is a keyboard link;
+  Ctrl/Cmd-click opens an order in a new tab), secondary actions sit in one
+  « … » menu (with a spinner while one runs), and a « Columns » chooser keeps
+  each staff member's choice in this browser. Products: Origin hidden by
+  default, compact table, image enlarges on click. Shared `useTableView`,
+  `ColumnChooser`, `RowActionsMenu`, `RowLink`.
+- Variants: « The base product stays orderable as is » (`variants_optional`)
+  is on by default for new products (migration `b3d7f1a9c5e2` leaves existing
+  products unchanged). The product form warns when the base product then has
+  no price of its own (it would not be published, nor its variants).
+- Homepage brand strip, automatic mode: validated brands with products on
+  sale, logos first then the brands without a logo shown by their name (also
+  in manual mode); the admin labels the mode « Automatic (validated brands
+  with products on sale) » and explains an empty strip
+  (`GET /admin/brands/showcase-status`).
+- `FRONTEND_HOST` defaults to `http://localhost:3000` (compose storefront)
+  instead of `5173`, where nothing runs; a local value outside `local` is
+  warned about at start-up. The admin's homepage and article preview dialogs
+  show the storefront address and warn when it cannot be right.
+- The admin audit log records the state-changing requests of every
+  back-office user, not only superusers.
+
 - Fewer CI runs: draft pull requests run nothing; a new push cancels the running
   CI of the same PR; CI and Security no longer run again on the merge to `main`
   (weekly run and manual runs instead; `deploy.yml` accepts the green CI of the
@@ -91,6 +128,74 @@ takes a tag as its `ref`.
   a message is French.
 
 ### Added
+
+- Blog « Conseils » (`docs/internal/CHANTIER_BLOG.md`, lots 1 to 3, module
+  `blog`, off by default even in full mode — `ModuleSpec.full_default`):
+  - Articles (`blog_posts`, migration `v3a7c9e2b4d6`): section (guide,
+    comparatif, actualite, cas_client), states draft / in review /
+    published, scheduled publication, up to 12 cited products with a
+    translated label, any number of configurations, optional translations
+    (served only with their title, excerpt and body). A published article
+    keeps its title, excerpt and cover.
+  - Public API `GET /blog/posts`, `/blog/posts/{slug}`, `/blog/sitemap`,
+    `/blog/preview/{slug}` (`X-Blog-Preview` token); admin API
+    `/admin/blog/posts` with submit, publish (now or scheduled),
+    return-to-draft with a comment, unpublish and preview token.
+    `GET /packs` accepts `ids`.
+  - Team roles « Rédacteur » (`writer`, edits only their own drafts, never
+    publishes) and « Responsable éditorial » (`editor`), enforced by the
+    server; blog and page images in the media library without delete;
+    landing screen « Conseils ». E-mail notifications in the operator's
+    language (editors on submission, the author on return to draft and on
+    first publication).
+  - Admin « Conseils » screen: filtered list (state, section, author,
+    translation, review date, « needs attention »), full-screen form (texts
+    per language with SEO counters, cited products and configurations,
+    cover, brand, category, date, quote block, date to read again),
+    actions by role and state, preview and « view on the site », guard on
+    unsaved changes; « Unpublish » takes the article offline first, then
+    saves pending edits on the draft.
+  - Storefront `/conseils` (section filter, pagination, pages from the second
+    `noindex`) and `/conseils/<slug>` (cover, text, cited products at the
+    visitor's price, configurations, brand and category links, related
+    articles, « French only » notice); `BlogPosting` JSON-LD, breadcrumb,
+    `og:` article tags; sitemap entries; « Conseils » links in the header,
+    mobile menu and footer while the module is on; draft preview from the
+    admin link (token in the fragment, banner, never indexed).
+  - Quote request from an article (lot 2, context `article`, published
+    article with its quote block on): the cited products are attached, the
+    shop's e-mail, conversation and messaging name the article (in the
+    customer's language for them). Admin « Devis »: « Article » source and
+    filter; admin « Conseils »: number of quote requests per article.
+  - Lot 3: « Nos conseils sur <marque> » on brand pages, « Guides sur ce
+    produit » on product pages, homepage section « Derniers conseils »
+    (`latest_articles`), RSS feed `/conseils/rss.xml` (20 latest, cached,
+    stops as soon as the module is off), daily views per article
+    (`blog_post_view_daily`, migration `w4b8d0f3c5e7`, browser only), daily
+    job `check_blog_posts` (hidden cited products, review date passed, stale
+    translations; Monday alert `blog.maintenance`, shop time zone).
+  - The media library refuses to delete an image used by an article, or by a
+    translated content page (translations used to be skipped).
+- Storefront brand index `/marques`: every validated brand with products on
+  sale, by its logo or its name, with its product count, grouped by initial
+  with a letter bar, server-rendered and in `sitemap.xml`; « Marques » link in
+  the header, the mobile menu and the footer; the brand page's breadcrumb goes
+  through it (`GET /brands/directory`). Catalogue filtered on a brand: a « See
+  the {brand} page » link beside the active filters. Admin « Marques »:
+  reminder of the brands still to validate, with a shortcut to the filter.
+- Brand page quote block: optional title and text per brand, translated
+  (« Page » tab of the brand dialog, `brands.quote_title` / `quote_text`,
+  migration `x5c9e1a4d6f8`); left empty, a generic text is shown.
+- Admin media library: drag and drop of one or several images, a « Choose
+  files » button and Ctrl+V; an image dropped on a form's image slot (product
+  main image and gallery, brand logo and banner, category, configuration,
+  homepage section, article cover) is uploaded and set directly. Type (JPEG,
+  PNG, WebP) and size (8 MB) are checked before the upload.
+- Product page: picking a variant updates the key-spec tiles and the
+  characteristics table (the variant's own values replace the parent's, its
+  extra characteristics are added); `GET
+  /product/{id}/variants/{variant_id}/specs`, and `GET
+  /product/{variant_id}/key-specs` merges a variant with its parent.
 
 - Quote requests from a page, without a cart (brand and quote chantier, lot
   B): `POST /cart/quote-request/direct`, signed in or not (captcha for a
@@ -561,7 +666,7 @@ takes a tag as its `ref`.
 - An e-mail given up after its retries alerts the shop (at most once an
   hour): an expired provider key stopped every e-mail without a sound.
 
-- `docs/internal/CHANTIER_BLOG.md`: plan (nothing delivered) for a « Conseils »
+- `docs/internal/CHANTIER_BLOG.md`: plan (delivered on 01/12/2026) for a « Conseils »
   blog: articles citing products and configurations, writer and editor roles
   with review from the first lot, quote requests from an article, SEO, lots;
   decisions taken on 01/12/2026. The newsletter is recorded in the work plan
@@ -750,6 +855,17 @@ takes a tag as its `ref`.
   (superuser-only), as the base of the future fine-grained roles.
 
 ### Fixed
+
+- Storefront server render answers a real HTTP 404 (it answered 200) for
+  unknown addresses and for a missing or unpublished product, brand page,
+  configuration or article, and for a blog list page past the last one
+  (`?page=` capped at 1000); `markNotFoundIf` in `src/ssr/requestScope.ts`.
+  The router keeps a URL anchor instead of scrolling to the top.
+- Back office: section headings ignored Quasar's spacing helpers, so
+  « Public » in the homepage section dialog was glued to the field above.
+- Media library: the recommended logo format no longer offers SVG, which it
+  refuses; a typed alt text is cleared only once it was sent with an image.
+- Demo seed: `variants_optional` follows the fixture (off by default).
 
 - A homepage selection « products of a brand » follows a merge of its brand
   sheet, and deleting a sheet a selection uses is refused (409
