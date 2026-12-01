@@ -20,6 +20,11 @@ export interface RequestScope {
   locale?: string;
   format?: FormatContext;
   composer?: Composer;
+  /**
+   * The HTTP status of the response, when not 200: set during the render
+   * (see {@link markNotFound}) and sent by `sendRenderedPage`.
+   */
+  status?: number;
 }
 
 export const REQUEST_SCOPE_KEY = Symbol.for('natimai.storefront.requestScope');
@@ -39,4 +44,32 @@ export function requestFormatContext(): FormatContext | undefined {
   if (!scope) return undefined;
   scope.format ??= { locale: 'fr', timeZone: 'Pacific/Tahiti' };
   return scope.format;
+}
+
+/**
+ * The server render of this request answers `status` instead of 200.
+ * Outside a server render (the browser, client navigation) it does nothing:
+ * the page shows the same content either way, only the HTTP answer differs.
+ */
+export function setResponseStatus(status: number): void {
+  const scope = currentRequestScope();
+  if (scope) scope.status = status;
+}
+
+/**
+ * The page asked for does not exist: the server render answers HTTP 404
+ * (with the page's own « not found » content), not a « soft 404 » that
+ * search engines index (work plan §7).
+ */
+export function markNotFound(): void {
+  setResponseStatus(404);
+}
+
+/**
+ * For a page's `preFetch`, after its store loaded the entity: the stores
+ * (product, brand, configuration — and the blog's articles) set their
+ * `error` to `'not_found'` when the API answered 404.
+ */
+export function markNotFoundIf(error: string | null | undefined): void {
+  if (error === 'not_found') markNotFound();
 }

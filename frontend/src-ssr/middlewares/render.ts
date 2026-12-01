@@ -5,6 +5,7 @@ import {
   type SsrRenderRedirectError,
   type SsrRenderRouteNotFoundError,
 } from '#q-app';
+import { sendRenderedPage } from '../../src/ssr/sendRenderedPage';
 
 function isRedirectError(err: unknown): err is SsrRenderRedirectError {
   return (
@@ -39,16 +40,16 @@ export default defineSsrMiddleware(({ app, resolve, render, serve }) => {
     res.setHeader('Content-Type', 'text/html');
 
     try {
-      const html = await requestScopes.run({}, () => render(/* the ssrContext: */ { req, res }));
-      // now let's send the rendered html to the client
-      res.send(html);
+      // The page is sent with the status its render asked for: 404 for the
+      // catch-all route or a missing product / brand / configuration.
+      await sendRenderedPage(requestScopes, render, { req, res }, res);
     } catch (err) {
       // oops, we had an error while rendering the page
 
       if (isRouteNotFoundError(err)) {
-        // hmm, Vue Router could not find the requested route
-        // Should reach here only if no "catch-all" route
-        // is defined in /src/routes
+        // Vue Router could not find the requested route. Not reached: the
+        // catch-all route renders ErrorNotFound.vue, which asks for the 404
+        // itself (markNotFound).
         res.status(404).send('404 | Page Not Found');
         return;
       }

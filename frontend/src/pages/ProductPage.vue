@@ -606,11 +606,14 @@ export default defineComponent({
     if (!import.meta.env.QUASAR_SERVER) return;
     const id = currentRoute.params['id'];
     if (typeof id !== 'string') return;
-    const [{ useProductDetailStore }, { currentRequestScope }] = await Promise.all([
+    const [{ useProductDetailStore }, { currentRequestScope, markNotFoundIf }] = await Promise.all([
       import('@/stores/productDetail'),
       import('@/ssr/requestScope'),
     ]);
-    await useProductDetailStore(store).load(id, currentRequestScope()?.locale ?? 'fr');
+    const page = useProductDetailStore(store);
+    await page.load(id, currentRequestScope()?.locale ?? 'fr');
+    // Missing (or no longer published): the server answers 404, not 200.
+    markNotFoundIf(page.error);
   },
 });
 </script>
