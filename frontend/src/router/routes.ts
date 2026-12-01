@@ -26,6 +26,17 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/pages/PackPage.vue'),
       },
       {
+        // Blog « Conseils » (module blog): the list (?type=, ?page=) and the articles.
+        path: 'conseils',
+        name: 'blog',
+        component: () => import('@/pages/BlogIndexPage.vue'),
+      },
+      {
+        path: 'conseils/:slug',
+        name: 'blog-post',
+        component: () => import('@/pages/BlogPostPage.vue'),
+      },
+      {
         path: 'produit/:id/:slug?',
         name: 'product-detail',
         component: () => import('@/pages/ProductPage.vue'),

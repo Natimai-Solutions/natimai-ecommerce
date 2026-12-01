@@ -34,6 +34,15 @@
           >
             {{ $t('layout.catalogue') }}
           </router-link>
+          <router-link
+            v-if="blogOn"
+            :to="{ name: 'blog' }"
+            class="app-header__link"
+            :aria-current="isBlogRoute ? 'page' : undefined"
+            data-testid="nav-blog"
+          >
+            {{ $t('layout.blog') }}
+          </router-link>
         </nav>
 
         <form class="gt-sm app-header__search" role="search" @submit.prevent="submitSearch">
@@ -230,6 +239,14 @@
         <router-link :to="{ name: 'catalogue' }" class="app-menu__link" @click="drawerOpen = false">
           {{ $t('layout.catalogue') }}
         </router-link>
+        <router-link
+          v-if="blogOn"
+          :to="{ name: 'blog' }"
+          class="app-menu__link"
+          @click="drawerOpen = false"
+        >
+          {{ $t('layout.blog') }}
+        </router-link>
         <router-link :to="{ name: 'cart' }" class="app-menu__link" @click="drawerOpen = false">
           {{ $t('layout.cart') }}
           <span v-if="cartCount > 0" class="font-mono text-subtle">{{ cartCount }}</span>
@@ -306,6 +323,7 @@
         <span>{{ $t('layout.rights', { year: currentYear, name: ownerName }) }}</span>
         <nav class="app-footer__links" :aria-label="$t('layout.legal_nav')">
           <router-link :to="{ name: 'how-it-works' }">{{ $t('layout.how_it_works') }}</router-link>
+          <router-link v-if="blogOn" :to="{ name: 'blog' }">{{ $t('layout.blog') }}</router-link>
           <router-link v-if="messagingOn" :to="{ name: 'contact' }">{{
             $t('layout.contact')
           }}</router-link>
@@ -353,6 +371,9 @@ const currentYear = new Date().getFullYear();
 const shop = useShopModulesStore();
 const messaging = useMessagingStore();
 const messagingOn = computed(() => shop.isOn('messaging'));
+/** « Conseils » (blog module, off by default): in the header, the menu and the footer. */
+const blogOn = computed(() => shop.isOn('blog'));
+const isBlogRoute = computed(() => route.name === 'blog' || route.name === 'blog-post');
 /** « Write to us »: the customer's messages; a visitor the contact page.
  *  Switched after mount: the server render is anonymous, and a link changed
  *  during hydration keeps its server `href` in production. */
