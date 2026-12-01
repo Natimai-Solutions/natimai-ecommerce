@@ -903,17 +903,24 @@
             </div>
           </section>
 
-          <!-- 10. Variantes -->
+          <!-- 10. Variantes (a variant has none of its own) -->
           <section
-            v-if="isEdit && product && !product.parent_product_id"
+            v-if="!product?.parent_product_id"
             class="product-form__section"
             data-testid="product-section-variants"
           >
             <ProductVariantsPanel
+              v-if="isEdit && product"
               :product-id="product.id"
               :parent-price="form.pricing_mode === 'fixed' ? form.base_price : null"
               @changed="emit('saved')"
             />
+            <template v-else>
+              <h3 class="admin-subtitle q-mb-none">{{ $t('variants.title') }}</h3>
+              <p class="admin-hint q-mb-none" data-testid="product-variants-after-create">
+                {{ $t('product_form.variants_after_create') }}
+              </p>
+            </template>
             <div class="product-form__inline q-mt-sm">
               <q-toggle
                 v-model="form.variants_optional"

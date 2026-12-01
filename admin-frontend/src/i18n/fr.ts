@@ -2512,6 +2512,8 @@ const fr = {
       "Produit synchronisé depuis un fournisseur. Les champs que vous modifiez ici seront verrouillés : ni la synchronisation ni l'enrichissement Icecat ne les réécriront.",
     variant_hint: '— les options se modifient depuis la fiche parente.',
     variant_of: "Variante d'un autre article",
+    variants_after_create:
+      "Les variantes (taille, couleur, processeur…) s'ajoutent une fois l'article créé, depuis sa fiche.",
     variants_optional: 'Le produit de base reste commandable tel quel',
     variants_optional_hint:
       "Coché : les variantes sont des options en plus du produit de base (ex. processeur i7 : + 3 000), qui garde son prix et son stock propres ; la vitrine propose « Standard » et les options. Décoché : la fiche parente n'est qu'une entrée boutique, le client doit choisir une variante.",

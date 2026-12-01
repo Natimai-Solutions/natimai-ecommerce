@@ -2492,6 +2492,8 @@ const en: MessageSchema = {
       'Product synced from a supplier. The fields you change here will be locked: neither the sync nor Icecat enrichment will overwrite them.',
     variant_hint: '— options are edited from the parent page.',
     variant_of: 'Variant of another item',
+    variants_after_create:
+      'Variants (size, colour, processor…) are added once the item is created, from its page.',
     variants_optional: 'The base product stays orderable as is',
     variants_optional_hint:
       'On: the variants are options over the base product (e.g. i7 processor: + 3 000), which keeps its own price and stock; the storefront offers “Standard” and the options. Off: the parent page is only a shop entry, the customer must pick a variant.',
