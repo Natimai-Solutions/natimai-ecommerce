@@ -13,6 +13,8 @@ from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel
+from sqlalchemy import distinct, exists, func
+from sqlalchemy.orm import aliased
 from sqlmodel import col, or_, select
 
 from app.api.deps import CurrentSuperUser, SessionDep
@@ -63,6 +65,26 @@ def _is_zero(value: object) -> bool:
         return Decimal(str(value or 0)) == 0
     except InvalidOperation:
         return True
+
+
+#: Prefix of a legal value never typed (``frontend/src/config/legalEntity.ts``).
+_LEGAL_PLACEHOLDER = "[À COMPLÉTER"
+
+
+def _filled(value: object) -> str:
+    text = str(value or "").strip()
+    return "" if text.startswith(_LEGAL_PLACEHOLDER) else text
+
+
+def _usable_email(value: object) -> bool:
+    """The storefront writes a mailto: link to it (``utils/shopContact.ts``)."""
+    return bool(_filled(value))
+
+
+def _usable_phone(value: object) -> bool:
+    """The storefront dials its digits only: a text without any (« n/a »,
+    « à venir ») gives no tel: link (``utils/shopContact.ts``)."""
+    return any(char in "0123456789" for char in _filled(value))
 
 
 @router.get("", response_model=SetupChecklist)
@@ -218,19 +240,35 @@ async def get_setup_checklist(
     contact_channel = (
         modules.get("quotes", False)
         or modules.get("messaging", False)
-        or bool(identity.get("legal_contact_email", "").strip())
-        or bool(identity.get("legal_contact_phone", "").strip())
+        or _usable_email(identity.get("legal_contact_email"))
+        or _usable_phone(identity.get("legal_contact_phone"))
     )
     unreachable = 0
     if not contact_channel:
-        # Storefront entries: a parent counts once, not per variant.
-        unreachable = await _count(
-            session,
-            Product,
-            *catalogue,
+        # Storefront entries: a parent counts once, whether it is on quote
+        # itself or only one of its variants is (the page of that variant
+        # offers « Contact us » too).
+        entry = func.coalesce(col(Product.parent_product_id), col(Product.id))
+        listed_parent = aliased(Product, name="listed_parent")
+        parent_listed = or_(
             col(Product.parent_product_id).is_(None),
-            quote_condition(),
-        ) + await _count(session, Pack, col(Pack.is_published).is_(True))
+            exists().where(
+                col(listed_parent.id) == col(Product.parent_product_id),
+                col(listed_parent.is_active).is_(True),
+                col(listed_parent.is_admin_active).is_(True),
+                col(listed_parent.is_draft).is_(False),
+            ),
+        )
+        on_quote_entries = (
+            await session.exec(
+                select(func.count(distinct(entry))).where(
+                    *catalogue, parent_listed, quote_condition()
+                )
+            )
+        ).one()
+        unreachable = int(on_quote_entries) + await _count(
+            session, Pack, col(Pack.is_published).is_(True)
+        )
     items.append(
         SetupChecklistItem(
             key="quote_contact",

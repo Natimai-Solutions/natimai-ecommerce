@@ -241,6 +241,45 @@ async def test_articles_on_quote_need_a_way_to_reach_the_shop(
     await db_session.commit()
     assert await status() == ("todo", 2)
 
+    # A direct parent with one variant on quote: the storefront shows that
+    # variant « Contact us » on the parent's page — one more entry, counted
+    # once for the parent.
+    mixed = Product(
+        name="Station",
+        description="",
+        base_price=Decimal("0"),
+        pricing_mode=PricingMode.FIXED,
+        is_supplier_managed=False,
+        has_variants=True,
+    )
+    db_session.add(mixed)
+    await db_session.flush()
+    for label, mode in (
+        ("i5", SaleMode.DIRECT),
+        ("i7", SaleMode.QUOTE),
+        ("i9", SaleMode.QUOTE),
+    ):
+        db_session.add(
+            Product(
+                name=f"Station — {label}",
+                description="",
+                base_price=Decimal("50000"),
+                pricing_mode=PricingMode.FIXED,
+                is_supplier_managed=False,
+                parent_product_id=mixed.id,
+                sale_mode=mode,
+            )
+        )
+    await db_session.commit()
+    assert await status() == ("todo", 3)
+
+    # A value the storefront cannot use is no channel: a placeholder, or a
+    # phone without a digit to dial.
+    identity["legal_contact_phone"] = "à venir"
+    identity["legal_contact_email"] = "[À COMPLÉTER : email de contact]"
+    assert await status() == ("todo", 3)
+    del identity["legal_contact_email"]
+
     # Any channel settles it: a phone, an e-mail, or a module back on.
     identity["legal_contact_phone"] = "40 50 60 70"
     assert await status() == ("done", 0)

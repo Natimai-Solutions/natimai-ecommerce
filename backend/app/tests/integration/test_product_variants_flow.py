@@ -273,6 +273,32 @@ async def test_a_variant_supplement_follows_the_parent_price(
         "i5": (Decimal("32000.00"), Decimal("32000.00")),
         "i7": (Decimal("42000.00"), Decimal("42000.00")),
     }
+    # Its « à partir de » follows the variants' new prices, on the storefront
+    # too — up and down.
+    db_session.expire_all()
+    parent_row = await db_session.get(Product, parent_id)
+    assert parent_row is not None
+    assert parent_row.base_price == Decimal("32000.00")
+    assert parent_row.sale_price_cached == Decimal("32000.00")
+    await admin_update_product(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=parent_id,
+        payload=ProductUpdate(base_price=Decimal("25000")),
+    )
+    db_session.expire_all()
+    parent_row = await db_session.get(Product, parent_id)
+    assert parent_row is not None
+    assert parent_row.sale_price_cached == Decimal("25000.00")
+    read = await crud_product.read(db_session, id=parent_id)
+    [public] = await publish_with_availability(db_session, [read], customer=None)
+    assert Decimal(public.base_price) == Decimal("25000.00")
+    await admin_update_product(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=parent_id,
+        payload=ProductUpdate(base_price=Decimal("32000")),
+    )
 
     # Changing the supplement re-derives the price; dropping it frees the price.
     changed = await admin_update_product(

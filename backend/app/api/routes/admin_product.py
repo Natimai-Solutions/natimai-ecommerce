@@ -812,6 +812,9 @@ async def admin_update_product(
     if updated.has_variants and "base_price" in changed:
         # The parent's price moved: the supplements follow (R9 / T6).
         await apply_price_extras(session, updated)
+        # Its « à partir de » is the roll-up of the variants at their new
+        # prices: the roll-up run by the update saw the old ones.
+        await refresh_parent_from_variants(session, updated)
         await session.commit()
         await session.refresh(updated)
     if "is_service" in changed and updated.has_variants:

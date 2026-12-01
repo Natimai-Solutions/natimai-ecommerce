@@ -83,6 +83,7 @@ from app.features.product.services.variants import (
     option_axes,
     public_from_price,
     rolls_up_variants,
+    variant_conditions,
 )
 from app.features.shipping.models.route import ShippingRoute
 from app.features.shipping.services.import_routes import default_import_route
@@ -154,6 +155,21 @@ def _mode_price(
         carbon_footprint_kg_co2e=mode.carbon_footprint_kg_co2e,
         regular_price=quote.regular if quote.promotion is not None else None,
     )
+
+
+async def _variants_carry_supplements(
+    session: SessionDep, parent_id: uuid.UUID
+) -> bool:
+    """One of the parent's active variants is priced by a supplement."""
+    found = await session.exec(
+        select(col(Product.id))
+        .where(
+            *variant_conditions(parent_id),
+            col(Product.price_extra).is_not(None),
+        )
+        .limit(1)
+    )
+    return found.first() is not None
 
 
 @router.get("/{product_id}/shipping-modes", response_model=ProductShippingModesResponse)
@@ -262,21 +278,29 @@ async def get_product_shipping_modes(
 
     lead_days = await _supplier_lead_days(session, product)
     modes = [_mode_price(m, product, group_pricing, lead_days) for m in mode_prices]
-    if not is_admin and rolls_up_variants(product):
-        # A parent is never sold: every mode shows its « à partir de » (the
-        # cheapest variant whose price is shown), never a price computed on
-        # its own row — with supplements, that row holds the reference a
-        # variant hidden with a supplement of 0 shares.
+    if (
+        not is_admin
+        and rolls_up_variants(product)
+        and await _variants_carry_supplements(session, product.id)
+    ):
+        # With supplements (R9 / T6), the parent's own row holds the
+        # reference they add to — the very price of a variant hidden with a
+        # supplement of 0: every mode shows the « à partir de » (the cheapest
+        # variant whose price is shown) instead. Without supplements its row
+        # is the cheapest variant's, priced per mode as before.
         from_price = public_from_price(product)
         for priced in modes:
-            priced.sale_price = (
-                group_pricing.price(
-                    product.id, from_price, category_id=product.category_id
-                )
-                if from_price > 0
-                else Decimal("0")
+            if from_price <= 0:
+                priced.sale_price = Decimal("0")
+                priced.regular_price = None
+                continue
+            quote = group_pricing.quote(
+                product.id, from_price, category_id=product.category_id
             )
-            priced.regular_price = None
+            priced.sale_price = quote.price
+            priced.regular_price = (
+                quote.regular if quote.promotion is not None else None
+            )
     if not is_admin:
         rule = (await effective_rules(session, [product]))[product.id]
         if hides_price(rule):

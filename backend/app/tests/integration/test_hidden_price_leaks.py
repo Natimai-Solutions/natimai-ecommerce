@@ -637,3 +637,125 @@ async def test_a_parent_with_supplements_and_no_shown_price_is_on_quote(
     read = await crud_product.read(db_session, id=parent_id)
     [public] = await publish_with_availability(db_session, [read], customer=None)
     assert Decimal(public.base_price) == Decimal("0")
+
+
+async def _two_modes(session: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two import modes, the parent's own row priced per mode (express
+    1 000 above standard), as ``calculate_price_by_mode`` does."""
+    origin = Place(name="Hub", type="warehouse", is_warehouse=True, country="FR")
+    papeete = Place(name="Papeete", type="warehouse", is_warehouse=True, country="PF")
+    session.add_all([origin, papeete])
+    await session.flush()
+    for level, priority in (("standard", 1), ("express", 2)):
+        session.add(
+            ShippingRoute(
+                from_place_id=origin.id,
+                to_place_id=papeete.id,
+                name=f"Import {level}",
+                mode="air",
+                service_level=level,
+                customer_label=level,
+                is_default_import=priority == 1,
+                priority=priority,
+                price_per_kg=Decimal("0"),
+                eta_days=priority * 5,
+            )
+        )
+    await session.flush()
+
+    async def own_row_modes(_session: Any, product: Any, routes: Any, **_: Any) -> Any:
+        return [
+            ShippingModePrice(
+                route_id=str(route.id),
+                service_level=route.service_level,
+                customer_label=route.customer_label,
+                freight=Decimal("0"),
+                sale_price=Decimal(product.base_price)
+                + (Decimal("1000") if route.service_level == "express" else 0),
+                eta_days=route.eta_days,
+                carbon_footprint_kg_co2e=None,
+            )
+            for route in routes
+        ]
+
+    monkeypatch.setattr(
+        "app.api.routes.product_catalog.calculate_price_by_mode", own_row_modes
+    )
+
+
+async def test_a_parent_without_supplements_keeps_its_price_per_mode(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Variants priced on their own: the parent's row is the cheapest
+    variant's, it hides nothing — each mode keeps its own price."""
+    await _two_modes(db_session, monkeypatch)
+    parent = _product(f"Écran {WORD}", "0", has_variants=True)
+    db_session.add(parent)
+    await db_session.flush()
+    small = _product(f"Écran {WORD} — 24", "30000", parent_product_id=parent.id)
+    large = _product(f"Écran {WORD} — 27", "50000", parent_product_id=parent.id)
+    db_session.add_all([small, large])
+    await db_session.flush()
+    parent_id = parent.id
+    small.sale_price_cached = Decimal("30000")
+    large.sale_price_cached = Decimal("50000")
+    await db_session.commit()
+    await _rolled_up_parent(db_session, parent_id)
+
+    modes = await get_product_shipping_modes(parent_id, db_session, current_user=None)
+    assert {m.service_level: m.sale_price for m in modes.shipping_modes} == {
+        "standard": Decimal("30000"),
+        "express": Decimal("31000"),
+    }
+
+
+async def test_a_parent_with_supplements_keeps_its_promotion_in_every_mode(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With supplements every mode shows the « à partir de »: a promotion on
+    the parent still strikes the regular price through, as on its page."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.features.discount.models import Discount, DiscountTarget, DiscountType
+
+    await _two_modes(db_session, monkeypatch)
+    parent = _product(f"Poste {WORD}", "100000", has_variants=True)
+    db_session.add(parent)
+    await db_session.flush()
+    base = _product(
+        f"Poste {WORD} — i5",
+        "100000",
+        parent_product_id=parent.id,
+        price_extra=Decimal("0"),
+    )
+    upgraded = _product(
+        f"Poste {WORD} — i7",
+        "120000",
+        parent_product_id=parent.id,
+        price_extra=Decimal("20000"),
+    )
+    db_session.add_all([base, upgraded])
+    await db_session.flush()
+    parent_id = parent.id
+    base.sale_price_cached = Decimal("100000")
+    upgraded.sale_price_cached = Decimal("120000")
+    now = datetime.now(UTC)
+    db_session.add(
+        Discount(
+            discount_type=DiscountType.PROMOTION,
+            name="Rentrée −10 %",
+            target=DiscountTarget.PRODUCT,
+            product_id=parent_id,
+            percentage=Decimal("10"),
+            start_date=now - timedelta(days=1),
+            end_date=now + timedelta(days=7),
+        )
+    )
+    await db_session.commit()
+    await _rolled_up_parent(db_session, parent_id)
+
+    modes = await get_product_shipping_modes(parent_id, db_session, current_user=None)
+    assert [(m.sale_price, m.regular_price) for m in modes.shipping_modes] == [
+        (Decimal("90000"), Decimal("100000")),
+        (Decimal("90000"), Decimal("100000")),
+    ]
