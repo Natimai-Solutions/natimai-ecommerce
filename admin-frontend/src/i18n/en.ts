@@ -3261,6 +3261,19 @@ const en: MessageSchema = {
     st_stale: 'to review',
     stale_hint: 'The reference text changed since this translation: review it.',
   },
+  storefront_link: {
+    address: 'Storefront address: {url}',
+    address_hint:
+      "It comes from the API's FRONTEND_HOST setting (.env file), which the e-mail links use too.",
+    issue_invalid:
+      'This is not a web address: fix FRONTEND_HOST in the API .env, then restart the API.',
+    issue_same_origin:
+      'This is the back office address, not the storefront: fix FRONTEND_HOST in the API .env, then restart the API.',
+    issue_localhost:
+      'This is a local address while the back office is not: only the server itself could open it, and the e-mail links are wrong too. Set FRONTEND_HOST in the API .env to the public storefront address, then restart the API.',
+    issue_other_domain:
+      "This address is not on the back office's domain: check FRONTEND_HOST in the API .env.",
+  },
 };
 
 export default en;

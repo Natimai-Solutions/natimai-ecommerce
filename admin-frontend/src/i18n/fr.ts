@@ -3288,6 +3288,19 @@ const fr = {
     st_stale: 'à relire',
     stale_hint: 'Le texte de référence a changé depuis cette traduction : à relire.',
   },
+  storefront_link: {
+    address: 'Adresse de la vitrine : {url}',
+    address_hint:
+      "Elle vient du réglage FRONTEND_HOST de l'API (fichier .env), qui sert aussi aux liens des e-mails.",
+    issue_invalid:
+      "Cette adresse n'est pas une adresse web : corrigez FRONTEND_HOST dans le .env de l'API puis redémarrez-la.",
+    issue_same_origin:
+      "Cette adresse est celle de l'administration, pas de la vitrine : corrigez FRONTEND_HOST dans le .env de l'API puis redémarrez-la.",
+    issue_localhost:
+      "Cette adresse est locale alors que l'administration ne l'est pas : seul l'ordinateur du serveur pourrait l'ouvrir, et les liens des e-mails sont faux aussi. Corrigez FRONTEND_HOST dans le .env de l'API (l'adresse publique de la vitrine) puis redémarrez-la.",
+    issue_other_domain:
+      "Cette adresse n'est pas sur le domaine de l'administration : vérifiez FRONTEND_HOST dans le .env de l'API.",
+  },
 };
 
 export type MessageSchema = typeof fr;

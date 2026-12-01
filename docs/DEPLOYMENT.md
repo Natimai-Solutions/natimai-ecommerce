@@ -66,7 +66,7 @@ random fallback still applies, with a warning.
 |----------|---------|-------------|
 | `PROJECT_NAME` | `FastAPI Ecommerce` | Used as default email "from" name |
 | `SHOP_NAME` | `Natimai` | Storefront brand name |
-| `FRONTEND_HOST` | `http://localhost:5173` | Public storefront URL (CORS + email links) |
+| `FRONTEND_HOST` | `http://localhost:3000` | Public storefront URL, no trailing slash: a CORS origin and the base of every link the API builds towards the storefront (e-mails, payment returns, quote links, the homepage and article previews opened from the back office). The default is the compose storefront; the Quasar dev server is on `http://localhost:9000` (`docker-compose.frontend-dev.yml` sets it). In production: `https://<DOMAIN>`. A local address outside `local` is warned at start; the back office shows the address in its homepage preview dialog and warns when it cannot be right from where the back office runs (a local address, the back office itself, another domain than `admin.<domain>`'s). |
 | `OUTBOUND_WEBHOOK_ALLOWED_HOSTS` | Make, Zapier, Slack, IFTTT, Discord | Hosts the outbound webhook of the departure reminders may reach (exact names, comma-separated); any other is refused, on top of the public-address check. |
 | `ADMIN_FRONTEND_HOST` | — | Public back-office URL (`https://admin.<DOMAIN>`). An administrator signs in, and their session is refreshed, from this origin only, so a script injected in the storefront cannot obtain it. Empty = `https://admin.<DOMAIN>` outside `local` (no check in `local`, or without `DOMAIN`: warned). Set it when the back office is served elsewhere. |
 | `BACKEND_CORS_ORIGINS` | `[]` | Extra CORS origins (comma list or JSON array) |

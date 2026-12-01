@@ -226,6 +226,7 @@
                 dialogError
               }}</AppNotice>
               <AppNotice v-if="dialogNotice" tone="success" dense>{{ dialogNotice }}</AppNotice>
+              <StorefrontAddress v-if="linkedStorefront" :url="linkedStorefront" warn-only />
               <AppNotice v-if="readonlyReason" tone="info" dense data-testid="blog-readonly">
                 {{ readonlyReason }}
               </AppNotice>
@@ -787,6 +788,7 @@ import PageHeader from '@/components/PageHeader.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
+import StorefrontAddress from '@/components/StorefrontAddress.vue';
 import {
   cloneTranslations,
   useContentTranslations,
@@ -1062,6 +1064,9 @@ const coverUrl = ref<string | null>(null);
 const pickerOpen = ref(false);
 const dialogError = ref<string | null>(null);
 const dialogNotice = ref<string | null>(null);
+/** The storefront the last preview / view link went to (FRONTEND_HOST):
+ *  warned about when it cannot be right from here. */
+const linkedStorefront = ref<string | null>(null);
 const busy = ref<BlogAction | null>(null);
 const formRef = ref<QForm | null>(null);
 
@@ -1164,6 +1169,7 @@ function openCreate() {
   content.reset();
   dialogError.value = null;
   dialogNotice.value = null;
+  linkedStorefront.value = null;
   dialog.value = true;
   void loadReferences();
 }
@@ -1171,6 +1177,7 @@ function openCreate() {
 async function openEdit(id: string) {
   dialogError.value = null;
   dialogNotice.value = null;
+  linkedStorefront.value = null;
   opening.value = true;
   fill(null);
   content.reset();
@@ -1393,6 +1400,7 @@ async function run(action: BlogAction) {
   if (!offered) return;
   dialogError.value = null;
   dialogNotice.value = null;
+  linkedStorefront.value = null;
   if (action === 'save' || action === 'submit' || action === 'publish') {
     if (formRef.value && !(await formRef.value.validate())) {
       // The source language holds the required title.
@@ -1491,6 +1499,7 @@ async function run(action: BlogAction) {
       const saved = action === 'preview' ? await persist() : current.value;
       if (saved) {
         const link = await createBlogPreviewLink(saved.id);
+        linkedStorefront.value = link.storefront_url;
         sendTab(tab, action === 'preview' ? blogPreviewUrl(link) : blogPublicUrl(link));
       } else {
         tab?.close();
@@ -1521,6 +1530,7 @@ async function confirmReturn() {
   busy.value = 'return';
   dialogError.value = null;
   dialogNotice.value = null;
+  linkedStorefront.value = null;
   try {
     const saved = await persist();
     if (saved) {

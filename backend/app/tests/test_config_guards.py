@@ -334,3 +334,39 @@ def test_the_admin_origin_defaults_to_the_admin_subdomain() -> None:
         **_VALID_BASE_SETTINGS,
     )
     assert not local.ADMIN_FRONTEND_HOST
+
+
+def test_the_storefront_default_is_the_compose_storefront() -> None:
+    """The default pointed to port 5173, where nothing runs: the admin
+    previews opened a dead tab (the compose storefront is on 3000)."""
+    assert Settings.model_fields["FRONTEND_HOST"].default == "http://localhost:3000"
+
+
+def test_a_local_storefront_address_is_warned_outside_local() -> None:
+    """Outside local, a localhost FRONTEND_HOST makes every e-mail link and
+    admin preview dead: warned at start."""
+    with pytest.warns(UserWarning, match="FRONTEND_HOST is a local address"):
+        Settings(
+            ENVIRONMENT="staging",
+            CLAMAV_ENABLED=True,
+            DOMAIN="shop.example",
+            FRONTEND_HOST="http://localhost:3000",
+            **_VALID_BASE_SETTINGS,
+        )
+
+
+def test_a_public_storefront_address_is_not_warned() -> None:
+    import warnings
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        Settings(
+            ENVIRONMENT="staging",
+            CLAMAV_ENABLED=True,
+            DOMAIN="shop.example",
+            FRONTEND_HOST="https://shop.example",
+            REDIS_PASSWORD="unit-test-redis",
+            **_VALID_BASE_SETTINGS,
+        )
+        Settings(ENVIRONMENT="local", CLAMAV_ENABLED=True, **_VALID_BASE_SETTINGS)
+    assert not [w for w in caught if "FRONTEND_HOST" in str(w.message)]

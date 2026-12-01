@@ -6,6 +6,7 @@
       </q-card-section>
       <q-card-section class="q-gutter-sm">
         <p class="admin-hint q-ma-none">{{ $t('homepage.preview_hint') }}</p>
+        <StorefrontAddress v-if="storefrontUrl" :url="storefrontUrl" />
         <AppNotice v-if="error" tone="error" dense>{{ error }}</AppNotice>
         <q-input
           v-model="at"
@@ -56,13 +57,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppNotice from '@app/ui/AppNotice.vue';
 import { fromShopDateTimeInput } from '@app/utils';
 
 import { extractApiError } from '@/api/errors';
 import { createPreviewLink, previewUrl } from '@/api/homepage';
+import StorefrontAddress from '@/components/StorefrontAddress.vue';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -77,6 +79,23 @@ const groupId = ref<string | null>(null);
 const opening = ref(false);
 const error = ref<string | null>(null);
 const groupOptions = computed(() => props.groups.map((g) => ({ label: g.label, value: g.id })));
+/** Where the preview will open (FRONTEND_HOST), shown before opening it: a
+ *  wrong value is otherwise only seen as a tab that does not load. */
+const storefrontUrl = ref<string | null>(null);
+
+watch(
+  () => props.modelValue,
+  async (shown) => {
+    if (!shown) return;
+    error.value = null;
+    try {
+      storefrontUrl.value = (await createPreviewLink()).storefront_url;
+    } catch (err) {
+      error.value = extractApiError(err) ?? t('common.load_failed');
+    }
+  },
+  { immediate: true },
+);
 
 async function open() {
   error.value = null;
@@ -85,7 +104,9 @@ async function open() {
   const tab = window.open('', '_blank');
   opening.value = true;
   try {
+    // A fresh token: the one fetched on opening may be near its 15 minutes.
     const link = await createPreviewLink();
+    storefrontUrl.value = link.storefront_url;
     const url = previewUrl(link, {
       at: fromShopDateTimeInput(at.value),
       customer: audience.value === 'customer',
