@@ -26,7 +26,7 @@ from sqlalchemy import func, update
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.features.product.models.brand import Brand, BrandAlias
+from app.features.product.models.brand import Brand, BrandAlias, BrandHighlight
 from app.features.product.models.product import Product
 
 #: Company forms that do not tell brands apart.
@@ -284,6 +284,12 @@ async def merge_brands(session: AsyncSession, source: Brand, target: Brand) -> i
     # the selections « products of a brand » follow it too.
     await _move_homepage_tiles(session, source.id, target.id)
     await _move_homepage_selections(session, source.id, target.id)
+    # The brand page's content (lot A) and configurations (lot D1): deleting
+    # the source would otherwise drop its selection (ON DELETE CASCADE) and
+    # detach its packs (ON DELETE SET NULL).
+    await _move_highlights(session, source.id, target.id)
+    await _move_packs(session, source.id, target.id)
+    _keep_page_content(source, target)
     key = brand_key(source.name)
     source_name = source.name
     await session.delete(source)
@@ -295,6 +301,67 @@ async def merge_brands(session: AsyncSession, source: Brand, target: Brand) -> i
         if taken is None:
             session.add(BrandAlias(brand_id=target.id, alias=source_name, key=key))
     return moved
+
+
+#: The most models a brand page's selection holds (the admin's limit).
+HIGHLIGHT_MAX = 24
+
+
+async def _move_highlights(
+    session: AsyncSession, source_id: uuid.UUID, target_id: uuid.UUID
+) -> None:
+    """The source's « Notre sélection » joins the target's, after its own
+    models; a product the target already recommends keeps the target's line.
+    The selection stays within what the admin can save (``HIGHLIGHT_MAX``)."""
+    rows = list(
+        (
+            await session.exec(
+                select(BrandHighlight)
+                .where(col(BrandHighlight.brand_id).in_([source_id, target_id]))
+                .order_by(col(BrandHighlight.position))
+            )
+        ).all()
+    )
+    kept = [r for r in rows if r.brand_id == target_id]
+    taken = {r.product_id for r in kept}
+    position = max((r.position for r in kept), default=-1) + 1
+    for row in (r for r in rows if r.brand_id == source_id):
+        if row.product_id in taken or len(taken) >= HIGHLIGHT_MAX:
+            await session.delete(row)
+            continue
+        taken.add(row.product_id)
+        row.brand_id = target_id
+        row.position = position
+        position += 1
+        session.add(row)
+    # The source's rows must be gone or moved before the source is deleted.
+    await session.flush()
+
+
+async def _move_packs(
+    session: AsyncSession, source_id: uuid.UUID, target_id: uuid.UUID
+) -> None:
+    """The source's configurations show on the target's page."""
+    from app.features.product.models.pack import Pack
+
+    await session.execute(
+        update(Pack).where(col(Pack.brand_id) == source_id).values(brand_id=target_id)
+    )
+
+
+def _keep_page_content(source: Brand, target: Brand) -> None:
+    """The source's long text and banner fill the target's when it has none
+    (never replacing what the target already says)."""
+    if not (target.long_description or "").strip() and source.long_description:
+        target.long_description = source.long_description
+        translations = {k: dict(v) for k, v in (target.translations or {}).items()}
+        for lang, texts in (source.translations or {}).items():
+            text = (texts or {}).get("long_description")
+            if text and not translations.get(lang, {}).get("long_description"):
+                translations.setdefault(lang, {})["long_description"] = text
+        target.translations = translations
+    if target.hero_media_id is None and source.hero_media_id is not None:
+        target.hero_media_id = source.hero_media_id
 
 
 async def homepage_selections_of(

@@ -37,6 +37,7 @@
   "brand.exists": "Une marque porte déjà ce nom.",
   "brand.highlight_duplicate": "Un produit figure deux fois dans la sélection.",
   "brand.highlight_product_not_found": "Un produit de la sélection n'existe plus.",
+  "brand.highlight_product_unavailable": "Un produit ajouté à la sélection n'est pas en vente.",
   "brand.in_use": "Cette marque sert à une sélection de l'accueil : {titles}.",
   "brand.media_not_found": "Image introuvable.",
   "brand.merge_self": "Une marque ne peut pas être fusionnée avec elle-même.",

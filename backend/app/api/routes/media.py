@@ -209,6 +209,8 @@ async def media_usages(session: SessionDep, asset_id: uuid.UUID) -> list[str]:
                     col(Brand.media_id) == asset_id,
                     col(Brand.hero_media_id) == asset_id,
                     col(Brand.long_description).like(pattern),
+                    # The long text in the other languages (lot A).
+                    cast(col(Brand.translations), Text).like(pattern),
                 )
             )
         )

@@ -6,10 +6,23 @@ export type AdminBrandList = components['schemas']['AdminBrandList'];
 export type BrandWrite = components['schemas']['BrandWrite'];
 export type AdminBrandHighlight = components['schemas']['AdminBrandHighlight'];
 export type BrandHighlightWrite = components['schemas']['BrandHighlightWrite'];
+export type BrandHighlightCandidate = components['schemas']['BrandHighlightCandidate'];
 
 /** « Notre sélection » of a brand page, in its order (lot A). */
 export async function getBrandHighlights(id: string): Promise<AdminBrandHighlight[]> {
   const { data } = await api.get<AdminBrandHighlight[]>(`/admin/brands/${id}/highlights`);
+  return data;
+}
+
+/** Products on sale that can join the selection, the brand's own first. */
+export async function searchHighlightCandidates(
+  id: string,
+  search: string,
+): Promise<BrandHighlightCandidate[]> {
+  const { data } = await api.get<BrandHighlightCandidate[]>(
+    `/admin/brands/${id}/highlight-candidates`,
+    { params: { search } },
+  );
   return data;
 }
 

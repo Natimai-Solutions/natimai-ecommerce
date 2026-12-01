@@ -15,7 +15,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_
+from sqlalchemy import case, func, or_
 from sqlmodel import col, select
 
 from app.api.deps import CurrentSuperUser, CurrentUserOptional, SessionDep
@@ -88,6 +88,21 @@ class AdminBrandHighlight(BaseModel):
     label: str | None = None
     pitch: str | None = None
     translations: dict[str, dict[str, Any]] = {}
+    #: The product's brand (sheet name, else the supplier's manufacturer).
+    brand_name: str | None = None
+    #: The product is of another brand than the page's.
+    other_brand: bool = False
+
+
+class BrandHighlightCandidate(BaseModel):
+    """A product the admin may add to « Notre sélection »: on sale (active,
+    not archived), the page's brand first, another brand tagged."""
+
+    product_id: uuid.UUID
+    product_name: str
+    supplier_sku: str | None = None
+    brand_name: str | None = None
+    other_brand: bool = False
 
 
 class BrandHighlightWrite(BaseModel):
@@ -672,6 +687,38 @@ async def admin_link_products(
     return LinkResult(linked=await brand_service.link_unbranded_products(session))
 
 
+def _on_sale_conditions() -> list[Any]:
+    """What may enter « Notre sélection »: a product on sale (active, not
+    archived), never a variant (reached through its parent)."""
+    return [
+        col(Product.is_active).is_(True),
+        col(Product.is_admin_active).is_(True),
+        col(Product.parent_product_id).is_(None),
+    ]
+
+
+async def _brand_names(
+    session: SessionDep, products: list[Product]
+) -> dict[uuid.UUID, str]:
+    ids = {p.brand_id for p in products if p.brand_id is not None}
+    if not ids:
+        return {}
+    rows = (
+        await session.exec(select(Brand.id, Brand.name).where(col(Brand.id).in_(ids)))
+    ).all()
+    return {row[0]: row[1] for row in rows}
+
+
+def _brand_of(
+    product: Product, names: dict[uuid.UUID, str], brand_id: uuid.UUID
+) -> tuple[str | None, bool]:
+    """The product's brand name, and whether it is another brand's."""
+    name = (names.get(product.brand_id) if product.brand_id else None) or (
+        product.manufacturer
+    )
+    return name, product.brand_id != brand_id
+
+
 async def _admin_highlights(
     session: SessionDep, brand_id: uuid.UUID
 ) -> list[AdminBrandHighlight]:
@@ -694,11 +741,13 @@ async def _admin_highlights(
             )
         ).all()
     )
+    names = await _brand_names(session, list(products.values()))
     out: list[AdminBrandHighlight] = []
     for row in rows:
         product = products.get(row.product_id)
         if product is None:
             continue
+        brand_name, other_brand = _brand_of(product, names, brand_id)
         out.append(
             AdminBrandHighlight(
                 product_id=row.product_id,
@@ -708,6 +757,59 @@ async def _admin_highlights(
                 label=row.label,
                 pitch=row.pitch,
                 translations=row.translations or {},
+                brand_name=brand_name,
+                other_brand=other_brand,
+            )
+        )
+    return out
+
+
+@admin_router.get(
+    "/{brand_id}/highlight-candidates",
+    response_model=list[BrandHighlightCandidate],
+    summary="Products that can be added to a brand page's selection",
+)
+async def admin_highlight_candidates(
+    brand_id: uuid.UUID,
+    session: SessionDep,
+    _admin: CurrentSuperUser,
+    search: Annotated[str, Query(min_length=2, max_length=100)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> list[BrandHighlightCandidate]:
+    """Products on sale matching ``search`` (name, SKU, part number): the
+    page's brand first, then the others, each tagged with its brand."""
+    if await session.get(Brand, brand_id) is None:
+        raise _not_found()
+    pattern = f"%{search.strip()}%"
+    own_first = case((col(Product.brand_id) == brand_id, 0), else_=1)
+    products = list(
+        (
+            await session.exec(
+                select(Product)
+                .where(
+                    *_on_sale_conditions(),
+                    or_(
+                        col(Product.name).ilike(pattern),
+                        col(Product.supplier_sku).ilike(pattern),
+                        col(Product.vendor_part_number).ilike(pattern),
+                    ),
+                )
+                .order_by(own_first, col(Product.name), col(Product.id))
+                .limit(limit)
+            )
+        ).all()
+    )
+    names = await _brand_names(session, products)
+    out: list[BrandHighlightCandidate] = []
+    for product in products:
+        brand_name, other_brand = _brand_of(product, names, brand_id)
+        out.append(
+            BrandHighlightCandidate(
+                product_id=product.id,
+                product_name=product.name,
+                supplier_sku=product.supplier_sku,
+                brand_name=brand_name,
+                other_brand=other_brand,
             )
         )
     return out
@@ -739,7 +841,9 @@ async def admin_replace_highlights(
 ) -> list[AdminBrandHighlight]:
     """The whole selection in its order. A product appears once; it need not
     be of this brand (an accessory of another make can be recommended), but
-    it must exist."""
+    it must exist, and a product added now must be on sale (active, not
+    archived). One already in the selection that has since left the
+    catalogue stays: the page skips it and the admin flags it."""
     if await session.get(Brand, brand_id) is None:
         raise _not_found()
     seen: set[uuid.UUID] = set()
@@ -767,6 +871,25 @@ async def admin_replace_highlights(
                 details={"product_id": str(next(iter(missing))), "field": "items"},
             )
     previous = {r.product_id: r for r in await highlights_of(session, brand_id)}
+    added = seen - set(previous)
+    if added:
+        on_sale = set(
+            (
+                await session.exec(
+                    select(Product.id).where(
+                        col(Product.id).in_(added), *_on_sale_conditions()
+                    )
+                )
+            ).all()
+        )
+        refused = [i.product_id for i in body.items if i.product_id in added - on_sale]
+        if refused:
+            raise AppError(
+                code="brand.highlight_product_unavailable",
+                status_code=422,
+                message="A product added to the selection is not on sale.",
+                details={"product_id": str(refused[0]), "field": "items"},
+            )
     for row in previous.values():
         await session.delete(row)
     await session.flush()

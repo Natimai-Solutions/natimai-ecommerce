@@ -12,7 +12,13 @@
       <h1 class="brand__title">
         {{ page.error === 'not_found' ? $t('brand.not_found') : $t('brand.load_failed') }}
       </h1>
-      <q-btn unelevated no-caps color="primary" :label="$t('brand.see_catalogue')" to="/catalogue" />
+      <q-btn
+        unelevated
+        no-caps
+        color="primary"
+        :label="$t('brand.see_catalogue')"
+        to="/catalogue"
+      />
     </div>
 
     <template v-else-if="page.brand">
@@ -182,6 +188,7 @@ import ProductCard from '@/components/ProductCard.vue';
 import QuoteRequestDialog from '@/components/QuoteRequestDialog.vue';
 import PackCard from '@/components/PackCard.vue';
 import { listPacks, type PackSummary } from '@/api/packs';
+import { useAuthStore } from '@/stores/auth';
 import { useBrandPageStore } from '@/stores/brandPage';
 import { useCartStore } from '@/stores/cart';
 import { COMPARE_MAX } from '@/stores/compare';
@@ -196,6 +203,7 @@ const { t, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const page = useBrandPageStore();
+const authStore = useAuthStore();
 const cartStore = useCartStore();
 const uiStore = useUiStore();
 const shopModules = useShopModulesStore();
@@ -203,22 +211,25 @@ const cartError = ref<string | null>(null);
 const quoteDialog = ref(false);
 /** The brand's configurations (lot D1), loaded in the browser. */
 const packs = ref<PackSummary[]>([]);
+let packsCall = 0;
 async function loadPacks() {
+  const call = ++packsCall;
   const id = page.brand?.id;
   if (!id) {
     packs.value = [];
     return;
   }
   try {
-    packs.value = await listPacks({ brand_id: id, limit: 6 });
+    const found = await listPacks({ brand_id: id, limit: 6 });
+    // Only the latest call for the brand still shown (a late answer for the
+    // previous brand must not fill this one).
+    if (call === packsCall && page.brand?.id === id) packs.value = found;
   } catch {
-    packs.value = []; // the page stands without them
+    if (call === packsCall) packs.value = []; // the page stands without them
   }
 }
-watch(
-  () => page.brand?.id,
-  () => void loadPacks(),
-);
+// Names and summaries follow the language; prices follow the customer.
+watch([() => page.brand?.id, locale, () => authStore.isAuthenticated], () => void loadPacks());
 
 /** Written in the back-office, never shown unclean (server render included). */
 const longHtml = computed(() => {
@@ -287,6 +298,12 @@ onMounted(async () => {
   await loadPacks();
 });
 watch([slug, locale], load);
+// The server render is anonymous: a signed-in customer's prices come from the
+// browser, and signing in or out on the page reloads them (finding #15).
+watch(
+  () => authStore.isAuthenticated,
+  () => void load(),
+);
 </script>
 
 <style scoped lang="scss">

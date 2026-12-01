@@ -207,3 +207,164 @@ async def test_the_selection_is_replaced_whole_and_checked(
     # Nothing changed by the refused calls.
     kept = await brand_pages.admin_get_highlights(brand_id, db_session, ADMIN)
     assert [h.product_id for h in kept] == [rack, small]
+
+
+async def test_a_product_added_must_be_on_sale_and_the_search_offers_only_those(
+    db_session: AsyncSession,
+) -> None:
+    """Owner's decision: another brand's product may join the selection, but
+    only a product on sale; one already chosen that left the catalogue stays
+    (skipped by the page, flagged in the admin)."""
+    brand_id, (small, medium, rack) = await _seed(db_session)
+    other = Brand(name="APC", slug="apc")
+    db_session.add(other)
+    await db_session.flush()
+    ups = _nas("TS-UPS onduleur", other.id, "30000")
+    ups.manufacturer = "APC"
+    archived = _nas("TS-ancien", brand_id, "10000")
+    archived.is_admin_active = False
+    db_session.add_all([ups, archived])
+    ups_id, archived_id = ups.id, archived.id
+    await db_session.commit()
+
+    found = await brand_pages.admin_highlight_candidates(
+        brand_id, db_session, ADMIN, search="TS-"
+    )
+    ids = [c.product_id for c in found]
+    assert archived_id not in ids
+    # The page's brand first, the other brand tagged.
+    assert set(ids[:3]) == {small, medium, rack} and ids[3:] == [ups_id]
+    assert not any(c.other_brand for c in found[:3])
+    assert (found[3].other_brand, found[3].brand_name) == (True, "APC")
+
+    with pytest.raises(AppError) as refused:
+        await brand_pages.admin_replace_highlights(
+            brand_id,
+            BrandHighlightsWrite(
+                items=[
+                    BrandHighlightWrite(product_id=small),
+                    BrandHighlightWrite(product_id=archived_id),
+                ]
+            ),
+            db_session,
+            ADMIN,
+        )
+    assert refused.value.code == "brand.highlight_product_unavailable"
+    assert refused.value.details["product_id"] == str(archived_id)
+
+    saved = await brand_pages.admin_replace_highlights(
+        brand_id,
+        BrandHighlightsWrite(
+            items=[
+                BrandHighlightWrite(product_id=small),
+                BrandHighlightWrite(product_id=ups_id),
+            ]
+        ),
+        db_session,
+        ADMIN,
+    )
+    assert [(h.product_id, h.other_brand, h.brand_name) for h in saved] == [
+        (small, False, "QNAP"),
+        (ups_id, True, "APC"),
+    ]
+    # Already in the selection, then deactivated: saving again keeps it.
+    product = await db_session.get(Product, small)
+    assert product is not None
+    product.is_active = False
+    db_session.add(product)
+    await db_session.commit()
+    kept = await brand_pages.admin_replace_highlights(
+        brand_id,
+        BrandHighlightsWrite(
+            items=[
+                BrandHighlightWrite(product_id=ups_id),
+                BrandHighlightWrite(product_id=small),
+            ]
+        ),
+        db_session,
+        ADMIN,
+    )
+    assert [(h.product_id, h.visible) for h in kept] == [
+        (ups_id, True),
+        (small, False),
+    ]
+
+
+async def test_a_merge_keeps_the_selection_and_the_packs(
+    db_session: AsyncSession,
+) -> None:
+    """Merging a sheet deleted its « Notre sélection » (ON DELETE CASCADE)
+    and detached its packs (ON DELETE SET NULL)."""
+    from sqlmodel import col, select
+
+    from app.features.product.models.brand import BrandHighlight
+    from app.features.product.models.pack import Pack
+
+    target_id, (small, medium, rack) = await _seed(db_session)
+    source = Brand(
+        name="QNAP Systems",
+        slug="qnap-systems",
+        long_description="<p>Texte de la doublure.</p>",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    source_id = source.id
+    pack = Pack(
+        name="NAS PME", slug=f"nas-pme-{uuid.uuid4().hex[:6]}", brand_id=source_id
+    )
+    db_session.add(pack)
+    pack_id = pack.id
+    await db_session.commit()
+    await brand_pages.admin_replace_highlights(
+        target_id,
+        BrandHighlightsWrite(
+            items=[BrandHighlightWrite(product_id=medium, label="Cible")]
+        ),
+        db_session,
+        ADMIN,
+    )
+    await brand_pages.admin_replace_highlights(
+        source_id,
+        BrandHighlightsWrite(
+            items=[
+                BrandHighlightWrite(product_id=rack, label="Baie", pitch="Huit baies."),
+                BrandHighlightWrite(product_id=medium, label="Doublon"),
+                BrandHighlightWrite(product_id=small),
+            ]
+        ),
+        db_session,
+        ADMIN,
+    )
+
+    await brand_pages.admin_merge_brand(
+        source_id,
+        brand_pages.BrandMerge(target_id=target_id),
+        _Request(),  # type: ignore[arg-type]
+        db_session,
+        ADMIN,
+    )
+
+    rows = (
+        await db_session.exec(
+            select(BrandHighlight)
+            .where(col(BrandHighlight.brand_id) == target_id)
+            .order_by(col(BrandHighlight.position))
+        )
+    ).all()
+    # The target's own line first and kept; the source's after it, in order.
+    assert [(r.product_id, r.label) for r in rows] == [
+        (medium, "Cible"),
+        (rack, "Baie"),
+        (small, None),
+    ]
+    assert rows[1].pitch == "Huit baies."
+    assert len({r.position for r in rows}) == 3
+    moved = await db_session.get(Pack, pack_id)
+    assert moved is not None
+    await db_session.refresh(moved)
+    assert moved.brand_id == target_id
+    target = await db_session.get(Brand, target_id)
+    assert target is not None
+    await db_session.refresh(target)
+    # The target had no long text: the source's fills it.
+    assert target.long_description == "<p>Texte de la doublure.</p>"

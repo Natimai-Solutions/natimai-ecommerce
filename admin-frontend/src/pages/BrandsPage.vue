@@ -196,7 +196,13 @@
                   <div class="col">
                     <div class="text-weight-medium">{{ pick.product_name }}</div>
                     <div class="text-caption text-subtle">
-                      <span v-if="pick.supplier_sku" class="font-mono">{{ pick.supplier_sku }}</span>
+                      <span v-if="pick.supplier_sku" class="font-mono">{{
+                        pick.supplier_sku
+                      }}</span>
+                      <span v-if="pick.other_brand" data-testid="brand-pick-other">
+                        —
+                        {{ $t('brands.pick_other_brand', { name: pick.brand_name ?? '?' }) }}</span
+                      >
                       <span v-if="!pick.visible" class="text-warning">
                         — {{ $t('brands.pick_hidden') }}</span
                       >
@@ -426,7 +432,6 @@ import AppNotice from '@app/ui/AppNotice.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
-import { searchProducts, type ProductChoice } from '@/api/discounts';
 import { useConfirm } from '@/composables/useConfirm';
 import { extractApiError } from '@/api/errors';
 import {
@@ -437,7 +442,9 @@ import {
   mergeBrand,
   saveBrand,
   saveBrandHighlights,
+  searchHighlightCandidates,
   type AdminBrand,
+  type BrandHighlightCandidate,
 } from '@/api/brands';
 import type { MediaAsset } from '@/api/media';
 import { useShopConfigStore } from '@/stores/shopConfig';
@@ -601,6 +608,9 @@ interface PickForm {
   product_name: string;
   supplier_sku: string | null;
   visible: boolean;
+  /** Another brand's product: tagged with its brand. */
+  other_brand: boolean;
+  brand_name: string | null;
   label: string;
   pitch: string;
   /** label / pitch in the other offered languages. */
@@ -610,6 +620,9 @@ const picks = ref<PickForm[]>([]);
 const picksLoading = ref(false);
 /** Loaded for this sheet: only then is the selection sent back. */
 const picksLoadedFor = ref<string | null>(null);
+/** Only the latest load fills the tab (a late answer for the sheet opened
+ *  before must not land in this one). */
+let picksCall = 0;
 
 function pickTexts(translations: Record<string, unknown> | undefined) {
   return Object.fromEntries(
@@ -627,26 +640,34 @@ function pickTexts(translations: Record<string, unknown> | undefined) {
 }
 
 async function loadPicks(brand: AdminBrand | null) {
+  const call = ++picksCall;
   picks.value = [];
   picksLoadedFor.value = null;
-  if (!brand) return;
+  if (!brand) {
+    picksLoading.value = false;
+    return;
+  }
   picksLoading.value = true;
   try {
     const rows = await getBrandHighlights(brand.id);
+    if (call !== picksCall) return;
     picks.value = rows.map((row) => ({
       product_id: row.product_id,
       product_name: row.product_name,
       supplier_sku: row.supplier_sku ?? null,
       visible: row.visible,
+      other_brand: row.other_brand ?? false,
+      brand_name: row.brand_name ?? null,
       label: row.label ?? '',
       pitch: row.pitch ?? '',
       texts: pickTexts(row.translations as Record<string, unknown> | undefined),
     }));
     picksLoadedFor.value = brand.id;
   } catch (err) {
+    if (call !== picksCall) return;
     dialogError.value = extractApiError(err) ?? t('common.load_failed');
   } finally {
-    picksLoading.value = false;
+    if (call === picksCall) picksLoading.value = false;
   }
 }
 
@@ -659,24 +680,32 @@ function movePick(index: number, step: number) {
   picks.value = list;
 }
 
-type PickChoice = { value: string; label: string; product: ProductChoice };
+type PickChoice = { value: string; label: string; product: BrandHighlightCandidate };
 const pickChoices = ref<PickChoice[]>([]);
+/** Products on sale only, the brand's own first, another brand tagged
+ *  (owner's decision on « Notre sélection »). */
 function filterPicks(term: string, update: (fn: () => void) => void) {
   const query = term.trim();
-  if (query.length < 2) {
+  const brandId = editingId.value;
+  if (query.length < 2 || !brandId) {
     update(() => (pickChoices.value = []));
     return;
   }
-  void searchProducts(query)
+  void searchHighlightCandidates(brandId, query)
     .then((found) =>
       update(() => {
         pickChoices.value = found
-          .filter((p) => !picks.value.some((pick) => pick.product_id === p.id))
-          .map((p) => ({
-            value: p.id,
-            label: p.supplier_sku ? `${p.name} · ${p.supplier_sku}` : p.name,
-            product: p,
-          }));
+          .filter((p) => !picks.value.some((pick) => pick.product_id === p.product_id))
+          .map((p) => {
+            const name = p.supplier_sku ? `${p.product_name} · ${p.supplier_sku}` : p.product_name;
+            return {
+              value: p.product_id,
+              label: p.other_brand
+                ? `${name} — ${t('brands.pick_other_brand', { name: p.brand_name ?? '?' })}`
+                : name,
+              product: p,
+            };
+          });
       }),
     )
     .catch(() => update(() => (pickChoices.value = [])));
@@ -685,10 +714,12 @@ function filterPicks(term: string, update: (fn: () => void) => void) {
 function addPick(choice: PickChoice | null) {
   if (!choice) return;
   picks.value.push({
-    product_id: choice.product.id,
-    product_name: choice.product.name,
-    supplier_sku: choice.product.supplier_sku,
+    product_id: choice.product.product_id,
+    product_name: choice.product.product_name,
+    supplier_sku: choice.product.supplier_sku ?? null,
     visible: true,
+    other_brand: choice.product.other_brand ?? false,
+    brand_name: choice.product.brand_name ?? null,
     label: '',
     pitch: '',
     texts: pickTexts(undefined),

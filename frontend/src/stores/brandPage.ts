@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import type { components } from '@app/api-types';
 
 import { getBrandPage, type BrandPageFull } from '@/api/brands';
+import { accessToken } from '@/boot/api';
 import { searchProducts } from '@/api/products';
 import { apiErrorMessage } from '@/utils/errors';
 
@@ -24,12 +25,19 @@ export const useBrandPageStore = defineStore('brandPage', () => {
   /** `not_found`, sinon le message de l'erreur. */
   const error = ref<string | null>(null);
   const loading = ref(true);
-  /** `slug|locale`: the description is translated (review of PR 204). */
+  /**
+   * `slug|locale|audience`: the description is translated (review of PR 204)
+   * and the products of « Notre sélection » and of the grid carry the prices
+   * of whoever asks. The server render is always anonymous, so a customer
+   * arriving signed in, or signing in / out, gets the page again with their
+   * own prices (as the homepage does).
+   */
   const loadedKey = ref<string | null>(null);
   let latest = 0;
 
   async function load(slug: string, locale: string): Promise<void> {
-    const key = `${slug}|${locale}`;
+    const audience = accessToken.value ? 'account' : 'guest';
+    const key = `${slug}|${locale}|${audience}`;
     if (loadedKey.value === key && !loading.value && brand.value) return;
     const call = ++latest;
     loading.value = true;

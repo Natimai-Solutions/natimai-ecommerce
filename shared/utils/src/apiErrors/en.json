@@ -37,6 +37,7 @@
   "brand.exists": "A brand with this name already exists.",
   "brand.highlight_duplicate": "A product appears twice in the selection.",
   "brand.highlight_product_not_found": "A product of the selection no longer exists.",
+  "brand.highlight_product_unavailable": "A product added to the selection is not on sale.",
   "brand.in_use": "This brand is used by a homepage selection: {titles}.",
   "brand.media_not_found": "Image not found.",
   "brand.merge_self": "A brand cannot be merged into itself.",

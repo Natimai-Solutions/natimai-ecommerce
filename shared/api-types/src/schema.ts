@@ -5010,6 +5010,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/brands/{brand_id}/highlight-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Products that can be added to a brand page's selection
+         * @description Products on sale matching ``search`` (name, SKU, part number): the
+         *     page's brand first, then the others, each tagged with its brand.
+         */
+        get: operations["admin-brand-admin_highlight_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/brands/{brand_id}/highlights": {
         parameters: {
             query?: never;
@@ -5023,7 +5044,9 @@ export interface paths {
          * Replace the recommended models of a brand page
          * @description The whole selection in its order. A product appears once; it need not
          *     be of this brand (an accessory of another make can be recommended), but
-         *     it must exist.
+         *     it must exist, and a product added now must be on sale (active, not
+         *     archived). One already in the selection that has since left the
+         *     catalogue stays: the page skips it and the admin flags it.
          */
         put: operations["admin-brand-admin_replace_highlights"];
         post?: never;
@@ -9913,6 +9936,13 @@ export interface components {
                     [key: string]: unknown;
                 };
             };
+            /** Brand Name */
+            brand_name?: string | null;
+            /**
+             * Other Brand
+             * @default false
+             */
+            other_brand: boolean;
         };
         /** AdminBrandList */
         AdminBrandList: {
@@ -11178,6 +11208,29 @@ export interface components {
             is_validated: boolean;
             /** Hero Media Id */
             hero_media_id?: string | null;
+        };
+        /**
+         * BrandHighlightCandidate
+         * @description A product the admin may add to « Notre sélection »: on sale (active,
+         *     not archived), the page's brand first, another brand tagged.
+         */
+        BrandHighlightCandidate: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Name */
+            product_name: string;
+            /** Supplier Sku */
+            supplier_sku?: string | null;
+            /** Brand Name */
+            brand_name?: string | null;
+            /**
+             * Other Brand
+             * @default false
+             */
+            other_brand: boolean;
         };
         /**
          * BrandHighlightPublic
@@ -34863,6 +34916,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkResult"];
+                };
+            };
+        };
+    };
+    "admin-brand-admin_highlight_candidates": {
+        parameters: {
+            query: {
+                search: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandHighlightCandidate"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
