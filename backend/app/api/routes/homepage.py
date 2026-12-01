@@ -34,6 +34,7 @@ from app.core.content_i18n import (
 )
 from app.core.datetimes import as_utc, utcnow
 from app.core.errors import AppError
+from app.core.html_clean import clean_html, clean_html_translations
 from app.core.i18n import (
     default_locale,
     normalize_locale,
@@ -138,6 +139,8 @@ def _validate(body: HomepageBlockWrite) -> None:
         )
     if body.kind not in HOMEPAGE_TITLE_OPTIONAL_KINDS and not body.title.strip():
         raise _invalid("A title is required.", "homepage.title", "title")
+    if body.kind == "rich_text":
+        body.body_html = clean_html(body.body_html)
     if body.kind == "rich_text" and not (body.body_html or "").strip():
         raise _invalid("The text is required.", "homepage.body", "body_html")
     if body.kind != "rich_text":
@@ -197,9 +200,10 @@ def _with_translations(
 ) -> dict[str, Any]:
     """The payload with its translations validated and stamped (R9 / T3)."""
     data = body.model_dump()
+    data["body_html"] = clean_html(data.get("body_html"))
     try:
         data["translations"] = clean_translations(
-            body.translations,
+            clean_html_translations(body.translations, ("body_html",)),
             previous=previous,
             source_values=data,
             fields=HOMEPAGE_BLOCK_FIELDS,

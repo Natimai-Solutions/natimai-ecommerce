@@ -13,6 +13,7 @@ from app.core.content_i18n import (
     translated_values,
 )
 from app.core.errors import AppError
+from app.core.html_clean import clean_html, clean_html_translations
 from app.core.i18n import default_locale, request_locale
 from app.features.content.crud import crud_content_page, is_valid_slug
 from app.features.content.legal_templates import (
@@ -136,9 +137,10 @@ async def upsert_page(
         )
     existing = await crud_content_page.get_by_slug(session, slug)
     data = body.model_dump()
+    data["body_html"] = clean_html(data["body_html"])
     try:
         data["translations"] = clean_translations(
-            body.translations,
+            clean_html_translations(body.translations, ("body_html",)),
             previous=existing.translations if existing is not None else None,
             source_values=data,
             fields=CONTENT_PAGE_FIELDS,

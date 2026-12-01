@@ -28,6 +28,7 @@ from app.core.content_i18n import (
     translated_values,
 )
 from app.core.errors import AppError
+from app.core.html_clean import clean_html, clean_html_translations
 from app.core.i18n import request_locale
 from app.features.inventory.services.availability import publish_with_availability
 from app.features.media.models import MediaAsset
@@ -542,10 +543,10 @@ async def _save(
     brand.name = body.name.strip()
     brand.slug = slug
     brand.description = (body.description or "").strip() or None
-    brand.long_description = (body.long_description or "").strip() or None
+    brand.long_description = clean_html((body.long_description or "").strip()) or None
     try:
         brand.translations = clean_translations(
-            body.translations,
+            clean_html_translations(body.translations, ("long_description",)),
             previous=brand.translations,
             source_values={
                 "description": brand.description,

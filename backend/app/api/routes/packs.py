@@ -33,6 +33,7 @@ from app.core.content_i18n import (
 )
 from app.core.datetimes import utcnow
 from app.core.errors import AppError
+from app.core.html_clean import clean_html, clean_html_translations
 from app.core.i18n import request_locale
 from app.core.rate_limit import rate_limited
 from app.features.cart.models.cart import CheckoutPackDiscount
@@ -751,7 +752,7 @@ async def _save(
     pack.name = body.name.strip()
     pack.slug = slug
     pack.summary = (body.summary or "").strip() or None
-    pack.description = (body.description or "").strip() or None
+    pack.description = clean_html((body.description or "").strip()) or None
     pack.media_id = body.media_id
     pack.brand_id = body.brand_id
     pack.is_published = body.is_published
@@ -759,7 +760,7 @@ async def _save(
     pack.discount_pct = body.discount_pct
     pack.modify_at = utcnow()
     pack.translations = _clean(
-        body.translations,
+        clean_html_translations(body.translations, ("description",)),
         pack.translations,
         {"name": pack.name, "summary": pack.summary, "description": pack.description},
         PACK_FIELDS,
