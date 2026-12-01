@@ -23,6 +23,8 @@ export interface PageMetaInput {
   modifiedTime?: string | null;
   /** Path of the canonical link when it is not the route's path (a query kept). */
   canonicalPath?: string | null;
+  /** An RSS feed to advertise (`<link rel="alternate" type="application/rss+xml">`). */
+  feed?: { title: string; href: string } | null;
   /** JSON-LD and other scripts (`jsonLd(...)` entries), keyed for `useMeta`. */
   script?: Record<string, Record<string, string>>;
 }
@@ -63,7 +65,15 @@ export function usePageMeta(input: () => PageMetaInput): void {
         };
       }
     }
-    const link: Record<string, { rel: string; href: string }> = {};
+    const link: Record<string, { rel: string; href: string; type?: string; title?: string }> = {};
+    if (value.feed) {
+      link['feed'] = {
+        rel: 'alternate',
+        type: 'application/rss+xml',
+        title: value.feed.title,
+        href: value.feed.href,
+      };
+    }
     if (noindex) {
       Object.assign(
         meta,

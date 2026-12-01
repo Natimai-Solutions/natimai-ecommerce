@@ -8,13 +8,23 @@ export type BlogPostList = components['schemas']['BlogPostList'];
 export type BlogPost = components['schemas']['BlogPostPublic'];
 export type BlogPostKind = components['schemas']['BlogPostKind'];
 
-/** The visible articles, the latest first (of a section when `kind` is set). */
+/** The visible articles, the latest first: of a section when `kind` is set,
+ *  of a brand (`brand_id`), or citing a product or one of its variants
+ *  (`product_id`, lot 3). */
 export async function listBlogPosts(
-  params: { kind?: BlogPostKind | null; page?: number; size?: number } = {},
+  params: {
+    kind?: BlogPostKind | null;
+    brand_id?: string | null;
+    product_id?: string | null;
+    page?: number;
+    size?: number;
+  } = {},
 ): Promise<BlogPostList> {
   const { data } = await api.get<BlogPostList>('/blog/posts', {
     params: {
       ...(params.kind ? { kind: params.kind } : {}),
+      ...(params.brand_id ? { brand_id: params.brand_id } : {}),
+      ...(params.product_id ? { product_id: params.product_id } : {}),
       page: params.page ?? 1,
       size: params.size ?? 12,
     },
@@ -35,4 +45,17 @@ export async function getBlogPostPreview(slug: string, token: string): Promise<B
     headers: { 'X-Blog-Preview': token },
   });
   return data;
+}
+
+/**
+ * Count one view of an article (lot 3). Called from the browser only, like
+ * the product pages' counter: the server render (bots included) counts
+ * nothing. Fire-and-forget: a failure never reaches the reader.
+ */
+export async function trackBlogPostView(postId: string): Promise<void> {
+  try {
+    await api.post(`/blog/posts/${encodeURIComponent(postId)}/view`);
+  } catch {
+    // ignored on purpose
+  }
 }

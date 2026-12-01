@@ -203,6 +203,23 @@
         <HomeBrandStrip :brands="part.section.brands" />
       </section>
 
+      <section
+        v-else-if="part.type === 'articles' && part.section.articles?.length"
+        class="home-section page-container"
+        :aria-labelledby="`home-section-${part.key}`"
+      >
+        <div class="home-section__head">
+          <h2 :id="`home-section-${part.key}`" class="home-section__title">
+            {{ part.section.title || $t('home.latest_articles') }}
+          </h2>
+          <router-link :to="BLOG_PATH" class="home-section__more">
+            {{ $t('home.latest_articles_all') }}
+          </router-link>
+        </div>
+        <p v-if="part.section.subtitle" class="home-section__lead">{{ part.section.subtitle }}</p>
+        <HomeArticles :articles="part.section.articles" />
+      </section>
+
       <HomePersonal
         v-else-if="part.type === 'personal'"
         :section="part.section"
@@ -277,6 +294,8 @@ import HomeBrandStrip from '@/components/home/HomeBrandStrip.vue';
 import HomeReassurance from '@/components/home/HomeReassurance.vue';
 import HomeRichText from '@/components/home/HomeRichText.vue';
 import HomePersonal from '@/components/home/HomePersonal.vue';
+import HomeArticles from '@/components/home/HomeArticles.vue';
+import { BLOG_PATH } from '@/utils/blog';
 import { useAuthStore } from '@/stores/auth';
 import { useCartStore } from '@/stores/cart';
 import {
@@ -337,7 +356,7 @@ type Part =
   | { type: 'categories'; key: string; section: HomepageSection; tiles: CategoryPublic[] }
   | { type: 'products'; key: string; section: HomepageSection }
   | {
-      type: 'reassurance' | 'brands' | 'rich_text' | 'personal';
+      type: 'reassurance' | 'brands' | 'rich_text' | 'personal' | 'articles';
       key: string;
       section: HomepageSection;
     };
@@ -376,6 +395,8 @@ const parts = computed<Part[]>(() => {
       result.push({ type: 'personal', key: section.id, section });
     } else if (section.kind === 'rich_text') {
       result.push({ type: 'rich_text', key: section.id, section });
+    } else if (section.kind === 'latest_articles') {
+      result.push({ type: 'articles', key: section.id, section });
     }
   }
   return result;
@@ -777,6 +798,18 @@ a.banner:hover {
 .home-section__hint {
   font-size: 13px;
   color: var(--n-ink-3);
+}
+
+.home-section__more {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--n-accent);
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
 }
 
 .home-section__lead {

@@ -5239,6 +5239,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/blog/posts/{post_id}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count a view
+         * @description Count one view of an article page (anonymous, fire-and-forget).
+         *
+         *     Called by the browser only, like the product pages' counter: the server
+         *     render (bots included) counts nothing. A draft, a scheduled or unknown
+         *     article answers the same 204 and is not counted.
+         */
+        post: operations["blog-track_post_view"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/blog/posts/{slug}": {
         parameters: {
             query?: never;
@@ -5291,7 +5315,9 @@ export interface paths {
          * Articles
          * @description Every article — search in the title and the address, by section,
          *     state (``scheduled``: published with a future date), author, state of a
-         *     translation (any offered language), « to read again ».
+         *     translation (any offered language), « to read again », « needs
+         *     attention » (``issues``: what the daily check flags — products no longer
+         *     shown, to read again, translation to review).
          */
         get: operations["admin-blog-admin_list_posts"];
         put?: never;
@@ -10214,6 +10240,21 @@ export interface components {
              * @default 0
              */
             quote_requests: number;
+            /**
+             * Stale Langs
+             * @default []
+             */
+            stale_langs: string[];
+            /**
+             * Views 30D
+             * @default 0
+             */
+            views_30d: number;
+            /**
+             * Views Total
+             * @default 0
+             */
+            views_total: number;
             /** Modify At */
             modify_at?: string | null;
             /**
@@ -10340,6 +10381,21 @@ export interface components {
              * @default 0
              */
             quote_requests: number;
+            /**
+             * Stale Langs
+             * @default []
+             */
+            stale_langs: string[];
+            /**
+             * Views 30D
+             * @default 0
+             */
+            views_30d: number;
+            /**
+             * Views Total
+             * @default 0
+             */
+            views_total: number;
             /** Modify At */
             modify_at?: string | null;
             /**
@@ -16220,6 +16276,8 @@ export interface components {
             };
             /** Products */
             products?: components["schemas"]["ProductPublic"][] | null;
+            /** Articles */
+            articles?: components["schemas"]["BlogPostCard"][] | null;
             /**
              * Translation Status
              * @description Per offered language: ``ok`` / ``stale`` / ``missing`` (R9 / T3).
@@ -36171,6 +36229,35 @@ export interface operations {
             };
         };
     };
+    "blog-track_post_view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     "blog-get_post": {
         parameters: {
             query?: never;
@@ -36244,6 +36331,7 @@ export interface operations {
                 author_id?: string | null;
                 lang_status?: ("missing" | "stale" | "ok") | null;
                 needs_review?: boolean | null;
+                issues?: boolean | null;
                 page?: number;
                 size?: number;
             };

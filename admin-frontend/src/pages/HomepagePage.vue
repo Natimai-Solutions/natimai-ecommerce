@@ -273,6 +273,44 @@
                 inline
               />
             </template>
+            <template v-if="form.kind === 'latest_articles'">
+              <p class="admin-hint q-mb-none">{{ $t('homepage.latest_articles_hint') }}</p>
+              <div class="row q-col-gutter-sm">
+                <q-select
+                  v-model="form.articles_kind"
+                  class="col-12 col-sm-4"
+                  :options="articleKindOptions"
+                  emit-value
+                  map-options
+                  outlined
+                  dense
+                  :label="$t('homepage.articles_kind')"
+                  data-testid="homepage-articles-kind"
+                />
+                <q-input
+                  v-model.number="form.limit"
+                  class="col-12 col-sm-4"
+                  type="number"
+                  :min="1"
+                  :max="12"
+                  :label="$t('homepage.limit_articles')"
+                  outlined
+                  dense
+                />
+                <q-input
+                  v-model.number="form.max_age_days"
+                  class="col-12 col-sm-4"
+                  type="number"
+                  :min="7"
+                  :max="365"
+                  :label="$t('homepage.max_age_days')"
+                  outlined
+                  dense
+                  data-testid="homepage-max-age"
+                />
+              </div>
+              <p class="admin-hint">{{ $t('homepage.max_age_hint') }}</p>
+            </template>
             <template v-if="form.kind === 'personal'">
               <q-select
                 v-model="form.personal_source"
@@ -562,7 +600,10 @@
               </q-list>
               <p v-else class="admin-hint q-mt-sm">{{ $t('homepage.items_empty') }}</p>
             </div>
-            <div v-if="isBuiltin || form.kind === 'brand_strip'" class="row q-col-gutter-sm">
+            <div
+              v-if="(isBuiltin && form.kind !== 'latest_articles') || form.kind === 'brand_strip'"
+              class="row q-col-gutter-sm"
+            >
               <q-input
                 v-model.number="form.limit"
                 class="col-12 col-sm-4"
@@ -830,10 +871,14 @@ type Kind =
   | 'categories'
   | 'featured'
   | 'popular'
-  | 'collection';
+  | 'collection'
+  | 'latest_articles';
 type Scope = 'all' | 'guest' | 'customer';
 type Source = 'manual' | 'category' | 'brand' | 'newest' | 'promotion' | 'popular' | 'best_sellers';
-const BUILTIN: Kind[] = ['categories', 'featured', 'popular', 'collection'];
+const BUILTIN: Kind[] = ['categories', 'featured', 'popular', 'collection', 'latest_articles'];
+/** The sections of the blog (`BlogPostKind` of the API). */
+const ARTICLE_KINDS = ['guide', 'comparatif', 'actualite', 'cas_client'] as const;
+type ArticleKind = (typeof ARTICLE_KINDS)[number];
 /** Lot A3: written in the admin, the title optional. */
 const TITLE_OPTIONAL: Kind[] = [...BUILTIN, 'reassurance', 'brand_strip', 'rich_text', 'personal'];
 type PersonalSource = 'recently_viewed' | 'reorder' | 'wishlist' | 'current_order';
@@ -883,7 +928,7 @@ const error = ref<string | null>(null);
 const notice = ref<string | null>(null);
 const shop = useShopConfigStore();
 
-const kindOptions = computed<{ label: string; value: Kind }[]>(() => [
+const allKindOptions = computed<{ label: string; value: Kind }[]>(() => [
   { label: t('homepage.kind_hero'), value: 'hero' },
   { label: t('homepage.kind_banner'), value: 'banner' },
   { label: t('homepage.kind_announcement'), value: 'announcement' },
@@ -895,6 +940,17 @@ const kindOptions = computed<{ label: string; value: Kind }[]>(() => [
   { label: t('homepage.kind_featured'), value: 'featured' },
   { label: t('homepage.kind_popular'), value: 'popular' },
   { label: t('homepage.kind_collection'), value: 'collection' },
+  { label: t('homepage.kind_latest_articles'), value: 'latest_articles' },
+]);
+/** What can be added: « Derniers conseils » needs the blog module. */
+const kindOptions = computed(() =>
+  allKindOptions.value.filter(
+    (option) => option.value !== 'latest_articles' || shop.moduleOn('blog'),
+  ),
+);
+const articleKindOptions = computed(() => [
+  { label: t('homepage.articles_kind_all'), value: null },
+  ...ARTICLE_KINDS.map((value) => ({ label: t(`blog.kind_${value}`), value })),
 ]);
 
 const sourceOptions = computed(() =>
@@ -953,7 +1009,7 @@ function moveItem(index: number, delta: number) {
 }
 
 function kindLabel(kind: string): string {
-  return kindOptions.value.find((o) => o.value === kind)?.label ?? kind;
+  return allKindOptions.value.find((o) => o.value === kind)?.label ?? kind;
 }
 
 function kindIcon(kind: string): string {
@@ -970,6 +1026,7 @@ function kindIcon(kind: string): string {
       brand_strip: 'ph:tag',
       rich_text: 'ph:text-align-left',
       personal: 'ph:user-circle',
+      latest_articles: 'ph:lightbulb',
     }[kind] ?? 'ph:square'
   );
 }
@@ -984,6 +1041,7 @@ function defaultTitle(kind: string): string {
       collection: t('homepage.default_collection'),
       brand_strip: t('homepage.default_brands'),
       personal: t('homepage.kind_personal'),
+      latest_articles: t('homepage.default_latest_articles'),
     }[kind] ?? ''
   );
 }
@@ -992,6 +1050,12 @@ function configLabel(block: HomepageBlock): string {
   const config = (block.config ?? {}) as Record<string, number>;
   if (block.kind === 'popular') {
     return t('homepage.config_popular', { n: config['limit'] ?? 8, days: config['days'] ?? 30 });
+  }
+  if (block.kind === 'latest_articles') {
+    return t('homepage.config_latest_articles', {
+      n: config['limit'] ?? 3,
+      days: config['max_age_days'] ?? 60,
+    });
   }
   if (block.kind === 'collection') {
     const source = (block.config as { source?: string } | undefined)?.source ?? 'manual';
@@ -1128,6 +1192,10 @@ interface BlockForm {
   reassurance: ReassuranceEntry[];
   /** Lot A5: what a personal section shows. */
   personal_source: PersonalSource;
+  /** Blog lot 3, « Derniers conseils »: a section of the blog, the age
+   *  past which the section is hidden. */
+  articles_kind: ArticleKind | null;
+  max_age_days: number;
   /** Who sees it (R8). */
   scope: Scope;
   price_group_ids: string[];
@@ -1177,6 +1245,8 @@ function emptyForm(kind: Kind): BlockForm {
     image_side: 'right',
     reassurance: kind === 'reassurance' ? [emptyReassurance(), emptyReassurance()] : [],
     personal_source: 'recently_viewed',
+    articles_kind: null,
+    max_age_days: 60,
     scope: 'all',
     price_group_ids: [],
     locales: [],
@@ -1235,6 +1305,7 @@ function openCreate(kind: Kind = 'banner') {
   // prepared as a draft first.
   form.is_published = BUILTIN.includes(kind);
   if (kind === 'brand_strip') form.limit = 12;
+  if (kind === 'latest_articles') form.limit = 3;
   pickedPreview.value = null;
   dialogError.value = null;
   content.reset();
@@ -1272,6 +1343,11 @@ function openEdit(block: HomepageBlock) {
     body_html: block.body_html ?? '',
     personal_source: ((block.config as { source?: string } | undefined)?.source ??
       'recently_viewed') as PersonalSource,
+    articles_kind: ((block.config as { kind?: string | null } | undefined)?.kind ??
+      null) as ArticleKind | null,
+    max_age_days: Number(
+      (block.config as Record<string, number> | undefined)?.['max_age_days'] ?? 60,
+    ),
     image_side: ((block.config as { image_side?: string } | undefined)?.image_side ?? 'right') as
       'left' | 'right',
     reassurance: (
@@ -1354,6 +1430,9 @@ function configFromForm(): Record<string, unknown> {
     };
   }
   if (form.kind === 'featured') return { limit: form.limit, layout: form.layout };
+  if (form.kind === 'latest_articles') {
+    return { kind: form.articles_kind, limit: form.limit, max_age_days: form.max_age_days };
+  }
   if (BUILTIN.includes(form.kind)) return { limit: form.limit };
   if (form.kind === 'brand_strip') return { mode: form.mode, limit: form.limit };
   if (form.kind === 'rich_text') return { image_side: form.image_side };

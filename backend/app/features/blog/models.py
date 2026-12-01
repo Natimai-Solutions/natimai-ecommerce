@@ -126,6 +126,24 @@ class BlogPostProduct(SQLModel, table=True):
     )
 
 
+class BlogPostViewDaily(SQLModel, table=True):
+    """Views of one article on one day (blog lot 3), like
+    ``product_view_daily``: no visitor identity, no raw log; counted from the
+    browser only (a bot rendering the page on the server counts nothing)."""
+
+    __tablename__ = "blog_post_view_daily"
+    __table_args__ = (
+        UniqueConstraint("post_id", "day", name="uq_blog_post_view_daily_day"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    post_id: uuid.UUID = Field(
+        foreign_key="blog_posts.id", index=True, ondelete="CASCADE"
+    )
+    day: datetime.date = Field(index=True)
+    views: int = Field(default=0, ge=0)
+
+
 class BlogPostPack(SQLModel, table=True):
     """A configuration an article cites, in its place."""
 
@@ -151,4 +169,5 @@ __all__ = [
     "BlogPostPack",
     "BlogPostProduct",
     "BlogPostStatus",
+    "BlogPostViewDaily",
 ]

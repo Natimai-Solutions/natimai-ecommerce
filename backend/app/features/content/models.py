@@ -136,6 +136,8 @@ HOMEPAGE_BUILTIN_KINDS: tuple[str, ...] = (
     "featured",
     "popular",
     "collection",
+    #: The latest articles of the blog « Conseils » (blog lot 3).
+    "latest_articles",
 )
 #: Sections written in the admin whose title is optional (lot A3, R5 to R7;
 #: lot A5, the personal sections of a signed-in customer).

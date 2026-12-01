@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from sqlmodel import col, select
 
 from app.api.deps import CurrentSuperUser, CurrentUser, SessionDep
+from app.api.routes.blog import BlogPostCard, latest_cards
 from app.api.routes.brand_pages import brand_logo, showcase
 from app.api.routes.media import request_origin
 from app.core.config import settings
@@ -92,6 +93,7 @@ from app.features.product.models.price_group import PriceGroup
 from app.features.product.models.product import Product, ProductPublic
 from app.features.product.services.group_pricing import resolve_customer_group
 from app.features.product.services.popularity import popular_products
+from app.features.system.modules import module_enabled
 from app.features.user.models.user import User
 
 router = APIRouter(tags=["homepage"])
@@ -102,6 +104,8 @@ class HomepageSectionPublic(HomepageBlockPublic):
     some (featured, most viewed)."""
 
     products: list[ProductPublic] | None = None
+    #: « Derniers conseils » (blog lot 3): the latest articles.
+    articles: list[BlogPostCard] | None = None
 
 
 class HomepagePublic(BaseModel):
@@ -460,6 +464,24 @@ async def _page(
         if config is None:
             # Settings no longer usable (see stored_config): left out rather
             # than the whole page failing.
+            continue
+        if block.kind == "latest_articles":
+            # Automatic: nothing when the blog is off or not written lately.
+            if not await module_enabled(session, "blog"):
+                continue
+            cards = await latest_cards(
+                session,
+                base,
+                kind=config["kind"],
+                limit=config["limit"],
+                max_age_days=config["max_age_days"],
+                now=now,
+            )
+            if not cards:
+                continue
+            section = await _to_public(session, block, base, localized=True)
+            section.articles = cards
+            sections.append(section)
             continue
         section = await _to_public(session, block, base, localized=True)
         products = await _section_products(session, block, customer=customer)

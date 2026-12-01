@@ -233,6 +233,14 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "{editor} a publié votre article « {title} » ; il est visible sur la "
         "boutique à partir du {date}. {url}",
     ),
+    "blog.maintenance": (
+        "Blog « Conseils »: {count} published article(s) need attention — "
+        "{hidden} cite products no longer shown, {review} are due to be read "
+        "again, {stale} have a translation to review. {url}",
+        "Blog « Conseils » : {count} article(s) publié(s) à reprendre — "
+        "{hidden} citent des produits qui ne sont plus affichés, {review} sont "
+        "à relire, {stale} ont une traduction à revoir. {url}",
+    ),
     # --- Quote requests sent to the support address -----------------------
     "quote.subtitle_account": (
         "Request sent from a customer's cart.",

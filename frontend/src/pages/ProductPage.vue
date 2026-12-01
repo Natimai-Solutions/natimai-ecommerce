@@ -458,6 +458,13 @@
 
       <ProductReviews :product-id="product.id" class="product__reviews" />
 
+      <!-- A variant's page shows the guides of its parent (and of its siblings). -->
+      <BlogArticlesAside
+        :product-id="product.parent_product_id ?? product.id"
+        :title="$t('blog.product_aside')"
+        testid="product-articles"
+      />
+
       <section
         v-if="related.accessories.length > 0"
         class="product__related"
@@ -641,6 +648,7 @@ import AskButton from '@/components/AskButton.vue';
 import ProductOffers from '@/components/ProductOffers.vue';
 import ShippingEstimate from '@/components/ShippingEstimate.vue';
 import ProductReviews from '@/components/ProductReviews.vue';
+import BlogArticlesAside from '@/components/BlogArticlesAside.vue';
 import { useAuthStore } from '@/stores/auth';
 import { addToMyWishlist, getMyWishlist, removeFromMyWishlist } from '@/api/wishlist';
 import { useCartStore } from '@/stores/cart';

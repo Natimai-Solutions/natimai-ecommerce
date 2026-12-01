@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from jwt.exceptions import InvalidTokenError
 from pydantic import BaseModel, Field
 from sqlalchemy import case, or_
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlmodel import col, func, select
 
 from app.api.deps import (
@@ -36,13 +37,13 @@ from app.core.content_i18n import (
     InvalidTranslations,
     clean_translations,
     translated_values,
-    translation_status,
 )
 from app.core.datetimes import as_utc, utcnow
 from app.core.errors import AppError
 from app.core.html_clean import clean_html, clean_html_translations
 from app.core.i18n import default_locale, request_locale
 from app.core.security import create_preview_token, decode_token
+from app.features.blog import maintenance as blog_maintenance
 from app.features.blog import service as blog_service
 from app.features.blog.models import (
     MAX_PACKS,
@@ -53,6 +54,7 @@ from app.features.blog.models import (
     BlogPostPack,
     BlogPostProduct,
     BlogPostStatus,
+    BlogPostViewDaily,
 )
 from app.features.cart.models.quote_request import QuoteContext, QuoteRequest
 from app.features.content.crud import is_valid_slug
@@ -82,6 +84,8 @@ admin_router = APIRouter(
 RESERVED_SLUGS = frozenset({"sitemap", "rss", "rss-xml", "rubrique", "preview"})
 #: Articles proposed under an article.
 RELATED_COUNT = 3
+#: The admin list's « views » column: the last 30 days.
+VIEWS_WINDOW_DAYS = 30
 
 PostState = Literal["draft", "in_review", "scheduled", "published"]
 
@@ -195,6 +199,11 @@ class AdminBlogPostRow(BaseModel):
     hidden_products: int = 0
     #: Quote requests sent from the article (blog lot 2).
     quote_requests: int = 0
+    #: Translations out of date (the source changed since; blog lot 3).
+    stale_langs: list[str] = []
+    #: Pages viewed in the browser, last 30 days and in all (blog lot 3).
+    views_30d: int = 0
+    views_total: int = 0
     modify_at: datetime.datetime | None = None
     #: What the signed-in user may do (the server checks it again).
     can_edit: bool = False
@@ -519,6 +528,65 @@ async def blog_sitemap(session: SessionDep) -> list[BlogSitemapEntry]:
     return out
 
 
+@router.post("/posts/{post_id}/view", status_code=204, summary="Count a view")
+async def track_post_view(post_id: uuid.UUID, session: SessionDep) -> Response:
+    """Count one view of an article page (anonymous, fire-and-forget).
+
+    Called by the browser only, like the product pages' counter: the server
+    render (bots included) counts nothing. A draft, a scheduled or unknown
+    article answers the same 204 and is not counted.
+    """
+    visible = (
+        await session.exec(
+            select(BlogPost.id).where(
+                col(BlogPost.id) == post_id, blog_service.visible_condition()
+            )
+        )
+    ).first()
+    if visible is not None:
+        statement = pg_insert(BlogPostViewDaily).values(
+            id=uuid.uuid4(), post_id=post_id, day=utcnow().date(), views=1
+        )
+        await session.execute(
+            statement.on_conflict_do_update(
+                index_elements=["post_id", "day"],
+                set_={"views": BlogPostViewDaily.views + 1},
+            )
+        )
+        await session.commit()
+    return Response(status_code=204)
+
+
+async def latest_cards(
+    session: SessionDep,
+    base_url: str,
+    *,
+    kind: str | None,
+    limit: int,
+    max_age_days: int,
+    now: datetime.datetime | None = None,
+) -> list[BlogPostCard]:
+    """The homepage's « Derniers conseils » (blog lot 3): the latest visible
+    articles (of a section), **none** when the latest is older than
+    ``max_age_days`` — an abandoned blog is not shown on the homepage."""
+    now = now or utcnow()
+    conditions: list[Any] = [blog_service.visible_condition(now)]
+    if kind:
+        conditions.append(col(BlogPost.kind) == kind)
+    rows = (
+        await session.exec(
+            select(BlogPost)
+            .where(*conditions)
+            .order_by(col(BlogPost.published_at).desc(), col(BlogPost.slug))
+            .limit(limit)
+        )
+    ).all()
+    newest = rows[0].published_at if rows else None
+    if newest is None or as_utc(newest) < now - datetime.timedelta(days=max_age_days):
+        return []
+    return [await _card(p, base_url, session) for p in rows]
+
+
 @router.get("/posts/{slug}", response_model=BlogPostPublic, summary="Article")
 async def get_post(slug: str, request: Request, session: SessionDep) -> BlogPostPublic:
     """A visible article, in the visitor's language when translated."""
@@ -605,30 +673,34 @@ async def _names(session: SessionDep, ids: set[uuid.UUID]) -> dict[uuid.UUID, st
 
 
 def _translation_status(post: BlogPost) -> dict[str, str]:
-    return translation_status(
-        post.translations,
-        {f: getattr(post, f, None) for f in BLOG_POST_FIELDS},
-        BLOG_POST_FIELDS,
-    )
+    return blog_maintenance.post_translation_status(post)
 
 
-async def _hidden_counts(
-    session: SessionDep, post_ids: list[uuid.UUID]
-) -> dict[uuid.UUID, int]:
+async def _view_counts(
+    session: SessionDep, post_ids: list[uuid.UUID], today: datetime.date
+) -> dict[uuid.UUID, tuple[int, int]]:
+    """For each article, its views over the last 30 days and in all."""
     if not post_ids:
         return {}
-    shown = select(col(Product.id)).where(component_shown_condition())
+    since = today - datetime.timedelta(days=VIEWS_WINDOW_DAYS - 1)
+    recent = func.coalesce(
+        func.sum(
+            case((col(BlogPostViewDaily.day) >= since, col(BlogPostViewDaily.views)))
+        ),
+        0,
+    )
     rows = (
         await session.exec(
-            select(col(BlogPostProduct.post_id), func.count())
-            .where(
-                col(BlogPostProduct.post_id).in_(post_ids),
-                col(BlogPostProduct.product_id).not_in(shown),
+            select(
+                col(BlogPostViewDaily.post_id),
+                recent,
+                func.coalesce(func.sum(col(BlogPostViewDaily.views)), 0),
             )
-            .group_by(col(BlogPostProduct.post_id))
+            .where(col(BlogPostViewDaily.post_id).in_(post_ids))
+            .group_by(col(BlogPostViewDaily.post_id))
         )
     ).all()
-    return {post_id: int(count) for post_id, count in rows}
+    return {post_id: (int(last), int(total)) for post_id, last, total in rows}
 
 
 def _row_fields(
@@ -639,7 +711,9 @@ def _row_fields(
     hidden: int,
     today: datetime.date,
     quotes: int = 0,
+    views: tuple[int, int] = (0, 0),
 ) -> dict[str, Any]:
+    status = _translation_status(post)
     return {
         "id": post.id,
         "slug": post.slug,
@@ -651,11 +725,14 @@ def _row_fields(
         "author_id": post.author_id,
         "author_name": names.get(post.author_id) if post.author_id else None,
         "cover": cover,
-        "translation_status": _translation_status(post),
+        "translation_status": status,
         "review_after": post.review_after,
-        "needs_review": bool(post.review_after and post.review_after <= today),
+        "needs_review": blog_maintenance.review_due(post, today),
         "hidden_products": hidden,
         "quote_requests": quotes,
+        "stale_langs": sorted(k for k, v in status.items() if v == "stale"),
+        "views_30d": views[0],
+        "views_total": views[1],
         "modify_at": post.modify_at or post.created_at,
         "can_edit": blog_service.can_edit(user, post),
     }
@@ -744,6 +821,7 @@ async def _admin_view(
         len([r for r in rows if not r.visible]),
         utcnow().date(),
         (await _quote_counts(session, [post.id])).get(post.id, 0),
+        (await _view_counts(session, [post.id], utcnow().date())).get(post.id, (0, 0)),
     )
     return AdminBlogPost(
         **fields,
@@ -1006,12 +1084,15 @@ async def admin_list_posts(
     author_id: uuid.UUID | None = None,
     lang_status: Literal["missing", "stale", "ok"] | None = None,
     needs_review: bool | None = None,
+    issues: bool | None = None,
     page: Annotated[int, Query(ge=1, le=1000)] = 1,
     size: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> AdminBlogPostList:
     """Every article — search in the title and the address, by section,
     state (``scheduled``: published with a future date), author, state of a
-    translation (any offered language), « to read again »."""
+    translation (any offered language), « to read again », « needs
+    attention » (``issues``: what the daily check flags — products no longer
+    shown, to read again, translation to review)."""
     now = utcnow()
     statement = select(BlogPost)
     if search and search.strip():
@@ -1059,12 +1140,18 @@ async def admin_list_posts(
         # The state of a translation is a digest of the texts: computed here
         # (a blog holds hundreds of articles, not millions).
         posts = [p for p in posts if lang_status in _translation_status(p).values()]
+    if issues is not None:
+        found = await blog_maintenance.issues_of(session, posts, today)
+        posts = [p for p in posts if found[p.id].any is issues]
     total = len(posts)
     shown = posts[(page - 1) * size : page * size]
     base_url = public_base_url(request_origin(request))
     names = await _names(session, {p.author_id for p in shown if p.author_id})
-    hidden = await _hidden_counts(session, [p.id for p in shown])
+    hidden = await blog_maintenance.hidden_product_counts(
+        session, [p.id for p in shown]
+    )
     quotes = await _quote_counts(session, [p.id for p in shown])
+    views = await _view_counts(session, [p.id for p in shown], today)
     items = [
         AdminBlogPostRow(
             **_row_fields(
@@ -1075,6 +1162,7 @@ async def admin_list_posts(
                 hidden.get(p.id, 0),
                 today,
                 quotes.get(p.id, 0),
+                views.get(p.id, (0, 0)),
             )
         )
         for p in shown

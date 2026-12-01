@@ -121,6 +121,7 @@ import {
   BLOG_KINDS,
   BLOG_PAGE_SIZE,
   BLOG_PATH,
+  blogFeedLink,
   blogKindFromQuery,
   blogListPath,
   blogListQuery,
@@ -164,6 +165,7 @@ usePageMeta(() => {
     noindex: page.value > 1 || store.error !== null,
     follow: page.value > 1 && store.error === null,
     canonicalPath: blogListPath(kind.value, page.value),
+    feed: blogFeedLink(t('blog.rss_title', { shop: shopName.value })),
     script: breadcrumb && !kind.value ? { ldBreadcrumb: jsonLd(breadcrumb) } : {},
   };
 });

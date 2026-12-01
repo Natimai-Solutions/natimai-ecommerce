@@ -495,6 +495,9 @@ const fr = {
     quote_lead_products: 'Décrivez votre besoin : les produits cités sont déjà joints à la demande, à ajuster.',
     quote_button: 'Demander un devis',
     related_title: 'À lire aussi',
+    brand_aside: 'Nos conseils sur {name}',
+    product_aside: 'Guides sur ce produit',
+    rss_title: 'Conseils — {shop}',
     preview_notice: 'Aperçu de l’article ({state}) : il n’est pas visible des visiteurs tel quel. Vous seul voyez cette page.',
     preview_failed: 'Ce lien d’aperçu a expiré : ouvrez de nouveau l’aperçu depuis l’administration.',
   },
@@ -811,6 +814,8 @@ const fr = {
       'Matériel informatique : prix, disponibilité et délai affichés sur chaque fiche. Commande en ligne ou sur devis.',
     meta_title: "Accueil {'|'} {shop}",
     popular: 'Les plus consultés',
+    latest_articles: 'Derniers conseils',
+    latest_articles_all: 'Tous les conseils',
     see_catalogue: 'Voir le catalogue',
   },
   messaging: {

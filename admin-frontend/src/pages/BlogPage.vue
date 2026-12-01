@@ -93,6 +93,12 @@
         :label="$t('blog.f_needs_review')"
         @update:model-value="reload"
       />
+      <q-toggle
+        v-model="filters.issues"
+        :label="$t('blog.f_issues')"
+        data-testid="blog-filter-issues"
+        @update:model-value="reload"
+      />
     </div>
 
     <q-table
@@ -151,6 +157,17 @@
             >{{ props.row.quote_requests }}</router-link
           >
           <template v-else>{{ props.row.quote_requests || '—' }}</template>
+        </q-td>
+      </template>
+      <template #body-cell-views="props">
+        <q-td :props="props" class="tabular-nums" data-testid="blog-views">
+          {{ props.row.views_30d ?? 0 }}
+          <q-tooltip>{{
+            $t('blog.views_tooltip', {
+              recent: props.row.views_30d ?? 0,
+              total: props.row.views_total ?? 0,
+            })
+          }}</q-tooltip>
         </q-td>
       </template>
       <template #body-cell-actions="props">
@@ -844,6 +861,7 @@ const filters = reactive<{
   author_id: string | null;
   lang_status: 'missing' | 'stale' | null;
   needs_review: boolean;
+  issues: boolean;
 }>({
   search: '',
   kind: null,
@@ -851,6 +869,8 @@ const filters = reactive<{
   author_id: null,
   lang_status: null,
   needs_review: false,
+  // The weekly upkeep alert links to `/blog?issues=1`.
+  issues: route.query['issues'] === '1',
 });
 const pagination = ref({ page: 1, rowsPerPage: 25, rowsNumber: 0 });
 
@@ -909,6 +929,7 @@ const columns = computed<QTableColumn<AdminBlogPostRow>[]>(() => [
     format: (v: string | null) => (v ? formatDateTime(v) : '—'),
   },
   ...quotesColumn.value,
+  { name: 'views', label: t('blog.col_views'), field: 'views_30d', align: 'right' },
   {
     name: 'modified',
     label: t('blog.col_modified'),
@@ -942,6 +963,7 @@ async function load() {
       author_id: filters.author_id,
       lang_status: filters.lang_status,
       needs_review: filters.needs_review ? true : null,
+      issues: filters.issues ? true : null,
       page: pagination.value.page,
       size: pagination.value.rowsPerPage,
     });

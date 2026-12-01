@@ -224,6 +224,7 @@ import CartErrorToast from '@/components/CartErrorToast.vue';
 import PackCard from '@/components/PackCard.vue';
 import ProductCard from '@/components/ProductCard.vue';
 import QuoteRequestDialog from '@/components/QuoteRequestDialog.vue';
+import { trackBlogPostView } from '@/api/blog';
 import { listPacks, type PackSummary } from '@/api/packs';
 import { getProductsByIds } from '@/api/products';
 import { usePageMeta } from '@/composables/usePageMeta';
@@ -236,6 +237,7 @@ import { useUiStore } from '@/stores/ui';
 import {
   BLOG_PATH,
   blogListQuery,
+  blogFeedLink,
   blogPostingLd,
   blogPostPath,
   blogPreviewTokenFromHash,
@@ -304,6 +306,18 @@ async function load(): Promise<void> {
     return;
   }
   await store.load(slug.value, locale.value);
+  countView();
+}
+
+/** The article counted for this page (lot 3): once per article shown, in
+ *  the browser only (`load` runs there from `onMounted` and the watchers),
+ *  never for a draft's preview. */
+let counted: string | null = null;
+function countView(): void {
+  const id = post.value?.id;
+  if (!import.meta.env.QUASAR_CLIENT || !id || store.preview || counted === id) return;
+  counted = id;
+  void trackBlogPostView(id);
 }
 
 // ---------------------------------------------- products and configurations
@@ -390,6 +404,7 @@ usePageMeta(() => {
     publishedTime: current.published_at ?? null,
     modifiedTime: current.modify_at ?? null,
     canonicalPath: path,
+    feed: blogFeedLink(t('blog.rss_title', { shop: shopName.value })),
     // A preview is never indexed (the API says so too).
     noindex: store.preview,
     script,

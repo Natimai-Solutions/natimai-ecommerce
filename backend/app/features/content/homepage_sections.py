@@ -118,6 +118,17 @@ class _RichTextConfig(_Strict):
     image_side: Literal["left", "right"] = "right"
 
 
+class _LatestArticlesConfig(_Strict):
+    """« Derniers conseils » (blog lot 3): automatic, never chosen by hand."""
+
+    #: A section of the blog only (``None``: every section).
+    kind: Literal["guide", "comparatif", "actualite", "cas_client"] | None = None
+    limit: int = Field(default=3, ge=1, le=12)
+    #: Hidden when the latest article is older than this: an abandoned blog
+    #: is not advertised on the homepage (decision of 01/12/2026).
+    max_age_days: int = Field(default=60, ge=7, le=365)
+
+
 class _PersonalConfig(_Strict):
     #: ``recently_viewed`` is kept in the browser (visitors too); the others
     #: are a signed-in customer's own (lot A5 / R9).
@@ -143,6 +154,7 @@ _CONFIGS: dict[str, type[_Strict]] = {
     "featured": _FeaturedConfig,
     "popular": _PopularConfig,
     "collection": _CollectionConfig,
+    "latest_articles": _LatestArticlesConfig,
 }
 
 

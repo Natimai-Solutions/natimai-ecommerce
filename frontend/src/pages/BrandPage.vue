@@ -96,6 +96,12 @@
         </div>
       </section>
 
+      <BlogArticlesAside
+        :brand-id="page.brand.id"
+        :title="$t('blog.brand_aside', { name: page.brand.name })"
+        testid="brand-articles"
+      />
+
       <section
         v-if="shopModules.isOn('quotes')"
         class="brand__quote"
@@ -186,6 +192,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import type { components } from '@app/api-types';
 
+import BlogArticlesAside from '@/components/BlogArticlesAside.vue';
 import CartErrorToast from '@/components/CartErrorToast.vue';
 import ProductCard from '@/components/ProductCard.vue';
 import QuoteRequestDialog from '@/components/QuoteRequestDialog.vue';

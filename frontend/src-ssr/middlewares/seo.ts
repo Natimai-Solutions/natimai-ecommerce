@@ -1,5 +1,6 @@
 /**
- * `robots.txt` and `sitemap.xml`, served by the SSR server (R8 / U6).
+ * `robots.txt`, `sitemap.xml` and the blog's RSS feed `/conseils/rss.xml`
+ * (blog lot 3), served by the SSR server (R8 / U6).
  *
  * The sitemap lists the public pages and every product the API shows on the
  * storefront (`GET /product/sitemap`: id, name, last change); it is rebuilt
@@ -9,6 +10,7 @@
  */
 import { type Request, type Response } from 'express';
 import { defineSsrMiddleware } from '#q-app';
+import { BLOG_RSS_SIZE, buildBlogRss, type RssPost } from '../../src/utils/blogRss';
 
 const PRIVATE_PATHS = [
   '/mon-compte',
@@ -33,6 +35,9 @@ const STATIC_PATHS: { path: string; changefreq: string; priority: string }[] = [
 ];
 
 const SITEMAP_TTL_MS = 60 * 60 * 1000;
+/** The feed is read by aggregators every few minutes: rebuilt at most every
+ *  quarter of an hour. */
+const RSS_TTL_MS = 15 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 15_000;
 
 interface SitemapEntry {
@@ -130,6 +135,44 @@ function fetchBlogPosts(): Promise<BrandEntry[] | null> {
   return fetchSlugList('blog/sitemap');
 }
 
+interface RssSource {
+  posts: RssPost[];
+  shopName: string;
+  lang: string | null;
+}
+
+/**
+ * The latest articles and the shop's name; null when the blog is off (the API
+ * answers 404) or unreachable. No `Accept-Language`: the API serves the
+ * shop's default language, the articles' source texts.
+ */
+async function fetchRssSource(): Promise<RssSource | null> {
+  const apiUrl = (process.env.API_URL || import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+  if (!apiUrl) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const [postsResponse, configResponse] = await Promise.all([
+      fetch(`${apiUrl}/api/v1/blog/posts?size=${BLOG_RSS_SIZE}`, { signal: controller.signal }),
+      fetch(`${apiUrl}/api/v1/system/config`, { signal: controller.signal }),
+    ]);
+    if (!postsResponse.ok) return null;
+    const payload = (await postsResponse.json()) as { items?: RssPost[] };
+    const config = configResponse.ok
+      ? ((await configResponse.json()) as { shop_name?: string; default_locale?: string })
+      : {};
+    return {
+      posts: payload.items ?? [],
+      shopName: config.shop_name || 'Natimai',
+      lang: config.default_locale ?? null,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function buildSitemap(
   origin: string,
   products: SitemapEntry[],
@@ -191,6 +234,31 @@ export default defineSsrMiddleware(({ app, resolve }) => {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.send(lines.join('\n'));
+  });
+
+  let rssCache: { origin: string; body: string | null; builtAt: number } | null = null;
+
+  // Before the render middleware: never read as the article « rss.xml »
+  // (the API reserves the slug too).
+  app.get(resolve.urlPath('/conseils/rss.xml'), async (req: Request, res: Response) => {
+    const origin = siteOrigin(req);
+    if (!rssCache || rssCache.origin !== origin || Date.now() - rssCache.builtAt > RSS_TTL_MS) {
+      const source = await fetchRssSource();
+      rssCache = {
+        origin,
+        body: source ? buildBlogRss({ origin, ...source }) : null,
+        // A failure is retried at the next request, not cached.
+        builtAt: source ? Date.now() : 0,
+      };
+    }
+    if (rssCache.body === null) {
+      res.status(404).setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.send('Not found\n');
+      return;
+    }
+    res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=900');
+    res.send(rssCache.body);
   });
 
   app.get(resolve.urlPath('/sitemap.xml'), async (req: Request, res: Response) => {

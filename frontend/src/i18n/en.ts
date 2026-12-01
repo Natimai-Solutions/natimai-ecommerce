@@ -491,6 +491,9 @@ const en: MessageSchema = {
     quote_lead_products: 'Describe your need: the products cited are already attached to the request, to adjust.',
     quote_button: 'Request a quote',
     related_title: 'Read also',
+    brand_aside: 'Our advice on {name}',
+    product_aside: 'Guides about this product',
+    rss_title: 'Advice — {shop}',
     preview_notice: 'Preview of the article ({state}): visitors do not see it as it is. Only you can see this page.',
     preview_failed: 'This preview link has expired: open the preview again from the admin.',
   },
@@ -801,6 +804,8 @@ const en: MessageSchema = {
       'Computer equipment: price, availability and lead time shown on every page. Order online or on quote.',
     meta_title: "Home {'|'} {shop}",
     popular: 'Most viewed',
+    latest_articles: 'Latest advice',
+    latest_articles_all: 'All our advice',
     see_catalogue: 'Browse the catalogue',
   },
   messaging: {

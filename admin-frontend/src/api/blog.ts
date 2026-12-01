@@ -18,6 +18,9 @@ export interface BlogPostFilters {
   author_id?: string | null;
   lang_status?: 'missing' | 'stale' | null;
   needs_review?: boolean | null;
+  /** What the daily check flags (lot 3): products no longer shown, to read
+   *  again, translation to review. */
+  issues?: boolean | null;
   page?: number;
   size?: number;
 }

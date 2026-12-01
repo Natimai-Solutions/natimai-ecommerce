@@ -7,6 +7,7 @@ import { formatContext, intlLocale } from '@app/utils';
 import type { LocationQuery } from 'vue-router';
 
 import type { BlogPost, BlogPostKind } from '@/api/blog';
+import { absoluteUrl } from '@/utils/seo';
 
 /** The sections, in the order of the filter. */
 export const BLOG_KINDS: readonly BlogPostKind[] = [
@@ -21,6 +22,15 @@ export const BLOG_PAGE_SIZE = 12;
 
 /** The address of the list. */
 export const BLOG_PATH = '/conseils';
+
+/** The address of the RSS feed (lot 3, served by the SSR server). */
+export const BLOG_RSS_PATH = '/conseils/rss.xml';
+
+/** The `<link rel="alternate">` that advertises the RSS feed (absolute when
+ *  the site URL is known, else the path: a relative href is valid too). */
+export function blogFeedLink(title: string): { title: string; href: string } {
+  return { title, href: absoluteUrl(BLOG_RSS_PATH) ?? BLOG_RSS_PATH };
+}
 
 /** The address of an article. */
 export function blogPostPath(slug: string): string {
