@@ -1280,7 +1280,14 @@ const fr = {
     brand_hint: 'La configuration s’affiche aussi sur la page de cette marque.',
     items: 'Articles',
     items_hint: 'Le prix « à partir de » additionne les articles obligatoires ; une option est proposée à cocher.',
-    item_hidden: 'plus visible sur la vitrine',
+    blocked_items:
+      '{n} article(s) obligatoire(s) sur devis, sans prix ou à déclinaisons empêchent l’achat direct : voyez le détail dans la configuration.',
+    issue: {
+      hidden: 'plus visible sur la vitrine : la configuration est indisponible',
+      on_quote: 'vendu sur devis : toute la configuration passe sur devis',
+      no_price: 'prix non calculable : la configuration n’a pas de prix',
+      variants: 'à déclinaisons : choisissez plutôt une déclinaison',
+    },
     quantity: 'Qté',
     optional: 'Option',
     remove_item: 'Retirer l’article',

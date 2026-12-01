@@ -439,6 +439,9 @@ const fr = {
     add_to_cart: 'Ajouter la configuration au panier',
     discount: '−{pct} % sur l’ensemble, acheté complet',
     discount_short: '−{pct} % acheté complet',
+    lead_days: 'Livraison estimée sous {n} jour environ | Livraison estimée sous {n} jours environ',
+    option_quote: 'Sur devis : cochée, la configuration passe par une demande de devis.',
+    quote_for_options: 'Une option cochée est sur devis : demandez un devis pour l’ensemble.',
   },
   brand: {
     not_found: 'Marque introuvable',

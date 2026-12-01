@@ -312,7 +312,8 @@ export const useCartStore = defineStore('cart', () => {
   /**
    * `mode`: the import mode shown on the product page and its price. The
    * line is billed on it; a card of the catalogue gives none — the default
-   * mode, whose price the card shows.
+   * mode, whose price the card shows, for a new line; a line already in the
+   * cart then keeps its mode and price and only gains the quantity.
    */
   async function addItem(
     productId: string,
@@ -341,8 +342,12 @@ export const useCartStore = defineStore('cart', () => {
 
       if (existing) {
         existing.quantity += normalizedQuantity;
-        existing.unit_price = unitPrice;
-        existing.import_service_level = serviceLevel;
+        // Without a mode (a card, a configuration), the line keeps the mode
+        // and the price the customer chose on the product page.
+        if (mode) {
+          existing.unit_price = unitPrice;
+          existing.import_service_level = serviceLevel;
+        }
       } else {
         cart.value.items.push({
           id: productId,

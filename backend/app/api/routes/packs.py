@@ -11,10 +11,11 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal
 from types import SimpleNamespace
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import and_, exists, not_
 from sqlmodel import col, func, select
 
 from app.api.deps import CurrentSuperUser, CurrentUserOptional, SessionDep
@@ -42,7 +43,9 @@ from app.features.product.models.pack import Pack, PackItem
 from app.features.product.models.product import Product, ProductPublic
 from app.features.product.services import brands as brand_service
 from app.features.product.services.pack_discounts import cart_pack_discounts
-from app.features.product.services.packs import pack_items, pack_state
+from app.features.product.services.packs import needs_variant, pack_items, pack_state
+from app.features.product.services.publication import price_blockers
+from app.features.product.services.sale_mode import effective_rules, is_quote
 
 router = APIRouter(prefix="/packs", tags=["pack"])
 admin_router = APIRouter(prefix="/admin/packs", tags=["admin-pack"])
@@ -67,6 +70,9 @@ class PackSummaryPublic(BaseModel):
     item_count: int = 0
     #: D2: off the required components when bought whole (0: none).
     discount_pct: Decimal = Decimal("0")
+    #: Days to the customer: the longest of the required components, as
+    #: their product pages count it (None: unknown).
+    lead_days: int | None = None
 
 
 class PackLinePublic(BaseModel):
@@ -74,6 +80,9 @@ class PackLinePublic(BaseModel):
     quantity: int
     is_optional: bool
     note: str | None = None
+    #: Can go in a cart from this page; otherwise (sold on quote, price
+    #: hidden, a variant to choose) it goes through a quote request.
+    buyable: bool = True
 
 
 class PackPagePublic(PackSummaryPublic):
@@ -111,12 +120,22 @@ class PackSitemapEntry(BaseModel):
     modify_at: str | None = None
 
 
+#: Why a component keeps its configuration from being bought directly:
+#: ``hidden`` (the storefront no longer shows it), ``on_quote`` (sold on quote:
+#: the whole configuration goes on quote), ``no_price`` (its price cannot be
+#: computed: the configuration has no price), ``variants`` (a parent whose
+#: variant must be chosen: the cart refuses it).
+PackItemIssue = Literal["hidden", "on_quote", "no_price", "variants"]
+
+
 class AdminPackItem(BaseModel):
     product_id: uuid.UUID
     product_name: str
     supplier_sku: str | None = None
     #: The storefront shows it (otherwise the configuration is unavailable).
     visible: bool
+    #: What keeps it from being bought directly (None: nothing).
+    issue: PackItemIssue | None = None
     quantity: int
     is_optional: bool
     note: str | None = None
@@ -140,6 +159,9 @@ class AdminPack(BaseModel):
     items: list[AdminPackItem] = []
     #: Required components the storefront no longer shows.
     hidden_count: int = 0
+    #: Required components with an ``issue`` (hidden ones included): the
+    #: configuration cannot be bought directly while there is one.
+    blocked_count: int = 0
 
 
 class PackItemWrite(BaseModel):
@@ -194,6 +216,7 @@ async def _summary(
         on_quote=state.on_quote,
         item_count=len([line for line in state.lines if line.product is not None]),
         discount_pct=Decimal(str(pack.discount_pct or 0)),
+        lead_days=state.lead_days,
     )
     return summary, state
 
@@ -270,6 +293,7 @@ async def get_pack_page(
                 quantity=line.item.quantity,
                 is_optional=line.item.is_optional,
                 note=notes.get("note") or line.item.note,
+                buyable=line.buyable,
             )
         )
     return PackPagePublic(
@@ -337,10 +361,20 @@ async def check_cart_packs(
     "/sitemap", response_model=list[PackSitemapEntry], summary="Configuration pages"
 )
 async def pack_sitemap(session: SessionDep) -> list[PackSitemapEntry]:
+    """The published configurations whose required components the storefront
+    all shows: one with a hidden component is unavailable, not worth indexing."""
+    required = and_(
+        col(PackItem.pack_id) == col(Pack.id), col(PackItem.is_optional).is_(False)
+    )
+    shown = select(col(Product.id)).where(*crud_product.storefront_conditions())
     packs = (
         await session.exec(
             select(Pack)
-            .where(col(Pack.is_published).is_(True))
+            .where(
+                col(Pack.is_published).is_(True),
+                exists().where(required),
+                not_(exists().where(required, col(PackItem.product_id).not_in(shown))),
+            )
             .order_by(col(Pack.slug))
         )
     ).all()
@@ -380,12 +414,14 @@ async def _admin_view(session: SessionDep, pack: Pack, base_url: str) -> AdminPa
             ).all()
         )
     brand = await session.get(Brand, pack.brand_id) if pack.brand_id else None
+    issues = await _issues(session, list(products.values()), visible)
     rows = [
         AdminPackItem(
             product_id=item.product_id,
             product_name=products[item.product_id].name,
             supplier_sku=products[item.product_id].supplier_sku,
             visible=item.product_id in visible,
+            issue=issues.get(item.product_id),
             quantity=item.quantity,
             is_optional=item.is_optional,
             note=item.note,
@@ -410,7 +446,27 @@ async def _admin_view(session: SessionDep, pack: Pack, base_url: str) -> AdminPa
         translations=pack.translations or {},
         items=rows,
         hidden_count=len([r for r in rows if not r.visible and not r.is_optional]),
+        blocked_count=len([r for r in rows if r.issue and not r.is_optional]),
     )
+
+
+async def _issues(
+    session: SessionDep, products: list[Product], visible: set[uuid.UUID]
+) -> dict[uuid.UUID, PackItemIssue]:
+    """``product id → issue`` of the components that keep a configuration
+    from being bought directly (see ``PackItemIssue``), the first that applies."""
+    out: dict[uuid.UUID, PackItemIssue] = {}
+    rules = await effective_rules(session, products) if products else {}
+    for product in products:
+        if product.id not in visible:
+            out[product.id] = "hidden"
+        elif needs_variant(product):
+            out[product.id] = "variants"
+        elif product.id in rules and is_quote(rules[product.id]):
+            out[product.id] = "on_quote"
+        elif await price_blockers(session, product):
+            out[product.id] = "no_price"
+    return out
 
 
 @admin_router.get("", response_model=list[AdminPack], summary="Configurations")
@@ -473,12 +529,13 @@ async def _check(
             )
         seen.add(item.product_id)
     if seen:
-        found = set(
-            (
-                await session.exec(select(Product.id).where(col(Product.id).in_(seen)))
+        rows = {
+            p.id: p
+            for p in (
+                await session.exec(select(Product).where(col(Product.id).in_(seen)))
             ).all()
-        )
-        missing = seen - found
+        }
+        missing = seen - set(rows)
         if missing:
             raise AppError(
                 code="pack.product_not_found",
@@ -486,6 +543,35 @@ async def _check(
                 message="A product of the configuration no longer exists.",
                 details={"product_id": str(next(iter(missing))), "field": "items"},
             )
+        for item in body.items:
+            product = rows[item.product_id]
+            if product.gift_card_amount is not None:
+                # The configuration's discount would shrink the card issued.
+                raise AppError(
+                    code="pack.item_gift_card",
+                    status_code=422,
+                    message="A gift card cannot be part of a configuration: {name}.",
+                    details={
+                        "name": product.name,
+                        "product_id": str(product.id),
+                        "field": "items",
+                    },
+                )
+            if not item.is_optional and needs_variant(product):
+                # The cart refuses a parent whose variant must be chosen.
+                raise AppError(
+                    code="pack.item_has_variants",
+                    status_code=422,
+                    message=(
+                        "Choose one of the variants of {name}: a product with "
+                        "variants cannot be a required item."
+                    ),
+                    details={
+                        "name": product.name,
+                        "product_id": str(product.id),
+                        "field": "items",
+                    },
+                )
     if body.is_published and not any(not i.is_optional for i in body.items):
         raise AppError(
             code="pack.empty",

@@ -59,6 +59,10 @@
             <q-icon :name="pack.available ? 'ph:check-circle' : 'ph:clock'" size="18px" />
             {{ pack.available ? $t('pack.available') : $t('pack.to_confirm') }}
           </p>
+          <p v-if="pack.lead_days != null" class="pack__lead text-subtle" data-testid="pack-lead">
+            <q-icon name="ph:truck" size="18px" />
+            {{ $t('pack.lead_days', { n: pack.lead_days }, pack.lead_days) }}
+          </p>
           <p v-if="discountPct > 0" class="pack__deal" data-testid="pack-discount">
             {{ $t('pack.discount', { pct: discountPct }) }}
           </p>
@@ -93,6 +97,9 @@
               :subject="pack.name"
             />
           </div>
+          <AppNotice v-if="quoteOptionChosen" dense tone="info" class="q-mt-sm">{{
+            $t('pack.quote_for_options')
+          }}</AppNotice>
           <AppNotice v-if="addError" dense tone="error" class="q-mt-sm">{{ addError }}</AppNotice>
         </div>
       </header>
@@ -125,6 +132,12 @@
               }}</router-link>
               <span v-if="line.note" class="part__note">{{ line.note }}</span>
               <span v-if="line.is_optional" class="part__note">{{ $t('pack.option') }}</span>
+              <span
+                v-if="line.is_optional && !isBuyable(line)"
+                class="part__note part__note--quote"
+                data-testid="pack-option-quote"
+                >{{ $t('pack.option_quote') }}</span
+              >
             </div>
             <span class="part__qty font-mono">× {{ line.quantity }}</span>
             <span class="part__price font-mono">{{ linePrice(line) }}</span>
@@ -236,7 +249,22 @@ const quoteItems = computed<QuoteDialogItem[]>(() =>
 
 const discountPct = computed(() => Number(pack.value?.discount_pct ?? 0));
 
-/** Bought directly (lot D2): whole, priced, orderable, nothing on quote. */
+/** The server says whether a line can go in a cart from this page (not on
+ * quote, its price shown, no variant to choose); otherwise it goes through a
+ * quote request. */
+function isBuyable(line: PackLine): boolean {
+  return line.buyable !== false;
+}
+
+/** An option ticked that cannot be bought directly. */
+const quoteOptionChosen = computed(() =>
+  (pack.value?.lines ?? []).some(
+    (line) => line.is_optional && chosen.value.includes(line.product.id) && !isBuyable(line),
+  ),
+);
+
+/** Bought directly (lot D2): whole, priced, orderable, nothing on quote —
+ * the options ticked included. */
 const canBuy = computed(
   () =>
     !!pack.value &&
@@ -244,13 +272,8 @@ const canBuy = computed(
     pack.value.available &&
     !pack.value.on_quote &&
     pack.value.price_from != null &&
-    // An option sold on quote only cannot go in the cart either.
-    !pack.value.lines.some(
-      (line) =>
-        line.is_optional &&
-        chosen.value.includes(line.product.id) &&
-        line.product.sale_mode === 'quote',
-    ),
+    pack.value.lines.every((line) => line.is_optional || isBuyable(line)) &&
+    !quoteOptionChosen.value,
 );
 
 /** The required components and the options ticked go in the cart; the
@@ -406,6 +429,14 @@ watch([slug, locale], load);
   color: var(--n-ink-2);
 }
 
+.pack__lead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+  font-size: 14px;
+}
+
 .pack__deal {
   margin: 6px 0 0;
   font-size: 14px;
@@ -475,6 +506,10 @@ watch([slug, locale], load);
 .part__note {
   font-size: 13px;
   color: var(--n-ink-2);
+}
+
+.part__note--quote {
+  font-style: italic;
 }
 
 .part__qty {

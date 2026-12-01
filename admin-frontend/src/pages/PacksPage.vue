@@ -49,6 +49,14 @@
           <q-item-label v-if="pack.hidden_count" caption class="text-warning">
             {{ $t('packs.hidden_items', { n: pack.hidden_count }) }}
           </q-item-label>
+          <q-item-label
+            v-if="pack.blocked_count > pack.hidden_count"
+            caption
+            class="text-warning"
+            data-testid="pack-blocked"
+          >
+            {{ $t('packs.blocked_items', { n: pack.blocked_count - pack.hidden_count }) }}
+          </q-item-label>
         </q-item-section>
         <q-item-section side>
           <div class="row no-wrap q-gutter-xs">
@@ -181,8 +189,8 @@
                     <div class="text-weight-medium">{{ item.product_name }}</div>
                     <div class="text-caption text-subtle">
                       <span v-if="item.supplier_sku" class="font-mono">{{ item.supplier_sku }}</span>
-                      <span v-if="!item.visible" class="text-warning">
-                        — {{ $t('packs.item_hidden') }}</span
+                      <span v-if="item.issue" class="text-warning" data-testid="pack-item-issue">
+                        — {{ $t(`packs.issue.${item.issue}`) }}</span
                       >
                     </div>
                   </div>
@@ -351,6 +359,8 @@ interface ItemForm {
   product_name: string;
   supplier_sku: string | null;
   visible: boolean;
+  /** What keeps it from being bought directly, as the server last saw it. */
+  issue: AdminPack['items'][number]['issue'];
   quantity: number;
   is_optional: boolean;
   note: string;
@@ -445,6 +455,7 @@ function openEdit(pack: AdminPack | null) {
     product_name: item.product_name,
     supplier_sku: item.supplier_sku ?? null,
     visible: item.visible,
+    issue: item.issue ?? null,
     quantity: item.quantity,
     is_optional: item.is_optional,
     note: item.note ?? '',
@@ -506,6 +517,7 @@ function addItem(choice: Choice | null) {
     product_name: choice.product.name,
     supplier_sku: choice.product.supplier_sku,
     visible: true,
+    issue: null,
     quantity: 1,
     is_optional: false,
     note: '',

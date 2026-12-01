@@ -149,6 +149,19 @@ describe('the import mode of a cart line', () => {
     expect(store.items[0]).toMatchObject({ import_service_level: null, unit_price: '11400.00' });
   });
 
+  it('keeps the mode of a line already in the cart when no mode is given', async () => {
+    const store = useCartStore();
+    await store.addItem('p1', 1, product, { serviceLevel: 'express', unitPrice: 12900 });
+
+    await store.addItem('p1', 2, product);
+
+    expect(store.items[0]).toMatchObject({
+      quantity: 3,
+      import_service_level: 'express',
+      unit_price: '12900.00',
+    });
+  });
+
   it('reprices the whole cart on the mode chosen in the cart', async () => {
     replaceMyCartItems.mockResolvedValue({
       currency: 'XPF',

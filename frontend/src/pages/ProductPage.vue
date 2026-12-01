@@ -696,9 +696,10 @@ const justAdded = ref(false);
 const quoteDialog = ref(false);
 /** The configurations this product is part of (lot D1), loaded in the browser. */
 const partOf = ref<PackSummary[]>([]);
+// The cards carry translated names: reloaded on a language change too.
 watch(
-  () => product.value?.id,
-  async (id) => {
+  [() => product.value?.id, locale],
+  async ([id]) => {
     partOf.value = [];
     if (!id || import.meta.env.QUASAR_SERVER) return;
     try {

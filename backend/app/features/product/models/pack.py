@@ -16,7 +16,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Column, Text
+from sqlalchemy import Column, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
@@ -64,9 +64,13 @@ class Pack(SQLModel, table=True):
 
 
 class PackItem(SQLModel, table=True):
-    """A component of a configuration, in its quantity."""
+    """A component of a configuration, in its quantity (a product at most
+    once per configuration)."""
 
     __tablename__ = "pack_items"
+    __table_args__ = (
+        UniqueConstraint("pack_id", "product_id", name="uq_pack_items_pack_product"),
+    )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     pack_id: uuid.UUID = Field(foreign_key="packs.id", index=True, ondelete="CASCADE")

@@ -251,6 +251,8 @@
   "outbox.failure.not_found": "Traitement introuvable ou déjà rejoué.",
   "pack.empty": "Une configuration publiée doit comporter au moins un produit obligatoire.",
   "pack.item_duplicate": "Un produit figure deux fois dans la configuration.",
+  "pack.item_gift_card": "Une carte cadeau ne peut pas faire partie d'une configuration : {name}.",
+  "pack.item_has_variants": "Choisissez une des déclinaisons de {name} : un produit à déclinaisons ne peut pas être un article obligatoire.",
   "pack.media_not_found": "Image introuvable.",
   "pack.not_found": "Configuration introuvable.",
   "pack.product_not_found": "Un produit de la configuration n'existe plus.",

@@ -435,6 +435,9 @@ const en: MessageSchema = {
     add_to_cart: 'Add the configuration to the cart',
     discount: '−{pct} % on the whole, bought complete',
     discount_short: '−{pct} % bought complete',
+    lead_days: 'Estimated delivery in about {n} day | Estimated delivery in about {n} days',
+    option_quote: 'On quote: once ticked, the configuration goes through a quote request.',
+    quote_for_options: 'A ticked option is sold on quote: request a quote for the whole.',
   },
   brand: {
     not_found: 'Brand not found',

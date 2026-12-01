@@ -31,6 +31,7 @@ from app.features.media.service import (
 )
 from app.features.product.models.brand import Brand
 from app.features.product.models.category import Category
+from app.features.product.models.pack import Pack
 from app.features.product.models.product import Product
 
 router = APIRouter(tags=["media"])
@@ -216,6 +217,19 @@ async def media_usages(session: SessionDep, asset_id: uuid.UUID) -> list[str]:
         )
     ).all()
     usages += [f"Marque : {name}" for name in logos]
+    # A configuration's picture and its long text, in every language (lot D).
+    packs = (
+        await session.exec(
+            select(Pack.name).where(
+                or_(
+                    col(Pack.media_id) == asset_id,
+                    col(Pack.description).like(pattern),
+                    cast(col(Pack.translations), Text).like(pattern),
+                )
+            )
+        )
+    ).all()
+    usages += [f"Configuration : {name}" for name in packs]
     products = (
         await session.exec(
             select(func.count())

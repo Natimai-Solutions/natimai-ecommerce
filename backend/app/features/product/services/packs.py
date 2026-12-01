@@ -11,7 +11,12 @@ Rules:
   configuration unavailable and unpriced: the page still shows the rest and
   the quote request;
 * a required component sold on quote puts the whole configuration on quote;
-  one whose price is hidden hides the configuration's price too.
+  one whose price is hidden hides the configuration's price too;
+* a parent whose variants must be chosen cannot go in a cart as it is (the
+  cart refuses it): as a required component it makes the configuration
+  unavailable, as an option it cannot be bought directly;
+* the delay is the longest of the required components', counted as the
+  product page counts it (``lead_times.delivery_days``).
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ from app.features.inventory.services.availability import publish_with_availabili
 from app.features.product.crud.product import crud_product
 from app.features.product.models.pack import Pack, PackItem
 from app.features.product.models.product import BACKORDER_MODES, Product, ProductPublic
+from app.features.product.services.lead_times import delivery_days
 
 
 async def published_pack_name(session: AsyncSession, pack_id: uuid.UUID) -> str | None:
@@ -56,11 +62,35 @@ def orderable(product: ProductPublic, quantity: int) -> bool:
     return Decimal(str(product.available_quantity or 0)) >= quantity
 
 
+def needs_variant(product: Any) -> bool:
+    """A parent whose variants must be chosen: the cart refuses it as it is."""
+    return bool(getattr(product, "has_variants", False)) and not bool(
+        getattr(product, "variants_optional", False)
+    )
+
+
+def buyable(product: ProductPublic | None) -> bool:
+    """The component can go in a cart from the configuration page: shown,
+    sold directly, priced, and not a parent whose variant must be chosen.
+    Otherwise it goes through a quote."""
+    return (
+        product is not None
+        and product.sale_mode != "quote"
+        and Decimal(str(product.base_price or 0)) > 0
+        and not needs_variant(product)
+        and product.gift_card_amount is None
+    )
+
+
 @dataclass
 class PackLine:
     item: PackItem
     #: None: the catalogue does not show it (anymore).
     product: ProductPublic | None
+
+    @property
+    def buyable(self) -> bool:
+        return buyable(self.product)
 
 
 @dataclass
@@ -74,6 +104,9 @@ class PackState:
     on_quote: bool = False
     #: Every required component is shown by the catalogue.
     complete: bool = False
+    #: Days to the customer: the longest of the required components (None
+    #: when one is missing or the default route gives no delay).
+    lead_days: int | None = None
 
 
 async def pack_state(session: AsyncSession, pack: Pack, *, customer: Any) -> PackState:
@@ -112,15 +145,25 @@ async def pack_state(session: AsyncSession, pack: Pack, *, customer: Any) -> Pac
         if all(price > 0 for price in prices):
             state.price_from = sum(prices, Decimal("0"))
         state.available = all(
-            line.product is not None and orderable(line.product, line.item.quantity)
+            line.product is not None
+            and not needs_variant(line.product)
+            and orderable(line.product, line.item.quantity)
             for line in required
         )
+        required_ids = {line.item.product_id for line in required}
+        days = await delivery_days(
+            session, [p for p in products if p.id in required_ids]
+        )
+        if days:
+            state.lead_days = max(days.values())
     return state
 
 
 __all__ = [
     "PackLine",
     "PackState",
+    "buyable",
+    "needs_variant",
     "orderable",
     "pack_items",
     "pack_state",

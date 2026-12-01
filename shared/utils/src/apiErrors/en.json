@@ -251,6 +251,8 @@
   "outbox.failure.not_found": "Handling not found or already replayed.",
   "pack.empty": "A published configuration needs at least one required product.",
   "pack.item_duplicate": "A product appears twice in the configuration.",
+  "pack.item_gift_card": "A gift card cannot be part of a configuration: {name}.",
+  "pack.item_has_variants": "Choose one of the variants of {name}: a product with variants cannot be a required item.",
   "pack.media_not_found": "Image not found.",
   "pack.not_found": "Configuration not found.",
   "pack.product_not_found": "A product of the configuration no longer exists.",

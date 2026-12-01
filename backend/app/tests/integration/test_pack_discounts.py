@@ -43,7 +43,7 @@ from app.features.invoice.services.invoice_service import build_invoice_snapshot
 from app.features.invoice.services.pdf import render_invoice_html
 from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine
-from app.features.product.models.pack import Pack
+from app.features.product.models.pack import Pack, PackItem
 from app.features.product.models.product import PricingMode, Product
 from app.features.product.services.pack_discounts import (
     AppliedPack,
@@ -484,15 +484,19 @@ async def test_a_gift_card_completes_a_configuration_at_its_face_value(
     db_session.add(card)
     await db_session.commit()
     await db_session.refresh(card)
-    await _pack(
+    card_id = card.id
+    # Saving refuses a gift card now (``pack.item_gift_card``); one saved
+    # before stays out of the discount all the same.
+    created = await _pack(
         db_session,
         name="NAS offert",
         pct="10",
-        items=[
-            PackItemWrite(product_id=seed.nas, quantity=1),
-            PackItemWrite(product_id=card.id, quantity=1),
-        ],
+        items=[PackItemWrite(product_id=seed.nas, quantity=1)],
     )
+    db_session.add(
+        PackItem(pack_id=created.id, product_id=card_id, quantity=1, position=1)
+    )
+    await db_session.commit()
     lines = [
         SimpleNamespace(
             id=uuid.uuid4(),
@@ -502,7 +506,7 @@ async def test_a_gift_card_completes_a_configuration_at_its_face_value(
         ),
         SimpleNamespace(
             id=uuid.uuid4(),
-            product_id=card.id,
+            product_id=card_id,
             quantity=1,
             unit_price=Decimal("10000"),
         ),

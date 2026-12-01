@@ -5121,7 +5121,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Configuration pages */
+        /**
+         * Configuration pages
+         * @description The published configurations whose required components the storefront
+         *     all shows: one with a hidden component is unavailable, not worth indexing.
+         */
         get: operations["pack-pack_sitemap"];
         put?: never;
         post?: never;
@@ -10523,6 +10527,11 @@ export interface components {
              * @default 0
              */
             hidden_count: number;
+            /**
+             * Blocked Count
+             * @default 0
+             */
+            blocked_count: number;
         };
         /** AdminPackItem */
         AdminPackItem: {
@@ -10537,6 +10546,8 @@ export interface components {
             supplier_sku?: string | null;
             /** Visible */
             visible: boolean;
+            /** Issue */
+            issue?: ("hidden" | "on_quote" | "no_price" | "variants") | null;
             /** Quantity */
             quantity: number;
             /** Is Optional */
@@ -17832,6 +17843,11 @@ export interface components {
             is_optional: boolean;
             /** Note */
             note?: string | null;
+            /**
+             * Buyable
+             * @default true
+             */
+            buyable: boolean;
         };
         /** PackPagePublic */
         PackPagePublic: {
@@ -17869,6 +17885,8 @@ export interface components {
              * @default 0
              */
             discount_pct: string;
+            /** Lead Days */
+            lead_days?: number | null;
             /** Description */
             description?: string | null;
             /** Brand Name */
@@ -17932,6 +17950,8 @@ export interface components {
              * @default 0
              */
             discount_pct: string;
+            /** Lead Days */
+            lead_days?: number | null;
         };
         /** PackWrite */
         PackWrite: {

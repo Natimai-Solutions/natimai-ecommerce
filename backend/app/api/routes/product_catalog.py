@@ -121,19 +121,9 @@ async def _supplier_lead_days(session: SessionDep, product: Product) -> int:
     """The supplier's lead time when the article must be ordered from it: an
     article in local stock leaves with the departure, the others wait for the
     supplier first — the displayed delay counted the route only (audit D1)."""
-    from app.features.integrations.models.supplier import Supplier
-    from app.features.inventory.services.availability import local_quantities
+    from app.features.product.services.lead_times import supplier_lead_days
 
-    if not product.supplier_name:
-        return 0
-    if (await local_quantities(session, [product.id])).get(product.id, 0) > 0:
-        return 0
-    supplier = (
-        await session.exec(
-            select(Supplier).where(col(Supplier.code) == product.supplier_name)
-        )
-    ).first()
-    return int(getattr(supplier, "lead_time_days", None) or 0)
+    return (await supplier_lead_days(session, [product]))[product.id]
 
 
 def _mode_price(

@@ -1273,7 +1273,14 @@ const en: MessageSchema = {
     brand_hint: 'The configuration also shows on this brand’s page.',
     items: 'Items',
     items_hint: 'The « from » price adds up the required items; an option is offered as a tick box.',
-    item_hidden: 'no longer shown on the shop',
+    blocked_items:
+      '{n} required item(s) on quote, without a price or with variants prevent buying it directly: see the details in the configuration.',
+    issue: {
+      hidden: 'no longer shown on the storefront: the configuration is unavailable',
+      on_quote: 'sold on quote: the whole configuration goes on quote',
+      no_price: 'price cannot be computed: the configuration has no price',
+      variants: 'has variants: pick one of its variants instead',
+    },
     quantity: 'Qty',
     optional: 'Option',
     remove_item: 'Remove the item',
