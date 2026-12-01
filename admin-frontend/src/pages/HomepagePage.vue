@@ -709,30 +709,36 @@
                 <strong>{{ $t('media.recommended') }}</strong>
                 {{ $t(imageFormatLabelKey(form.kind === 'hero' ? 'hero' : 'banner')) }}
               </p>
-              <div class="row items-center q-gutter-md">
-                <img v-if="previewSrc" :src="previewSrc" alt="" class="homepage-preview" />
-                <div v-else class="homepage-preview homepage-thumb--empty">
-                  <q-icon name="ph:image" size="32px" class="text-subtle" />
+              <ImageDropTarget
+                kind="homepage"
+                :label="$t('homepage.image')"
+                @uploaded="onImageDropped"
+              >
+                <div class="row items-center q-gutter-md">
+                  <img v-if="previewSrc" :src="previewSrc" alt="" class="homepage-preview" />
+                  <div v-else class="homepage-preview homepage-thumb--empty">
+                    <q-icon name="ph:image" size="32px" class="text-subtle" />
+                  </div>
+                  <div class="column q-gutter-sm">
+                    <q-btn
+                      outline
+                      no-caps
+                      icon="ph:images"
+                      :label="$t('homepage.pick')"
+                      data-testid="homepage-pick-image"
+                      @click="((itemPickerIndex = null), (pickerOpen = true))"
+                    />
+                    <q-btn
+                      v-if="form.media_id || form.image_url"
+                      flat
+                      dense
+                      no-caps
+                      :label="$t('homepage.remove_image')"
+                      @click="clearImage"
+                    />
+                  </div>
                 </div>
-                <div class="column q-gutter-sm">
-                  <q-btn
-                    outline
-                    no-caps
-                    icon="ph:images"
-                    :label="$t('homepage.pick')"
-                    data-testid="homepage-pick-image"
-                    @click="((itemPickerIndex = null), (pickerOpen = true))"
-                  />
-                  <q-btn
-                    v-if="form.media_id || form.image_url"
-                    flat
-                    dense
-                    no-caps
-                    :label="$t('homepage.remove_image')"
-                    @click="clearImage"
-                  />
-                </div>
-              </div>
+              </ImageDropTarget>
               <q-input
                 v-if="!form.media_id"
                 v-model="form.image_url"
@@ -863,6 +869,7 @@ import StatusTag from '@app/ui/StatusTag.vue';
 import type { StatusTone } from '@app/ui/statusTone';
 import { formatDateTime, fromShopDateTimeInput, toShopDateTimeInput } from '@app/utils';
 import PageHeader from '@/components/PageHeader.vue';
+import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import HomepageCalendar from '@/components/homepage/HomepageCalendar.vue';
 import HomepagePreviewDialog from '@/components/homepage/HomepagePreviewDialog.vue';
@@ -1394,8 +1401,7 @@ function openEdit(block: HomepageBlock) {
       (block.config as Record<string, number> | undefined)?.['max_age_days'] ?? 60,
     ),
     image_side: ((block.config as { image_side?: string } | undefined)?.image_side ?? 'right') as
-      | 'left'
-      | 'right',
+      'left' | 'right',
     reassurance: (
       (block.config as { items?: Partial<ReassuranceEntry>[] } | undefined)?.items ?? []
     ).map((entry) => ({
@@ -1451,6 +1457,12 @@ function onPick(asset: MediaAsset) {
   form.image_url = '';
   pickedPreview.value = asset.variants?.[0]?.url ?? asset.url;
   if (!form.alt && asset.alt) form.alt = asset.alt;
+}
+
+/** The section's image dropped on its slot, uploaded without the library. */
+function onImageDropped(assets: MediaAsset[]) {
+  const asset = assets[assets.length - 1];
+  if (asset) onPick(asset);
 }
 
 function clearImage() {

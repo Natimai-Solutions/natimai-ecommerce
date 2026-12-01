@@ -607,7 +607,12 @@
               <p class="product-form__section-hint">{{ $t('product_form.image_hint') }}</p>
             </header>
             <div class="product-form__images">
-              <div class="product-form__image-main">
+              <ImageDropTarget
+                class="product-form__image-main"
+                kind="product"
+                :label="$t('product_form.image_main')"
+                @uploaded="onMainDropped"
+              >
                 <div class="product-form__frame product-form__frame--main">
                   <img v-if="form.image_url" :src="form.image_url" alt="" />
                   <q-icon v-else name="ph:image" size="40px" class="product-form__frame-glyph" />
@@ -634,9 +639,17 @@
                     />
                   </template>
                 </q-input>
-              </div>
+              </ImageDropTarget>
 
-              <div class="product-form__gallery" data-testid="product-gallery">
+              <ImageDropTarget
+                class="product-form__gallery"
+                kind="product"
+                multiple
+                :max="GALLERY_MAX - form.gallery_urls.length"
+                :label="$t('product_form.gallery')"
+                data-testid="product-gallery"
+                @uploaded="onGalleryDropped"
+              >
                 <p class="product-form__gallery-title">
                   {{ $t('product_form.gallery') }}
                   <span class="text-subtle">{{
@@ -731,7 +744,7 @@
                     />
                   </template>
                 </q-input>
-              </div>
+              </ImageDropTarget>
             </div>
           </section>
 
@@ -974,6 +987,7 @@ import {
 import { extractApiError } from '@/api/errors';
 import { adjustInventory } from '@/api/inventory';
 import MarginPreviewPanel from '@/components/MarginPreviewPanel.vue';
+import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
@@ -1026,6 +1040,14 @@ function addGalleryImage(url: string) {
 function onMediaPicked(asset: { url: string }) {
   if (pickerTarget.value === 'main') form.image_url = asset.url;
   else addGalleryImage(asset.url);
+}
+/** Images dropped on the main slot / the gallery, uploaded without the library. */
+function onMainDropped(assets: { url: string }[]) {
+  const asset = assets[assets.length - 1];
+  if (asset) form.image_url = asset.url;
+}
+function onGalleryDropped(assets: { url: string }[]) {
+  for (const asset of assets) addGalleryImage(asset.url);
 }
 function addGalleryUrl() {
   addGalleryImage(galleryUrlDraft.value);

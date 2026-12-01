@@ -174,24 +174,30 @@
           }}</AppNotice>
           <q-card-section v-show="tab === 'page'" class="q-gutter-sm">
             <p class="text-subtle q-ma-none">{{ $t('brands.page_hint') }}</p>
-            <div class="row items-center q-gutter-sm">
-              <img v-if="formHero" :src="formHero" alt="" class="brands__hero" />
-              <q-btn
-                outline
-                no-caps
-                icon="ph:image"
-                :label="$t('brands.choose_hero')"
-                @click="openPicker('hero')"
-              />
-              <q-btn
-                v-if="form.hero_media_id"
-                flat
-                no-caps
-                color="negative"
-                :label="$t('brands.remove_hero')"
-                @click="clearHero"
-              />
-            </div>
+            <ImageDropTarget
+              kind="other"
+              :label="$t('brands.choose_hero')"
+              @uploaded="(assets) => onDropped('hero', assets)"
+            >
+              <div class="row items-center q-gutter-sm">
+                <img v-if="formHero" :src="formHero" alt="" class="brands__hero" />
+                <q-btn
+                  outline
+                  no-caps
+                  icon="ph:image"
+                  :label="$t('brands.choose_hero')"
+                  @click="openPicker('hero')"
+                />
+                <q-btn
+                  v-if="form.hero_media_id"
+                  flat
+                  no-caps
+                  color="negative"
+                  :label="$t('brands.remove_hero')"
+                  @click="clearHero"
+                />
+              </div>
+            </ImageDropTarget>
             <div class="text-caption text-subtle">{{ $t('brands.long_description') }}</div>
             <RichTextEditor v-model="form.long_description" data-testid="brand-long" />
             <template v-for="lang in otherLocales" :key="`long-${lang}`">
@@ -394,24 +400,30 @@
               :label="`${$t('brands.description')} (${lang.toUpperCase()})`"
               :data-testid="`brand-description-${lang}`"
             />
-            <div class="row items-center q-gutter-sm">
-              <img v-if="formLogo" :src="formLogo" alt="" class="brands__logo brands__logo--lg" />
-              <q-btn
-                outline
-                no-caps
-                icon="ph:image"
-                :label="$t('brands.choose_logo')"
-                @click="openPicker('logo')"
-              />
-              <q-btn
-                v-if="form.media_id"
-                flat
-                no-caps
-                color="negative"
-                :label="$t('brands.remove_logo')"
-                @click="clearLogo"
-              />
-            </div>
+            <ImageDropTarget
+              kind="other"
+              :label="$t('brands.choose_logo')"
+              @uploaded="(assets) => onDropped('logo', assets)"
+            >
+              <div class="row items-center q-gutter-sm">
+                <img v-if="formLogo" :src="formLogo" alt="" class="brands__logo brands__logo--lg" />
+                <q-btn
+                  outline
+                  no-caps
+                  icon="ph:image"
+                  :label="$t('brands.choose_logo')"
+                  @click="openPicker('logo')"
+                />
+                <q-btn
+                  v-if="form.media_id"
+                  flat
+                  no-caps
+                  color="negative"
+                  :label="$t('brands.remove_logo')"
+                  @click="clearLogo"
+                />
+              </div>
+            </ImageDropTarget>
             <q-select
               v-model="form.aliases"
               outlined
@@ -488,6 +500,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppNotice from '@app/ui/AppNotice.vue';
 
+import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
@@ -674,6 +687,14 @@ function onPick(asset: MediaAsset) {
     formLogo.value = asset.url;
   }
   pickerOpen.value = false;
+}
+
+/** An image dropped on the logo or hero slot, uploaded without the library. */
+function onDropped(target: 'logo' | 'hero', assets: MediaAsset[]) {
+  const asset = assets[assets.length - 1];
+  if (!asset) return;
+  pickerFor.value = target;
+  onPick(asset);
 }
 
 function clearHero() {

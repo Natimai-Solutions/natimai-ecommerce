@@ -34,6 +34,7 @@ export async function uploadMedia(
   file: File,
   kind: MediaKind,
   alt?: string | null,
+  onProgress?: (loaded: number, total: number | undefined) => void,
 ): Promise<MediaAsset> {
   const form = new FormData();
   form.append('file', file);
@@ -41,6 +42,7 @@ export async function uploadMedia(
   if (alt) form.append('alt', alt);
   const { data } = await api.post<MediaAsset>('/admin/media', form, {
     headers: { 'Content-Type': 'multipart/form-data' },
+    ...(onProgress ? { onUploadProgress: (e) => onProgress(e.loaded, e.total) } : {}),
   });
   return data;
 }

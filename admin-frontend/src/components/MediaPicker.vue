@@ -1,6 +1,6 @@
 <template>
   <q-dialog :model-value="modelValue" @update:model-value="emit('update:modelValue', $event)">
-    <q-card class="app-dialog app-dialog--xl">
+    <q-card class="app-dialog app-dialog--xl" v-on="dropHandlers">
       <q-card-section class="app-dialog__head">
         <div class="row items-center no-wrap">
           <h2 class="app-dialog__title col">{{ $t('media.title') }}</h2>
@@ -9,7 +9,44 @@
       </q-card-section>
 
       <q-card-section>
-        <div class="row q-col-gutter-sm items-start">
+        <div
+          class="media-drop"
+          :class="{ 'media-drop--over': dragging }"
+          role="group"
+          :aria-label="$t('media.drop_title')"
+          :aria-busy="queueBusy"
+          data-testid="media-drop"
+        >
+          <q-icon name="ph:upload-simple" size="28px" class="media-drop__icon" />
+          <div class="media-drop__text">
+            <strong>{{ dragging ? $t('media.drop_release_many') : $t('media.drop_title') }}</strong>
+            <span>{{ $t('media.drop_hint') }}</span>
+          </div>
+          <q-btn
+            outline
+            no-caps
+            color="primary"
+            icon="ph:files"
+            :label="$t('media.drop_choose')"
+            :loading="queueBusy"
+            data-testid="media-drop-browse"
+            @click="multiInput?.click()"
+          />
+          <input
+            ref="multiInput"
+            type="file"
+            class="media-drop__input"
+            :accept="MEDIA_ACCEPT"
+            multiple
+            tabindex="-1"
+            aria-hidden="true"
+            @change="onMultiInput"
+          />
+        </div>
+        <MediaUploadQueue :items="queueItems" :error="queueError" />
+        <span class="media-drop__live" aria-live="polite" role="status">{{ announcement }}</span>
+
+        <div class="row q-col-gutter-sm items-start q-mt-sm">
           <q-file
             v-model="file"
             class="col-12 col-md-5"
@@ -79,6 +116,7 @@
             class="media-tile"
             :class="{ 'media-tile--selected': selected?.id === asset.id }"
             :aria-pressed="selected?.id === asset.id"
+            :data-media-id="asset.id"
             @click="selected = asset"
             @dblclick="confirm(asset)"
           >
@@ -151,9 +189,17 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 import AppNotice from '@app/ui/AppNotice.vue';
+import MediaUploadQueue from '@/components/MediaUploadQueue.vue';
+import {
+  useFileDrop,
+  useMediaUpload,
+  usePasteImages,
+  useWindowDropGuard,
+} from '@/composables/useMediaUpload';
+import { MEDIA_ACCEPT } from '@/utils/mediaUpload';
 import { extractApiError } from '@/api/errors';
 import { useConfirm } from '@/composables/useConfirm';
 import { formatForKind, imageFormatLabelKey, type ImageFormatKey } from '@/utils/imageFormats';
@@ -258,6 +304,55 @@ async function upload() {
   }
 }
 
+// --- Drag and drop, several files, Ctrl+V (01/12/2026) ---
+const {
+  items: queueItems,
+  busy: queueBusy,
+  announcement,
+  upload: uploadQueue,
+  reset: resetQueue,
+  itemError: queueError,
+} = useMediaUpload(() => props.kind);
+const multiInput = ref<HTMLInputElement | null>(null);
+
+/** Uploads the dropped / pasted / chosen files, then selects the last one. */
+async function uploadMany(files: File[]) {
+  error.value = null;
+  // The alt text typed above goes with a single image (several share none).
+  const typedAlt = alt.value.trim() || null;
+  const uploaded = await uploadQueue(files, { alt: typedAlt });
+  const last = uploaded[uploaded.length - 1];
+  if (!last) return;
+  if (typedAlt && uploaded.length === 1) alt.value = '';
+  filter.value = props.kind;
+  await load();
+  selected.value = assets.value.find((a) => a.id === last.id) ?? last;
+  await nextTick();
+  if (typeof document !== 'undefined') {
+    document
+      .querySelector(`[data-media-id="${last.id}"]`)
+      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+}
+
+const { dragging, handlers: dropHandlers } = useFileDrop(
+  (files) => void uploadMany(files),
+  () => props.modelValue && !queueBusy.value,
+);
+const paste = usePasteImages(
+  (files) => void uploadMany(files),
+  () => props.modelValue && !queueBusy.value,
+);
+
+useWindowDropGuard(() => props.modelValue);
+
+function onMultiInput(event: Event) {
+  const target = event.target as HTMLInputElement;
+  const files = Array.from(target.files ?? []);
+  target.value = '';
+  if (files.length) void uploadMany(files);
+}
+
 async function remove(asset: MediaAsset) {
   if (!(await confirmDelete(asset.alt || asset.original_filename || t('media.this_image')))) return;
   deleting.value = true;
@@ -298,7 +393,12 @@ function confirm(asset: MediaAsset) {
 watch(
   () => props.modelValue,
   (open) => {
-    if (!open) return;
+    if (!open) {
+      paste.stop();
+      return;
+    }
+    paste.start();
+    resetQueue();
     selected.value = null;
     filter.value = props.kind;
     void load();
@@ -307,6 +407,56 @@ watch(
 </script>
 
 <style scoped lang="scss">
+.media-drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--n-space-sm) var(--n-space-md);
+  padding: var(--n-space-md);
+  border: 2px dashed var(--n-line-2);
+  border-radius: var(--n-radius);
+  background: var(--n-tile);
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+
+  &--over {
+    border-color: var(--n-accent);
+    background: var(--n-accent-soft);
+  }
+}
+
+.media-drop__icon {
+  color: var(--n-ink-3);
+
+  .media-drop--over & {
+    color: var(--n-accent);
+  }
+}
+
+.media-drop__text {
+  flex: 1 1 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  color: var(--n-ink-2);
+
+  strong {
+    color: var(--n-ink);
+  }
+}
+
+.media-drop__input,
+.media-drop__live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .media-picker__grid-wrap {
   max-height: 55vh;
   overflow-y: auto;

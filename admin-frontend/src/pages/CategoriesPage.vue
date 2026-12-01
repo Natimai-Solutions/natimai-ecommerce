@@ -272,27 +272,33 @@
               clearable
               data-testid="category-suggested"
             />
-            <q-input
-              v-model="editForm.image_url"
+            <ImageDropTarget
+              kind="category"
               :label="$t('categories.tile')"
-              :hint="$t('categories.tile_hint')"
-              outlined
-              dense
+              @uploaded="onImageDropped"
             >
-              <template v-if="editForm.image_url" #prepend>
-                <img :src="editForm.image_url" alt="" class="image-field__thumb" />
-              </template>
-              <template #append>
-                <q-btn
-                  flat
-                  dense
-                  no-caps
-                  icon="ph:images"
-                  :label="$t('categories.media')"
-                  @click="mediaPickerOpen = true"
-                />
-              </template>
-            </q-input>
+              <q-input
+                v-model="editForm.image_url"
+                :label="$t('categories.tile')"
+                :hint="$t('categories.tile_hint')"
+                outlined
+                dense
+              >
+                <template v-if="editForm.image_url" #prepend>
+                  <img :src="editForm.image_url" alt="" class="image-field__thumb" />
+                </template>
+                <template #append>
+                  <q-btn
+                    flat
+                    dense
+                    no-caps
+                    icon="ph:images"
+                    :label="$t('categories.media')"
+                    @click="mediaPickerOpen = true"
+                  />
+                </template>
+              </q-input>
+            </ImageDropTarget>
             <q-input
               v-if="imageMediaId"
               v-model="editForm.image_alt"
@@ -470,6 +476,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
+import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import { getMedia, updateMedia, type MediaAsset } from '@/api/media';
 import { mediaIdFromUrl } from '@/utils/media';
@@ -774,6 +781,12 @@ function onPickImage(asset: MediaAsset) {
   editForm.image_url = asset.url;
   editForm.image_alt = asset.alt ?? '';
   loadedImageAlt.value = asset.alt ?? '';
+}
+
+/** A tile image dropped on the field, uploaded without opening the library. */
+function onImageDropped(assets: MediaAsset[]) {
+  const asset = assets[assets.length - 1];
+  if (asset) onPickImage(asset);
 }
 
 function onMediaUpdated(asset: MediaAsset) {

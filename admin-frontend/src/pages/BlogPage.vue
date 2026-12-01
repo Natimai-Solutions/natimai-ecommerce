@@ -490,13 +490,20 @@
                 <q-card flat bordered>
                   <q-card-section class="q-gutter-y-sm">
                     <h3 class="blog-form__heading">{{ $t('blog.publication') }}</h3>
-                    <div class="blog-form__cover">
-                      <img v-if="coverUrl" :src="coverUrl" alt="" />
-                      <div v-else class="blog-form__cover-empty">
-                        <q-icon name="ph:image" size="28px" />
-                        <span>{{ $t('blog.cover_none') }}</span>
+                    <ImageDropTarget
+                      kind="blog"
+                      :label="$t('blog.cover_choose')"
+                      :disabled="readonly"
+                      @uploaded="onCoverDropped"
+                    >
+                      <div class="blog-form__cover">
+                        <img v-if="coverUrl" :src="coverUrl" alt="" />
+                        <div v-else class="blog-form__cover-empty">
+                          <q-icon name="ph:image" size="28px" />
+                          <span>{{ $t('blog.cover_none') }}</span>
+                        </div>
                       </div>
-                    </div>
+                    </ImageDropTarget>
                     <div v-if="!readonly" class="row q-gutter-sm">
                       <q-btn
                         outline
@@ -787,6 +794,7 @@ import { formatDate, formatDateTime, fromShopDateTimeInput, toShopDateTimeInput 
 import PageHeader from '@/components/PageHeader.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
+import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import StorefrontAddress from '@/components/StorefrontAddress.vue';
 import {
@@ -1196,6 +1204,12 @@ async function openEdit(id: string) {
 function onCover(asset: MediaAsset) {
   form.cover_media_id = asset.id;
   coverUrl.value = asset.variants?.[0]?.url ?? asset.url;
+}
+
+/** A cover dropped on its slot, uploaded without opening the library. */
+function onCoverDropped(assets: MediaAsset[]) {
+  const asset = assets[assets.length - 1];
+  if (asset) onCover(asset);
 }
 
 function clearCover() {
