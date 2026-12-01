@@ -1314,6 +1314,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/quote-requests/{quote_id}/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Quote Catalogue
+         * @description Search the articles a quote line may name: active, not archived, and
+         *     orderable as they stand (a chosen variant, not a parent; nothing that
+         *     blocks its publication) — what the accepted quote puts back in the cart.
+         *     Priced for the request's account (its group's price) when it has one,
+         *     else at the reference price.
+         */
+        get: operations["admin-quote-requests-search_quote_catalogue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/quote-requests/{quote_id}": {
         parameters: {
             query?: never;
@@ -2605,6 +2629,26 @@ export interface paths {
          */
         put: operations["admin-product-set_group_prices"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/products/sale-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Set Sale Mode
+         * @description Sell the selected products on quote only, or directly again.
+         */
+        post: operations["admin-product-admin_set_sale_mode"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4353,9 +4397,10 @@ export interface paths {
          * @description Mirror the visitor's browser cart into their server cart (R8 / U9).
          *
          *     Same contract as ``PUT /cart/items`` for an account: whole content, one
-         *     transaction, products validated and priced at the reference price. The
-         *     server copy is what the abandoned-cart reminder and the merge at sign-in
-         *     read; the browser stays the source of truth until checkout.
+         *     transaction, products validated and priced at the reference price, an
+         *     article on quote kept and marked (``_mirror_line``). The server copy is
+         *     what the abandoned-cart reminder and the merge at sign-in read; the
+         *     browser stays the source of truth until checkout.
          */
         put: operations["cart-replace_guest_cart_items"];
         post?: never;
@@ -4385,8 +4430,9 @@ export interface paths {
          *     Lines of both carts are kept; a product present in both takes the larger
          *     quantity (never the sum: the browser mirrors the same cart as a guest and
          *     as a customer, summing would double it). A product no longer sellable is
-         *     dropped silently — the sign-in must not fail on a stale line. The guest
-         *     cart is then retired; the storefront forgets its token.
+         *     dropped silently — the sign-in must not fail on a stale line; one gone on
+         *     quote is kept, marked (``_mirror_line``). The guest cart is then retired;
+         *     the storefront forgets its token.
          */
         post: operations["cart-merge_guest_cart"];
         delete?: never;
@@ -4415,7 +4461,9 @@ export interface paths {
          *     one device was wiped by a checkout started on another.
          *
          *     Products are resolved and validated first (existence, availability,
-         *     sellability, current price), then written in a single transaction.
+         *     sellability, current price), then written in a single transaction. An
+         *     article gone on quote is kept and marked (``_mirror_line``): the quote
+         *     request from the cart, which sends the cart here first, takes it.
          */
         put: operations["cart-replace_my_cart_items"];
         /**
@@ -4696,6 +4744,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cart/quote-request/direct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Direct Quote Request
+         * @description Send a quote request from a brand, product or configuration page.
+         */
+        post: operations["cart-create_direct_quote_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/category/": {
         parameters: {
             query?: never;
@@ -4803,7 +4871,9 @@ export interface paths {
         };
         /**
          * Brand page
-         * @description A validated, active brand by its path (``/marque/<slug>``).
+         * @description A validated, active brand by its path (``/marque/<slug>``), with its
+         *     recommended models at the prices of who asks (a visitor: the default
+         *     group's).
          */
         get: operations["brand-get_brand_page"];
         put?: never;
@@ -4935,6 +5005,188 @@ export interface paths {
          */
         post: operations["admin-brand-admin_link_products"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/brands/{brand_id}/highlight-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Products that can be added to a brand page's selection
+         * @description Products on sale matching ``search`` (name, SKU, part number): the
+         *     page's brand first, then the others, each tagged with its brand.
+         */
+        get: operations["admin-brand-admin_highlight_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/brands/{brand_id}/highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recommended models of a brand page */
+        get: operations["admin-brand-admin_get_highlights"];
+        /**
+         * Replace the recommended models of a brand page
+         * @description The whole selection in its order. A product appears once; it need not
+         *     be of this brand (an accessory of another make can be recommended), but
+         *     it must exist, and a product added now must be on sale (active, not
+         *     archived). One already in the selection that has since left the
+         *     catalogue stays: the page skips it and the admin flags it.
+         */
+        put: operations["admin-brand-admin_replace_highlights"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Configurations
+         * @description Published configurations — of a brand, or containing a product.
+         */
+        get: operations["pack-list_packs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/packs/page/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Configuration page */
+        get: operations["pack-get_pack_page"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/packs/cart-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Configurations a cart holds whole
+         * @description Price the lines for who asks and find the complete configurations.
+         *     A line the catalogue does not sell is left out (the cart says why).
+         */
+        post: operations["pack-check_cart_packs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/packs/sitemap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Configuration pages
+         * @description The published configurations whose required components the storefront
+         *     all shows: one with a hidden component is unavailable, not worth indexing.
+         */
+        get: operations["pack-pack_sitemap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/packs/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Products to add to a configuration
+         * @description Products and variants matching ``search`` (name, reference, or a
+         *     variant's parent's name), parents before their variants.
+         */
+        get: operations["admin-pack-admin_pack_products"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Configurations */
+        get: operations["admin-pack-admin_list_packs"];
+        put?: never;
+        /** Admin Create Pack */
+        post: operations["admin-pack-admin_create_pack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/packs/{pack_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Admin Update Pack */
+        put: operations["admin-pack-admin_update_pack"];
+        post?: never;
+        /** Admin Delete Pack */
+        delete: operations["admin-pack-admin_delete_pack"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9668,6 +9920,54 @@ export interface components {
             aliases: string[];
             /** Media Id */
             media_id?: string | null;
+            /** Long Description */
+            long_description?: string | null;
+            /** Hero Media Id */
+            hero_media_id?: string | null;
+            hero?: components["schemas"]["BrandLogo"] | null;
+            /**
+             * Highlight Count
+             * @default 0
+             */
+            highlight_count: number;
+        };
+        /**
+         * AdminBrandHighlight
+         * @description A line of « Notre sélection » in the admin, with the product's state
+         *     (``visible``: the storefront shows it; otherwise the page skips it).
+         */
+        AdminBrandHighlight: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Name */
+            product_name: string;
+            /** Supplier Sku */
+            supplier_sku?: string | null;
+            /** Visible */
+            visible: boolean;
+            /** Label */
+            label?: string | null;
+            /** Pitch */
+            pitch?: string | null;
+            /**
+             * Translations
+             * @default {}
+             */
+            translations: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** Brand Name */
+            brand_name?: string | null;
+            /**
+             * Other Brand
+             * @default false
+             */
+            other_brand: boolean;
         };
         /** AdminBrandList */
         AdminBrandList: {
@@ -9967,6 +10267,13 @@ export interface components {
              * @default 0
              */
             discount_amount: number;
+            /**
+             * Pack Discount Amount
+             * @default 0
+             */
+            pack_discount_amount: number;
+            /** Pack Discounts */
+            pack_discounts?: components["schemas"]["AdminOrderPackDiscount"][];
             /** Total Amount */
             total_amount: number;
             /** Currency */
@@ -10109,6 +10416,31 @@ export interface components {
             grouped_departure_id?: string | null;
         };
         /**
+         * AdminOrderPackDiscount
+         * @description A configuration bought whole and what it took off (lot D2).
+         */
+        AdminOrderPackDiscount: {
+            /** Pack Id */
+            pack_id?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Times
+             * @default 1
+             */
+            times: number;
+            /**
+             * Discount Pct
+             * @default 0
+             */
+            discount_pct: number;
+            /**
+             * Amount
+             * @default 0
+             */
+            amount: number;
+        };
+        /**
          * AdminOrderPaymentItem
          * @description Represents a payment attached to an order in the admin detail view.
          */
@@ -10165,6 +10497,99 @@ export interface components {
             data: components["schemas"]["AdminOrderListItem"][];
             /** Count */
             count: number;
+        };
+        /** AdminPack */
+        AdminPack: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Summary */
+            summary?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Media Id */
+            media_id?: string | null;
+            image?: components["schemas"]["BrandLogo"] | null;
+            /** Brand Id */
+            brand_id?: string | null;
+            /** Brand Name */
+            brand_name?: string | null;
+            /** Is Published */
+            is_published: boolean;
+            /** Position */
+            position: number;
+            /**
+             * Discount Pct
+             * @default 0
+             */
+            discount_pct: string;
+            /**
+             * Translations
+             * @default {}
+             */
+            translations: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["AdminPackItem"][];
+            /**
+             * Hidden Count
+             * @default 0
+             */
+            hidden_count: number;
+            /**
+             * Blocked Count
+             * @default 0
+             */
+            blocked_count: number;
+        };
+        /** AdminPackItem */
+        AdminPackItem: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Name */
+            product_name: string;
+            /** Supplier Sku */
+            supplier_sku?: string | null;
+            /** Parent Name */
+            parent_name?: string | null;
+            /** Variant Options */
+            variant_options?: {
+                [key: string]: string;
+            } | null;
+            /** Visible */
+            visible: boolean;
+            /** Issue */
+            issue?: ("hidden" | "on_quote" | "no_price" | "variants") | null;
+            /** Quantity */
+            quantity: number;
+            /** Is Optional */
+            is_optional: boolean;
+            /** Note */
+            note?: string | null;
+            /**
+             * Translations
+             * @default {}
+             */
+            translations: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
         };
         /** AdminPaymentMethod */
         AdminPaymentMethod: {
@@ -10314,6 +10739,17 @@ export interface components {
             handled_at?: string | null;
             /** Quote Number */
             quote_number?: string | null;
+            /**
+             * Context Type
+             * @default cart
+             */
+            context_type: string;
+            /** Context Id */
+            context_id?: string | null;
+            /** Context Name */
+            context_name?: string | null;
+            /** Context Url */
+            context_url?: string | null;
             /** Shipping Address */
             shipping_address?: string | null;
             /** Notes */
@@ -10335,7 +10771,12 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /** Proposed Lines */
-            proposed_lines?: components["schemas"]["QuoteLine-Output"][];
+            proposed_lines?: components["schemas"]["ProposedQuoteLine"][];
+            /**
+             * Default Validity Days
+             * @default 15
+             */
+            default_validity_days: number;
         };
         /**
          * AdminQuoteRequestListItem
@@ -10369,6 +10810,17 @@ export interface components {
             handled_at?: string | null;
             /** Quote Number */
             quote_number?: string | null;
+            /**
+             * Context Type
+             * @default cart
+             */
+            context_type: string;
+            /** Context Id */
+            context_id?: string | null;
+            /** Context Name */
+            context_name?: string | null;
+            /** Context Url */
+            context_url?: string | null;
         };
         /**
          * AdminReviewBody
@@ -10792,6 +11244,69 @@ export interface components {
              * @default true
              */
             is_validated: boolean;
+            /** Hero Media Id */
+            hero_media_id?: string | null;
+        };
+        /**
+         * BrandHighlightCandidate
+         * @description A product the admin may add to « Notre sélection »: on sale (active,
+         *     not archived), the page's brand first, another brand tagged.
+         */
+        BrandHighlightCandidate: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Name */
+            product_name: string;
+            /** Supplier Sku */
+            supplier_sku?: string | null;
+            /** Brand Name */
+            brand_name?: string | null;
+            /**
+             * Other Brand
+             * @default false
+             */
+            other_brand: boolean;
+        };
+        /**
+         * BrandHighlightPublic
+         * @description A recommended model of the brand page: the product, at the visitor's
+         *     price, who it is for and why.
+         */
+        BrandHighlightPublic: {
+            product: components["schemas"]["ProductPublic"];
+            /** Label */
+            label?: string | null;
+            /** Pitch */
+            pitch?: string | null;
+        };
+        /** BrandHighlightWrite */
+        BrandHighlightWrite: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Label */
+            label?: string | null;
+            /** Pitch */
+            pitch?: string | null;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        /**
+         * BrandHighlightsWrite
+         * @description The whole selection, in its order (one call: no half-applied order).
+         */
+        BrandHighlightsWrite: {
+            /** Items */
+            items?: components["schemas"]["BrandHighlightWrite"][];
         };
         /** BrandLogo */
         BrandLogo: {
@@ -10811,6 +11326,38 @@ export interface components {
              * Format: uuid
              */
             target_id: string;
+        };
+        /**
+         * BrandPageFull
+         * @description The brand page itself: the summary above plus the long text (HTML,
+         *     cleaned by the storefront), the banner and « Notre sélection ».
+         */
+        BrandPageFull: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Description */
+            description?: string | null;
+            logo?: components["schemas"]["BrandLogo"] | null;
+            /**
+             * Product Count
+             * @default 0
+             */
+            product_count: number;
+            /** Long Description */
+            long_description?: string | null;
+            hero?: components["schemas"]["BrandLogo"] | null;
+            /**
+             * Highlights
+             * @default []
+             */
+            highlights: components["schemas"]["BrandHighlightPublic"][];
         };
         /**
          * BrandPagePublic
@@ -10882,6 +11429,8 @@ export interface components {
              * @default true
              */
             is_validated: boolean;
+            /** Hero Media Id */
+            hero_media_id?: string | null;
             /**
              * Id
              * Format: uuid
@@ -10930,6 +11479,8 @@ export interface components {
             media_id?: string | null;
             /** Is Validated */
             is_validated?: boolean | null;
+            /** Hero Media Id */
+            hero_media_id?: string | null;
         };
         /** BrandWrite */
         BrandWrite: {
@@ -10939,8 +11490,12 @@ export interface components {
             slug?: string | null;
             /** Description */
             description?: string | null;
+            /** Long Description */
+            long_description?: string | null;
             /** Media Id */
             media_id?: string | null;
+            /** Hero Media Id */
+            hero_media_id?: string | null;
             /**
              * Is Validated
              * @default true
@@ -11110,6 +11665,45 @@ export interface components {
             /** Tracking Url Template */
             tracking_url_template?: string | null;
         };
+        /** CartCheckLine */
+        CartCheckLine: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Quantity */
+            quantity: number;
+            /** Import Service Level */
+            import_service_level?: string | null;
+        };
+        /**
+         * CartCheckRequest
+         * @description A cart's lines (the storefront's, a visitor's included).
+         */
+        CartCheckRequest: {
+            /** Items */
+            items?: components["schemas"]["CartCheckLine"][];
+        };
+        /**
+         * CartCheckResponse
+         * @description The configurations the cart holds whole and what they take off (D2):
+         *     an estimate for the cart page; the checkout computes the real one.
+         */
+        CartCheckResponse: {
+            /** Currency */
+            currency: string;
+            /**
+             * Amount
+             * @default 0.00
+             */
+            amount: string;
+            /**
+             * Packs
+             * @default []
+             */
+            packs: components["schemas"]["CheckoutPackDiscount"][];
+        };
         /**
          * CartDetailPublic
          * @description Represents cart detail public.
@@ -11177,6 +11771,8 @@ export interface components {
             line_total: string;
             /** Import Service Level */
             import_service_level?: string | null;
+            /** Unavailable Code */
+            unavailable_code?: string | null;
         };
         /**
          * CartItemQuantityUpdateRequest
@@ -11556,6 +12152,31 @@ export interface components {
             recent_failure_codes?: string[];
         };
         /**
+         * CheckoutPackDiscount
+         * @description A configuration the cart holds whole (lot D2), and what it takes off.
+         *
+         *     ``name`` is in the request's language. At checkout, ``amount`` leaves out
+         *     the lines a promo code wins; on the cart page (no code) it is the whole
+         *     configuration discount.
+         */
+        CheckoutPackDiscount: {
+            /**
+             * Pack Id
+             * Format: uuid
+             */
+            pack_id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Times */
+            times: number;
+            /** Discount Pct */
+            discount_pct: string;
+            /** Amount */
+            amount: string;
+        };
+        /**
          * CheckoutQuoteResponse
          * @description What ``POST /cart/checkout`` will bill for the current cart and choices.
          *
@@ -11666,6 +12287,19 @@ export interface components {
              * @description Why the code was not applied: English fallback text
              */
             discount_error?: string | null;
+            /** Packs */
+            packs?: components["schemas"]["CheckoutPackDiscount"][];
+            /**
+             * Pack Discount Amount
+             * @description The configurations' part of discount_amount; the rest is the promo code's
+             * @default 0.00
+             */
+            pack_discount_amount: string;
+            /**
+             * Discount Notice Code
+             * @description Why a valid promo code is not used, as a reason code the interfaces translate (« overridden_by_configuration »: the configuration discount is at least as large on every line)
+             */
+            discount_notice_code?: string | null;
             /**
              * Discount Error Code
              * @description Why the code was not applied, as a reason code the interfaces translate (checkout.discount.refused.<reason>; « throttled »)
@@ -13017,6 +13651,43 @@ export interface components {
             message_template: string;
             /** Image Url */
             image_url?: string | null;
+        };
+        /**
+         * DirectQuoteItem
+         * @description An article of a page request: what, how many, on which import mode.
+         */
+        DirectQuoteItem: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Quantity */
+            quantity: number;
+            /** Import Service Level */
+            import_service_level?: string | null;
+        };
+        /**
+         * DirectQuoteRequestSubmit
+         * @description A quote request from a page. A visitor leaves an e-mail (and passes
+         *     the captcha); a signed-in customer's contact comes from the account.
+         */
+        DirectQuoteRequestSubmit: {
+            context_type: components["schemas"]["QuoteContext"];
+            /** Context Id */
+            context_id?: string | null;
+            /** Items */
+            items?: components["schemas"]["DirectQuoteItem"][];
+            /** Notes */
+            notes?: string | null;
+            /** Shipping Address */
+            shipping_address?: string | null;
+            /** Customer Email */
+            customer_email?: string | null;
+            /** Customer Name */
+            customer_name?: string | null;
+            /** Customer Phone */
+            customer_phone?: string | null;
         };
         /**
          * DiscountCreate
@@ -15652,6 +16323,19 @@ export interface components {
              */
             discount_amount: string;
             /**
+             * Pack Discount Amount
+             * @description Configuration discount, part of discount_amount
+             * @default 0.00
+             */
+            pack_discount_amount: string;
+            /**
+             * Pack Discounts
+             * @description Configurations bought whole, frozen at checkout: pack_id, slug, name (source language), translations (name by language), times, discount_pct, amount
+             */
+            pack_discounts?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
              * Currency
              * @description Devise de facturation figée au checkout (null pour les commandes antérieures — on retombe alors sur la devise du paiement)
              */
@@ -15921,6 +16605,19 @@ export interface components {
              * @default 0.00
              */
             discount_amount: string;
+            /**
+             * Pack Discount Amount
+             * @description Configuration discount, part of discount_amount
+             * @default 0.00
+             */
+            pack_discount_amount: string;
+            /**
+             * Pack Discounts
+             * @description Configurations bought whole, frozen at checkout: pack_id, slug, name (source language), translations (name by language), times, discount_pct, amount
+             */
+            pack_discounts?: {
+                [key: string]: unknown;
+            }[] | null;
             /**
              * Currency
              * @description Devise de facturation figée au checkout (null pour les commandes antérieures — on retombe alors sur la devise du paiement)
@@ -16277,6 +16974,19 @@ export interface components {
              * @default 0.00
              */
             discount_amount: number | string;
+            /**
+             * Pack Discount Amount
+             * @description Configuration discount, part of discount_amount
+             * @default 0.00
+             */
+            pack_discount_amount: number | string;
+            /**
+             * Pack Discounts
+             * @description Configurations bought whole, frozen at checkout: pack_id, slug, name (source language), translations (name by language), times, discount_pct, amount
+             */
+            pack_discounts?: {
+                [key: string]: unknown;
+            }[] | null;
             /**
              * Currency
              * @description Devise de facturation figée au checkout (null pour les commandes antérieures — on retombe alors sur la devise du paiement)
@@ -16764,6 +17474,19 @@ export interface components {
              */
             discount_amount: string;
             /**
+             * Pack Discount Amount
+             * @description Configuration discount, part of discount_amount
+             * @default 0.00
+             */
+            pack_discount_amount: string;
+            /**
+             * Pack Discounts
+             * @description Configurations bought whole, frozen at checkout: pack_id, slug, name (source language), translations (name by language), times, discount_pct, amount
+             */
+            pack_discounts?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
              * Currency
              * @description Devise de facturation figée au checkout (null pour les commandes antérieures — on retombe alors sur la devise du paiement)
              */
@@ -17111,6 +17834,226 @@ export interface components {
             stale_pending: number;
             /** Oldest Pending Age Minutes */
             oldest_pending_age_minutes: number | null;
+        };
+        /** PackItemWrite */
+        PackItemWrite: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
+            /**
+             * Is Optional
+             * @default false
+             */
+            is_optional: boolean;
+            /** Note */
+            note?: string | null;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        /** PackLinePublic */
+        PackLinePublic: {
+            product: components["schemas"]["ProductPublic"];
+            /** Quantity */
+            quantity: number;
+            /** Is Optional */
+            is_optional: boolean;
+            /** Note */
+            note?: string | null;
+            /**
+             * Buyable
+             * @default true
+             */
+            buyable: boolean;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Parent Name */
+            parent_name?: string | null;
+        };
+        /** PackPagePublic */
+        PackPagePublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Summary */
+            summary?: string | null;
+            image?: components["schemas"]["BrandLogo"] | null;
+            /** Price From */
+            price_from?: string | null;
+            /**
+             * Available
+             * @default false
+             */
+            available: boolean;
+            /**
+             * On Quote
+             * @default false
+             */
+            on_quote: boolean;
+            /**
+             * Item Count
+             * @default 0
+             */
+            item_count: number;
+            /**
+             * Discount Pct
+             * @default 0
+             */
+            discount_pct: string;
+            /** Lead Days */
+            lead_days?: number | null;
+            /** Variant Id */
+            variant_id?: string | null;
+            /** Variant Label */
+            variant_label?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Brand Name */
+            brand_name?: string | null;
+            /** Brand Slug */
+            brand_slug?: string | null;
+            /**
+             * Complete
+             * @default false
+             */
+            complete: boolean;
+            /**
+             * Lines
+             * @default []
+             */
+            lines: components["schemas"]["PackLinePublic"][];
+        };
+        /**
+         * PackProductChoice
+         * @description A product the admin can add to a configuration, variants included.
+         */
+        PackProductChoice: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Supplier Sku */
+            supplier_sku?: string | null;
+            /** Is Active */
+            is_active: boolean;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Parent Name */
+            parent_name?: string | null;
+            /** Variant Options */
+            variant_options?: {
+                [key: string]: string;
+            } | null;
+        };
+        /** PackSitemapEntry */
+        PackSitemapEntry: {
+            /** Slug */
+            slug: string;
+            /** Modify At */
+            modify_at?: string | null;
+        };
+        /**
+         * PackSummaryPublic
+         * @description A configuration on a card (brand page, product page, list).
+         */
+        PackSummaryPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Summary */
+            summary?: string | null;
+            image?: components["schemas"]["BrandLogo"] | null;
+            /** Price From */
+            price_from?: string | null;
+            /**
+             * Available
+             * @default false
+             */
+            available: boolean;
+            /**
+             * On Quote
+             * @default false
+             */
+            on_quote: boolean;
+            /**
+             * Item Count
+             * @default 0
+             */
+            item_count: number;
+            /**
+             * Discount Pct
+             * @default 0
+             */
+            discount_pct: string;
+            /** Lead Days */
+            lead_days?: number | null;
+            /** Variant Id */
+            variant_id?: string | null;
+            /** Variant Label */
+            variant_label?: string | null;
+        };
+        /** PackWrite */
+        PackWrite: {
+            /** Name */
+            name: string;
+            /** Slug */
+            slug?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Media Id */
+            media_id?: string | null;
+            /** Brand Id */
+            brand_id?: string | null;
+            /**
+             * Is Published
+             * @default false
+             */
+            is_published: boolean;
+            /**
+             * Position
+             * @default 0
+             */
+            position: number;
+            /**
+             * Discount Pct
+             * @default 0
+             */
+            discount_pct: number | string;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** Items */
+            items?: components["schemas"]["PackItemWrite"][];
         };
         /** PanelOrder */
         PanelOrder: {
@@ -18830,6 +19773,16 @@ export interface components {
              */
             availability_mode: components["schemas"]["AvailabilityMode"];
             /**
+             * @description direct (cart) or quote (only through a quote request)
+             * @default direct
+             */
+            sale_mode: components["schemas"]["SaleMode"];
+            /**
+             * @description Sold on quote: show the price as « from » (from) or not at all (none)
+             * @default from
+             */
+            quote_price_hint: components["schemas"]["QuotePriceHint"];
+            /**
              * @description new or refurbished — shown and filterable on the storefront
              * @default new
              */
@@ -18909,6 +19862,12 @@ export interface components {
              * @description Set: buying one unit of this product issues a gift card of this amount (reference currency) to the buyer once the order is paid (R8 / confort). The product is sold like any other (price, tax, availability « on_demand » since nothing ships).
              */
             gift_card_amount?: number | string | null;
+            /**
+             * Is Service
+             * @description A service (installation, configuration, on-site setup) sold like an article: nothing ships. No stock nor supplier purchase, no weight, no freight nor customs, never on a grouped departure; fixed price (pricing_mode 'fixed'), always orderable (availability 'continuous'). Invoiced like any line, with the product's tax rate.
+             * @default false
+             */
+            is_service: boolean;
             /**
              * Supplier Sku
              * @description Supplier/vendor SKU identifier
@@ -19387,6 +20346,16 @@ export interface components {
              */
             availability_mode: components["schemas"]["AvailabilityMode"];
             /**
+             * @description direct (cart) or quote (only through a quote request)
+             * @default direct
+             */
+            sale_mode: components["schemas"]["SaleMode"];
+            /**
+             * @description Sold on quote: show the price as « from » (from) or not at all (none)
+             * @default from
+             */
+            quote_price_hint: components["schemas"]["QuotePriceHint"];
+            /**
              * @description new or refurbished — shown and filterable on the storefront
              * @default new
              */
@@ -19466,6 +20435,12 @@ export interface components {
              * @description Set: buying one unit of this product issues a gift card of this amount (reference currency) to the buyer once the order is paid (R8 / confort). The product is sold like any other (price, tax, availability « on_demand » since nothing ships).
              */
             gift_card_amount?: string | null;
+            /**
+             * Is Service
+             * @description A service (installation, configuration, on-site setup) sold like an article: nothing ships. No stock nor supplier purchase, no weight, no freight nor customs, never on a grouped departure; fixed price (pricing_mode 'fixed'), always orderable (availability 'continuous'). Invoiced like any line, with the product's tax rate.
+             * @default false
+             */
+            is_service: boolean;
             /** Supplier Sku */
             supplier_sku?: string | null;
             /** Vendor Part Number */
@@ -19728,6 +20703,16 @@ export interface components {
             data?: components["schemas"]["PublishedReview"][];
         };
         /**
+         * ProductSaleModeRequest
+         * @description Put products on quote, or back to direct sale (lot C).
+         */
+        ProductSaleModeRequest: {
+            /** Product Ids */
+            product_ids: string[];
+            sale_mode: components["schemas"]["SaleMode"];
+            quote_price_hint?: components["schemas"]["QuotePriceHint"] | null;
+        };
+        /**
          * ProductSearchFacets
          * @description Represents product search facets.
          */
@@ -19899,6 +20884,8 @@ export interface components {
             base_price?: number | string | null;
             pricing_mode?: components["schemas"]["PricingMode"] | null;
             availability_mode?: components["schemas"]["AvailabilityMode"] | null;
+            sale_mode?: components["schemas"]["SaleMode"] | null;
+            quote_price_hint?: components["schemas"]["QuotePriceHint"] | null;
             condition?: components["schemas"]["ProductCondition"] | null;
             /** Condition Grade */
             condition_grade?: string | null;
@@ -19930,6 +20917,8 @@ export interface components {
             price_extra?: number | string | null;
             /** Gift Card Amount */
             gift_card_amount?: number | string | null;
+            /** Is Service */
+            is_service?: boolean | null;
             /** Supplier Sku */
             supplier_sku?: string | null;
             /** Vendor Part Number */
@@ -20119,6 +21108,26 @@ export interface components {
              */
             count: number;
         };
+        /**
+         * ProposedQuoteLine
+         * @description A line offered for the issue, with what its article lacks.
+         */
+        ProposedQuoteLine: {
+            /** Product Id */
+            product_id?: string | null;
+            /** Product Name */
+            product_name: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit Price */
+            unit_price: string;
+            /** Import Service Level */
+            import_service_level?: string | null;
+            /** Logistics Warnings */
+            logistics_warnings?: string[];
+            /** Order Blocker */
+            order_blocker?: string | null;
+        };
         /** PublicSetting */
         PublicSetting: {
             /** Key */
@@ -20202,12 +21211,41 @@ export interface components {
             created_at?: string | null;
         };
         /**
+         * QuoteCatalogueItem
+         * @description An article the admin may put on a quote: orderable once accepted, at
+         *     the price the requester would pay today (the starting point).
+         */
+        QuoteCatalogueItem: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Name */
+            name: string;
+            /** Reference */
+            reference?: string | null;
+            /** Image Url */
+            image_url?: string | null;
+            /** Unit Price */
+            unit_price: string;
+            /** Sale Mode */
+            sale_mode: string;
+        };
+        /**
+         * QuoteContext
+         * @description Where a quote request was made from (lot B of the brand and quote
+         *     chantier): the cart, or a page — a brand, a product, a configuration.
+         * @enum {string}
+         */
+        QuoteContext: "cart" | "brand" | "product" | "pack";
+        /**
          * QuoteIssueBody
          * @description What the admin fills in to issue (or re-issue) the quote.
          */
         QuoteIssueBody: {
             /** Lines */
-            lines: components["schemas"]["QuoteLine-Input"][];
+            lines: components["schemas"]["QuoteLine"][];
             /**
              * Shipping Fee Amount
              * @default 0.00
@@ -20255,6 +21293,17 @@ export interface components {
             handled_at?: string | null;
             /** Quote Number */
             quote_number?: string | null;
+            /**
+             * Context Type
+             * @default cart
+             */
+            context_type: string;
+            /** Context Id */
+            context_id?: string | null;
+            /** Context Name */
+            context_name?: string | null;
+            /** Context Url */
+            context_url?: string | null;
             /** Shipping Address */
             shipping_address?: string | null;
             /** Notes */
@@ -20276,7 +21325,12 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /** Proposed Lines */
-            proposed_lines?: components["schemas"]["QuoteLine-Output"][];
+            proposed_lines?: components["schemas"]["ProposedQuoteLine"][];
+            /**
+             * Default Validity Days
+             * @default 15
+             */
+            default_validity_days: number;
             /**
              * Email Sent
              * @default false
@@ -20287,7 +21341,7 @@ export interface components {
          * QuoteLine
          * @description A line of the quote as the admin grants it.
          */
-        "QuoteLine-Input": {
+        QuoteLine: {
             /** Product Id */
             product_id?: string | null;
             /** Product Name */
@@ -20300,21 +21354,15 @@ export interface components {
             import_service_level?: string | null;
         };
         /**
-         * QuoteLine
-         * @description A line of the quote as the admin grants it.
+         * QuotePriceHint
+         * @description What the storefront shows of the price of a product sold on quote.
+         *
+         *     * ``from`` — « À partir de … F »: the usual computed price, without
+         *       commitment (the default: a price, even indicative, keeps the visitor);
+         *     * ``none`` — « Sur devis »: no price leaves the API.
+         * @enum {string}
          */
-        "QuoteLine-Output": {
-            /** Product Id */
-            product_id?: string | null;
-            /** Product Name */
-            product_name: string;
-            /** Quantity */
-            quantity: number;
-            /** Unit Price */
-            unit_price: string;
-            /** Import Service Level */
-            import_service_level?: string | null;
-        };
+        QuotePriceHint: "from" | "none";
         /**
          * QuoteRequestResponse
          * @description Represents quote request response.
@@ -21118,6 +22166,17 @@ export interface components {
             /** Updated By Email */
             updated_by_email?: string | null;
         };
+        /**
+         * SaleMode
+         * @description How a product is sold (lot C of the brand and quote chantier).
+         *
+         *     * ``direct`` — added to the cart and ordered like any article;
+         *     * ``quote`` — only on quote: the storefront shows « Demander un devis »
+         *       instead of « Ajouter au panier »; the article reaches a cart only
+         *       through an accepted quote, at the quoted price.
+         * @enum {string}
+         */
+        SaleMode: "direct" | "quote";
         /**
          * SearchSort
          * @description Order of the storefront search results.
@@ -27213,6 +28272,7 @@ export interface operations {
                 status?: components["schemas"]["QuoteRequestStatus"] | null;
                 search?: string | null;
                 open_only?: boolean;
+                context_type?: components["schemas"]["QuoteContext"] | null;
             };
             header?: never;
             path?: never;
@@ -27227,6 +28287,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminQuoteRequestListItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-quote-requests-search_quote_catalogue": {
+        parameters: {
+            query: {
+                search: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteCatalogueItem"][];
                 };
             };
             /** @description Validation Error */
@@ -29479,6 +30573,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GroupPriceStored"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-product-admin_set_sale_mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductSaleModeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPublishResponse"];
                 };
             };
             /** @description Validation Error */
@@ -32093,6 +33220,8 @@ export interface operations {
                 status?: string | null;
                 search?: string | null;
                 sort?: string | null;
+                /** @description Admin only: direct sale or sold on quote, as the storefront applies it (a variant follows its parent) */
+                sale_mode?: components["schemas"]["SaleMode"] | null;
             };
             header?: never;
             path?: never;
@@ -33261,6 +34390,39 @@ export interface operations {
             };
         };
     };
+    "cart-create_direct_quote_request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectQuoteRequestSubmit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteRequestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     "category-get_multiple_categorys": {
         parameters: {
             query?: {
@@ -33607,7 +34769,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BrandPagePublic"];
+                    "application/json": components["schemas"]["BrandPageFull"];
                 };
             };
             /** @description Validation Error */
@@ -33852,6 +35014,372 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkResult"];
+                };
+            };
+        };
+    };
+    "admin-brand-admin_highlight_candidates": {
+        parameters: {
+            query: {
+                search: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandHighlightCandidate"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-brand-admin_get_highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBrandHighlight"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-brand-admin_replace_highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandHighlightsWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBrandHighlight"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "pack-list_packs": {
+        parameters: {
+            query?: {
+                brand_id?: string | null;
+                product_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackSummaryPublic"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "pack-get_pack_page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackPagePublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "pack-check_cart_packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CartCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartCheckResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "pack-pack_sitemap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackSitemapEntry"][];
+                };
+            };
+        };
+    };
+    "admin-pack-admin_pack_products": {
+        parameters: {
+            query: {
+                search: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackProductChoice"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-pack-admin_list_packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPack"][];
+                };
+            };
+        };
+    };
+    "admin-pack-admin_create_pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPack"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-pack-admin_update_pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pack_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPack"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-pack-admin_delete_pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pack_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

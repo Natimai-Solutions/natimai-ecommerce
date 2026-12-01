@@ -13,6 +13,8 @@ from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel
+from sqlalchemy import distinct, exists, func
+from sqlalchemy.orm import aliased
 from sqlmodel import col, or_, select
 
 from app.api.deps import CurrentSuperUser, SessionDep
@@ -20,17 +22,20 @@ from app.api.routes.admin_dashboard import _count
 from app.core import runtime_settings
 from app.features.payment.models.payment_method import PaymentMethod
 from app.features.place.models import Place
+from app.features.product.models.pack import Pack
 from app.features.product.models.product import PricingMode, Product
 from app.features.product.services.publication import (
     content_ready_condition,
     customs_rate_condition,
     weight_condition,
 )
+from app.features.product.services.sale_mode import quote_condition
 from app.features.shipping.models.route import ShippingRoute
 from app.features.system.legal_identity import (
     load_legal_identity,
     missing_for_invoicing,
 )
+from app.features.system.modules import enabled_modules
 
 router = APIRouter(prefix="/admin/setup-checklist", tags=["admin-dashboard"])
 
@@ -62,6 +67,26 @@ def _is_zero(value: object) -> bool:
         return True
 
 
+#: Prefix of a legal value never typed (``frontend/src/config/legalEntity.ts``).
+_LEGAL_PLACEHOLDER = "[À COMPLÉTER"
+
+
+def _filled(value: object) -> str:
+    text = str(value or "").strip()
+    return "" if text.startswith(_LEGAL_PLACEHOLDER) else text
+
+
+def _usable_email(value: object) -> bool:
+    """The storefront writes a mailto: link to it (``utils/shopContact.ts``)."""
+    return bool(_filled(value))
+
+
+def _usable_phone(value: object) -> bool:
+    """The storefront dials its digits only: a text without any (« n/a »,
+    « à venir ») gives no tel: link (``utils/shopContact.ts``)."""
+    return any(char in "0123456789" for char in _filled(value))
+
+
 @router.get("", response_model=SetupChecklist)
 async def get_setup_checklist(
     session: SessionDep,
@@ -71,7 +96,8 @@ async def get_setup_checklist(
     items: list[SetupChecklistItem] = []
 
     # Legal identity: printed on every invoice, refused when incomplete.
-    missing_legal = missing_for_invoicing(await load_legal_identity(session))
+    identity = await load_legal_identity(session)
+    missing_legal = missing_for_invoicing(identity)
     items.append(
         SetupChecklistItem(
             key="legal_identity",
@@ -203,6 +229,52 @@ async def get_setup_checklist(
             status="todo" if unspread_fixed else "done",
             count=unspread_fixed,
             to="/logistics-routes",
+        )
+    )
+
+    # Articles sold on quote (or configurations, which may need one) while
+    # the quotes are off: the storefront offers « Contact us » instead, by
+    # messaging, else the contact e-mail, else the contact phone. With none
+    # of them, the page has no action at all.
+    modules = await enabled_modules(session)
+    contact_channel = (
+        modules.get("quotes", False)
+        or modules.get("messaging", False)
+        or _usable_email(identity.get("legal_contact_email"))
+        or _usable_phone(identity.get("legal_contact_phone"))
+    )
+    unreachable = 0
+    if not contact_channel:
+        # Storefront entries: a parent counts once, whether it is on quote
+        # itself or only one of its variants is (the page of that variant
+        # offers « Contact us » too).
+        entry = func.coalesce(col(Product.parent_product_id), col(Product.id))
+        listed_parent = aliased(Product, name="listed_parent")
+        parent_listed = or_(
+            col(Product.parent_product_id).is_(None),
+            exists().where(
+                col(listed_parent.id) == col(Product.parent_product_id),
+                col(listed_parent.is_active).is_(True),
+                col(listed_parent.is_admin_active).is_(True),
+                col(listed_parent.is_draft).is_(False),
+            ),
+        )
+        on_quote_entries = (
+            await session.exec(
+                select(func.count(distinct(entry))).where(
+                    *catalogue, parent_listed, quote_condition()
+                )
+            )
+        ).one()
+        unreachable = int(on_quote_entries) + await _count(
+            session, Pack, col(Pack.is_published).is_(True)
+        )
+    items.append(
+        SetupChecklistItem(
+            key="quote_contact",
+            status="todo" if unreachable else "done",
+            count=unreachable,
+            to="/system-settings?category=legal",
         )
     )
 

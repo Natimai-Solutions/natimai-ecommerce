@@ -159,6 +159,8 @@ async def publish_with_availability(
     )
     from app.features.product.services.variants import (
         children_availability,
+        public_from_price,
+        rolls_up_variants,
         stock_counts_variants,
     )
 
@@ -167,11 +169,22 @@ async def publish_with_availability(
         # Storefront read: texts in the request's language (R9 / T3). The
         # back-office (STAFF) keeps the source language it edits.
         localize_all(publics, PRODUCT_FIELDS)
+        for public in publics:
+            if rolls_up_variants(public):
+                # A parent shows the roll-up of its variants whose price is
+                # shown, as the search does — never the reference its
+                # supplements add to (a hidden variant may have it).
+                public.base_price = public_from_price(public)
     if customer is not STAFF and publics:
         pricing = await pricing_for_user(
             session, customer, (public.id for public in publics)
         )
         price_publics(publics, pricing)
+    if customer is not STAFF and publics:
+        from app.features.product.services.sale_mode import apply_to_publics
+
+        # Sold on quote: the effective mode, and no price when it is hidden.
+        await apply_to_publics(session, publics)
     local = await local_quantities(session, (public.id for public in publics))
     parents = await children_availability(
         session, [public.id for public in publics if public.has_variants]

@@ -100,7 +100,7 @@
           </div>
 
           <div class="product__price-block">
-            <span v-if="needsVariantChoice && !isQuote" class="product__price-note">
+            <span v-if="(needsVariantChoice || onQuote) && !isQuote" class="product__price-note">
               {{ $t('product.from') }}
             </span>
             <span v-if="isQuote" class="product__price">{{ $t('product.on_quote') }}</span>
@@ -159,7 +159,11 @@
           </div>
 
           <div
-            v-if="departureStore.next && availability.source !== 'local'"
+            v-if="
+              departureStore.next &&
+              availability.source !== 'local' &&
+              availability.source !== 'service'
+            "
             class="product__departure"
             data-testid="product-departure"
           >
@@ -258,7 +262,27 @@
               </button>
             </div>
 
-            <router-link v-if="justAdded" :to="{ name: 'cart' }" class="product__added">
+            <q-btn
+              v-if="onQuote && quotesOn"
+              unelevated
+              color="primary"
+              icon="ph:file-text"
+              :label="$t('product.request_quote')"
+              class="product__add"
+              data-testid="product-page-request-quote"
+              @click="quoteDialog = true"
+            />
+            <AskButton
+              v-else-if="onQuote"
+              primary
+              class="product__add"
+              :label="$t('product.contact_us')"
+              topic="pre_sale"
+              context-type="product"
+              :context-id="product.id"
+              :subject="product.name"
+            />
+            <router-link v-else-if="justAdded" :to="{ name: 'cart' }" class="product__added">
               <q-icon name="ph:check-circle" size="20px" />
               {{ $t('product.added_view_cart') }}
             </router-link>
@@ -319,7 +343,39 @@
             </q-btn>
           </div>
 
+          <p v-if="onQuote" class="product__quote" data-testid="product-quote-only">
+            {{ $t('product.quote_only_note') }}
+          </p>
+          <p v-else-if="quotesOn" class="product__quote" data-testid="product-quote">
+            {{ $t('quote_request.from_page') }}
+            <button type="button" class="product__quote-link" @click="quoteDialog = true">
+              {{ $t('quote_request.from_page_link') }}
+            </button>
+          </p>
+          <QuoteRequestDialog
+            v-if="quotesOn"
+            v-model="quoteDialog"
+            :context="{ type: 'product', id: product.id, name: product.name }"
+            :items="quoteItems"
+          />
+
+          <p v-if="partOf.length" class="product__packs" data-testid="product-packs">
+            {{ $t('pack.part_of') }}
+            <template v-for="(item, index) in partOf" :key="item.id"
+              ><span v-if="index">, </span
+              ><router-link :to="{ name: 'pack', params: { slug: item.slug } }">{{
+                item.variant_label
+                  ? $t('pack.part_of_version', { name: item.name, version: item.variant_label })
+                  : item.name
+              }}</router-link
+              ><span v-if="item.lead_days != null" class="text-subtle">
+                ({{ $t('pack.lead_short', { n: item.lead_days }, item.lead_days) }})</span
+              ></template
+            >
+          </p>
+
           <AskButton
+            v-if="!onQuote || quotesOn"
             class="q-mt-sm"
             :label="$t('product.ask')"
             topic="pre_sale"
@@ -337,7 +393,12 @@
 
           <ProductOffers :offers="offers" class="product__offers" />
           <ShippingEstimate
-            v-if="effectiveProduct && !needsVariantChoice"
+            v-if="
+              effectiveProduct &&
+              !needsVariantChoice &&
+              !effectiveProduct.is_service &&
+              !quoteWithoutWeight
+            "
             :product-id="effectiveProduct.id"
             class="product__ship"
           />
@@ -433,13 +494,31 @@
       <!-- Barre d'achat mobile, toujours à portée de pouce -->
       <div class="lt-md product__mobile-bar">
         <div class="product__mobile-price">
-          <span v-if="needsVariantChoice && !isQuote" class="product__price-note">{{
+          <span v-if="(needsVariantChoice || onQuote) && !isQuote" class="product__price-note">{{
             $t('product.from')
           }}</span>
           <span v-if="isQuote">{{ $t('product.on_quote') }}</span>
           <span v-else class="font-mono">{{ displayPrice }}</span>
         </div>
-        <router-link v-if="justAdded" :to="{ name: 'cart' }" class="product__added">
+        <q-btn
+          v-if="onQuote && quotesOn"
+          unelevated
+          color="primary"
+          :label="$t('product.request_quote')"
+          class="product__add"
+          @click="quoteDialog = true"
+        />
+        <AskButton
+          v-else-if="onQuote"
+          primary
+          class="product__add"
+          :label="$t('product.contact_us')"
+          topic="pre_sale"
+          context-type="product"
+          :context-id="product.id"
+          :subject="product.name"
+        />
+        <router-link v-else-if="justAdded" :to="{ name: 'cart' }" class="product__added">
           <q-icon name="ph:check-circle" size="20px" />
           {{ $t('product.view_cart') }}
         </router-link>
@@ -564,6 +643,8 @@ import { addToMyWishlist, getMyWishlist, removeFromMyWishlist } from '@/api/wish
 import { useCartStore } from '@/stores/cart';
 import { useUiStore } from '@/stores/ui';
 import ProductCard from '@/components/ProductCard.vue';
+import QuoteRequestDialog, { type QuoteDialogItem } from '@/components/QuoteRequestDialog.vue';
+import { listPacks, type PackSummary } from '@/api/packs';
 import { getRelatedProducts, type RelatedProductsResponse } from '@/api/products';
 import { useProductsStore } from '@/stores/products';
 import { COMPARE_MAX, useCompareStore } from '@/stores/compare';
@@ -587,7 +668,12 @@ import { categoryLineage } from '@/utils/categories';
 import { useShopModulesStore } from '@/stores/shopModules';
 import { useProductDetailStore } from '@/stores/productDetail';
 import { storeToRefs } from 'pinia';
-import { getProductRouteByIdAndName, slugifyProductName } from '@/utils/productRoute';
+import {
+  canonicalProductRoute,
+  getProductRouteByIdAndName,
+  VARIANT_QUERY,
+  variantOptionsFromQuery,
+} from '@/utils/productRoute';
 
 type ProductPublic = components['schemas']['ProductPublic'];
 type Spec = { name: string; value: string; unit: string };
@@ -626,6 +712,23 @@ const error = computed(() => {
 const cartError = ref<string | null>(null);
 const quantity = ref(1);
 const justAdded = ref(false);
+const quoteDialog = ref(false);
+/** The configurations this product is part of (lot D1), loaded in the browser. */
+const partOf = ref<PackSummary[]>([]);
+// The cards carry translated names: reloaded on a language change too.
+watch(
+  [() => product.value?.id, locale],
+  async ([id]) => {
+    partOf.value = [];
+    if (!id || import.meta.env.QUASAR_SERVER) return;
+    try {
+      partOf.value = await listPacks({ product_id: id, limit: 4 });
+    } catch {
+      partOf.value = []; // the page stands without them
+    }
+  },
+  { immediate: true },
+);
 const showAllSpecs = ref(false);
 const selectedImage = ref<string | null>(null);
 
@@ -854,6 +957,21 @@ const selectedMode = computed(
   () => shippingModes.value.find((m) => m.service_level === selectedModeKey.value) ?? null,
 );
 
+/** The quote dialog starts from the article and quantity on screen; a parent
+ * whose variant is not chosen goes as is (the team picks with the customer). */
+const quoteItems = computed<QuoteDialogItem[]>(() => {
+  const item = effectiveProduct.value;
+  if (!item) return [];
+  return [
+    {
+      product_id: item.id,
+      name: item.name,
+      quantity: quantity.value,
+      import_service_level: selectedMode.value?.service_level ?? null,
+    },
+  ];
+});
+
 const priceValue = computed(() => {
   if (selectedMode.value) return parseFloat(selectedMode.value.sale_price);
   return effectiveProduct.value ? parseFloat(effectiveProduct.value.base_price) : 0;
@@ -861,6 +979,15 @@ const priceValue = computed(() => {
 
 /** Prix nul : l'article est vendu sur devis. */
 const isQuote = computed(() => !(priceValue.value > 0));
+/** Sold on quote only (lot C): « Demander un devis » replaces the cart. */
+const onQuote = computed(() => effectiveProduct.value?.sale_mode === 'quote');
+/** The quote module is on: without it, no quote button nor dialog — an
+ * article on quote then offers « Contact us » instead. */
+const quotesOn = computed(() => shopModules.isOn('quotes'));
+// On quote with no weight: only the quote prices its delivery, no estimate.
+const quoteWithoutWeight = computed(
+  () => onQuote.value && !((effectiveProduct.value?.weight ?? 0) > 0),
+);
 
 // Tant qu'aucune déclinaison n'est choisie, le parent affiche la moins chère,
 // précédée de « À partir de ».
@@ -1033,7 +1160,8 @@ const productJsonLd = computed<Record<string, unknown> | null>(() => {
         ? 'https://schema.org/RefurbishedCondition'
         : 'https://schema.org/NewCondition',
   };
-  if (!isQuote.value) {
+  // Sold on quote: no offer (a price there would read as a commitment).
+  if (!isQuote.value && !onQuote.value) {
     data['offers'] = {
       '@type': 'Offer',
       url: canonicalHref.value,
@@ -1109,6 +1237,13 @@ useMeta(() => {
   };
 });
 
+/** A link that names a variant (a configuration's component, `?variante=`):
+ * select its option values. */
+function preselectVariant() {
+  const options = variantOptionsFromQuery(route.query, variants.value?.variants ?? []);
+  if (options) selectedOptions.value = options;
+}
+
 async function loadProduct() {
   selectedImage.value = null;
   cartError.value = null;
@@ -1139,6 +1274,7 @@ async function loadProduct() {
   if (variants.value?.variants.length === 1 && !data.variants_optional) {
     selectedOptions.value = { ...(variants.value.variants[0]?.variant_options ?? {}) };
   }
+  preselectVariant();
 
   // Shipping modes and sibling offers are interactive/client-only — skip on SSR
   if (typeof window !== 'undefined') {
@@ -1147,14 +1283,9 @@ async function loadProduct() {
     void loadKeySpecs(routeId);
   }
 
-  const expectedSlug = slugifyProductName(data.name);
   const currentSlug = typeof route.params.slug === 'string' ? route.params.slug : '';
-  if (expectedSlug && expectedSlug !== currentSlug) {
-    void router.replace({
-      ...getProductRouteByIdAndName(data.id, data.name),
-      query: route.query,
-    });
-  }
+  const canonical = canonicalProductRoute(data.id, data.name, currentSlug, route.query);
+  if (canonical) void router.replace(canonical);
 }
 
 function setQuantity(value: number) {
@@ -1292,6 +1423,14 @@ onMounted(async () => {
   }
   void refreshWishlistState();
 });
+
+// Same product, another variant named in the link.
+watch(
+  () => route.query[VARIANT_QUERY],
+  (current, previous) => {
+    if (current !== previous && product.value?.id === route.params.id) preselectVariant();
+  },
+);
 
 watch(
   () => route.params.id,
@@ -1710,6 +1849,26 @@ watch(
   font-size: 15px;
 }
 
+.product__packs {
+  margin: 10px 0 0;
+  color: var(--n-ink-2);
+  font-size: 14px;
+}
+.product__quote {
+  margin: 10px 0 0;
+  color: var(--n-ink-2);
+  font-size: 14px;
+}
+.product__quote-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--q-primary);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .product__wish {
   flex-shrink: 0;
   width: 48px;

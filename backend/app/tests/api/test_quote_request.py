@@ -94,8 +94,8 @@ async def test_quote_request_persists_and_notifies_support(
         AsyncMock(return_value=[item]),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_active_product_or_404",
-        AsyncMock(return_value=product),
+        "app.api.routes.cart._resolve_product",
+        AsyncMock(return_value=(product, False)),
     )
     monkeypatch.setattr(
         crud_quote_request,

@@ -149,7 +149,7 @@ async function onOrder(quote: MyQuote) {
     // The server cart now holds the quote at its prices: adopt it as is.
     // Rebuilding it line by line mirrored each line back to the server,
     // which re-priced it at the catalogue's (audit 2026-11).
-    cartStore.adoptServerCart(cart);
+    cartStore.adoptServerCart(cart, { fromQuote: true });
     await router.push({ name: 'checkout', query: { quote: quote.id } });
   } catch (err) {
     error.value = apiErrorMessage(err) ?? t('quotes.order_failed');

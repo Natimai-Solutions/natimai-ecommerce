@@ -149,6 +149,19 @@ describe('the import mode of a cart line', () => {
     expect(store.items[0]).toMatchObject({ import_service_level: null, unit_price: '11400.00' });
   });
 
+  it('keeps the mode of a line already in the cart when no mode is given', async () => {
+    const store = useCartStore();
+    await store.addItem('p1', 1, product, { serviceLevel: 'express', unitPrice: 12900 });
+
+    await store.addItem('p1', 2, product);
+
+    expect(store.items[0]).toMatchObject({
+      quantity: 3,
+      import_service_level: 'express',
+      unit_price: '12900.00',
+    });
+  });
+
   it('reprices the whole cart on the mode chosen in the cart', async () => {
     replaceMyCartItems.mockResolvedValue({
       currency: 'XPF',
@@ -169,5 +182,78 @@ describe('the import mode of a cart line', () => {
       unit_price: '10300.00',
     });
     expect(store.totalAmount).toBe(20600);
+  });
+});
+
+describe('a line gone on quote', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+  });
+
+  it('is marked from the server cart and left out of the total', () => {
+    const store = useCartStore();
+    store.adoptServerCart({
+      currency: 'XPF',
+      items: [
+        { product_id: 'p1', quantity: 2, unit_price: '1500' },
+        {
+          product_id: 'p2',
+          quantity: 1,
+          unit_price: '0',
+          unavailable_code: 'cart.item.quote_only',
+        },
+      ],
+    } as never);
+
+    expect(store.unavailableCode('p1')).toBeNull();
+    expect(store.unavailableCode('p2')).toBe('cart.item.quote_only');
+    expect(store.hasUnavailable).toBe(true);
+    expect(store.totalAmount).toBe(3000);
+  });
+
+  it('is marked when the product is now sold on quote', () => {
+    const store = useCartStore();
+    store.adoptServerCart({
+      currency: 'XPF',
+      items: [{ product_id: 'p3', quantity: 1, unit_price: '900' }],
+    } as never);
+    store.seedProduct({ id: 'p3', sale_mode: 'quote' } as never);
+
+    expect(store.unavailableCode('p3')).toBe('cart.item.quote_only');
+    expect(store.totalAmount).toBe(0);
+  });
+
+  it('is not marked when an accepted quote installed it at its price', () => {
+    const store = useCartStore();
+    store.adoptServerCart(
+      {
+        currency: 'XPF',
+        items: [{ product_id: 'p4', quantity: 2, unit_price: '45000' }],
+      } as never,
+      { fromQuote: true },
+    );
+    store.seedProduct({ id: 'p4', sale_mode: 'quote' } as never);
+
+    expect(store.unavailableCode('p4')).toBeNull();
+    expect(store.totalAmount).toBe(90000);
+
+    // A later server cart (import mode changed) keeps it, unless it marks it.
+    store.adoptServerCart({
+      currency: 'XPF',
+      items: [{ product_id: 'p4', quantity: 2, unit_price: '45000' }],
+    } as never);
+    expect(store.unavailableCode('p4')).toBeNull();
+    store.adoptServerCart({
+      currency: 'XPF',
+      items: [
+        {
+          product_id: 'p4',
+          quantity: 2,
+          unit_price: '0',
+          unavailable_code: 'cart.item.quote_only',
+        },
+      ],
+    } as never);
+    expect(store.unavailableCode('p4')).toBe('cart.item.quote_only');
   });
 });

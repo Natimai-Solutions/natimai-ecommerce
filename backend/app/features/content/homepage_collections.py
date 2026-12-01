@@ -25,7 +25,7 @@ import datetime
 import uuid
 from typing import Any
 
-from sqlalchemy import func, or_
+from sqlalchemy import case, func, null, or_
 from sqlalchemy.orm import aliased
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -41,6 +41,10 @@ from app.features.product.models.product import Product
 from app.features.product.services.category_tree import load_tree, subtree_ids
 from app.features.product.services.group_pricing import load_active_promotions
 from app.features.product.services.popularity import popular_products
+from app.features.product.services.sale_mode import (
+    hidden_price_condition,
+    quote_condition,
+)
 
 #: Orders that did not happen do not make a best seller.
 #: Orders that did not sell anything: an abandoned or failed payment stays
@@ -60,10 +64,13 @@ async def section_items(
 
 
 def _sorted(statement: Any, sort: str) -> Any:
-    if sort == "price_asc":
-        return statement.order_by(col(Product.sale_price_cached).asc().nulls_last())
-    if sort == "price_desc":
-        return statement.order_by(col(Product.sale_price_cached).desc().nulls_last())
+    if sort in ("price_asc", "price_desc"):
+        # Sold on quote: last, a hidden price never ranked (as in the search).
+        shown = case(
+            (hidden_price_condition(), null()), else_=col(Product.sale_price_cached)
+        )
+        by_price = shown.asc() if sort == "price_asc" else shown.desc()
+        return statement.order_by(quote_condition().asc(), by_price.nulls_last())
     if sort == "name":
         return statement.order_by(col(Product.name).asc())
     return statement.order_by(col(Product.created_at).desc().nulls_last())

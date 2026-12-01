@@ -36,11 +36,13 @@ from app.features.invoice.services.numbering import (
     allocate_invoice_number,
     fiscal_year_of,
 )
+from app.features.invoice.services.pdf import DEFAULT_LANG as INVOICE_LANG
 from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine
 from app.features.payment.models.payment import Payment
 from app.features.product.models.product import Product
 from app.features.product.models.tax_rate import TaxRate
+from app.features.product.services.pack_discounts import snapshot_name
 from app.features.product.services.tax_settings import load_tax_codes
 from app.features.system.legal_identity import load_legal_identity
 from app.features.user.models.address import Address
@@ -287,6 +289,13 @@ async def build_invoice_snapshot(
     order_discount = quantize_amount(
         getattr(order, "discount_amount", None) or _ZERO, currency
     )
+    # The configurations' part of it (lot D2), never more than the total.
+    pack_discount = min(
+        quantize_amount(
+            getattr(order, "pack_discount_amount", None) or _ZERO, currency
+        ),
+        order_discount,
+    )
     subtotal_drift = quantize_amount(
         order.subtotal_amount - order_discount, currency
     ) - quantize_amount(lines_incl_total, currency)
@@ -350,9 +359,19 @@ async def build_invoice_snapshot(
         },
         "currency": currency,
         "lines": lines,
+        # Two rows: what the promo code took off, and what the configurations
+        # bought whole took off (named). An invoice issued before the split
+        # has only « discount », its amount the total.
         "discount": {
             "code": getattr(order, "discount_code", None) or "",
-            "amount": str(order_discount),
+            "amount": str(order_discount - pack_discount),
+        },
+        "pack_discount": {
+            "amount": str(pack_discount),
+            "names": [
+                snapshot_name(entry, INVOICE_LANG)
+                for entry in (getattr(order, "pack_discounts", None) or [])
+            ],
         },
         "fees": {
             "shipping_incl_tax": str(

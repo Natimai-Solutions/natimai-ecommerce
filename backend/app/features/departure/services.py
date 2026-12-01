@@ -98,11 +98,15 @@ async def find_shortages(session: AsyncSession, orders: list[Order]) -> list[Sho
     if not orders:
         return []
     order_ids = [o.id for o in orders]
+    # A service article is bought from nobody: no stock to check.
     lines = (
         await session.exec(
-            select(OrderLine).where(
+            select(OrderLine)
+            .join(Product, col(Product.id) == col(OrderLine.product_id))
+            .where(
                 col(OrderLine.order_id).in_(order_ids),
                 col(OrderLine.is_active).is_(True),
+                col(Product.is_service).is_(False),
             )
         )
     ).all()
@@ -182,11 +186,15 @@ async def close_departure(
         units = int(
             sum(
                 int(line.quantity)
+                # The units that travel: a service article ships nothing.
                 for line in (
                     await session.exec(
-                        select(OrderLine).where(
+                        select(OrderLine)
+                        .join(Product, col(Product.id) == col(OrderLine.product_id))
+                        .where(
                             col(OrderLine.order_id).in_([o.id for o in followers]),
                             col(OrderLine.is_active).is_(True),
+                            col(Product.is_service).is_(False),
                         )
                     )
                 ).all()

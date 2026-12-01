@@ -317,6 +317,88 @@ async def test_a_tile_or_a_brand_logo_keeps_its_image(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("local_storage")
+async def test_an_image_only_in_a_translated_brand_text_is_in_use(
+    db_session: AsyncSession,
+) -> None:
+    """An image put only in the English long text of a brand page is stored
+    in ``brands.translations``: deleting it left a broken image."""
+    from app.features.product.models.brand import Brand
+
+    admin = await _admin(db_session)
+    image = await upload_media(
+        _request(),
+        db_session,
+        await _fresh(db_session, admin),
+        file=_jpeg((400, 400)),
+    )
+    name = f"Marque {uuid.uuid4().hex[:4]}"
+    db_session.add(
+        Brand(
+            name=name,
+            long_description="<p>Texte sans image.</p>",
+            translations={
+                "en": {"long_description": f'<p><img src="{image.url}"></p>'}
+            },
+        )
+    )
+    await db_session.commit()
+
+    with pytest.raises(AppError) as in_use:
+        await delete_media(image.id, db_session, await _fresh(db_session, admin))
+    assert in_use.value.status_code == 409
+    assert f"Marque : {name}" in in_use.value.details["usages"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("local_storage")
+async def test_an_image_of_a_configuration_is_in_use(
+    db_session: AsyncSession,
+) -> None:
+    """A configuration's picture (``packs.media_id``) and an image in its long
+    text, French or translated: deleting it emptied the configuration."""
+    from app.features.product.models.pack import Pack
+
+    admin = await _admin(db_session)
+    images = [
+        await upload_media(
+            _request(),
+            db_session,
+            await _fresh(db_session, admin),
+            file=_jpeg((400, 400)),
+        )
+        for _ in range(3)
+    ]
+    tag = uuid.uuid4().hex[:6]
+    db_session.add_all(
+        [
+            Pack(name=f"Picture {tag}", slug=f"picture-{tag}", media_id=images[0].id),
+            Pack(
+                name=f"Text {tag}",
+                slug=f"text-{tag}",
+                description=f'<p><img src="{images[1].url}"></p>',
+            ),
+            Pack(
+                name=f"English {tag}",
+                slug=f"english-{tag}",
+                translations={
+                    "en": {"description": f'<p><img src="{images[2].url}"></p>'}
+                },
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    for image, name in zip(
+        images, (f"Picture {tag}", f"Text {tag}", f"English {tag}"), strict=True
+    ):
+        with pytest.raises(AppError) as in_use:
+            await delete_media(image.id, db_session, await _fresh(db_session, admin))
+        assert in_use.value.status_code == 409
+        assert f"Configuration : {name}" in in_use.value.details["usages"]
+
+
+@pytest.mark.asyncio
 async def test_a_second_live_hero_is_refused(db_session: AsyncSession) -> None:
     """03/10/2026: one published hero per period; a scheduled one may follow."""
     admin = await _admin(db_session)

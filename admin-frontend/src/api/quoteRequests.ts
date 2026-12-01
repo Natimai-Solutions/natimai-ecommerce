@@ -2,6 +2,9 @@ import { labels } from '@/i18n/global';
 import { api } from '@/boot/api';
 import type { StatusTone } from '@app/ui/statusTone';
 
+/** Where a request was made from (lot B): the cart, or a page. */
+export type QuoteContext = 'cart' | 'brand' | 'product' | 'pack';
+
 /** Cycle de vie d'une demande, aligné sur QuoteRequestStatus côté backend. */
 export type QuoteRequestStatus =
   'requested' | 'email_failed' | 'in_progress' | 'quoted' | 'won' | 'lost' | 'cancelled';
@@ -21,6 +24,12 @@ export interface AdminQuoteRequestListItem {
   handled_at: string | null;
   /** DEV-AAAA-NNNNN une fois le devis émis. */
   quote_number: string | null;
+  /** Where it was made from and, for a page, what about (id and name). */
+  context_type: QuoteContext;
+  context_id: string | null;
+  context_name: string | null;
+  /** The storefront page it was made from (brand, product, configuration). */
+  context_url?: string | null;
 }
 
 /** Une ligne du panier figé au moment de la demande. */
@@ -40,6 +49,16 @@ export interface QuoteLine {
   unit_price: string;
   /** Mode d'import du prix demandé ; conservé jusqu'au panier du client. */
   import_service_level?: string | null;
+  /**
+   * Lecture seule (lignes proposées) : ce qui manque à l'article pour chiffrer
+   * la livraison et la douane — `weight_missing`, `customs_rate_unresolved`.
+   */
+  logistics_warnings?: string[];
+  /**
+   * Lecture seule : pourquoi la ligne du catalogue ne pourrait pas être
+   * commandée (`cart.product.has_variants` : choisir une déclinaison…).
+   */
+  order_blocker?: string | null;
 }
 
 export interface AdminQuoteRequestDetail extends AdminQuoteRequestListItem {
@@ -62,6 +81,8 @@ export interface AdminQuoteRequestDetail extends AdminQuoteRequestListItem {
   } | null;
   /** Lignes pré-remplies : celles du devis émis, sinon le panier de la demande. */
   proposed_lines: QuoteLine[];
+  /** Validité appliquée quand « valable jusqu'au » reste vide (réglage). */
+  default_validity_days?: number;
 }
 
 export interface QuoteIssueBody {
@@ -82,6 +103,27 @@ export async function issueQuote(id: string, body: QuoteIssueBody): Promise<Quot
   return data;
 }
 
+/** An orderable article for a quote line, at the requester's price. */
+export interface QuoteCatalogueItem {
+  product_id: string;
+  name: string;
+  reference: string | null;
+  image_url: string | null;
+  unit_price: string;
+  sale_mode: string;
+}
+
+/** Search the catalogue for a quote line: orderable articles only. */
+export async function searchQuoteCatalogue(
+  id: string,
+  search: string,
+): Promise<QuoteCatalogueItem[]> {
+  const { data } = await api.get<QuoteCatalogueItem[]>(`/admin/quote-requests/${id}/catalogue`, {
+    params: { search },
+  });
+  return data;
+}
+
 export async function downloadQuotePdf(id: string, quoteNumber: string | null): Promise<void> {
   const { data } = await api.get<Blob>(`/admin/quote-requests/${id}/pdf`, {
     responseType: 'blob',
@@ -95,6 +137,8 @@ export async function downloadQuotePdf(id: string, quoteNumber: string | null): 
 }
 
 export interface QuoteRequestFilters {
+  /** Where the requests were made from: the cart, a brand or a product page. */
+  contextType?: QuoteContext | null;
   status?: QuoteRequestStatus | undefined;
   search?: string | undefined;
   openOnly?: boolean | undefined;
@@ -108,6 +152,7 @@ export async function listQuoteRequests(
   const search = filters.search?.trim();
   if (search) params.search = search;
   if (filters.openOnly) params.open_only = true;
+  if (filters.contextType) params.context_type = filters.contextType;
 
   const { data } = await api.get<AdminQuoteRequestListItem[]>('/admin/quote-requests', {
     params,

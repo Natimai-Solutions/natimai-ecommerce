@@ -6,6 +6,7 @@ import { getMyProfile, type MyProfile } from '@/api/profile';
 import { gt } from '@/i18n/global';
 import { apiErrorCode } from '@/utils/errors';
 import { useCartStore } from '@/stores/cart';
+import { accountKey } from '@/utils/accountKey';
 
 interface AccessTokenResponse {
   access_token: string;
@@ -23,6 +24,12 @@ export const useAuthStore = defineStore('auth', () => {
   const needsSecondFactor = ref(false);
 
   const isAuthenticated = computed(() => accessToken.value !== null);
+  /**
+   * Who is signed in (`guest`, `account:<id>`): pages whose prices depend on
+   * the customer watch it — `isAuthenticated` stays true when another
+   * account signs in without signing out first.
+   */
+  const identity = computed(() => accountKey(accessToken.value));
 
   /** The signed-in customer, for the header greeting; null while unknown. */
   const profile = ref<MyProfile | null>(null);
@@ -46,7 +53,7 @@ export const useAuthStore = defineStore('auth', () => {
     (token, previous) => {
       if (!token) {
         profile.value = null;
-      } else if (!previous || !profile.value) {
+      } else if (!previous || !profile.value || accountKey(previous) !== accountKey(token)) {
         void getMyProfile()
           .then((me) => (profile.value = me))
           .catch(() => (profile.value = null));
@@ -203,6 +210,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   return {
     isAuthenticated,
+    identity,
     profile,
     displayName,
     setProfile,

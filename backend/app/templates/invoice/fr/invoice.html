@@ -208,6 +208,15 @@
           <td class="num">-{{ discount.amount | amount(currency) }}</td>
         </tr>
         {% endif %}
+        {% if pack_discount and pack_discount.amount and pack_discount.amount != '0.00' and pack_discount.amount != '0' %}
+        <tr>
+          <td>Remise configuration{% if pack_discount.names %} — {{ pack_discount.names | join(', ') }}{% endif %}</td>
+          <td class="num">1</td>
+          <td class="num">-{{ pack_discount.amount | amount(currency) }}</td>
+          <td class="num"></td>
+          <td class="num">-{{ pack_discount.amount | amount(currency) }}</td>
+        </tr>
+        {% endif %}
         {% if fees.shipping_incl_tax and fees.shipping_incl_tax != '0.00' and fees.shipping_incl_tax != '0' %}
         <tr>
           <td>Frais de livraison</td>

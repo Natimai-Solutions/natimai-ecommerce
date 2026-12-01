@@ -59,6 +59,18 @@
         data-testid="products-sort"
         @update:model-value="onSortChange"
       />
+      <q-select
+        v-model="saleModeFilter"
+        :options="saleModeOptions"
+        :label="$t('products.f_sale_mode')"
+        outlined
+        dense
+        emit-value
+        map-options
+        style="min-width: 180px"
+        data-testid="products-sale-mode"
+        @update:model-value="onSaleModeChange"
+      />
     </div>
 
     <div v-if="store.error || notice" class="admin-notices">
@@ -100,6 +112,25 @@
         :label="$t('products.back_pending')"
         :loading="publishing"
         @click="publishSelected(false)"
+      />
+      <q-btn
+        flat
+        no-caps
+        icon="ph:file-text"
+        :label="$t('products.to_quote')"
+        :loading="publishing"
+        data-testid="products-to-quote"
+        @click="setSaleMode('quote')"
+      >
+        <q-tooltip>{{ $t('products.to_quote_hint') }}</q-tooltip>
+      </q-btn>
+      <q-btn
+        flat
+        no-caps
+        icon="ph:shopping-bag"
+        :label="$t('products.to_direct')"
+        :loading="publishing"
+        @click="setSaleMode('direct')"
       />
     </div>
 
@@ -400,6 +431,7 @@ import {
   type PriceHistoryEntry,
   type ProductSort,
   type ProductPublic,
+  type SaleModeFilter,
 } from '@/stores/products';
 import { listPlaces, type Place } from '@/api/logistics';
 import ProductFormDialog from '@/components/ProductFormDialog.vue';
@@ -463,6 +495,18 @@ function onSortChange(value: ProductSort) {
   currentPage.value = 1;
 }
 
+const saleModeFilter = ref<SaleModeFilter>(store.saleModeFilter);
+const saleModeOptions = computed<{ label: string; value: SaleModeFilter }[]>(() => [
+  { label: t('products.fsm_all'), value: 'all' },
+  { label: t('products.fsm_direct'), value: 'direct' },
+  { label: t('products.fsm_quote'), value: 'quote' },
+]);
+
+function onSaleModeChange(value: SaleModeFilter) {
+  store.applyFilters({ saleMode: value ?? 'all' });
+  currentPage.value = 1;
+}
+
 function money(value: string | null | undefined): string {
   return value == null ? '—' : formatMoney(value, shopConfig.currency);
 }
@@ -517,6 +561,27 @@ async function publishSelected(published: boolean) {
     selected.value = [];
   } catch (err: unknown) {
     store.error = extractApiError(err) ?? t('products.publish_failed');
+  } finally {
+    publishing.value = false;
+  }
+}
+
+async function setSaleMode(mode: 'direct' | 'quote') {
+  if (!selected.value.length) return;
+  publishing.value = true;
+  notice.value = null;
+  try {
+    const updated = await store.setSaleMode(
+      selected.value.map((p) => p.id),
+      mode,
+    );
+    notice.value =
+      mode === 'quote'
+        ? t('products.to_quote_done', { n: updated })
+        : t('products.to_direct_done', { n: updated });
+    selected.value = [];
+  } catch (err: unknown) {
+    store.error = extractApiError(err) ?? t('common.save_failed');
   } finally {
     publishing.value = false;
   }

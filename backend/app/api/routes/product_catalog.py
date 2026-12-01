@@ -70,13 +70,21 @@ from app.features.product.services.pricing import (
 from app.features.product.services.publication import (
     content_ready_condition,
     has_storefront_content,
+    price_blockers,
     publication_blockers,
 )
 from app.features.product.services.related import related_products
+from app.features.product.services.sale_mode import effective_rules, hides_price
 from app.features.product.services.spec_projection import (
     get_effective_spec_definitions,
 )
-from app.features.product.services.variants import list_variants, option_axes
+from app.features.product.services.variants import (
+    list_variants,
+    option_axes,
+    public_from_price,
+    rolls_up_variants,
+    variant_conditions,
+)
 from app.features.shipping.models.route import ShippingRoute
 from app.features.shipping.services.import_routes import default_import_route
 from app.features.user.crud.user_preference import get_preference_for_user
@@ -119,19 +127,9 @@ async def _supplier_lead_days(session: SessionDep, product: Product) -> int:
     """The supplier's lead time when the article must be ordered from it: an
     article in local stock leaves with the departure, the others wait for the
     supplier first — the displayed delay counted the route only (audit D1)."""
-    from app.features.integrations.models.supplier import Supplier
-    from app.features.inventory.services.availability import local_quantities
+    from app.features.product.services.lead_times import supplier_lead_days
 
-    if not product.supplier_name:
-        return 0
-    if (await local_quantities(session, [product.id])).get(product.id, 0) > 0:
-        return 0
-    supplier = (
-        await session.exec(
-            select(Supplier).where(col(Supplier.code) == product.supplier_name)
-        )
-    ).first()
-    return int(getattr(supplier, "lead_time_days", None) or 0)
+    return (await supplier_lead_days(session, [product]))[product.id]
 
 
 def _mode_price(
@@ -157,6 +155,21 @@ def _mode_price(
         carbon_footprint_kg_co2e=mode.carbon_footprint_kg_co2e,
         regular_price=quote.regular if quote.promotion is not None else None,
     )
+
+
+async def _variants_carry_supplements(
+    session: SessionDep, parent_id: uuid.UUID
+) -> bool:
+    """One of the parent's active variants is priced by a supplement."""
+    found = await session.exec(
+        select(col(Product.id))
+        .where(
+            *variant_conditions(parent_id),
+            col(Product.price_extra).is_not(None),
+        )
+        .limit(1)
+    )
+    return found.first() is not None
 
 
 @router.get("/{product_id}/shipping-modes", response_model=ProductShippingModesResponse)
@@ -225,7 +238,15 @@ async def get_product_shipping_modes(
     route_result = await session.exec(route_stmt)
     import_routes = list(route_result.all())
 
-    if not import_routes:
+    # Sold on quote with no computable price (published all the same,
+    # decision of 01/12/2026): no mode has a price to show — the quote sets
+    # the price and the delivery.
+    # A service article ships nothing: no import mode, its price is fixed.
+    if (
+        not import_routes
+        or product.is_service
+        or (not is_admin and await price_blockers(session, product))
+    ):
         return ProductShippingModesResponse(
             product_id=product_id,
             shipping_modes=[],
@@ -256,11 +277,40 @@ async def get_product_shipping_modes(
         default_mode = fallback.service_level if fallback is not None else None
 
     lead_days = await _supplier_lead_days(session, product)
+    modes = [_mode_price(m, product, group_pricing, lead_days) for m in mode_prices]
+    if (
+        not is_admin
+        and rolls_up_variants(product)
+        and await _variants_carry_supplements(session, product.id)
+    ):
+        # With supplements (R9 / T6), the parent's own row holds the
+        # reference they add to — the very price of a variant hidden with a
+        # supplement of 0: every mode shows the « à partir de » (the cheapest
+        # variant whose price is shown) instead. Without supplements its row
+        # is the cheapest variant's, priced per mode as before.
+        from_price = public_from_price(product)
+        for priced in modes:
+            if from_price <= 0:
+                priced.sale_price = Decimal("0")
+                priced.regular_price = None
+                continue
+            quote = group_pricing.quote(
+                product.id, from_price, category_id=product.category_id
+            )
+            priced.sale_price = quote.price
+            priced.regular_price = (
+                quote.regular if quote.promotion is not None else None
+            )
+    if not is_admin:
+        rule = (await effective_rules(session, [product]))[product.id]
+        if hides_price(rule):
+            # Sold on quote, price not shown: none leaves the API (lot C).
+            for priced in modes:
+                priced.sale_price = Decimal("0")
+                priced.regular_price = None
     return ProductShippingModesResponse(
         product_id=product_id,
-        shipping_modes=[
-            _mode_price(m, product, group_pricing, lead_days) for m in mode_prices
-        ],
+        shipping_modes=modes,
         default_mode=default_mode,
         supplier_lead_days=lead_days,
     )
@@ -338,7 +388,13 @@ async def get_product_offers(
         mode = resolve_pricing_mode(candidate)
         route = default_route if mode is PricingMode.IMPORT else None
         try:
-            sale_price = context.price(candidate, import_route=route)
+            sale_price = (
+                # A parent shows the roll-up of its shown variants, never
+                # its own row's price (the product page's « à partir de »).
+                public_from_price(candidate)
+                if rolls_up_variants(candidate)
+                else context.price(candidate, import_route=route)
+            )
         except CurrencyRateMissing:
             # No rate for the cost currency: shown as unpriced, sorted last.
             sale_price = Decimal("0")
@@ -377,6 +433,15 @@ async def get_product_offers(
 
     # Cheapest priced offer first; a priced offer beats an unpriced one and,
     # at equal price, the one in stock.
+    hidden = {
+        product_id
+        for product_id, rule in (await effective_rules(session, everyone)).items()
+        if hides_price(rule)
+    }
+    for offer in offers:
+        if offer.product_id in hidden:
+            # Sold on quote, price not shown (lot C).
+            offer.sale_price = Decimal("0")
     offers.sort(key=lambda o: (o.sale_price <= 0, o.sale_price, not o.in_stock, o.name))
     cheapest = next((o for o in offers if o.sale_price > 0), None)
 

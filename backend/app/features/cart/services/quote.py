@@ -41,12 +41,23 @@ from app.features.invoice.services.pdf import (
 from app.features.notification.email_renderer import render_email
 from app.features.notification.mailer import send_email
 from app.features.product.models.product import Product
+from app.features.product.services.publication import publication_blockers
 from app.utils.money import quantize_amount
 
 logger = logging.getLogger(__name__)
 
-#: Default validity of a quote, from its issue date.
-QUOTE_VALIDITY_DAYS = 30
+#: Default validity of a quote, from its issue date, when the setting
+#: ``quote_validity_days`` cannot be read.
+QUOTE_VALIDITY_DAYS = 15
+
+
+async def default_validity_days(session: AsyncSession) -> int:
+    """The validity the shop gives a quote by default (setting, in days)."""
+    try:
+        value = int(await runtime_settings.get("quote_validity_days", session))
+    except (TypeError, ValueError):
+        return QUOTE_VALIDITY_DAYS
+    return value if value > 0 else QUOTE_VALIDITY_DAYS
 
 
 class QuoteLine(BaseModel):
@@ -103,6 +114,48 @@ def proposed_lines(quote: QuoteRequest) -> list[QuoteLine]:
     return lines
 
 
+async def order_blocker(session: AsyncSession, product_id: uuid.UUID) -> str | None:
+    """Why a catalogue line could not be ordered once the quote is accepted —
+    the error code the cart would raise (``cart.product.not_found``,
+    ``cart.product.has_variants``, ``cart.product.not_purchasable``) — or
+    ``None``. The same rules as the cart rebuilt from an accepted quote
+    (``_get_active_product_or_404(allow_quote_only=True)``), without pricing."""
+    product = await session.get(Product, product_id)
+    if product is None or not product.is_active or not product.is_admin_active:
+        return "cart.product.not_found"
+    if product.has_variants and not product.variants_optional:
+        return "cart.product.has_variants"
+    if await publication_blockers(session, product):
+        return "cart.product.not_purchasable"
+    return None
+
+
+async def check_lines_orderable(session: AsyncSession, lines: list[QuoteLine]) -> None:
+    """Refuse to issue a quote whose catalogue lines could not be ordered (a
+    parent whose variant was not chosen, an archived or unpublishable
+    article): the customer would accept it and fail at every attempt. A free
+    line (no ``product_id``) stays allowed — the quote is then answered
+    outside the shop, as before."""
+    for line in lines:
+        if line.product_id is None:
+            continue
+        reason = await order_blocker(session, line.product_id)
+        if reason is not None:
+            raise AppError(
+                code="quote.line_not_orderable",
+                status_code=409,
+                message=(
+                    "“{product_name}” cannot be ordered as it stands: choose a "
+                    "variant or another catalogue item, or make it a free line."
+                ),
+                details={
+                    "product_id": str(line.product_id),
+                    "product_name": line.product_name,
+                    "reason": reason,
+                },
+            )
+
+
 def quote_currency(quote: QuoteRequest) -> str:
     snapshot = quote.items_snapshot or {}
     return str(snapshot.get("currency") or settings.REFERENCE_CURRENCY)
@@ -112,7 +165,11 @@ async def issue_quote(
     session: AsyncSession, quote: QuoteRequest, body: QuoteIssueBody
 ) -> QuoteRequest:
     """Freeze the quote: number (kept on a re-issue), lines, totals, validity,
-    seller and buyer blocks. Status « quoted ». Flushes, no commit."""
+    seller and buyer blocks. Status « quoted ». Flushes, no commit.
+
+    Refused (``quote.line_not_orderable``) when a catalogue line could not be
+    ordered: see ``check_lines_orderable``."""
+    await check_lines_orderable(session, body.lines)
     currency = quote_currency(quote)
     now = datetime.now(UTC)
     if not quote.quote_number:
@@ -143,7 +200,9 @@ async def issue_quote(
             }
         )
     shipping = quantize_amount(body.shipping_fee_amount, currency)
-    valid_until = body.valid_until or (now.date() + timedelta(days=QUOTE_VALIDITY_DAYS))
+    valid_until = body.valid_until or (
+        now.date() + timedelta(days=await default_validity_days(session))
+    )
     quote.quote_snapshot = {
         "quote_number": quote.quote_number,
         "issued_at": shop_local(now).strftime("%d/%m/%Y"),
@@ -332,7 +391,10 @@ __all__ = [
     "QuoteIssueBody",
     "QuoteLine",
     "check_convertible",
+    "default_validity_days",
+    "check_lines_orderable",
     "issue_quote",
+    "order_blocker",
     "proposed_lines",
     "quote_currency",
     "quote_pdf_response",

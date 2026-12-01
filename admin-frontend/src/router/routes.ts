@@ -17,6 +17,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'messages/:id', component: () => import('@/pages/MessagingPage.vue') },
       { path: 'canned-replies', component: () => import('@/pages/CannedRepliesPage.vue') },
       { path: 'brands', component: () => import('@/pages/BrandsPage.vue') },
+      { path: 'packs', component: () => import('@/pages/PacksPage.vue') },
       { path: 'orders', component: () => import('@/pages/OrdersPage.vue') },
       { path: 'orders/:id', component: () => import('@/pages/OrderDetailPage.vue') },
       {

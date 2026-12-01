@@ -92,6 +92,160 @@ takes a tag as its `ref`.
 
 ### Added
 
+- Quote requests from a page, without a cart (brand and quote chantier, lot
+  B): `POST /cart/quote-request/direct`, signed in or not (captcha for a
+  visitor), from a brand or a product page, with a need and zero to 50
+  articles priced by the server (nothing priced comes from the browser).
+  The request records where it was made from (`quote_requests.context_type`,
+  `context_id`; `notes` up to 2,000 characters, migration `n5e2a8c4f1b3`),
+  e-mails the shop with its origin and opens a sales conversation named
+  after the brand or product. Storefront: « Demander un devis » block on the
+  brand page and link under the add-to-cart button of every product page
+  (article and quantity prefilled, editable). Admin *Devis*: a source column
+  and filter, and a catalogue article can be added to a quote (at today's
+  shop price), so a request with no article still ends in an online order.
+  New error codes `cart.quote.context_not_found`, `cart.quote.need_required`.
+- Setting `quote_validity_days` (*Commandes et stock*): the validity proposed
+  when a quote is issued, 15 days by default (it was 30, hard-coded).
+- Brand pages that present and advise (brand and quote chantier, lot A): a
+  long text translated (`brands.long_description`, cleaned by DOMPurify on
+  the shop), a banner (`brands.hero_media_id`) and « Notre sélection »: the
+  recommended models in their order, each with who it is for and a pitch,
+  translated (`brand_highlights`, migration `o6f3b9d5a2c4`). A model the
+  catalogue no longer shows leaves the selection by itself; the page prices
+  it for who asks (`GET /brands/page/{slug}` reads the customer) and lists
+  it as a JSON-LD `ItemList`. Admin *Marques*: tabs « Page » (banner, long
+  text) and « Sélection » (search, order, label, pitch, translations),
+  replaced whole by `PUT /admin/brands/{id}/highlights`. The banner and the
+  images of the long text count as uses in the media library.
+- Products sold on quote only (lot C): `products.sale_mode` (`direct` or
+  `quote`) and `quote_price_hint` (`from`: « À partir de … F », the default;
+  `none`: no price), migration `p7a4c1e6b3d5`; a variant follows its parent.
+  The cart refuses them (`cart.item.quote_only`) except the cart rebuilt
+  from an accepted quote and its checkout; a hidden price is removed from
+  the product lists and page, the shipping modes and the offers (the search
+  filters and the delivery estimate still use it: see the chantier's §9). The shop shows
+  « Demander un devis » instead of the cart button, without a JSON-LD offer.
+  Admin: « Mode de vente » on the product form and a bulk « Passer sur devis
+  / Remettre en vente directe » (`POST /admin/products/sale-mode`).
+- Configurations (lot D1): a list of catalogue products with quantities and
+  options (`packs`, `pack_items`, migration `q8b5d2f7c4e6`), shown at
+  `/configuration/<slug>` (server-rendered, in the sitemap) with a « à
+  partir de » price summing the required components at the customer's
+  prices, its availability, and a quote request carrying the components and
+  the options ticked (`context_type = pack`). A hidden component makes it
+  unavailable, one sold on quote puts it on quote. Listed on its brand's page
+  and named on its components' pages (« Fait partie de »). Admin screen
+  *Configurations* (`/admin/packs`).
+- Configurations bought directly (lot D2): « Ajouter la configuration au
+  panier » puts the required components (and the options ticked) in the
+  cart, and a discount set per configuration (`packs.discount_pct`, up to
+  50 %, migration `r9c6e3a8d5f7`) comes off the required components while
+  the cart holds them all in their quantities. A cart keeps one line per
+  product, so the discount is read from the cart's content, not from tagged
+  lines: a visitor's, merged or reordered cart gets it alike, and lowering a
+  component drops it; a unit counts for one configuration, the one worth the
+  most first. It goes on the lines' `discount_amount` (the promo-code
+  channel invoices and credit notes follow); on a line a promo code also
+  covers, the larger applies, never both. Not on an issued quote's order.
+  The checkout recap lists the configurations (`CheckoutQuoteResponse.packs`)
+  and the cart page shows an estimate (`POST /packs/cart-check`).
+
+- Brand and quote chantier, fixes of the verification of 01/12/2026 and the
+  rest of the plan:
+  - Configuration discounts: each cart line goes to the discount that wins
+    it, the promo code or the configuration (the configuration on a tie). A
+    code the configuration matches or beats on every line it covers is no
+    longer recorded on the order nor consumed, and the recap says so
+    (`discount_notice_code: overridden_by_configuration`); a code winning
+    some lines is credited with those only. Orders keep the configuration
+    part apart and name the configurations (`orders.pack_discount_amount`,
+    `orders.pack_discounts`, migration `s0d7f4b9e6a8`); the invoice, the
+    admin order detail, the customer order page and the checkout recap show
+    « Remise — code X » and « Remise configuration » with the names. Gift
+    cards are never discounted; configuration names are translated in the
+    cart, the recap and the customer's order views.
+  - Hidden prices: they no longer answer the search price filters nor count
+    in the price ranges; a price sort puts the products sold on quote last.
+    The product page's delivery estimate no longer reveals them (weight only,
+    no option without a weight). A parent's « from » price never takes a
+    variant whose price is hidden or cannot be computed; a parent's « Sur
+    devis » wins over a variant's « from ». Compare page: « Request a quote »
+    for a product on quote. Admin *Produits*: filter by sale mode.
+  - Cart: an article switched to quote while in a cart is kept on its line
+    at no price and marked `unavailable_code = cart.item.quote_only` (the
+    mirror used to fail as a whole); the storefront shows the reason, leaves
+    it out of the subtotal; the checkout refuses it, a quote request from the
+    cart takes it. Lines installed from an accepted quote keep the quoted
+    price and the recap of a quote prices the quote's own lines. Abandoned-
+    cart e-mails show « Sur devis » for such a line.
+  - Owner decision: an article sold on quote no longer needs a computable
+    price to be published (fixed price, weight, customs and currency rate
+    checks skipped, in SQL and `publication_blockers()`); without a
+    computable price it shows « Sur devis » even with the « from » hint. An
+    accepted quote containing it can be ordered; admin *Devis* warns
+    « poids / taux de douane manquant » on such lines. Ordering an issued
+    quote no longer fails on the account expired by the cart rebuild.
+  - Quote requests: a line that cannot be ordered as it stands (variant not
+    chosen, archived or unpublishable article) is flagged in admin *Devis*
+    and issuing it is refused (`quote.line_not_orderable`); the admin
+    catalogue search offers only orderable articles, at the requester's
+    price (`GET /admin/quote-requests/{id}/catalogue`); a link to the origin
+    page; the validity hint shows the setting. `POST /cart/guest-quote-request`
+    prices the items server-side (browser prices ignored). Visitors: the
+    captcha is renewed after a refusal, page requests share the public limit
+    (5 per 10 minutes). The conversation of a page request names the page.
+    With the quotes module off, no « Demander un devis »: « Nous contacter »
+    instead (e-mail to the shop when messaging is off too).
+  - Brand pages: « Notre sélection » and the grid show a signed-in customer's
+    prices (reload in the browser on sign-in and sign-out); merging brands
+    keeps the selection, moves the configurations and fills an empty long
+    text or banner; the admin search offers only products on sale, the
+    brand's first, others tagged « Autre marque : X », and the server refuses
+    an archived or inactive one (`brand.highlight_product_unavailable`).
+  - Configurations: a gift card or (as a required component) a product
+    with variants is refused (`pack.item_gift_card`,
+    `pack.item_has_variants`); each component says
+    whether it can be bought directly (`buyable`) and a ticked option sold on
+    quote turns the purchase into a quote request; estimated delivery delay
+    (the longest required component); the admin shows what blocks each
+    component; the sitemap lists only complete configurations; unique
+    `(pack_id, product_id)` (`uq_pack_items_pack_product`). Adding a product
+    already in the cart keeps the line's import mode and price.
+  - Media library: an image used by a configuration or only in a brand's
+    translated long text can no longer be deleted.
+  - Service articles (owner decision): `products.is_service` (migration
+    `u2f9b6d1a8c0`) sells installation or setup online: fixed price, always
+    orderable, no stock, supplier purchase nor weight, left out of freight,
+    customs, grouped departures and supplier orders (an order of services
+    only pays no delivery); sellable on quote and as a configuration
+    component; invoiced with the product's VAT rate. Admin: « Prestation de
+    service » toggle; storefront: « Prestation de service · rien à livrer ».
+  - Configurations: a product variant can be a component (owner decision).
+    It is shown when its parent is shown and the variant itself is active
+    and publishable; it keeps its own name and price (supplement included),
+    uses its parent's picture when it has none and follows its parent's sale
+    rule. The configuration page links it to the parent's product page with
+    `?variante=<id>`, which preselects its options (kept through the slug
+    redirect). `GET /packs?product_id=<parent>` lists configurations holding
+    one of its variants and names it (`variant_id`, `variant_label`; the
+    visibility filter runs before the limit). Admin: component search
+    `GET /admin/packs/products`, variants labelled « Parent — 8 Go
+    (déclinaison) ». The `pack.item_is_variant` code is removed.
+  - Last items of the chantier: a parent with variants shows as « from »
+    price the cheapest variant whose price is shown (« Sur devis » when
+    none), never its typed base price — on the product page, lists, shipping
+    modes (one « from » price only when variants carry supplements, the
+    promotion's struck price kept) and offers; supplements are hidden while a
+    sibling hides its price; changing a supplemented parent's price refreshes
+    its « from » price. Admin *Produits*: the sale-mode filter follows the
+    mode the storefront applies (inherited variants included). With the
+    Quotes and Messaging modules off, « Nous contacter » falls back to the
+    shop's contact e-mail, then its phone (« Nous appeler au … »); the setup
+    checklist warns when articles on quote or published configurations have
+    no contact channel. Configuration cards and « Fait partie de » show the
+    estimated delay. The brand page and the homepage reload the customer's
+    prices when another account signs in without signing out.
 - Two more back-office roles (`users.staff_role`, grid validated on
   19/11/2026): « Préparateur » (orders read-only, shipping and transport,
   grouped departures — supplier summary without costs —, inventory,
@@ -407,6 +561,12 @@ takes a tag as its `ref`.
 - An e-mail given up after its retries alerts the shop (at most once an
   hour): an expired provider key stopped every e-mail without a sound.
 
+- `docs/internal/CHANTIER_BLOG.md`: plan (nothing delivered) for a « Conseils »
+  blog: articles citing products and configurations, quote requests from an
+  article, SEO, lots and the decisions it waits for.
+- `docs/internal/CHANTIER_MARQUES_DEVIS.md`: plan (nothing delivered) for
+  richer brand pages, quote requests without a cart, quote-only products and
+  product configurations, with the decisions it waits for.
 - `docs/internal/AUDIT_FONCTIONNEL_2026-11.md`: functional audit (are the
   features solid, which ones are missing), three parallel reviews of the
   customer journey, the back office and operations, and the business engine.

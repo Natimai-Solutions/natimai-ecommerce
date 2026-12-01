@@ -25,8 +25,15 @@ invents a number. That fallback is the documented behaviour (see the risk table
 in docs/internal/PLAN_DE_TRAVAIL.md); only the silent zeros are
 blocking.
 
+A product sold on quote only (``sale_mode = quote``, its own or its
+parent's) needs no computable price to be published (owner decision of
+01/12/2026): its price and delivery come from the quote. Only the draft and
+content checks apply to it; when its price cannot be computed, the storefront
+shows « Sur devis » whatever its price hint (``sale_mode.effective_rules``).
+
 Use ``publication_conditions()`` to filter storefront queries, and
-``publication_blockers()`` to explain a single product (cart guard, admin).
+``publication_blockers()`` to explain a single product (cart guard, admin);
+``price_blockers()`` gives the price-related reasons alone.
 """
 
 from __future__ import annotations
@@ -124,13 +131,10 @@ def has_storefront_content(product: Any) -> bool:
     )
 
 
-def publication_conditions() -> list[Any]:
-    """SQL conditions a product must satisfy to be shown on the storefront.
-
-    Meant to be spread into an existing ``select(Product).where(...)``.
-    """
-    return [
-        col(Product.is_draft).is_(False),
+def price_ready_condition() -> Any:
+    """SQL: the product's price can be computed truthfully (SQL twin of
+    :func:`price_blockers`, the currency rate apart)."""
+    return and_(
         or_(
             col(Product.pricing_mode) != PricingMode.IMPORT.value,
             and_(customs_rate_condition(), weight_condition()),
@@ -139,6 +143,20 @@ def publication_conditions() -> list[Any]:
             col(Product.pricing_mode) != PricingMode.FIXED.value,
             col(Product.base_price) > 0,
         ),
+    )
+
+
+def publication_conditions() -> list[Any]:
+    """SQL conditions a product must satisfy to be shown on the storefront.
+
+    Meant to be spread into an existing ``select(Product).where(...)``. A
+    product sold on quote only needs no computable price.
+    """
+    from app.features.product.services.sale_mode import quote_condition
+
+    return [
+        col(Product.is_draft).is_(False),
+        or_(quote_condition(), price_ready_condition()),
     ]
 
 
@@ -156,11 +174,9 @@ async def _currency_rate_missing(session: AsyncSession, product: Product) -> boo
     return currency != context.reference_currency and currency not in context.fx_rates
 
 
-async def publication_blockers(
-    session: AsyncSession,
-    product: Product,
-) -> list[str]:
-    """Return the reasons a product may not be published, empty when publishable."""
+async def price_blockers(session: AsyncSession, product: Product) -> list[str]:
+    """The reasons the product's price cannot be computed truthfully; empty
+    when it can. Whatever its sale mode."""
     # Imported here: pricing imports nothing from this module, but keeping the
     # dependency one-way and lazy avoids any import cycle as both grow.
     from app.features.product.services.pricing import (
@@ -169,8 +185,6 @@ async def publication_blockers(
     )
 
     blockers: list[str] = []
-    if getattr(product, "is_draft", False):
-        blockers.append(DRAFT)
     mode = resolve_pricing_mode(product)
 
     if mode is PricingMode.FIXED:
@@ -200,3 +214,35 @@ async def publication_blockers(
         blockers.append(WEIGHT_MISSING)
 
     return blockers
+
+
+async def publication_blockers(
+    session: AsyncSession,
+    product: Product,
+) -> list[str]:
+    """Return the reasons a product may not be published, empty when publishable.
+
+    A product sold on quote only skips the price-related reasons: the quote
+    sets its price and delivery (its content is checked by the caller, as for
+    any product).
+    """
+    from app.features.product.services.sale_mode import (
+        is_quote,
+        is_quote_only,
+        own_rule,
+    )
+
+    blockers: list[str] = []
+    if getattr(product, "is_draft", False):
+        blockers.append(DRAFT)
+    # The product's own rule first: no query for the (usual) direct sale of
+    # an article with no parent and no variants.
+    related = getattr(product, "parent_product_id", None) is not None or getattr(
+        product, "has_variants", False
+    )
+    on_quote = is_quote(own_rule(product)) or (
+        bool(related) and await is_quote_only(session, product)
+    )
+    if on_quote:
+        return blockers
+    return blockers + await price_blockers(session, product)

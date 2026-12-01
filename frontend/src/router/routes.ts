@@ -21,6 +21,11 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/pages/BrandPage.vue'),
       },
       {
+        path: 'configuration/:slug',
+        name: 'pack',
+        component: () => import('@/pages/PackPage.vue'),
+      },
+      {
         path: 'produit/:id/:slug?',
         name: 'product-detail',
         component: () => import('@/pages/ProductPage.vue'),
