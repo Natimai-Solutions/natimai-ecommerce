@@ -160,3 +160,115 @@ async def test_a_homepage_rich_text_is_cleaned(db_session: AsyncSession) -> None
             await _fresh(db_session, admin),
         )
     assert empty.value.code == "homepage.body"
+
+
+LEGACY_EN = '<p>Hi <span style="color:red">old</span></p>'
+
+
+async def test_cleaning_a_stale_translation_does_not_mark_it_up_to_date(
+    db_session: AsyncSession,
+) -> None:
+    """A translation stored before the cleaning, with markup it now removes,
+    and stale (its ``_source`` is old): saving the page without touching it
+    cleans its text but keeps it stale; only an edit refreshes it."""
+    admin = await _admin(db_session)
+    user = cast(User, SimpleNamespace(id=admin.id))
+    await upsert_page(
+        "livraison",
+        ContentPageWrite(title="Livraison", body_html="<p>Texte</p>"),
+        db_session,
+        user,
+    )
+    page = await crud_content_page.get_by_slug(db_session, "livraison")
+    assert page is not None
+    page.translations = {
+        "en": {"title": "Delivery", "body_html": LEGACY_EN, "_source": "old"}
+    }
+    db_session.add(page)
+    await db_session.commit()
+
+    body = ContentPageWrite(
+        title="Livraison",
+        body_html="<p>Texte revu</p>",
+        translations={"en": {"title": "Delivery", "body_html": LEGACY_EN}},
+    )
+    await upsert_page("livraison", body, db_session, user)
+    await db_session.refresh(page)
+    assert page.translations["en"]["body_html"] == "<p>Hi old</p>"
+    assert page.translations["en"]["_source"] == "old"
+
+    # A real edit of the English text refreshes it.
+    await upsert_page(
+        "livraison",
+        ContentPageWrite(
+            title="Livraison",
+            body_html="<p>Texte revu</p>",
+            translations={"en": {"title": "Delivery", "body_html": "<p>New</p>"}},
+        ),
+        db_session,
+        user,
+    )
+    await db_session.refresh(page)
+    assert page.translations["en"]["_source"] != "old"
+
+
+async def test_cleaning_a_stale_configuration_translation_keeps_it_stale(
+    db_session: AsyncSession,
+) -> None:
+    created = await pack_routes.admin_create_pack(
+        pack_routes.PackWrite(name="Poste", description="<p>FR</p>"),
+        _Request(),  # type: ignore[arg-type]
+        db_session,
+        None,  # type: ignore[arg-type]
+    )
+    pack = await db_session.get(Pack, created.id)
+    assert pack is not None
+    pack.translations = {
+        "en": {"name": "Desk", "description": LEGACY_EN, "_source": "old"}
+    }
+    db_session.add(pack)
+    await db_session.commit()
+    await pack_routes.admin_update_pack(
+        created.id,
+        pack_routes.PackWrite(
+            name="Poste",
+            description="<p>FR revu</p>",
+            translations={"en": {"name": "Desk", "description": LEGACY_EN}},
+        ),
+        _Request(),  # type: ignore[arg-type]
+        db_session,
+        None,  # type: ignore[arg-type]
+    )
+    await db_session.refresh(pack)
+    assert pack.translations["en"]["description"] == "<p>Hi old</p>"
+    assert pack.translations["en"]["_source"] == "old"
+
+
+async def test_cleaning_a_stale_brand_translation_keeps_it_stale(
+    db_session: AsyncSession,
+) -> None:
+    created = await brand_pages.admin_create_brand(
+        brand_pages.BrandWrite(name="QNAP", long_description="<p>FR</p>"),
+        _Request(),  # type: ignore[arg-type]
+        db_session,
+        None,  # type: ignore[arg-type]
+    )
+    brand = await db_session.get(Brand, created.id)
+    assert brand is not None
+    brand.translations = {"en": {"long_description": LEGACY_EN, "_source": "old"}}
+    db_session.add(brand)
+    await db_session.commit()
+    await brand_pages.admin_update_brand(
+        created.id,
+        brand_pages.BrandWrite(
+            name="QNAP",
+            long_description="<p>FR revu</p>",
+            translations={"en": {"long_description": LEGACY_EN}},
+        ),
+        _Request(),  # type: ignore[arg-type]
+        db_session,
+        None,  # type: ignore[arg-type]
+    )
+    await db_session.refresh(brand)
+    assert brand.translations["en"]["long_description"] == "<p>Hi old</p>"
+    assert brand.translations["en"]["_source"] == "old"

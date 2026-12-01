@@ -22,9 +22,21 @@ export const useBlogPostStore = defineStore('blogPost', () => {
   const loadedKey = ref<string | null>(null);
   let latest = 0;
 
-  async function fetch(key: string, request: () => Promise<BlogPost>, isPreview: boolean) {
+  async function fetch(
+    key: string,
+    slug: string,
+    request: () => Promise<BlogPost>,
+    isPreview: boolean,
+  ) {
     if (loadedKey.value === key && !loading.value && post.value) return;
     const call = ++latest;
+    // Another article: never show the previous one (title, body, cited
+    // products, meta) under the new address while it loads — the skeleton
+    // shows instead. The same article in another language stays meanwhile.
+    if (post.value && post.value.slug !== slug) {
+      post.value = null;
+      loadedKey.value = null;
+    }
     loading.value = true;
     error.value = null;
     try {
@@ -49,12 +61,12 @@ export const useBlogPostStore = defineStore('blogPost', () => {
 
   /** A visible article. */
   async function load(slug: string, locale: string): Promise<void> {
-    await fetch(`${slug}|${locale}`, () => getBlogPost(slug), false);
+    await fetch(`${slug}|${locale}`, slug, () => getBlogPost(slug), false);
   }
 
   /** The article as it will look, with the admin's preview token. */
   async function loadPreview(slug: string, token: string, locale: string): Promise<void> {
-    await fetch(`preview|${slug}|${locale}`, () => getBlogPostPreview(slug, token), true);
+    await fetch(`preview|${slug}|${locale}`, slug, () => getBlogPostPreview(slug, token), true);
   }
 
   return { post, error, loading, preview, loadedKey, load, loadPreview };

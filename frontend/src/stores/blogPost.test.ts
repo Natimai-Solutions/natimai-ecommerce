@@ -52,4 +52,24 @@ describe('blog article store', () => {
     expect(store.error).toBe('preview');
     expect(store.post).toBeNull();
   });
+
+  it('never shows the previous article while another one loads', async () => {
+    const store = useBlogPostStore();
+    await store.load('quel-nas', 'fr');
+    let resolve: (value: unknown) => void = () => undefined;
+    getBlogPost.mockReturnValue(new Promise((r) => (resolve = r)));
+    const pending = store.load('switch-gere', 'fr');
+    expect(store.post).toBeNull();
+    expect(store.loading).toBe(true);
+    resolve({ id: 'p2', slug: 'switch-gere' });
+    await pending;
+    expect(store.post?.id).toBe('p2');
+
+    // The same article in another language stays while it loads.
+    getBlogPost.mockReturnValue(new Promise((r) => (resolve = r)));
+    const english = store.load('switch-gere', 'en');
+    expect(store.post?.id).toBe('p2');
+    resolve({ id: 'p2', slug: 'switch-gere' });
+    await english;
+  });
 });

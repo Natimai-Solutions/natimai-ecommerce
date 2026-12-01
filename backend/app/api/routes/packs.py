@@ -780,7 +780,9 @@ async def _save(
     pack.modify_at = utcnow()
     pack.translations = _clean(
         clean_html_translations(body.translations, ("description",)),
-        pack.translations,
+        # Cleaned too: cleaning a legacy text alone is not an edit, so it never
+        # marks a stale translation as up to date.
+        clean_html_translations(pack.translations, ("description",)),
         {"name": pack.name, "summary": pack.summary, "description": pack.description},
         PACK_FIELDS,
     )

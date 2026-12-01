@@ -1,14 +1,14 @@
 <template>
   <q-page class="post page-container">
     <AppNotice
-      v-if="store.preview && (store.post || store.error === 'preview')"
-      :tone="store.error === 'preview' ? 'error' : 'warning'"
+      v-if="previewExpired || (store.preview && store.post)"
+      :tone="previewExpired ? 'error' : 'warning'"
       dense
       class="q-mb-md"
       data-testid="blog-preview-notice"
     >
       {{
-        store.error === 'preview'
+        previewExpired
           ? $t('blog.preview_failed')
           : $t('blog.preview_notice', {
               state: $t(`blog.state.${store.post?.preview_state ?? 'draft'}`),
@@ -298,12 +298,20 @@ function rememberedToken(forSlug: string): string | null {
   }
 }
 
-async function load(): Promise<void> {
-  const token = rememberedToken(slug.value);
+/** The preview link expired: said above the public article (or above
+ *  « not found » when there is no public version). */
+const previewExpired = ref(false);
+
+/** `token`: the one the preview link just brought, read from the address
+ *  (storage only keeps it for a reload, and may be blocked). */
+async function load(token: string | null = rememberedToken(slug.value)): Promise<void> {
+  previewExpired.value = false;
   if (token) {
     await store.loadPreview(slug.value, token, locale.value);
-    if (store.error === 'preview') rememberPreview(null);
-    return;
+    if (store.error !== 'preview') return;
+    // Expired: the public article (if any) rather than « not found ».
+    rememberPreview(null);
+    previewExpired.value = true;
   }
   await store.load(slug.value, locale.value);
   countView();
@@ -420,7 +428,7 @@ onMounted(async () => {
     rememberPreview({ slug: slug.value, token });
     await router.replace({ path: route.path, query: route.query, hash: '' });
   }
-  await load();
+  await load(token ?? rememberedToken(slug.value));
   await loadCommerce();
 });
 watch([slug, locale], () => void load());

@@ -40,8 +40,10 @@ export const useShopModulesStore = defineStore('shopModules', () => {
   const config = ref<ShopPublicConfig>({});
   const loaded = ref(false);
 
-  function isOn(key: string): boolean {
-    return modules.value[key] ?? true;
+  /** `fallback`: what an unknown module counts as — `false` for a module
+   *  off by default (the blog), whose links would lead to a 404. */
+  function isOn(key: string, fallback = true): boolean {
+    return modules.value[key] ?? fallback;
   }
 
   /** The shop's zone for dates — in the browser too (audit 2026-11): the

@@ -297,7 +297,9 @@ async def test_from_an_article_request_to_an_order(
     assert converted == order.id
 
 
-@pytest.mark.parametrize("which", ["draft", "scheduled", "unknown", "blog_off"])
+@pytest.mark.parametrize(
+    "which", ["draft", "scheduled", "unknown", "blog_off", "quote_block_off"]
+)
 async def test_only_a_published_article_can_be_named(
     db_session: AsyncSession, mailed: list[dict[str, Any]], which: str
 ) -> None:
@@ -306,7 +308,16 @@ async def test_only_a_published_article_can_be_named(
         await set_module(db_session, "blog", False)
         await db_session.commit()
         invalidate_cache()
+    if which == "quote_block_off":
+        # The editor unticked the article's quote block: the storefront hides
+        # it, and the server refuses a request sent all the same.
+        post = await db_session.get(BlogPost, seed.post)
+        assert post is not None
+        post.quote_cta = False
+        db_session.add(post)
+        await db_session.commit()
     context_id = {
+        "quote_block_off": seed.post,
         "draft": seed.draft,
         "scheduled": seed.scheduled,
         "unknown": uuid.uuid4(),
@@ -325,3 +336,48 @@ async def test_only_a_published_article_can_be_named(
         )
     assert missing.value.code == "cart.quote.context_not_found"
     assert mailed == []
+
+
+async def test_the_conversation_names_the_article_as_the_customer_read_it(
+    db_session: AsyncSession,
+    mailed: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An English reader saw the English title: their conversation names it;
+    the shop's e-mail keeps the default-language title."""
+    from app.features.messaging import links
+
+    seed = await _seed(db_session)
+    post = await db_session.get(BlogPost, seed.post)
+    assert post is not None
+    post.translations = {
+        "en": {
+            "title": "Which NAS for 10 desks",
+            "excerpt": "How to choose.",
+            "body_html": "<p>Text</p>",
+        }
+    }
+    db_session.add(post)
+    await db_session.commit()
+
+    async def _english(*_args: Any, **_kwargs: Any) -> str:
+        return "en"
+
+    monkeypatch.setattr(links, "_customer_lang", _english)
+    response = await create_direct_quote_request(
+        DirectQuoteRequestSubmit(
+            context_type=QuoteContext.ARTICLE,
+            context_id=seed.post,
+            items=[DirectQuoteItem(product_id=seed.nas, quantity=1)],
+        ),
+        _request(),
+        db_session,
+        await _stand_in(db_session, seed),
+    )
+    conversation = await conversation_about(
+        db_session, "quote_request", response.quote_request_id
+    )
+    assert conversation is not None
+    assert conversation.subject == "Quote request — article « Which NAS for 10 desks »"
+    assert seed.title not in conversation.subject
+    assert len(mailed) == 1 and seed.title in mailed[0]["text"]

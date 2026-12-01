@@ -208,7 +208,9 @@ def _with_translations(
     try:
         data["translations"] = clean_translations(
             clean_html_translations(body.translations, ("body_html",)),
-            previous=previous,
+            # Cleaned too: cleaning a legacy text alone is not an edit, so it
+            # never marks a stale translation as up to date.
+            previous=clean_html_translations(previous, ("body_html",)),
             source_values=data,
             fields=HOMEPAGE_BLOCK_FIELDS,
         )

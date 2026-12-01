@@ -37,7 +37,7 @@
   "blog.post.not_found": "Article introuvable.",
   "blog.post.pack.not_found": "Une configuration citée par l'article n'existe plus.",
   "blog.post.product.not_found": "Un produit cité par l'article n'existe plus.",
-  "blog.post.publish.missing_fields": "Pour publier l'article, renseignez : {fields}.",
+  "blog.post.publish.missing_fields": "Un article publié doit avoir un titre, un résumé et une couverture.",
   "blog.post.slug.invalid": "Adresse invalide : lettres minuscules, chiffres et tirets (ex. quel-nas-pour-10-postes).",
   "blog.post.slug.taken": "Un autre article utilise déjà l'adresse {slug}.",
   "blog.post.too_many_products": "Un article cite {max} produits au plus.",

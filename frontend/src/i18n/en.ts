@@ -162,7 +162,8 @@ const en: MessageSchema = {
   },
   product: {
     request_quote: 'Request a quote',
-    quote_only_note: 'This item is ordered on quote: we confirm the price, configuration and lead time before the order.',
+    quote_only_note:
+      'This item is ordered on quote: we confirm the price, configuration and lead time before the order.',
     ask: 'A question about this product?',
     contact_us: 'Contact us',
     crumbs: 'Breadcrumb',
@@ -363,7 +364,8 @@ const en: MessageSchema = {
     title: 'Delivery',
   },
   cart: {
-    pack_discount: 'Configuration « {name} » complete | Configuration « {name} » complete | Configuration « {name} » complete × {n}',
+    pack_discount:
+      'Configuration « {name} » complete | Configuration « {name} » complete | Configuration « {name} » complete × {n}',
     import_mode: 'Import mode',
     import_mode_hint: 'The price of imported items includes this transport.',
     import_mode_mixed: 'Your items are on different modes: choose one.',
@@ -390,8 +392,10 @@ const en: MessageSchema = {
     product_n: 'Product {id}',
     complete_setup: 'Complete your setup',
     line_on_quote: 'On quote',
-    line_quote_only: 'This item is now sold on quote: request a quote for your cart, or remove it to order the rest.',
-    checkout_quote_only: 'An item in your cart is sold on quote: request a quote, or remove it to check out.',
+    line_quote_only:
+      'This item is now sold on quote: request a quote for your cart, or remove it to order the rest.',
+    checkout_quote_only:
+      'An item in your cart is sold on quote: request a quote, or remove it to check out.',
   },
   stores: {
     login_failed: 'Sign-in failed',
@@ -425,12 +429,14 @@ const en: MessageSchema = {
     parts: 'What is included',
     option: 'Optional',
     add_option: 'Add {name} as an option',
-    incomplete: 'An item of this configuration is no longer in the catalogue: we suggest an equivalent in the quote.',
+    incomplete:
+      'An item of this configuration is no longer in the catalogue: we suggest an equivalent in the quote.',
     not_found: 'Configuration not found',
     load_failed: 'The configuration cannot be shown at the moment.',
     breadcrumb: 'Breadcrumb',
     meta_title: '{name} — {shop}',
-    meta_description: 'The {name} configuration at {shop}, delivered in French Polynesia: items, price and quote.',
+    meta_description:
+      'The {name} configuration at {shop}, delivered in French Polynesia: items, price and quote.',
     brand_title: 'Ready-to-use configurations',
     n_parts: 'No item | 1 item | {n} items',
     part_of: 'Part of:',
@@ -442,7 +448,8 @@ const en: MessageSchema = {
     lead_short: 'delivered in about {n} day | delivered in about {n} days',
     option_quote: 'On quote: once ticked, the configuration goes through a quote request.',
     quote_for_options: 'A ticked option is sold on quote: request a quote for the whole.',
-    option_quote_contact: 'On quote: once ticked, the configuration cannot be ordered online, contact us.',
+    option_quote_contact:
+      'On quote: once ticked, the configuration cannot be ordered online, contact us.',
     quote_for_options_contact: 'A ticked option is sold on quote: contact us for the whole.',
   },
   blog: {
@@ -469,13 +476,15 @@ const en: MessageSchema = {
       published: 'published',
     },
     not_found: 'Advice is not available.',
+    page_not_found: 'This page of the list does not exist.',
     load_failed: 'Advice cannot be shown right now.',
     empty: 'No article yet.',
     empty_kind: 'No article in this section yet.',
     pagination: 'Article pages',
     meta_title: 'Advice — {shop}',
     meta_title_kind: '{kind} — {shop} advice',
-    meta_description: 'Guides, comparisons and news about professional equipment by the {shop} team.',
+    meta_description:
+      'Guides, comparisons and news about professional equipment by the {shop} team.',
     meta_post_title: '{title} — {shop}',
     post_not_found: 'Article not found',
     post_load_failed: 'The article cannot be shown right now.',
@@ -488,13 +497,15 @@ const en: MessageSchema = {
     see_category: 'See the {name} category in the catalogue',
     quote_title: 'A question about this? Request a quote',
     quote_lead: 'Describe your need: the team answers with a quote that fits.',
-    quote_lead_products: 'Describe your need: the products cited are already attached to the request, to adjust.',
+    quote_lead_products:
+      'Describe your need: the products cited are already attached to the request, to adjust.',
     quote_button: 'Request a quote',
     related_title: 'Read also',
     brand_aside: 'Our advice on {name}',
     product_aside: 'Guides about this product',
     rss_title: 'Advice — {shop}',
-    preview_notice: 'Preview of the article ({state}): visitors do not see it as it is. Only you can see this page.',
+    preview_notice:
+      'Preview of the article ({state}): visitors do not see it as it is. Only you can see this page.',
     preview_failed: 'This preview link has expired: open the preview again from the admin.',
   },
   brand: {
@@ -780,7 +791,8 @@ const en: MessageSchema = {
     personal_current_order: 'Your order in progress',
     order_number: 'Order {number}',
     order_follow: 'Track',
-    preview_notice: 'Preview of the homepage at {date}, as seen by {audience}: drafts included, visitor prices. Only you can see this page.',
+    preview_notice:
+      'Preview of the homepage at {date}, as seen by {audience}: drafts included, visitor prices. Only you can see this page.',
     preview_now: 'the present time',
     preview_visitors: 'visitors',
     preview_customers: 'signed-in customers',

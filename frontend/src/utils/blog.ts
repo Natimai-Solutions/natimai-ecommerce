@@ -48,11 +48,15 @@ export function blogKindFromQuery(query: LocationQuery): BlogPostKind | null {
   return BLOG_KINDS.find((kind) => kind === value) ?? null;
 }
 
-/** The page of `?page=`: a whole number from 1, else 1. */
+/** The last page the API serves (`GET /blog/posts?page=`, at most 1000). */
+export const BLOG_MAX_PAGE = 1000;
+
+/** The page of `?page=`: a whole number from 1, else 1; at most
+ *  {@link BLOG_MAX_PAGE} (past it the list says the page does not exist). */
 export function blogPageFromQuery(query: LocationQuery): number {
   const value = first(query['page']);
   if (!value || !/^\d{1,4}$/.test(value)) return 1;
-  return Math.max(1, Number(value));
+  return Math.min(BLOG_MAX_PAGE, Math.max(1, Number(value)));
 }
 
 /** The query of a list address: no `type` for all sections, no `page` for the first. */

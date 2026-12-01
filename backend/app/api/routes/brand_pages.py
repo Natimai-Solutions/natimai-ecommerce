@@ -547,7 +547,9 @@ async def _save(
     try:
         brand.translations = clean_translations(
             clean_html_translations(body.translations, ("long_description",)),
-            previous=brand.translations,
+            # Cleaned too: cleaning a legacy text alone is not an edit, so it
+            # never marks a stale translation as up to date.
+            previous=clean_html_translations(brand.translations, ("long_description",)),
             source_values={
                 "description": brand.description,
                 "long_description": brand.long_description,

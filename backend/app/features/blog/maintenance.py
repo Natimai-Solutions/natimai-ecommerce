@@ -30,6 +30,7 @@ from app.core.content_i18n import BLOG_POST_FIELDS, translation_status
 from app.core.datetimes import utcnow
 from app.core.operator_messages import alert
 from app.features.blog.models import BlogPost, BlogPostProduct, BlogPostStatus
+from app.features.invoice.services.numbering import shop_local
 from app.features.product.models.product import Product
 from app.features.product.services.packs import component_shown_condition
 from app.features.system.modules import module_enabled
@@ -83,6 +84,13 @@ def post_translation_status(post: BlogPost) -> dict[str, str]:
     )
 
 
+def shop_today(now: datetime.datetime | None = None) -> datetime.date:
+    """Today on the shop's clock (``SHOP_TIMEZONE``): at Tahiti (UTC−10) the
+    UTC date is already tomorrow every afternoon, so a date to read an article
+    again — and the Monday of the weekly alert — follow the local date."""
+    return shop_local(now or utcnow()).date()
+
+
 def review_due(post: BlogPost, today: datetime.date) -> bool:
     """The date to read the article again is reached."""
     return bool(post.review_after and post.review_after <= today)
@@ -130,8 +138,7 @@ async def check_posts(
     """
     if not await module_enabled(session, "blog"):
         return {"status": "skipped", "reason": "module_off"}
-    now = now or utcnow()
-    today = now.date()
+    today = shop_today(now)
     posts = list(
         (
             await session.exec(
@@ -182,4 +189,5 @@ __all__ = [
     "issues_of",
     "post_translation_status",
     "review_due",
+    "shop_today",
 ]

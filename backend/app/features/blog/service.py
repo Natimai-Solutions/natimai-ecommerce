@@ -26,7 +26,9 @@ from sqlalchemy import ColumnElement, and_
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.content_i18n import BLOG_POST_FIELDS, translated_values
 from app.core.datetimes import utcnow
+from app.core.i18n import default_locale
 from app.core.operator_messages import operator_text
 from app.features.blog.models import BlogPost, BlogPostStatus
 from app.features.notification.mailer import queue_email
@@ -45,15 +47,45 @@ def visible_condition(now: datetime.datetime | None = None) -> ColumnElement[boo
     )
 
 
-async def published_post_title(session: AsyncSession, post_id: uuid.UUID) -> str | None:
-    """The title of an article the storefront shows (a quote request names
-    it), ``None`` when it is not published or the blog is off."""
+def served_texts(post: BlogPost, lang: str) -> tuple[dict[str, str], str]:
+    """The translated texts of ``lang`` and the language served: a
+    translation counts once it has a title, an excerpt and a body (English is
+    optional per article; otherwise the article is served in the default
+    language). The excerpt is required: a translated card or meta description
+    never falls back on the default language's excerpt."""
+    texts = translated_values(post.translations, BLOG_POST_FIELDS, lang)
+    if texts.get("title") and texts.get("excerpt") and texts.get("body_html"):
+        return texts, lang
+    return {}, default_locale()
+
+
+def served_title(post: BlogPost, lang: str) -> str:
+    """The title a reader of ``lang`` sees on the article."""
+    texts, _ = served_texts(post, lang)
+    return texts.get("title") or post.title
+
+
+async def quotable_post(session: AsyncSession, post_id: uuid.UUID) -> BlogPost | None:
+    """An article the storefront shows with its quote block (a quote request
+    can come from it), ``None`` when it is not published, its block is off
+    or the blog is off."""
     if not await module_enabled(session, "blog"):
         return None
     rows = await session.exec(
-        select(BlogPost.title).where(col(BlogPost.id) == post_id, visible_condition())
+        select(BlogPost).where(
+            col(BlogPost.id) == post_id,
+            visible_condition(),
+            col(BlogPost.quote_cta).is_(True),
+        )
     )
     return rows.first()
+
+
+async def published_post_title(session: AsyncSession, post_id: uuid.UUID) -> str | None:
+    """The (default-language) title of an article a quote request can come
+    from (``quotable_post``), ``None`` otherwise."""
+    post = await quotable_post(session, post_id)
+    return post.title if post is not None else None
 
 
 def state_of(post: BlogPost, now: datetime.datetime | None = None) -> str:
@@ -89,8 +121,9 @@ def can_submit(user: Any, post: BlogPost) -> bool:
     )
 
 
-def missing_for_publication(post: BlogPost) -> list[str]:
-    """The fields an article needs before it is published."""
+def missing_for_publication(post: Any) -> list[str]:
+    """The fields an article needs before it is published (``post``: an
+    article, or the text an editor sends for a published one)."""
     missing: list[str] = []
     if not (post.title or "").strip():
         missing.append("title")
@@ -235,6 +268,10 @@ __all__ = [
     "notify_published",
     "notify_returned",
     "notify_submitted",
+    "published_post_title",
+    "quotable_post",
+    "served_texts",
+    "served_title",
     "state_of",
     "visible_condition",
 ]

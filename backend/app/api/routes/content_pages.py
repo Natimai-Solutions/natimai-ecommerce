@@ -141,7 +141,12 @@ async def upsert_page(
     try:
         data["translations"] = clean_translations(
             clean_html_translations(body.translations, ("body_html",)),
-            previous=existing.translations if existing is not None else None,
+            # Cleaned too: cleaning a legacy text alone is not an edit, so it
+            # never marks a stale translation as up to date.
+            previous=clean_html_translations(
+                existing.translations if existing is not None else None,
+                ("body_html",),
+            ),
             source_values=data,
             fields=CONTENT_PAGE_FIELDS,
         )

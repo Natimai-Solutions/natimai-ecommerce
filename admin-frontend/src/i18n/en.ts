@@ -1086,13 +1086,16 @@ const en: MessageSchema = {
     personal_reorder: 'Buy again',
     personal_wishlist: 'Wishlist',
     personal_current_order: 'Order in progress',
-    personal_hint_recently_viewed: 'The last products opened in this browser, visitors included. Nothing is kept on the server.',
+    personal_hint_recently_viewed:
+      'The last products opened in this browser, visitors included. Nothing is kept on the server.',
     personal_hint_reorder: 'The products of the signed-in customer’s past orders.',
     personal_hint_wishlist: 'The signed-in customer’s wishlist.',
-    personal_hint_current_order: 'The signed-in customer’s latest undelivered order, with a link to track it.',
+    personal_hint_current_order:
+      'The signed-in customer’s latest undelivered order, with a link to track it.',
     preview: 'Preview',
     preview_title: 'Homepage preview',
-    preview_hint: 'The storefront opens in a new tab with the drafts, at the chosen date, for the chosen audience. The link lasts 15 minutes and only works for you.',
+    preview_hint:
+      'The storefront opens in a new tab with the drafts, at the chosen date, for the chosen audience. The link lasts 15 minutes and only works for you.',
     preview_date: 'Simulated date',
     preview_date_hint: 'Empty: now.',
     preview_group: 'Price group (optional)',
@@ -1103,7 +1106,8 @@ const en: MessageSchema = {
     calendar_end: '“{title}” disappears',
     calendar_draft: 'draft',
     seo_title: 'Search engines',
-    seo_hint: 'Title and description of the homepage in search results. Empty: the storefront’s own.',
+    seo_hint:
+      'Title and description of the homepage in search results. Empty: the storefront’s own.',
     seo_meta_title: 'Title (70 characters at most)',
     seo_meta_description: 'Description (170 characters at most)',
     seo_saved: 'Search engine texts saved.',
@@ -1114,7 +1118,8 @@ const en: MessageSchema = {
     kind_rich_text: 'Text block',
     default_brands: 'Our brands',
     announcement_text: 'Announcement text',
-    announcement_hint: 'Shown above the header of every page (except the checkout), closable by the visitor. One at a time.',
+    announcement_hint:
+      'Shown above the header of every page (except the checkout), closable by the visitor. One at a time.',
     heading: 'Heading',
     image_right: 'Image on the right',
     image_left: 'Image on the left',
@@ -1286,7 +1291,8 @@ const en: MessageSchema = {
     brand: 'Brand',
     brand_hint: 'The configuration also shows on this brand’s page.',
     items: 'Items',
-    items_hint: 'The « from » price adds up the required items; an option is offered as a tick box. A variant is added like any item (« Parent — 8 GB (variant) »).',
+    items_hint:
+      'The « from » price adds up the required items; an option is offered as a tick box. A variant is added like any item (« Parent — 8 GB (variant) »).',
     blocked_items:
       '{n} required item(s) on quote, without a price or with variants prevent buying it directly: see the details in the configuration.',
     issue: {
@@ -1338,6 +1344,7 @@ const en: MessageSchema = {
     cover_remove: 'Remove',
     date: 'Publication date',
     date_hint: 'Empty: when published. A future date schedules the article.',
+    date_hint_pending: 'Applied by « Schedule » or « Publish »: « Save » does not keep it.',
     date_hint_scheduled: 'The article will appear automatically on this date.',
     date_hint_writer: 'Chosen by the editor at publication.',
     deleted: '“{title}” deleted.',
@@ -1351,8 +1358,7 @@ const en: MessageSchema = {
     f_lang_missing: 'Translation missing',
     f_lang_stale: 'Translation to review',
     f_needs_review: 'To read again (date passed)',
-    f_issues:
-      'Needs attention (hidden product, to read again, translation to review)',
+    f_issues: 'Needs attention (hidden product, to read again, translation to review)',
     f_state: 'State',
     f_translation: 'Translation',
     quotes_open: 'See the quote requests sent from articles ({n} for this one)',
@@ -1407,7 +1413,8 @@ const en: MessageSchema = {
     returned: 'Article returned to its author.',
     returned_comment: 'Returned to draft:',
     review_after: 'Read again on',
-    review_after_hint: 'A guide is read again one year after its publication (date proposed at publication).',
+    review_after_hint:
+      'A guide is read again one year after its publication (date proposed at publication).',
     saved: 'Article saved.',
     schedule_message: 'The article will appear automatically on {date}.',
     schedule_q: 'Schedule this article?',
@@ -1430,6 +1437,11 @@ const en: MessageSchema = {
     title: 'Advice',
     title_field: 'Title *',
     title_rule: 'Title required',
+    unpublish_saves: 'Your changes are saved first.',
+    preview_live_q: 'Save and publish the changes?',
+    preview_live_message:
+      'The article is online: the preview saves your changes, which appear on the site at once.',
+    a_save_and_preview: 'Save and preview',
     unpublish_message: 'The article leaves the site at once and becomes a draft again.',
     unpublish_q: 'Unpublish this article?',
     unpublished: 'Article unpublished: it is a draft again.',
@@ -1440,11 +1452,13 @@ const en: MessageSchema = {
     tab_page: 'Page',
     tab_picks: 'Selection',
     picks_after_create: 'Save the brand first.',
-    page_hint: 'Banner and long text of the /marque/… page: why this brand, warranty, after-sales service.',
+    page_hint:
+      'Banner and long text of the /marque/… page: why this brand, warranty, after-sales service.',
     choose_hero: 'Choose a banner',
     remove_hero: 'Remove the banner',
     long_description: 'Page text',
-    picks_hint: 'The recommended models at the top of the page, in this order, with who they are for. A model the shop no longer shows is skipped.',
+    picks_hint:
+      'The recommended models at the top of the page, in this order, with who they are for. A model the shop no longer shows is skipped.',
     picks_empty: 'No model chosen: the page only shows the product list.',
     pick_hidden: 'not shown on the shop, skipped',
     pick_label: 'For whom',
@@ -1470,7 +1484,8 @@ const en: MessageSchema = {
     validate: 'Validate',
     merge: 'Merge',
     merge_title: 'Merge “{name}”',
-    merge_hint: 'This sheet is another spelling of a brand: its products and aliases move to the chosen brand, its name becomes an alias of it, then it is deleted.',
+    merge_hint:
+      'This sheet is another spelling of a brand: its products and aliases move to the chosen brand, its name becomes an alias of it, then it is deleted.',
     merge_into: 'Into the brand',
     name: 'Name',
     slug: 'Page address',
@@ -1479,11 +1494,13 @@ const en: MessageSchema = {
     choose_logo: 'Choose the logo',
     remove_logo: 'Remove the logo',
     aliases: 'Other spellings',
-    aliases_hint: 'The manufacturer names linked to this brand (“HP Inc.”, “Hewlett-Packard”). Enter to add.',
+    aliases_hint:
+      'The manufacturer names linked to this brand (“HP Inc.”, “Hewlett-Packard”). Enter to add.',
     validated: 'Validated (shown on the shop)',
     active: 'Active',
     required: 'Required',
-    delete_warning: 'Its products lose the link; the next linking puts them on a sheet to validate or on a brand they are an alias of.',
+    delete_warning:
+      'Its products lose the link; the next linking puts them on a sheet to validate or on a brand they are an alias of.',
     link_now: 'Link products',
     linked: 'No product to link. | 1 product linked. | {n} products linked.',
   },
@@ -2235,7 +2252,8 @@ const en: MessageSchema = {
   },
   product_form: {
     sale_mode: 'Sale mode',
-    sale_mode_hint: 'On quote: the shop offers « Request a quote » instead of « Add to cart »; the item reaches a cart only through an accepted quote.',
+    sale_mode_hint:
+      'On quote: the shop offers « Request a quote » instead of « Add to cart »; the item reaches a cart only through an accepted quote.',
     sm_direct: 'Direct sale',
     sm_quote: 'On quote',
     quote_price_hint: 'Price shown',
@@ -2371,7 +2389,8 @@ const en: MessageSchema = {
     manufacturer: 'Brand / manufacturer',
     margin: 'Margin (%)',
     service: 'Service',
-    service_hint: 'Installation, configuration, on-site setup… Fixed price, always orderable; nothing ships: no stock nor supplier purchase, no weight, no freight nor customs, no grouped departure. Can be a configuration component; invoiced with the chosen VAT rate.',
+    service_hint:
+      'Installation, configuration, on-site setup… Fixed price, always orderable; nothing ships: no stock nor supplier purchase, no weight, no freight nor customs, no grouped departure. Can be a configuration component; invoiced with the chosen VAT rate.',
     service_logistics: 'Service: nothing to ship, no weight nor dimensions.',
     gift_card: 'Gift card',
     gift_card_amount: 'Card value ({currency})',
@@ -3100,13 +3119,14 @@ const en: MessageSchema = {
   users: {
     staff_role: 'Team role',
     staff_role_hint:
-      "Opens the back-office on its own screens only: customer service and sales (messaging of their channels, orders read-only, quotes), preparer (shipping, departures, stock, supplier orders), accountant (payments, invoices, credit notes, currency rates, audit log), writer and editor (Advice).",
+      'Opens the back-office on its own screens only: customer service and sales (messaging of their channels, orders read-only, quotes), preparer (shipping, departures, stock, supplier orders), accountant (payments, invoices, credit notes, currency rates, audit log), writer and editor (Advice).',
     role_customer_service: 'Customer service (and technical support)',
     role_sales: 'Sales',
     role_preparer: 'Preparer',
     role_accountant: 'Accountant',
     role_writer: 'Writer (Advice)',
-    role_writer_desc: 'Writes articles, edits their drafts and submits them for review; never publishes.',
+    role_writer_desc:
+      'Writes articles, edits their drafts and submits them for review; never publishes.',
     role_editor: 'Editor (Advice)',
     role_editor_desc:
       'Reviews, publishes, schedules, returns to draft and unpublishes every article.',

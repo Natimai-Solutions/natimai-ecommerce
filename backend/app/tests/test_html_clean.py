@@ -72,6 +72,21 @@ def test_dangerous_markup_goes(dirty: str, clean: str) -> None:
     assert clean_html(dirty) == clean
 
 
+@pytest.mark.parametrize(
+    "url",
+    ["/\\evil.test", "\\/evil.test", "/\\/evil.test", "\\\\evil.test", "/\t/evil.test"],
+)
+def test_backslash_paths_leading_off_site_go(url: str) -> None:
+    # Browsers read ``\\`` as ``/`` (and drop tabs) in an http(s) URL, so
+    # each of these is ``//evil.test``: a link or image to another site.
+    assert clean_html(f'<a href="{url}">x</a>') == "<a>x</a>"
+    assert clean_html(f'<img src="{url}">') == "<img>"
+    if "\t" not in url:  # in a srcset, a tab ends the URL: "/" is harmless
+        assert (
+            clean_html(f'<img src="/a.png" srcset="{url} 1x">') == '<img src="/a.png">'
+        )
+
+
 def test_safe_schemes() -> None:
     for href in (
         "https://a.test",

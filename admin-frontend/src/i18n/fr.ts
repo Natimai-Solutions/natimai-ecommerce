@@ -1093,13 +1093,16 @@ const fr = {
     personal_reorder: 'À racheter',
     personal_wishlist: 'Liste de souhaits',
     personal_current_order: 'Commande en cours',
-    personal_hint_recently_viewed: "Les derniers produits ouverts dans ce navigateur, visiteurs compris. Rien n'est conservé sur le serveur.",
+    personal_hint_recently_viewed:
+      "Les derniers produits ouverts dans ce navigateur, visiteurs compris. Rien n'est conservé sur le serveur.",
     personal_hint_reorder: 'Les produits des commandes passées du client connecté.',
     personal_hint_wishlist: 'La liste de souhaits du client connecté.',
-    personal_hint_current_order: 'La dernière commande non livrée du client connecté, avec un lien vers son suivi.',
+    personal_hint_current_order:
+      'La dernière commande non livrée du client connecté, avec un lien vers son suivi.',
     preview: 'Aperçu',
     preview_title: "Aperçu de l'accueil",
-    preview_hint: "La vitrine s'ouvre dans un nouvel onglet avec les brouillons, à la date et pour le public choisis. Le lien vaut 15 minutes et ne sert qu'à vous.",
+    preview_hint:
+      "La vitrine s'ouvre dans un nouvel onglet avec les brouillons, à la date et pour le public choisis. Le lien vaut 15 minutes et ne sert qu'à vous.",
     preview_date: 'Date simulée',
     preview_date_hint: 'Vide : maintenant.',
     preview_group: 'Groupe tarifaire (facultatif)',
@@ -1110,18 +1113,20 @@ const fr = {
     calendar_end: '« {title} » disparaît',
     calendar_draft: 'brouillon',
     seo_title: 'Référencement',
-    seo_hint: "Titre et description de l'accueil dans les résultats des moteurs de recherche. Vides : ceux de la vitrine.",
+    seo_hint:
+      "Titre et description de l'accueil dans les résultats des moteurs de recherche. Vides : ceux de la vitrine.",
     seo_meta_title: 'Titre (70 caractères au plus)',
     seo_meta_description: 'Description (170 caractères au plus)',
     seo_saved: 'Référencement enregistré.',
     kind: 'Type de section',
-    kind_announcement: 'Annonce (au-dessus de l\'en-tête)',
+    kind_announcement: "Annonce (au-dessus de l'en-tête)",
     kind_reassurance: 'Réassurance',
     kind_brand_strip: 'Bande de marques',
     kind_rich_text: 'Bloc de texte',
     default_brands: 'Nos marques',
     announcement_text: "Texte de l'annonce",
-    announcement_hint: 'Affichée au-dessus de l\'en-tête de toutes les pages (sauf la commande), fermable par le visiteur. Une seule à la fois.',
+    announcement_hint:
+      "Affichée au-dessus de l'en-tête de toutes les pages (sauf la commande), fermable par le visiteur. Une seule à la fois.",
     heading: 'Titre',
     image_right: 'Image à droite',
     image_left: 'Image à gauche',
@@ -1144,7 +1149,7 @@ const fr = {
     icon_tag: 'Étiquette',
     icon_star: 'Étoile',
     add_brand: 'Ajouter une marque',
-    add_brand_hint: 'Seules les marques validées, avec un logo, s\'affichent sur la boutique.',
+    add_brand_hint: "Seules les marques validées, avec un logo, s'affichent sur la boutique.",
     limit_brands: 'Nombre de marques',
     kind_hero: 'Hero (grand bandeau du haut)',
     link: 'Lien',
@@ -1281,7 +1286,8 @@ const fr = {
     published: 'Publiée',
     draft: 'Brouillon',
     n_items: 'Aucun article | 1 article | {n} articles',
-    hidden_items: '{n} article(s) obligatoire(s) ne sont plus visibles : la configuration est indisponible.',
+    hidden_items:
+      '{n} article(s) obligatoire(s) ne sont plus visibles : la configuration est indisponible.',
     name: 'Nom',
     required: 'Obligatoire',
     slug: 'Adresse',
@@ -1293,14 +1299,16 @@ const fr = {
     brand: 'Marque',
     brand_hint: 'La configuration s’affiche aussi sur la page de cette marque.',
     items: 'Articles',
-    items_hint: 'Le prix « à partir de » additionne les articles obligatoires ; une option est proposée à cocher. Une déclinaison s’ajoute comme un article (« Parent — 8 Go (déclinaison) »).',
+    items_hint:
+      'Le prix « à partir de » additionne les articles obligatoires ; une option est proposée à cocher. Une déclinaison s’ajoute comme un article (« Parent — 8 Go (déclinaison) »).',
     blocked_items:
       '{n} article(s) obligatoire(s) sur devis, sans prix ou à déclinaisons empêchent l’achat direct : voyez le détail dans la configuration.',
     issue: {
       hidden: 'plus visible sur la vitrine : la configuration est indisponible',
       on_quote: 'vendu sur devis : toute la configuration passe sur devis',
       no_price: 'prix non calculable : la configuration n’a pas de prix',
-      variants: 'à déclinaisons : ne peut pas être obligatoire, ajoutez plutôt la déclinaison à vendre',
+      variants:
+        'à déclinaisons : ne peut pas être obligatoire, ajoutez plutôt la déclinaison à vendre',
     },
     variant_label: '{parent} — {options} (déclinaison)',
     quantity: 'Qté',
@@ -1312,7 +1320,8 @@ const fr = {
     publish: 'Publiée sur la vitrine',
     position: 'Ordre',
     discount: 'Remise achat complet',
-    discount_hint: 'Retirée des articles obligatoires quand le panier les contient tous (0 : aucune).',
+    discount_hint:
+      'Retirée des articles obligatoires quand le panier les contient tous (0 : aucune).',
     discount_short: '−{pct} % acheté complet',
   },
   blog: {
@@ -1345,10 +1354,13 @@ const fr = {
     cover_remove: 'Retirer',
     date: 'Date de publication',
     date_hint: 'Vide : au moment de publier. Une date future programme l’article.',
+    date_hint_pending:
+      'Appliquée par « Programmer » ou « Publier » : « Enregistrer » ne la garde pas.',
     date_hint_scheduled: "L'article paraîtra automatiquement à cette date.",
     date_hint_writer: 'Choisie par le responsable éditorial à la publication.',
     deleted: '« {title} » supprimé.',
-    delete_warning: "L'article disparaît du site et de l'administration. Cette action est définitive.",
+    delete_warning:
+      "L'article disparaît du site et de l'administration. Cette action est définitive.",
     edit_title: '« {title} »',
     excerpt: 'résumé',
     excerpt_field: 'Résumé',
@@ -1410,10 +1422,11 @@ const fr = {
     return_comment: "Commentaire pour l'auteur *",
     return_hint: "L'auteur reçoit ce commentaire et peut de nouveau modifier l'article.",
     return_title: 'Renvoyer en brouillon',
-    returned: "Article renvoyé à son auteur.",
+    returned: 'Article renvoyé à son auteur.',
     returned_comment: 'Renvoyé en brouillon :',
     review_after: 'À relire le',
-    review_after_hint: 'Un guide est à relire un an après sa publication (date proposée à la publication).',
+    review_after_hint:
+      'Un guide est à relire un an après sa publication (date proposée à la publication).',
     saved: 'Article enregistré.',
     schedule_message: "L'article paraîtra automatiquement le {date}.",
     schedule_q: 'Programmer cet article ?',
@@ -1436,6 +1449,11 @@ const fr = {
     title: 'Conseils',
     title_field: 'Titre *',
     title_rule: 'Titre requis',
+    unpublish_saves: 'Vos modifications sont enregistrées avant.',
+    preview_live_q: 'Enregistrer et publier les modifications ?',
+    preview_live_message:
+      "L'article est en ligne : l'aperçu enregistre vos modifications, qui paraissent aussitôt sur le site.",
+    a_save_and_preview: 'Enregistrer et voir',
     unpublish_message: "L'article quitte le site aussitôt et redevient un brouillon.",
     unpublish_q: 'Dépublier cet article ?',
     unpublished: 'Article dépublié : il est redevenu un brouillon.',
@@ -1446,11 +1464,13 @@ const fr = {
     tab_page: 'Page',
     tab_picks: 'Sélection',
     picks_after_create: 'Enregistrez d’abord la marque.',
-    page_hint: 'Bandeau et texte long de la page /marque/… : pourquoi cette marque, garantie, service après-vente.',
+    page_hint:
+      'Bandeau et texte long de la page /marque/… : pourquoi cette marque, garantie, service après-vente.',
     choose_hero: 'Choisir un bandeau',
     remove_hero: 'Retirer le bandeau',
     long_description: 'Texte de la page',
-    picks_hint: 'Les modèles recommandés en tête de la page, dans cet ordre, avec pour qui ils sont faits. Un modèle que la vitrine ne montre plus est sauté.',
+    picks_hint:
+      'Les modèles recommandés en tête de la page, dans cet ordre, avec pour qui ils sont faits. Un modèle que la vitrine ne montre plus est sauté.',
     picks_empty: 'Aucun modèle choisi : la page montre seulement la liste des produits.',
     pick_hidden: 'non visible sur la vitrine, sauté',
     pick_label: 'Pour qui',
@@ -1476,7 +1496,8 @@ const fr = {
     validate: 'Valider',
     merge: 'Fusionner',
     merge_title: 'Fusionner « {name} »',
-    merge_hint: "Cette fiche est une autre graphie d'une marque : ses produits et ses alias passent sur la marque choisie, son nom en devient un alias, puis elle est supprimée.",
+    merge_hint:
+      "Cette fiche est une autre graphie d'une marque : ses produits et ses alias passent sur la marque choisie, son nom en devient un alias, puis elle est supprimée.",
     merge_into: 'Dans la marque',
     name: 'Nom',
     slug: 'Adresse de la page',
@@ -1485,11 +1506,13 @@ const fr = {
     choose_logo: 'Choisir le logo',
     remove_logo: 'Retirer le logo',
     aliases: 'Autres graphies',
-    aliases_hint: 'Les noms de fabricant rattachés à cette marque (« HP Inc. », « Hewlett-Packard »). Entrée pour ajouter.',
+    aliases_hint:
+      'Les noms de fabricant rattachés à cette marque (« HP Inc. », « Hewlett-Packard »). Entrée pour ajouter.',
     validated: 'Validée (visible sur la boutique)',
     active: 'Active',
     required: 'Obligatoire',
-    delete_warning: 'Ses produits perdent le lien ; le prochain rattachement les remet sur une fiche à valider ou sur une marque dont ils sont un alias.',
+    delete_warning:
+      'Ses produits perdent le lien ; le prochain rattachement les remet sur une fiche à valider ou sur une marque dont ils sont un alias.',
     link_now: 'Rattacher les produits',
     linked: 'Aucun produit à rattacher. | 1 produit rattaché. | {n} produits rattachés.',
   },
@@ -2247,7 +2270,8 @@ const fr = {
   },
   product_form: {
     sale_mode: 'Mode de vente',
-    sale_mode_hint: 'Sur devis : la vitrine propose « Demander un devis » à la place d’« Ajouter au panier » ; l’article n’arrive dans un panier que par un devis accepté.',
+    sale_mode_hint:
+      'Sur devis : la vitrine propose « Demander un devis » à la place d’« Ajouter au panier » ; l’article n’arrive dans un panier que par un devis accepté.',
     sm_direct: 'Vente directe',
     sm_quote: 'Sur devis',
     quote_price_hint: 'Prix affiché',
@@ -2383,7 +2407,8 @@ const fr = {
     manufacturer: 'Marque / fabricant',
     margin: 'Marge (%)',
     service: 'Prestation de service',
-    service_hint: "Installation, paramétrage, mise en service… Prix fixe, toujours commandable ; rien n'est expédié : ni stock ni achat fournisseur, ni poids, ni fret ni douane, ni départ groupé. Peut être composant d'une configuration ; figure sur la facture avec le taux de TVA choisi.",
+    service_hint:
+      "Installation, paramétrage, mise en service… Prix fixe, toujours commandable ; rien n'est expédié : ni stock ni achat fournisseur, ni poids, ni fret ni douane, ni départ groupé. Peut être composant d'une configuration ; figure sur la facture avec le taux de TVA choisi.",
     service_logistics: 'Prestation de service : rien à expédier, ni poids ni dimensions.',
     gift_card: 'Carte cadeau',
     gift_card_amount: 'Valeur de la carte ({currency})',
@@ -2454,7 +2479,8 @@ const fr = {
   },
   products: {
     to_quote: 'Passer sur devis',
-    to_quote_hint: 'Vendus seulement sur devis, prix affiché « à partir de » sauf réglage contraire sur la fiche.',
+    to_quote_hint:
+      'Vendus seulement sur devis, prix affiché « à partir de » sauf réglage contraire sur la fiche.',
     to_direct: 'Remettre en vente directe',
     to_quote_done: '{n} produit(s) passé(s) sur devis.',
     to_direct_done: '{n} produit(s) remis en vente directe.',
@@ -2582,7 +2608,8 @@ const fr = {
     to: 'Au (inclus)',
   },
   quotes: {
-    logistics_missing: 'Poids / taux de douane manquant : à vérifier pour la livraison et la douane',
+    logistics_missing:
+      'Poids / taux de douane manquant : à vérifier pour la livraison et la douane',
     source: 'Provenance',
     source_cart: 'Panier',
     source_brand: 'Page marque',
@@ -2593,7 +2620,8 @@ const fr = {
     open_page: 'Voir la page',
     page_items: 'Articles joints à la demande',
     catalogue_line: 'Ajouter un article du catalogue',
-    catalogue_line_hint: 'Au prix de la boutique aujourd’hui, à ajuster ; le devis reste commandable en ligne.',
+    catalogue_line_hint:
+      'Au prix de la boutique aujourd’hui, à ajuster ; le devis reste commandable en ligne.',
     catalogue_none: 'Aucun article trouvé',
     address: 'Adresse de livraison',
     anonymous: 'visiteur non connecté',
@@ -2627,7 +2655,8 @@ const fr = {
     none_filtered: 'Aucune demande pour ces critères.',
     none_yet: 'Aucune demande de devis pour le moment.',
     off_catalogue: 'Hors catalogue : non commandable en ligne',
-    choose_variant: 'Article à déclinaisons : remplacez-le par la déclinaison voulue (recherche ci-dessous)',
+    choose_variant:
+      'Article à déclinaisons : remplacez-le par la déclinaison voulue (recherche ci-dessous)',
     not_orderable: 'Article archivé ou non publiable : remplacez-le, ou faites-en une ligne libre',
     ordered: 'Devis commandé par le client :',
     product: 'Produit',
@@ -3115,7 +3144,7 @@ const fr = {
   users: {
     staff_role: "Rôle d'équipe",
     staff_role_hint:
-      "Ouvre le back-office à ses seuls écrans : service client et commercial (messagerie de leurs canaux, commandes en lecture, devis), préparateur (expéditions, départs, stock, commandes fournisseurs), comptable (paiements, factures, avoirs, taux de change, journal), rédacteur et responsable éditorial (Conseils).",
+      'Ouvre le back-office à ses seuls écrans : service client et commercial (messagerie de leurs canaux, commandes en lecture, devis), préparateur (expéditions, départs, stock, commandes fournisseurs), comptable (paiements, factures, avoirs, taux de change, journal), rédacteur et responsable éditorial (Conseils).',
     role_customer_service: 'Service client (et support technique)',
     role_sales: 'Service commercial',
     role_preparer: 'Préparateur',

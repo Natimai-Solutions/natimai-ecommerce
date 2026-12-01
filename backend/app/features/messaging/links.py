@@ -132,6 +132,14 @@ async def open_for_quote(
         return None
     lang = await _customer_lang(session, customer.id if customer else None)
     count = len((quote.items_snapshot or {}).get("items") or [])
+    if about and article and quote.context_id is not None:
+        # The customer's conversation names the article as they read it
+        # (the operator's texts keep the default-language title).
+        from app.features.blog import service as blog_service
+
+        post = await blog_service.quotable_post(session, quote.context_id)
+        if post is not None:
+            about = blog_service.served_title(post, lang)
     # No cart behind a page request: its text names the page instead.
     if about and article:
         subject = text("quote.subject_article", lang, name=about)

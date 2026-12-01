@@ -372,7 +372,7 @@ const shop = useShopModulesStore();
 const messaging = useMessagingStore();
 const messagingOn = computed(() => shop.isOn('messaging'));
 /** « Conseils » (blog module, off by default): in the header, the menu and the footer. */
-const blogOn = computed(() => shop.isOn('blog'));
+const blogOn = computed(() => shop.isOn('blog', false));
 const isBlogRoute = computed(() => route.name === 'blog' || route.name === 'blog-post');
 /** « Write to us »: the customer's messages; a visitor the contact page.
  *  Switched after mount: the server render is anonymous, and a link changed

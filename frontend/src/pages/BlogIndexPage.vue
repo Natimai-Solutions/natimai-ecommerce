@@ -34,9 +34,24 @@
 
     <div v-else-if="store.error" class="blog__missing">
       <p class="blog__empty">
-        {{ store.error === 'not_found' ? $t('blog.not_found') : $t('blog.load_failed') }}
+        {{
+          store.error === 'page_not_found'
+            ? $t('blog.page_not_found')
+            : store.error === 'not_found'
+              ? $t('blog.not_found')
+              : $t('blog.load_failed')
+        }}
       </p>
       <q-btn
+        v-if="store.error === 'page_not_found'"
+        unelevated
+        no-caps
+        color="primary"
+        :label="$t('blog.see_all')"
+        :to="BLOG_PATH"
+      />
+      <q-btn
+        v-else
         unelevated
         no-caps
         color="primary"
@@ -102,8 +117,9 @@ export default defineComponent({
       helpers.blogPageFromQuery(currentRoute.query),
       currentRequestScope()?.locale ?? 'fr',
     );
-    // Module switched off: the server answers 404, not 200.
-    markNotFoundIf(list.error);
+    // Module switched off, or a page past the last one: the server answers
+    // 404, not 200.
+    markNotFoundIf(list.error === 'page_not_found' ? 'not_found' : list.error);
   },
 });
 </script>

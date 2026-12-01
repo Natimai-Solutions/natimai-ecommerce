@@ -101,12 +101,22 @@ export interface BrandOption {
   name: string;
 }
 
-/** The brands an article may point to (the public list: open to every role). */
+/** The API's largest page of brands (`limit`). */
+const BRAND_PAGE = 500;
+/** A bound on the pages read (100 000 brands): never an endless loop. */
+const BRAND_MAX_PAGES = 200;
+
+/** The brands an article may point to (the public list: open to every role),
+ *  every page of it: a supplier catalogue can hold more than one page. */
 export async function listBrandOptions(): Promise<BrandOption[]> {
-  const { data } = await api.get<{ data?: BrandOption[] }>('/brand/', {
-    params: { limit: 500 },
-  });
-  return (data.data ?? [])
-    .map((brand) => ({ id: brand.id, name: brand.name }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const all: BrandOption[] = [];
+  for (let page = 0; page < BRAND_MAX_PAGES; page += 1) {
+    const { data } = await api.get<{ data?: BrandOption[]; count?: number }>('/brand/', {
+      params: { skip: page * BRAND_PAGE, limit: BRAND_PAGE },
+    });
+    const rows = data.data ?? [];
+    all.push(...rows.map((brand) => ({ id: brand.id, name: brand.name })));
+    if (rows.length < BRAND_PAGE || (data.count !== undefined && all.length >= data.count)) break;
+  }
+  return all.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
 }

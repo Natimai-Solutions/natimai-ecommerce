@@ -13,7 +13,8 @@ import { apiErrorMessage } from '@/utils/errors';
 export const useBlogIndexStore = defineStore('blogIndex', () => {
   const posts = ref<BlogPostCard[]>([]);
   const total = ref(0);
-  /** `not_found` (module switched off), otherwise the error's message. */
+  /** `not_found` (module switched off), `page_not_found` (a page past the
+   *  last one, while articles exist), otherwise the error's message. */
   const error = ref<string | null>(null);
   const loading = ref(true);
   /** `kind|page|locale`: the texts are translated. */
@@ -32,6 +33,8 @@ export const useBlogIndexStore = defineStore('blogIndex', () => {
       posts.value = found.items;
       total.value = found.total;
       loadedKey.value = key;
+      // A page past the last one is not « no article yet ».
+      if (page > 1 && !found.items.length && found.total > 0) error.value = 'page_not_found';
     } catch (e) {
       if (call !== latest) return;
       posts.value = [];

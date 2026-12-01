@@ -49,7 +49,7 @@ async function load(): Promise<void> {
   const current = ++call;
   const brandId = props.brandId;
   const productId = props.productId;
-  if ((!brandId && !productId) || !shopModules.isOn('blog')) {
+  if ((!brandId && !productId) || !shopModules.isOn('blog', false)) {
     posts.value = [];
     return;
   }

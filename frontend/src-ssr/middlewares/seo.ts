@@ -173,6 +173,28 @@ async function fetchRssSource(): Promise<RssSource | null> {
   }
 }
 
+/**
+ * Whether the blog module is on (`GET /system/config`, a small answer): read
+ * at every feed request, so a feed built while the blog was on stops at once
+ * when the operator switches it off. null when the API cannot be reached.
+ */
+async function fetchBlogOn(): Promise<boolean | null> {
+  const apiUrl = (process.env.API_URL || import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+  if (!apiUrl) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${apiUrl}/api/v1/system/config`, { signal: controller.signal });
+    if (!response.ok) return null;
+    const config = (await response.json()) as { modules?: Record<string, boolean> };
+    return config.modules?.blog === true;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function buildSitemap(
   origin: string,
   products: SitemapEntry[],
@@ -242,6 +264,13 @@ export default defineSsrMiddleware(({ app, resolve }) => {
   // (the API reserves the slug too).
   app.get(resolve.urlPath('/conseils/rss.xml'), async (req: Request, res: Response) => {
     const origin = siteOrigin(req);
+    const fresh =
+      rssCache !== null &&
+      rssCache.origin === origin &&
+      Date.now() - rssCache.builtAt <= RSS_TTL_MS;
+    // A cached feed is served only while the blog is still on (an
+    // unreachable API keeps the cached feed rather than a 404).
+    if (fresh && rssCache?.body && (await fetchBlogOn()) === false) rssCache = null;
     if (!rssCache || rssCache.origin !== origin || Date.now() - rssCache.builtAt > RSS_TTL_MS) {
       const source = await fetchRssSource();
       rssCache = {
@@ -257,7 +286,8 @@ export default defineSsrMiddleware(({ app, resolve }) => {
       return;
     }
     res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=900');
+    // Short: a proxy keeps the feed at most 5 minutes once the blog is off.
+    res.setHeader('Cache-Control', 'public, max-age=300');
     res.send(rssCache.body);
   });
 

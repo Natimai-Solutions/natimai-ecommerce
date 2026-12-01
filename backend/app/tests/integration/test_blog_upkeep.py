@@ -251,9 +251,10 @@ async def test_daily_check_and_weekly_alert(
         title="Traduit",
         translations={"en": {"title": "Translated", "body_html": "<p>Text</p>"}},
     )
-    await _create(db_session, editor, title="Brouillon oublié")
+    draft = await _create(db_session, editor, title="Brouillon oublié")
 
-    monday = datetime.datetime(2026, 12, 7, 6, 0, tzinfo=datetime.UTC)
+    # Monday 08:00 at Tahiti (UTC−10), the shop's default clock.
+    monday = datetime.datetime(2026, 12, 7, 18, 0, tzinfo=datetime.UTC)
     tuesday = monday + datetime.timedelta(days=1)
     clean = await maintenance.check_posts(db_session, now=monday)
     assert clean["checked"] == 3 and clean["flagged"] == 0
@@ -272,11 +273,21 @@ async def test_daily_check_and_weekly_alert(
     # Before today, hence before the Monday checked too.
     due.review_after = utcnow().date() - datetime.timedelta(days=1)
     db_session.add(due)
+    # A draft past its date to read again is not « to take up »: the check
+    # and its alert count published articles only, and so does the list.
+    forgotten = await db_session.get(BlogPost, draft.id)
+    assert forgotten is not None
+    forgotten.review_after = utcnow().date() - datetime.timedelta(days=1)
+    db_session.add(forgotten)
     await db_session.commit()
 
     # Every day the check runs; the alert goes out on Mondays only.
     quiet = await maintenance.check_posts(db_session, now=tuesday)
     assert quiet["flagged"] == 3 and quiet["alerted"] is False and sent == []
+    # Monday 06:00 UTC is still Sunday evening at Tahiti: no alert yet.
+    sunday = monday.replace(hour=6)
+    assert (await maintenance.check_posts(db_session, now=sunday))["alerted"] is False
+    assert sent == []
     report = await maintenance.check_posts(db_session, now=monday)
     assert report == {
         "status": "ok",
@@ -311,3 +322,20 @@ def test_the_alert_exists_in_both_languages() -> None:
     english = operator_messages.operator_text("blog.maintenance", "en", **values)
     french = operator_messages.operator_text("blog.maintenance", "fr", **values)
     assert english != french and "{" not in english + french
+
+
+def test_the_shop_date_follows_the_shop_time_zone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "SHOP_TIMEZONE", "Pacific/Tahiti")
+    evening = datetime.datetime(2026, 12, 7, 6, 0, tzinfo=datetime.UTC)
+    assert maintenance.shop_today(evening) == datetime.date(2026, 12, 6)
+    post = BlogPost(slug="x", kind="guide", title="x")
+    post.review_after = datetime.date(2026, 12, 7)
+    # Due on Monday local time, not on Sunday evening.
+    assert not maintenance.review_due(post, maintenance.shop_today(evening))
+    assert maintenance.review_due(
+        post, maintenance.shop_today(evening + datetime.timedelta(hours=12))
+    )

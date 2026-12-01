@@ -41,7 +41,7 @@ from app.core.content_i18n import (
 from app.core.datetimes import as_utc, utcnow
 from app.core.errors import AppError
 from app.core.html_clean import clean_html, clean_html_translations
-from app.core.i18n import default_locale, request_locale
+from app.core.i18n import request_locale
 from app.core.security import create_preview_token, decode_token
 from app.features.blog import maintenance as blog_maintenance
 from app.features.blog import service as blog_service
@@ -312,14 +312,30 @@ def _forbidden(action: str, status_code: int = 403) -> AppError:
     )
 
 
+def _missing_fields(missing: list[str]) -> AppError:
+    """A published article needs a title, an excerpt and a cover. The
+    message names no field: ``details.missing`` holds their identifiers, the
+    interfaces show their own labels."""
+    return AppError(
+        code="blog.post.publish.missing_fields",
+        status_code=422,
+        message="A published article needs a title, an excerpt and a cover.",
+        details={"missing": missing},
+    )
+
+
+def _last_change(post: BlogPost) -> datetime.datetime | None:
+    """When the public article last changed: never before its publication
+    (a scheduled article is often edited before its date)."""
+    if post.modify_at is None or post.published_at is None:
+        return post.modify_at or post.published_at
+    return max(post.modify_at, post.published_at)
+
+
 def _served(post: BlogPost, lang: str) -> tuple[dict[str, str], str]:
-    """The translated texts of ``lang`` and the language served: a
-    translation counts once it has a title and a body (English is optional
-    per article; otherwise the article is served in the default language)."""
-    texts = translated_values(post.translations, BLOG_POST_FIELDS, lang)
-    if texts.get("title") and texts.get("body_html"):
-        return texts, lang
-    return {}, default_locale()
+    """The translated texts of ``lang`` and the language served (the rule
+    lives in ``blog_service.served_texts``)."""
+    return blog_service.served_texts(post, lang)
 
 
 async def _card(post: BlogPost, base_url: str, session: SessionDep) -> BlogPostCard:
@@ -417,7 +433,7 @@ async def _public_view(
         ),
         cover=await _media_image(session, post.cover_media_id, base_url),
         published_at=post.published_at,
-        modify_at=post.modify_at or post.published_at,
+        modify_at=_last_change(post),
         quote_cta=post.quote_cta,
         brand=brand_ref,
         category=category_ref,
@@ -519,7 +535,7 @@ async def blog_sitemap(session: SessionDep) -> list[BlogSitemapEntry]:
     ).all()
     out: list[BlogSitemapEntry] = []
     for post in rows:
-        moment = post.modify_at or post.published_at
+        moment = _last_change(post)
         out.append(
             BlogSitemapEntry(
                 slug=post.slug, modify_at=moment.isoformat() if moment else None
@@ -819,7 +835,7 @@ async def _admin_view(
         names,
         await _media_image(session, post.cover_media_id, base_url),
         len([r for r in rows if not r.visible]),
-        utcnow().date(),
+        blog_maintenance.shop_today(),
         (await _quote_counts(session, [post.id])).get(post.id, 0),
         (await _view_counts(session, [post.id], utcnow().date())).get(post.id, (0, 0)),
     )
@@ -1116,7 +1132,8 @@ async def admin_list_posts(
             col(BlogPost.status) == BlogPostStatus.PUBLISHED.value,
             col(BlogPost.published_at) <= now,
         )
-    today = now.date()
+    # « To read again » follows the shop's date, as the daily check does.
+    today = blog_maintenance.shop_today(now)
     if needs_review is True:
         statement = statement.where(col(BlogPost.review_after) <= today)
     elif needs_review is False:
@@ -1141,8 +1158,16 @@ async def admin_list_posts(
         # (a blog holds hundreds of articles, not millions).
         posts = [p for p in posts if lang_status in _translation_status(p).values()]
     if issues is not None:
-        found = await blog_maintenance.issues_of(session, posts, today)
-        posts = [p for p in posts if found[p.id].any is issues]
+        # The same set as the daily check and its alert: published articles
+        # (scheduled ones included) only — a draft is still being written.
+        candidates = [
+            p
+            for p in posts
+            if p.status == BlogPostStatus.PUBLISHED.value and p.is_active
+        ]
+        found = await blog_maintenance.issues_of(session, candidates, today)
+        flagged = {pid for pid, found_issues in found.items() if found_issues.any}
+        posts = [p for p in posts if (p.id in flagged) is issues]
     total = len(posts)
     shown = posts[(page - 1) * size : page * size]
     base_url = public_base_url(request_origin(request))
@@ -1151,7 +1176,8 @@ async def admin_list_posts(
         session, [p.id for p in shown]
     )
     quotes = await _quote_counts(session, [p.id for p in shown])
-    views = await _view_counts(session, [p.id for p in shown], today)
+    # Views are counted per UTC day.
+    views = await _view_counts(session, [p.id for p in shown], now.date())
     items = [
         AdminBlogPostRow(
             **_row_fields(
@@ -1242,6 +1268,11 @@ async def admin_update_post(
     if not blog_service.can_edit(user, post):
         raise _forbidden("edit")
     slug = await _check(session, body, post_id)
+    if post.status == BlogPostStatus.PUBLISHED.value:
+        # A published (or scheduled) article keeps what publication requires.
+        missing = blog_service.missing_for_publication(body)
+        if missing:
+            raise _missing_fields(missing)
     return await _save(
         session, post, body, slug, user, public_base_url(request_origin(request))
     )
@@ -1297,12 +1328,7 @@ async def admin_publish_post(
     post = await _get_post(session, post_id)
     missing = blog_service.missing_for_publication(post)
     if missing:
-        raise AppError(
-            code="blog.post.publish.missing_fields",
-            status_code=422,
-            message="To publish the article, fill in: {fields}.",
-            details={"fields": ", ".join(missing), "missing": missing},
-        )
+        raise _missing_fields(missing)
     now = utcnow()
     if body.published_at is not None:
         published_at = as_utc(body.published_at)
@@ -1311,7 +1337,9 @@ async def admin_publish_post(
         published_at = post.published_at
     else:
         published_at = now
-    was_published = post.status == BlogPostStatus.PUBLISHED.value
+    # The author is told once, on the first publication: an editor is set
+    # by every publication and kept when the article is unpublished.
+    first_publication = post.reviewed_by_id is None
     # The date to read the article again follows the publication date,
     # unless someone chose another one.
     automatic = post.review_after is None or (
@@ -1327,7 +1355,7 @@ async def admin_publish_post(
     post.modify_by_id = user.id
     session.add(post)
     post = await _reload(session, post, user)
-    if not was_published:
+    if first_publication:
         await blog_service.notify_published(session, post, user)
     return await _admin_view(
         session, post, user, public_base_url(request_origin(request))

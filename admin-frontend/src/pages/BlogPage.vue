@@ -247,6 +247,7 @@
                   :locales="content.locales.value"
                   :status-of="content.statusOf"
                   :reviewed="content.reviewed.value"
+                  :readonly="readonly"
                   @review="content.markReviewed"
                 />
                 <p v-if="!content.isSource.value" class="admin-hint q-my-none">
@@ -1105,7 +1106,12 @@ const hasPrimaryTransition = computed(() => has('submit') || has('publish') || h
 const dateHint = computed(() => {
   if (!isEditor.value) return t('blog.date_hint_writer');
   const at = fromShopDateTimeInput(form.published_at);
-  if (current.value?.state === 'scheduled' || isFuture(at)) return t('blog.date_hint_scheduled');
+  const state = current.value?.state;
+  // On a draft, a typed date waits for « Programmer » / « Publier ».
+  if (at && (!state || state === 'draft' || state === 'in_review')) {
+    return t('blog.date_hint_pending');
+  }
+  if (state === 'scheduled' || isFuture(at)) return t('blog.date_hint_scheduled');
   return t('blog.date_hint');
 });
 
@@ -1359,11 +1365,10 @@ async function persist(): Promise<AdminBlogPost | null> {
   const saved = await saveBlogPost(body(), current.value?.id);
   const at = form.published_at;
   fill(saved);
-  // The date typed for a publication is kept until the publication.
-  if (saved.state === 'draft' || saved.state === 'in_review') {
-    form.published_at = at;
-    snapshot.take();
-  }
+  // The date typed for a publication is kept until the publication — not
+  // saved (only « Programmer » / « Publier » set it), so the form stays
+  // unsaved: closing it warns that the date would be lost.
+  if (saved.state === 'draft' || saved.state === 'in_review') form.published_at = at;
   return saved;
 }
 
@@ -1395,7 +1400,9 @@ async function run(action: BlogAction) {
       return;
     }
   }
-  if (action === 'publish') {
+  const live = current.value?.state === 'published' || current.value?.state === 'scheduled';
+  // A published (or scheduled) article keeps what publication requires.
+  if (action === 'publish' || (live && (action === 'save' || action === 'preview'))) {
     const missing = missingForPublication(form);
     if (missing.length) {
       dialogError.value = t('blog.publish_missing', {
@@ -1417,8 +1424,21 @@ async function run(action: BlogAction) {
   if (action === 'unpublish') {
     const confirmed = await ask({
       title: t('blog.unpublish_q'),
-      message: t('blog.unpublish_message'),
+      message: snapshot.isDirty()
+        ? `${t('blog.unpublish_message')} ${t('blog.unpublish_saves')}`
+        : t('blog.unpublish_message'),
       okLabel: t('blog.a_unpublish'),
+    });
+    if (!confirmed) return;
+  }
+  if (action === 'preview' && live && has('save') && snapshot.isDirty()) {
+    // Saving a published article puts the change on the site at once: the
+    // preview never does it without asking.
+    const confirmed = await ask({
+      title: t('blog.preview_live_q'),
+      message: t('blog.preview_live_message'),
+      okLabel: t('blog.a_save_and_preview'),
+      destructive: false,
     });
     if (!confirmed) return;
   }
@@ -1459,8 +1479,12 @@ async function run(action: BlogAction) {
             : t('blog.published');
       }
     } else if (action === 'unpublish' && current.value) {
-      fill(await unpublishBlogPost(current.value.id));
-      dialogNotice.value = t('blog.unpublished');
+      // The edits are saved first, as by every other transition.
+      const saved = await persist();
+      if (saved) {
+        fill(await unpublishBlogPost(saved.id));
+        dialogNotice.value = t('blog.unpublished');
+      }
     } else if (action === 'preview' || action === 'view') {
       const saved = action === 'preview' ? await persist() : current.value;
       if (saved) {

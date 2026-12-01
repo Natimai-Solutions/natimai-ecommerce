@@ -37,7 +37,7 @@
   "blog.post.not_found": "Article not found.",
   "blog.post.pack.not_found": "A configuration cited by the article no longer exists.",
   "blog.post.product.not_found": "A product cited by the article no longer exists.",
-  "blog.post.publish.missing_fields": "To publish the article, fill in: {fields}.",
+  "blog.post.publish.missing_fields": "A published article needs a title, an excerpt and a cover.",
   "blog.post.slug.invalid": "Invalid address: lowercase letters, digits and hyphens (e.g. which-nas-for-10-users).",
   "blog.post.slug.taken": "Another article already uses the address {slug}.",
   "blog.post.too_many_products": "An article cites {max} products at most.",

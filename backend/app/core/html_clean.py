@@ -90,15 +90,20 @@ _REL_TOKENS = frozenset(
 )
 _TARGETS = frozenset({"_blank", "_self"})
 _SCHEME = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.\-]*):")
+_URL_IGNORED = re.compile(r"[\t\n\r]")
 _ANCHOR = re.compile(r"<a\b[^>]*>")
 _ATTR = re.compile(r'\s([a-z\-]+)="([^"]*)"')
 
 
 def _safe_url(value: str) -> bool:
     """An ``http(s)`` / ``mailto`` / ``tel`` URL or a path of the site; never
-    a protocol-relative URL (``//elsewhere``) taking the visitor away."""
-    url = value.strip()
-    if url.startswith("//") or url.startswith("\\"):
+    a protocol-relative URL (``//elsewhere``) taking the visitor away.
+
+    Browsers drop ASCII tabs and newlines from a URL and read ``\\`` as ``/``
+    in an ``http(s)`` URL, so ``/\\elsewhere`` or ``\\/elsewhere`` lead off-site
+    too: the check runs on the URL as the browser will read it."""
+    url = _URL_IGNORED.sub("", value).replace("\\", "/").strip()
+    if url.startswith("//"):
         return False
     match = _SCHEME.match(url)
     return match is None or match.group(1).lower() in URL_SCHEMES

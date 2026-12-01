@@ -31,7 +31,7 @@ from app.core.datetimes import utcnow
 from app.core.errors import AppError
 from app.features.attachment.storage.factory import reset_file_storage_cache
 from app.features.blog import service as blog_service
-from app.features.blog.models import BlogPostKind
+from app.features.blog.models import BlogPost, BlogPostKind
 from app.features.content.models import ContentPage
 from app.features.media.models import MediaAsset
 from app.features.product.models.pack import Pack, PackItem
@@ -252,6 +252,76 @@ async def test_publication_needs_title_excerpt_and_cover(
         await _publish(db_session, post.id, editor)
     assert missing.value.code == "blog.post.publish.missing_fields"
     assert missing.value.details["missing"] == ["excerpt", "cover_media_id"]
+
+
+async def test_a_published_article_keeps_its_cover_and_excerpt(
+    db_session: AsyncSession,
+) -> None:
+    editor = await _user(db_session, "editor", staff_role="editor")
+    cover = await _cover(db_session)
+    post = await _create(db_session, editor, cover_media_id=cover)
+    # A draft may lack them…
+    await blog_routes.admin_update_post(
+        post.id, _body(excerpt=""), _request(), db_session,
+        await _get(db_session, editor),
+    )  # fmt: skip
+    await blog_routes.admin_update_post(
+        post.id, _body(cover_media_id=cover), _request(), db_session,
+        await _get(db_session, editor),
+    )  # fmt: skip
+    await _publish(db_session, post.id, editor)
+    # …a published article may not lose them.
+    with pytest.raises(AppError) as refused:
+        await blog_routes.admin_update_post(
+            post.id, _body(excerpt=" "), _request(), db_session,
+            await _get(db_session, editor),
+        )  # fmt: skip
+    assert refused.value.code == "blog.post.publish.missing_fields"
+    assert refused.value.details["missing"] == ["excerpt", "cover_media_id"]
+    # The message names no field: the interfaces show their own labels.
+    assert "{" not in refused.value.message
+
+
+async def test_the_author_is_told_on_the_first_publication_only(
+    db_session: AsyncSession, mails: list[dict[str, Any]]
+) -> None:
+    writer = await _user(db_session, "writer", staff_role="writer")
+    editor = await _user(db_session, "editor", staff_role="editor")
+    post = await _create(db_session, writer, cover_media_id=await _cover(db_session))
+    await _publish(db_session, post.id, editor)
+    assert [m["event_type"] for m in mails] == ["blog.published"]
+    await blog_routes.admin_unpublish_post(
+        post.id, _request(), db_session, await _get(db_session, editor)
+    )
+    await _publish(db_session, post.id, editor)
+    assert [m["event_type"] for m in mails] == ["blog.published"]
+
+
+async def test_a_scheduled_article_is_never_modified_before_its_date(
+    db_session: AsyncSession,
+) -> None:
+    """Scheduled on day 1 for day 10: once visible, its last change (sitemap,
+    ``dateModified``) is its publication, not the day it was scheduled."""
+    editor = await _user(db_session, "editor", staff_role="editor")
+    post = await _create(db_session, editor, cover_media_id=await _cover(db_session))
+    await _publish(db_session, post.id, editor, utcnow() + datetime.timedelta(days=9))
+    row = await db_session.get(BlogPost, post.id)
+    assert row is not None
+    # The date comes: move the clock instead of waiting nine days.
+    shift = datetime.timedelta(days=10)
+    assert row.published_at is not None and row.modify_at is not None
+    row.published_at -= shift
+    row.modify_at -= shift + datetime.timedelta(days=9)
+    db_session.add(row)
+    await db_session.commit()
+    await db_session.refresh(row)
+    page = await _public(db_session, post.slug)
+    assert page.modify_at == page.published_at == row.published_at
+    sitemap = await blog_routes.blog_sitemap(db_session)
+    assert row.published_at is not None
+    assert [e.modify_at for e in sitemap if e.slug == post.slug] == [
+        row.published_at.isoformat()
+    ]
 
 
 async def test_writer_and_editor_transitions(
@@ -547,6 +617,7 @@ async def test_english_is_optional_and_related_articles(
         translations={
             "en": {
                 "title": "Which NAS for 10 users?",
+                "excerpt": "Capacity, disks, backup.",
                 "body_html": "<p>Text</p><iframe src='x'></iframe>",
             }
         },
@@ -566,8 +637,7 @@ async def test_english_is_optional_and_related_articles(
     monkeypatch.setattr(blog_routes, "request_locale", lambda: "en")
     english = await _public(db_session, first.slug)
     assert english.lang == "en" and english.title == "Which NAS for 10 users?"
-    # The excerpt is not translated: the source text stays.
-    assert english.excerpt.startswith("Capacité")
+    assert english.excerpt == "Capacity, disks, backup."
     assert english.seo_title is None
     french_only = await _public(db_session, second.slug)
     assert french_only.lang == "fr" and french_only.title == "Switch géré ou non géré"
@@ -577,6 +647,24 @@ async def test_english_is_optional_and_related_articles(
         _request(), db_session, await _get(db_session, editor), lang_status="missing"
     )
     assert [p.id for p in missing.items] == [second.id]
+
+    # A translation without its excerpt is not served: the card and the
+    # meta description never mix in the default language's excerpt.
+    await blog_routes.admin_update_post(
+        first.id,
+        _body(
+            cover_media_id=cover,
+            translations={
+                "en": {"title": "Which NAS for 10 users?", "body_html": "<p>T</p>"}
+            },
+        ),
+        _request(),
+        db_session,
+        await _get(db_session, editor),
+    )
+    partial = await _public(db_session, first.slug)
+    assert partial.lang == "fr" and partial.title == "Quel NAS pour 10 postes ?"
+    assert partial.excerpt.startswith("Capacité")
 
 
 async def test_slug_rules(

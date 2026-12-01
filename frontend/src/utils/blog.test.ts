@@ -34,6 +34,8 @@ describe('blog list address', () => {
     expect(blogPageFromQuery({ page: '2.5' })).toBe(1);
     expect(blogPageFromQuery({ page: 'abc' })).toBe(1);
     expect(blogPageFromQuery({})).toBe(1);
+    // The API serves 1000 pages at most.
+    expect(blogPageFromQuery({ page: '1500' })).toBe(1000);
   });
 
   it('builds the query and the canonical path without defaults', () => {
