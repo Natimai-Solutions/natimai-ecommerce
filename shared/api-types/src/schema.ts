@@ -1314,6 +1314,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/quote-requests/{quote_id}/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Quote Catalogue
+         * @description Search the articles a quote line may name: active, not archived, and
+         *     orderable as they stand (a chosen variant, not a parent; nothing that
+         *     blocks its publication) — what the accepted quote puts back in the cart.
+         *     Priced for the request's account (its group's price) when it has one,
+         *     else at the reference price.
+         */
+        get: operations["admin-quote-requests-search_quote_catalogue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/quote-requests/{quote_id}": {
         parameters: {
             query?: never;
@@ -10656,6 +10680,8 @@ export interface components {
             context_id?: string | null;
             /** Context Name */
             context_name?: string | null;
+            /** Context Url */
+            context_url?: string | null;
             /** Shipping Address */
             shipping_address?: string | null;
             /** Notes */
@@ -10678,6 +10704,11 @@ export interface components {
             } | null;
             /** Proposed Lines */
             proposed_lines?: components["schemas"]["ProposedQuoteLine"][];
+            /**
+             * Default Validity Days
+             * @default 15
+             */
+            default_validity_days: number;
         };
         /**
          * AdminQuoteRequestListItem
@@ -10720,6 +10751,8 @@ export interface components {
             context_id?: string | null;
             /** Context Name */
             context_name?: string | null;
+            /** Context Url */
+            context_url?: string | null;
         };
         /**
          * AdminReviewBody
@@ -20941,6 +20974,8 @@ export interface components {
             import_service_level?: string | null;
             /** Logistics Warnings */
             logistics_warnings?: string[];
+            /** Order Blocker */
+            order_blocker?: string | null;
         };
         /** PublicSetting */
         PublicSetting: {
@@ -21025,6 +21060,28 @@ export interface components {
             created_at?: string | null;
         };
         /**
+         * QuoteCatalogueItem
+         * @description An article the admin may put on a quote: orderable once accepted, at
+         *     the price the requester would pay today (the starting point).
+         */
+        QuoteCatalogueItem: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Name */
+            name: string;
+            /** Reference */
+            reference?: string | null;
+            /** Image Url */
+            image_url?: string | null;
+            /** Unit Price */
+            unit_price: string;
+            /** Sale Mode */
+            sale_mode: string;
+        };
+        /**
          * QuoteContext
          * @description Where a quote request was made from (lot B of the brand and quote
          *     chantier): the cart, or a page — a brand, a product, a configuration.
@@ -21094,6 +21151,8 @@ export interface components {
             context_id?: string | null;
             /** Context Name */
             context_name?: string | null;
+            /** Context Url */
+            context_url?: string | null;
             /** Shipping Address */
             shipping_address?: string | null;
             /** Notes */
@@ -21116,6 +21175,11 @@ export interface components {
             } | null;
             /** Proposed Lines */
             proposed_lines?: components["schemas"]["ProposedQuoteLine"][];
+            /**
+             * Default Validity Days
+             * @default 15
+             */
+            default_validity_days: number;
             /**
              * Email Sent
              * @default false
@@ -28072,6 +28136,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminQuoteRequestListItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-quote-requests-search_quote_catalogue": {
+        parameters: {
+            query: {
+                search: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteCatalogueItem"][];
                 };
             };
             /** @description Validation Error */

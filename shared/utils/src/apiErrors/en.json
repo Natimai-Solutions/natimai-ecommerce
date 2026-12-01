@@ -327,6 +327,7 @@
   "query.order_by_not_allowed": "Sorting not allowed on this field.",
   "quote.already_converted": "This quote has already been turned into an order.",
   "quote.expired": "This quote has expired.",
+  "quote.line_not_orderable": "“{product_name}” cannot be ordered as it stands: choose a variant or another catalogue item, or make it a free line.",
   "quote.not_found": "Quote not found.",
   "quote.not_issued": "This quote is not (or no longer) available to order.",
   "quote.not_orderable": "This quote contains items outside the catalogue: please contact us.",

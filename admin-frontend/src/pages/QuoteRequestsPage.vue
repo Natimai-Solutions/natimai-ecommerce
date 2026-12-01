@@ -90,7 +90,24 @@
         </q-td>
       </template>
       <template #body-cell-source="props">
-        <q-td :props="props">{{ sourceLabel(props.row) }}</q-td>
+        <q-td :props="props">
+          {{ sourceLabel(props.row) }}
+          <q-btn
+            v-if="props.row.context_url"
+            flat
+            round
+            dense
+            size="sm"
+            icon="ph:arrow-square-out"
+            :href="props.row.context_url"
+            target="_blank"
+            rel="noopener"
+            :aria-label="$t('quotes.open_page')"
+            @click.stop
+          >
+            <q-tooltip>{{ $t('quotes.open_page') }}</q-tooltip>
+          </q-btn>
+        </q-td>
       </template>
       <template #body-cell-total="props">
         <q-td :props="props" class="font-mono">{{ props.value }}</q-td>
@@ -140,6 +157,15 @@
             <span v-if="detail.phone"> — {{ detail.phone }}</span>
             <br />
             {{ $t('quotes.sent_from', { source: sourceLabel(detail) }) }}
+            <a
+              v-if="detail.context_url"
+              :href="detail.context_url"
+              target="_blank"
+              rel="noopener"
+              data-testid="quote-origin-link"
+            >
+              {{ $t('quotes.open_page') }}
+            </a>
           </p>
         </q-card-section>
 
@@ -273,6 +299,20 @@
                     <div v-if="!line.product_id" class="text-caption text-warning">
                       {{ $t('quotes.off_catalogue') }}
                     </div>
+                    <!-- A parent whose variant was not chosen, an archived or
+                         unpublishable article: the quote cannot be issued
+                         with it (the customer could never order it). -->
+                    <div
+                      v-else-if="line.order_blocker"
+                      class="text-caption text-negative"
+                      data-testid="quote-line-blocked"
+                    >
+                      {{
+                        line.order_blocker === 'cart.product.has_variants'
+                          ? $t('quotes.choose_variant')
+                          : $t('quotes.not_orderable')
+                      }}
+                    </div>
                     <!-- Sold on quote, published without weight or customs
                          rate: the delivery and the customs are to check. -->
                     <div
@@ -377,7 +417,7 @@
                 dense
                 outlined
                 clearable
-                :hint="$t('quotes.valid_hint')"
+                :hint="$t('quotes.valid_hint', { days: detail.default_validity_days ?? 15 })"
               />
               <div class="col-4 text-right text-weight-medium q-pt-sm">
                 {{ $t('quotes.total_label') }}
@@ -469,6 +509,7 @@ import PageHeader from '@/components/PageHeader.vue';
 import {
   downloadQuotePdf,
   getQuoteRequest,
+  searchQuoteCatalogue,
   issueQuote,
   listQuoteRequests,
   QUOTE_STATUS_OPTIONS,
@@ -477,12 +518,12 @@ import {
   updateQuoteRequest,
   type AdminQuoteRequestDetail,
   type AdminQuoteRequestListItem,
+  type QuoteCatalogueItem,
   type QuoteContext,
   type QuoteLine,
   type QuoteRequestStatus,
 } from '@/api/quoteRequests';
 import { extractApiError } from '@/api/errors';
-import { searchProducts, type ProductChoice } from '@/api/discounts';
 import { useAccessStore } from '@/stores/access';
 
 const { t } = useI18n();
@@ -563,20 +604,23 @@ async function issue() {
 
 // --- A catalogue article added to the quote (lot B): a request made from a
 // brand page has no line, and a free line keeps the quote from being ordered.
-type CatalogueChoice = { value: string; label: string; product: ProductChoice };
+// Only articles the accepted quote can put in the cart (no parent with
+// variants, nothing archived or unpublishable), priced for the requester.
+type CatalogueChoice = { value: string; label: string; product: QuoteCatalogueItem };
 const catalogueChoices = ref<CatalogueChoice[]>([]);
 function filterCatalogue(term: string, update: (fn: () => void) => void) {
   const query = term.trim();
-  if (query.length < 2) {
+  const quoteId = detail.value?.quote_request_id;
+  if (query.length < 2 || !quoteId) {
     update(() => (catalogueChoices.value = []));
     return;
   }
-  void searchProducts(query)
+  void searchQuoteCatalogue(quoteId, query)
     .then((found) =>
       update(() => {
         catalogueChoices.value = found.map((p) => ({
-          value: p.id,
-          label: p.supplier_sku ? `${p.name} · ${p.supplier_sku}` : p.name,
+          value: p.product_id,
+          label: p.reference ? `${p.name} · ${p.reference}` : p.name,
           product: p,
         }));
       }),
@@ -585,17 +629,17 @@ function filterCatalogue(term: string, update: (fn: () => void) => void) {
 }
 function addCatalogueLine(choice: CatalogueChoice | null) {
   if (!choice) return;
-  const existing = issueLines.value.find((l) => l.product_id === choice.product.id);
+  const existing = issueLines.value.find((l) => l.product_id === choice.product.product_id);
   if (existing) {
     existing.quantity = (Number(existing.quantity) || 0) + 1;
     return;
   }
   issueLines.value.push({
-    product_id: choice.product.id,
+    product_id: choice.product.product_id,
     product_name: choice.product.name,
     quantity: 1,
-    // The shop's price today as a starting point; the admin grants the price.
-    unit_price: String(Number(choice.product.sale_price_cached ?? 0) || 0),
+    // The requester's price today as a starting point; the admin grants the price.
+    unit_price: String(Number(choice.product.unit_price) || 0),
   });
 }
 

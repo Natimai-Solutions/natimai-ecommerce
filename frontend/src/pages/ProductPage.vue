@@ -259,7 +259,7 @@
             </div>
 
             <q-btn
-              v-if="onQuote"
+              v-if="onQuote && quotesOn"
               unelevated
               color="primary"
               icon="ph:file-text"
@@ -267,6 +267,16 @@
               class="product__add"
               data-testid="product-page-request-quote"
               @click="quoteDialog = true"
+            />
+            <AskButton
+              v-else-if="onQuote"
+              primary
+              class="product__add"
+              :label="$t('product.contact_us')"
+              topic="pre_sale"
+              context-type="product"
+              :context-id="product.id"
+              :subject="product.name"
             />
             <router-link v-else-if="justAdded" :to="{ name: 'cart' }" class="product__added">
               <q-icon name="ph:check-circle" size="20px" />
@@ -332,18 +342,14 @@
           <p v-if="onQuote" class="product__quote" data-testid="product-quote-only">
             {{ $t('product.quote_only_note') }}
           </p>
-          <p
-            v-else-if="shopModules.isOn('quotes')"
-            class="product__quote"
-            data-testid="product-quote"
-          >
+          <p v-else-if="quotesOn" class="product__quote" data-testid="product-quote">
             {{ $t('quote_request.from_page') }}
             <button type="button" class="product__quote-link" @click="quoteDialog = true">
               {{ $t('quote_request.from_page_link') }}
             </button>
           </p>
           <QuoteRequestDialog
-            v-if="shopModules.isOn('quotes') || onQuote"
+            v-if="quotesOn"
             v-model="quoteDialog"
             :context="{ type: 'product', id: product.id, name: product.name }"
             :items="quoteItems"
@@ -360,6 +366,7 @@
           </p>
 
           <AskButton
+            v-if="!onQuote || quotesOn"
             class="q-mt-sm"
             :label="$t('product.ask')"
             topic="pre_sale"
@@ -480,12 +487,22 @@
           <span v-else class="font-mono">{{ displayPrice }}</span>
         </div>
         <q-btn
-          v-if="onQuote"
+          v-if="onQuote && quotesOn"
           unelevated
           color="primary"
           :label="$t('product.request_quote')"
           class="product__add"
           @click="quoteDialog = true"
+        />
+        <AskButton
+          v-else-if="onQuote"
+          primary
+          class="product__add"
+          :label="$t('product.contact_us')"
+          topic="pre_sale"
+          context-type="product"
+          :context-id="product.id"
+          :subject="product.name"
         />
         <router-link v-else-if="justAdded" :to="{ name: 'cart' }" class="product__added">
           <q-icon name="ph:check-circle" size="20px" />
@@ -944,6 +961,9 @@ const priceValue = computed(() => {
 const isQuote = computed(() => !(priceValue.value > 0));
 /** Sold on quote only (lot C): « Demander un devis » replaces the cart. */
 const onQuote = computed(() => effectiveProduct.value?.sale_mode === 'quote');
+/** The quote module is on: without it, no quote button nor dialog — an
+ * article on quote then offers « Contact us » instead. */
+const quotesOn = computed(() => shopModules.isOn('quotes'));
 
 // Tant qu'aucune déclinaison n'est choisie, le parent affiche la moins chère,
 // précédée de « À partir de ».

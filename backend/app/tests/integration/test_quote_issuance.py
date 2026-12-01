@@ -27,7 +27,7 @@ from app.features.cart.services.quote import QuoteIssueBody, QuoteLine, quoted_p
 from app.features.invoice.services.pdf import PdfRenderingUnavailableError
 from app.features.notification import mailer
 from app.features.notification.providers import NotificationResult
-from app.features.product.models.product import Product
+from app.features.product.models.product import PricingMode, Product
 from app.features.user.models.user import User
 
 
@@ -44,12 +44,17 @@ async def _seed(session: AsyncSession) -> SimpleNamespace:
         is_active=True,
         hashed_password="x",
     )
+    # Fixed prices: orderable as they stand (no weight or customs rate to
+    # compute), which issuing a quote now checks.
     laptop = Product(
         name="Station de travail",
         vendor_part_number="WS-1",
+        pricing_mode=PricingMode.FIXED,
         base_price=Decimal("150000"),
     )
-    screen = Product(name='Écran 27"', base_price=Decimal("45000"))
+    screen = Product(
+        name='Écran 27"', pricing_mode=PricingMode.FIXED, base_price=Decimal("45000")
+    )
     session.add_all([admin, buyer, laptop, screen])
     await session.flush()
     request = QuoteRequest(

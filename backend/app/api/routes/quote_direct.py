@@ -15,16 +15,15 @@ from __future__ import annotations
 
 import uuid
 from decimal import Decimal
-from typing import Any
 
 from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel, Field
 
 from app.api.deps import CurrentUserOptional, SessionDep, module_required
 from app.api.routes.cart import (
-    _get_active_product_or_404,
     _render_quote_email,
     _send_quote_support_email,
+    quote_request_line,
 )
 from app.core import runtime_settings
 from app.core.captcha import require_captcha
@@ -50,11 +49,6 @@ router = APIRouter(prefix="/cart", tags=["cart"])
 
 #: Lines a page request may carry (a configuration has a handful).
 MAX_DIRECT_ITEMS = 50
-
-#: Errors of the catalogue pricing that leave the line to the admin's price
-#: (a parent with variants, a product not priced yet): the request is a
-#: question, not a sale.
-_PRICE_LATER = frozenset({"cart.product.has_variants", "cart.product.not_purchasable"})
 
 #: Contexts a page request may name (the cart has its own endpoints).
 PAGE_CONTEXTS = frozenset({QuoteContext.BRAND, QuoteContext.PRODUCT, QuoteContext.PACK})
@@ -114,42 +108,8 @@ async def context_name(
     return name
 
 
-async def _priced_line(
-    session: SessionDep, item: DirectQuoteItem, user: Any, currency: str
-) -> dict[str, str | None]:
-    """The snapshot line of an article, priced by the server for ``user``."""
-    product = await session.get(Product, item.product_id)
-    if product is None or not product.is_active or not product.is_admin_active:
-        raise AppError(
-            code="cart.product.not_found",
-            status_code=404,
-            message="This item is no longer for sale.",
-            details={"product_id": str(item.product_id)},
-        )
-    unit_price = Decimal("0.00")
-    try:
-        priced = await _get_active_product_or_404(
-            session,
-            product_id=item.product_id,
-            user=user,
-            service_level=item.import_service_level,
-            allow_quote_only=True,
-        )
-        unit_price = quantize_amount(Decimal(str(priced.base_price or 0)), currency)
-    except AppError as exc:
-        if exc.code not in _PRICE_LATER:
-            raise
-    line_total = quantize_amount(unit_price * item.quantity, currency)
-    return {
-        "product_id": str(product.id),
-        "product_name": product.name,
-        "image_url": getattr(product, "image_url", None)
-        or getattr(product, "supplier_image_url", None),
-        "quantity": str(item.quantity),
-        "unit_price": str(unit_price),
-        "line_total": str(line_total),
-        "import_service_level": item.import_service_level,
-    }
+#: The limit of the public quote form (``/cart/guest-quote-request``), shared.
+_guest_rate_limit = rate_limited("guest_quote", limit=5, window_seconds=600)
 
 
 def _support_email_unavailable() -> AppError:
@@ -165,7 +125,8 @@ def _support_email_unavailable() -> AppError:
     "/quote-request/direct",
     dependencies=[
         Depends(module_required("quotes")),
-        # Same bucket as the cart request: one e-mail to the shop each.
+        # Same bucket as the cart request: one e-mail to the shop each (a
+        # visitor also counts against the public form's limit, below).
         Depends(rate_limited("quote_request", limit=10, window_seconds=600)),
     ],
     response_model=QuoteRequestResponse,
@@ -179,6 +140,9 @@ async def create_direct_quote_request(
 ) -> QuoteRequestResponse:
     """Send a quote request from a brand, product or configuration page."""
     if current_user is None:
+        # A visitor's request is a public form: the guest form's limit (5 per
+        # address and 10 min), counted with it — not the accounts' 10.
+        await _guest_rate_limit(request)
         await require_captcha(request, session)
     support_email = str(
         await runtime_settings.get("email_support", session) or ""
@@ -222,7 +186,14 @@ async def create_direct_quote_request(
 
     currency = reference_currency()
     item_snapshots = [
-        await _priced_line(session, item, current_user, currency)
+        await quote_request_line(
+            session,
+            product_id=item.product_id,
+            quantity=item.quantity,
+            user=current_user,
+            currency=currency,
+            service_level=item.import_service_level,
+        )
         for item in payload.items
     ]
     subtotal_amount = quantize_amount(

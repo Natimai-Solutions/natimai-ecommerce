@@ -185,24 +185,28 @@ function removeLine(productId: string) {
 
 async function submitFromPage(context: QuoteContextRef) {
   const visitor = !authStore.isAuthenticated;
-  await createDirectQuoteRequest(
-    {
-      context_type: context.type,
-      context_id: context.id,
-      items: lines.value.map((line) => ({
-        product_id: line.product_id,
-        quantity: Math.min(9999, Math.max(1, Math.round(Number(line.quantity) || 1))),
-        import_service_level: line.import_service_level ?? null,
-      })),
-      notes: notes.value.trim() || null,
-      shipping_address: shippingAddress.value.trim() || null,
-      customer_email: visitor ? email.value.trim() : null,
-      customer_name: visitor ? name.value.trim() || null : null,
-      customer_phone: visitor ? phone.value.trim() || null : null,
-    },
-    visitor ? captcha.headers() : {},
-  );
-  if (visitor) captcha.reset(); // a Turnstile token is single-use
+  try {
+    await createDirectQuoteRequest(
+      {
+        context_type: context.type,
+        context_id: context.id,
+        items: lines.value.map((line) => ({
+          product_id: line.product_id,
+          quantity: Math.min(9999, Math.max(1, Math.round(Number(line.quantity) || 1))),
+          import_service_level: line.import_service_level ?? null,
+        })),
+        notes: notes.value.trim() || null,
+        shipping_address: shippingAddress.value.trim() || null,
+        customer_email: visitor ? email.value.trim() : null,
+        customer_name: visitor ? name.value.trim() || null : null,
+        customer_phone: visitor ? phone.value.trim() || null : null,
+      },
+      visitor ? captcha.headers() : {},
+    );
+  } finally {
+    // A Turnstile token is single-use, refused or not: a retry needs a new one.
+    if (visitor) captcha.reset();
+  }
   emit('update:modelValue', false);
   await router.push({
     name: 'cart-quote-confirmation',

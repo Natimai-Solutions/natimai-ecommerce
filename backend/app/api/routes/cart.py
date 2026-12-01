@@ -18,7 +18,7 @@ from sqlmodel import SQLModel, and_, col, or_, select
 from app.api.deps import CurrentUser, SessionDep, module_required
 from app.core import runtime_settings
 from app.core.captcha import require_captcha
-from app.core.config import settings
+from app.core.config import reference_currency, settings
 from app.core.errors import AppError
 from app.core.i18n import request_locale
 from app.core.observability import log_structured_event, observe_checkout_result
@@ -1715,6 +1715,61 @@ async def _resolve_product(
     return product, quote_only
 
 
+#: Errors of the catalogue pricing that leave a requested line to the
+#: admin's price (a parent with variants, a product not priced yet): a quote
+#: request is a question, not a sale. The admin screen marks such a line and
+#: the quote cannot be issued with it (``quote.line_not_orderable``).
+QUOTE_PRICE_LATER = frozenset(
+    {"cart.product.has_variants", "cart.product.not_purchasable"}
+)
+
+
+async def quote_request_line(
+    session: SessionDep,
+    *,
+    product_id: uuid.UUID,
+    quantity: int,
+    user: Any,
+    currency: str,
+    service_level: str | None = None,
+) -> dict[str, str | None]:
+    """The snapshot line of a quote request, named and priced by the server
+    for ``user`` (nothing priced comes from the browser). Raises
+    ``cart.product.not_found`` for an article no longer for sale."""
+    product = await session.get(Product, product_id)
+    if product is None or not product.is_active or not product.is_admin_active:
+        raise AppError(
+            code="cart.product.not_found",
+            status_code=404,
+            message="This item is no longer for sale.",
+            details={"product_id": str(product_id)},
+        )
+    unit_price = Decimal("0.00")
+    try:
+        priced = await _get_active_product_or_404(
+            session,
+            product_id=product_id,
+            user=user,
+            service_level=service_level,
+            allow_quote_only=True,
+        )
+        unit_price = quantize_amount(Decimal(str(priced.base_price or 0)), currency)
+    except AppError as exc:
+        if exc.code not in QUOTE_PRICE_LATER:
+            raise
+    line_total = quantize_amount(unit_price * quantity, currency)
+    return {
+        "product_id": str(product.id),
+        "product_name": product.name,
+        "image_url": getattr(product, "image_url", None)
+        or getattr(product, "supplier_image_url", None),
+        "quantity": str(quantity),
+        "unit_price": str(unit_price),
+        "line_total": str(line_total),
+        "import_service_level": service_level,
+    }
+
+
 _REFERENCE_PRICES_KEY = "cart_reference_prices"
 
 
@@ -2794,27 +2849,45 @@ async def create_guest_quote_request(
             details={"reason": "guest_payload_items_empty"},
         )
 
-    currency = (
-        payload.currency or settings.REFERENCE_CURRENCY
-    ).strip().upper() or settings.REFERENCE_CURRENCY
-
+    # Named and priced by the server, as the page requests are: the prices
+    # (and the currency) the browser sends are ignored, the payload keeps its
+    # shape for the storefronts already deployed.
+    currency = reference_currency()
     item_snapshots: list[dict[str, str | None]] = []
-    subtotal_amount = Decimal("0.00")
     for item in payload.items:
-        unit_price = quantize_amount(item.unit_price, currency)
-        line_total = quantize_amount(unit_price * item.quantity, currency)
-        subtotal_amount += line_total
-        item_snapshots.append(
-            {
-                "product_id": str(item.product_id) if item.product_id else "n/a",
+        line: dict[str, str | None] | None = None
+        if item.product_id is not None:
+            try:
+                line = await quote_request_line(
+                    session,
+                    product_id=item.product_id,
+                    quantity=item.quantity,
+                    user=None,
+                    currency=currency,
+                    service_level=item.import_service_level,
+                )
+            except AppError as exc:
+                if exc.code != "cart.product.not_found":
+                    raise
+        if line is None:
+            # An article gone from the catalogue (or never in it): kept by its
+            # name for the team, off catalogue and unpriced.
+            line = {
+                "product_id": "n/a",
                 "product_name": item.product_name,
-                "image_url": item.product_image_url,
+                "image_url": None,
                 "quantity": str(item.quantity),
-                "unit_price": str(unit_price),
-                "line_total": str(line_total),
+                "unit_price": "0.00",
+                "line_total": "0.00",
                 "import_service_level": item.import_service_level,
             }
-        )
+        item_snapshots.append(line)
+    subtotal_amount = quantize_amount(
+        sum(
+            (Decimal(str(line["line_total"])) for line in item_snapshots), Decimal("0")
+        ),
+        currency,
+    )
 
     subject, email_body, email_html = _format_guest_quote_support_email(
         customer_email=customer_email,

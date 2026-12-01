@@ -75,6 +75,7 @@
               @click="addToCart"
             />
             <q-btn
+              v-if="quotesOn"
               :unelevated="!canBuy"
               :outline="canBuy"
               no-caps
@@ -83,6 +84,13 @@
               :label="$t('pack.request_quote')"
               data-testid="pack-request-quote"
               @click="quoteDialog = true"
+            />
+            <AskButton
+              v-else-if="!canBuy"
+              primary
+              :label="$t('pack.contact_us')"
+              topic="pre_sale"
+              :subject="pack.name"
             />
           </div>
           <AppNotice v-if="addError" dense tone="error" class="q-mt-sm">{{ addError }}</AppNotice>
@@ -129,6 +137,7 @@
       <div v-if="descriptionHtml" class="pack__description" v-html="descriptionHtml" />
 
       <QuoteRequestDialog
+        v-if="quotesOn"
         v-model="quoteDialog"
         :context="{ type: 'pack', id: pack.id, name: pack.name }"
         :items="quoteItems"
@@ -165,6 +174,7 @@ import { useRoute } from 'vue-router';
 
 import AppNotice from '@app/ui/AppNotice.vue';
 import ProductImage from '@/components/ProductImage.vue';
+import AskButton from '@/components/AskButton.vue';
 import QuoteRequestDialog, { type QuoteDialogItem } from '@/components/QuoteRequestDialog.vue';
 import type { PackPage } from '@/api/packs';
 import { useCartStore } from '@/stores/cart';
@@ -183,6 +193,9 @@ const store = usePackPageStore();
 const currency = useCurrencyStore();
 const shopModules = useShopModulesStore();
 const quoteDialog = ref(false);
+/** Without the quote module, no quote button nor dialog (« Contact us » when
+ * the configuration cannot be bought directly either). */
+const quotesOn = computed(() => shopModules.isOn('quotes'));
 const cartStore = useCartStore();
 const uiStore = useUiStore();
 const adding = ref(false);

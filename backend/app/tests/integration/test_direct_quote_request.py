@@ -58,6 +58,12 @@ def mailed(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         return True
 
     monkeypatch.setattr(quote_direct, "_send_quote_support_email", _deliver)
+
+    async def _no_limit(_request: Any) -> None:
+        return None
+
+    # The visitor's limit counts in Redis across runs: checked on its own below.
+    monkeypatch.setattr(quote_direct, "_guest_rate_limit", _no_limit)
     return sent
 
 

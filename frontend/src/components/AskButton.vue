@@ -1,13 +1,14 @@
 <template>
   <q-btn
     v-if="shop.isOn('messaging')"
-    flat
+    :flat="!primary"
+    :unelevated="primary"
     no-caps
     color="primary"
     icon="ph:chat-circle-text"
     :label="label"
     :to="target"
-    class="ask-button"
+    :class="primary ? 'ask-button--primary' : 'ask-button'"
     data-testid="ask-button"
   />
 </template>
@@ -31,6 +32,8 @@ const props = defineProps<{
   contextId?: string;
   /** Subject for a visitor's request (the product's name…). */
   subject?: string;
+  /** The page's main action (« Contact us » where a quote is not offered). */
+  primary?: boolean;
 }>();
 
 const auth = useAuthStore();

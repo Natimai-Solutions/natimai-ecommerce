@@ -45,6 +45,10 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "Quote request sent from my cart ({count} item(s)).",
         "Demande de devis envoyée depuis mon panier ({count} article(s)).",
     ),
+    "quote.body_about": (
+        "Quote request sent from the page « {name} » ({count} item(s)).",
+        "Demande de devis envoyée depuis la page « {name} » ({count} article(s)).",
+    ),
     "quote.issued": (
         "Your quote {number} is ready: you will find it in My account → Quotes, "
         "where you can order it until {valid_until}.",
@@ -119,7 +123,12 @@ async def open_for_quote(
         return None
     lang = await _customer_lang(session, customer.id if customer else None)
     count = len((quote.items_snapshot or {}).get("items") or [])
-    body = (quote.notes or "").strip() or text("quote.body", lang, count=count)
+    # No cart behind a page request: its text names the page instead.
+    body = (quote.notes or "").strip() or (
+        text("quote.body_about", lang, name=about, count=count)
+        if about
+        else text("quote.body", lang, count=count)
+    )
     guest = None
     if customer is None:
         guest = {

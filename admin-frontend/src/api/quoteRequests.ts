@@ -28,6 +28,8 @@ export interface AdminQuoteRequestListItem {
   context_type: QuoteContext;
   context_id: string | null;
   context_name: string | null;
+  /** The storefront page it was made from (brand, product, configuration). */
+  context_url?: string | null;
 }
 
 /** Une ligne du panier figé au moment de la demande. */
@@ -52,6 +54,11 @@ export interface QuoteLine {
    * la livraison et la douane — `weight_missing`, `customs_rate_unresolved`.
    */
   logistics_warnings?: string[];
+  /**
+   * Lecture seule : pourquoi la ligne du catalogue ne pourrait pas être
+   * commandée (`cart.product.has_variants` : choisir une déclinaison…).
+   */
+  order_blocker?: string | null;
 }
 
 export interface AdminQuoteRequestDetail extends AdminQuoteRequestListItem {
@@ -74,6 +81,8 @@ export interface AdminQuoteRequestDetail extends AdminQuoteRequestListItem {
   } | null;
   /** Lignes pré-remplies : celles du devis émis, sinon le panier de la demande. */
   proposed_lines: QuoteLine[];
+  /** Validité appliquée quand « valable jusqu'au » reste vide (réglage). */
+  default_validity_days?: number;
 }
 
 export interface QuoteIssueBody {
@@ -91,6 +100,27 @@ export interface QuoteIssueResponse extends AdminQuoteRequestDetail {
 /** Émettre (ou ré-émettre) le devis : numéro DEV, PDF, e-mail au client. */
 export async function issueQuote(id: string, body: QuoteIssueBody): Promise<QuoteIssueResponse> {
   const { data } = await api.post<QuoteIssueResponse>(`/admin/quote-requests/${id}/issue`, body);
+  return data;
+}
+
+/** An orderable article for a quote line, at the requester's price. */
+export interface QuoteCatalogueItem {
+  product_id: string;
+  name: string;
+  reference: string | null;
+  image_url: string | null;
+  unit_price: string;
+  sale_mode: string;
+}
+
+/** Search the catalogue for a quote line: orderable articles only. */
+export async function searchQuoteCatalogue(
+  id: string,
+  search: string,
+): Promise<QuoteCatalogueItem[]> {
+  const { data } = await api.get<QuoteCatalogueItem[]>(`/admin/quote-requests/${id}/catalogue`, {
+    params: { search },
+  });
   return data;
 }
 

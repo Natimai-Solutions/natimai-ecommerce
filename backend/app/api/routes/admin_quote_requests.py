@@ -27,6 +27,8 @@ from app.api.deps import (
     SessionDep,
     module_required,
 )
+from app.api.routes.cart import _get_active_product_or_404
+from app.core.config import settings
 from app.core.errors import AppError
 from app.features.cart.models.quote_request import (
     CLOSED_QUOTE_STATUSES,
@@ -35,10 +37,14 @@ from app.features.cart.models.quote_request import (
     QuoteRequestStatus,
 )
 from app.features.cart.services.quote import (
+    QUOTE_VALIDITY_DAYS,
     QuoteIssueBody,
     QuoteLine,
+    default_validity_days,
     issue_quote,
+    order_blocker,
     proposed_lines,
+    quote_currency,
     quote_pdf_response,
     send_quote_email,
 )
@@ -56,6 +62,8 @@ from app.features.product.services.publication import (
     WEIGHT_MISSING,
     price_blockers,
 )
+from app.features.user.models.user import User
+from app.utils.money import quantize_amount
 
 router = APIRouter(
     prefix="/admin/quote-requests",
@@ -85,6 +93,10 @@ class AdminQuoteRequestListItem(BaseModel):
     context_type: str = QuoteContext.CART.value
     context_id: uuid.UUID | None = None
     context_name: str | None = None
+    #: The storefront page the request was made from (``/marque/<slug>``,
+    #: ``/produit/<id>``, ``/configuration/<slug>``), absolute; ``None`` for
+    #: the cart or a page without an address.
+    context_url: str | None = None
 
 
 #: What a quote line's article lacks for the delivery and customs to be
@@ -99,6 +111,10 @@ class ProposedQuoteLine(QuoteLine):
     #: quoting the delivery and the customs (an article sold on quote may be
     #: published without them, decision of 01/12/2026).
     logistics_warnings: list[str] = Field(default_factory=list)
+    #: Why the catalogue line could not be ordered once the quote is accepted
+    #: (``cart.product.has_variants``: choose a variant; ``…not_found``,
+    #: ``…not_purchasable``): the quote cannot be issued with it.
+    order_blocker: str | None = None
 
 
 class AdminQuoteRequestDetail(AdminQuoteRequestListItem):
@@ -117,6 +133,9 @@ class AdminQuoteRequestDetail(AdminQuoteRequestListItem):
     #: Lignes pré-remplies pour l'émission : celles du devis émis, sinon le
     #: panier de la demande.
     proposed_lines: list[ProposedQuoteLine] = Field(default_factory=list)
+    #: Validity given when « valid until » is left empty (setting
+    #: ``quote_validity_days``).
+    default_validity_days: int = QUOTE_VALIDITY_DAYS
 
 
 class QuoteRequestUpdateBody(BaseModel):
@@ -130,40 +149,61 @@ def _snapshot(quote: QuoteRequest) -> dict[str, object]:
     return quote.items_snapshot or {}
 
 
+class ContextRef(BaseModel):
+    """What a page request is about: its name and storefront address."""
+
+    name: str
+    url: str | None = None
+
+
+def _storefront(path: str) -> str:
+    return f"{settings.FRONTEND_HOST.rstrip('/')}{path}"
+
+
 async def context_names(
     session: SessionDep, quotes: list[QuoteRequest]
-) -> dict[uuid.UUID, str]:
-    """``context_id → name`` of the brands, products and configurations the
-    requests were made from (one query per kind)."""
+) -> dict[uuid.UUID, ContextRef]:
+    """``context_id → (name, storefront url)`` of the brands, products and
+    configurations the requests were made from (one query per kind)."""
     wanted: dict[str, set[uuid.UUID]] = {}
     for quote in quotes:
         context_id = getattr(quote, "context_id", None)
         if context_id is not None:
             wanted.setdefault(quote.context_type, set()).add(context_id)
-    names: dict[uuid.UUID, str] = {}
-    models: dict[str, Any] = {
-        QuoteContext.BRAND.value: Brand,
-        QuoteContext.PRODUCT.value: Product,
-        QuoteContext.PACK.value: Pack,
-    }
+    refs: dict[uuid.UUID, ContextRef] = {}
     for kind, ids in wanted.items():
-        model = models.get(kind)
-        if model is None:
-            continue
-        rows = await session.exec(
-            select(model.id, model.name).where(col(model.id).in_(ids))
-        )
-        names.update({row[0]: row[1] for row in rows.all()})
-    return names
+        if kind == QuoteContext.BRAND.value:
+            brands = await session.exec(
+                select(Brand.id, Brand.name, Brand.slug).where(col(Brand.id).in_(ids))
+            )
+            for brand_id, name, slug in brands.all():
+                url = _storefront(f"/marque/{slug}") if slug else None
+                refs[brand_id] = ContextRef(name=name, url=url)
+        elif kind == QuoteContext.PRODUCT.value:
+            products = await session.exec(
+                select(Product.id, Product.name).where(col(Product.id).in_(ids))
+            )
+            for product_id, name in products.all():
+                url = _storefront(f"/produit/{product_id}")
+                refs[product_id] = ContextRef(name=name, url=url)
+        elif kind == QuoteContext.PACK.value:
+            packs = await session.exec(
+                select(Pack.id, Pack.name, Pack.slug).where(col(Pack.id).in_(ids))
+            )
+            for pack_id, name, slug in packs.all():
+                url = _storefront(f"/configuration/{slug}")
+                refs[pack_id] = ContextRef(name=name, url=url)
+    return refs
 
 
 def _to_list_item(
-    quote: QuoteRequest, names: dict[uuid.UUID, str] | None = None
+    quote: QuoteRequest, names: dict[uuid.UUID, ContextRef] | None = None
 ) -> AdminQuoteRequestListItem:
     snapshot = _snapshot(quote)
     items = snapshot.get("items")
     # Read loosely: tests build requests without the page context.
     context_id: uuid.UUID | None = getattr(quote, "context_id", None)
+    ref = (names or {}).get(context_id) if context_id is not None else None
     return AdminQuoteRequestListItem(
         quote_request_id=quote.id,
         created_at=quote.created_at,
@@ -183,12 +223,13 @@ def _to_list_item(
         quote_number=getattr(quote, "quote_number", None),
         context_type=getattr(quote, "context_type", None) or QuoteContext.CART.value,
         context_id=context_id,
-        context_name=(names or {}).get(context_id) if context_id is not None else None,
+        context_name=ref.name if ref else None,
+        context_url=ref.url if ref else None,
     )
 
 
 def _to_detail(
-    quote: QuoteRequest, names: dict[uuid.UUID, str] | None = None
+    quote: QuoteRequest, names: dict[uuid.UUID, ContextRef] | None = None
 ) -> AdminQuoteRequestDetail:
     snapshot = _snapshot(quote)
     raw_items = snapshot.get("items")
@@ -200,6 +241,7 @@ def _to_detail(
                 product_name=str(line.get("product_name") or "Article"),
                 quantity=int(line.get("quantity") or 1),
                 unit_price=Decimal(str(line.get("unit_price") or 0)),
+                import_service_level=line.get("import_service_level") or None,
             )
             for line in issued.get("lines", [])
         ]
@@ -224,6 +266,9 @@ async def _detail(session: SessionDep, quote: QuoteRequest) -> AdminQuoteRequest
     detail = _to_detail(quote, await context_names(session, [quote]))
     for line in detail.proposed_lines:
         line.logistics_warnings = await logistics_warnings(session, line.product_id)
+        if line.product_id is not None:
+            line.order_blocker = await order_blocker(session, line.product_id)
+    detail.default_validity_days = await default_validity_days(session)
     return detail
 
 
@@ -299,6 +344,87 @@ async def list_quote_requests(
     quotes = list((await session.exec(statement)).all())
     names = await context_names(session, quotes)
     return [_to_list_item(quote, names) for quote in quotes]
+
+
+class QuoteCatalogueItem(BaseModel):
+    """An article the admin may put on a quote: orderable once accepted, at
+    the price the requester would pay today (the starting point)."""
+
+    product_id: uuid.UUID
+    name: str
+    reference: str | None = None
+    image_url: str | None = None
+    unit_price: Decimal
+    sale_mode: str
+
+
+#: Candidates read for a catalogue search before the orderable ones are kept.
+_CATALOGUE_CANDIDATES = 60
+
+
+@router.get("/{quote_id}/catalogue", response_model=list[QuoteCatalogueItem])
+async def search_quote_catalogue(
+    quote_id: uuid.UUID,
+    session: SessionDep,
+    _admin: CurrentQuoteStaff,
+    search: Annotated[str, Query(min_length=2, max_length=100)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> list[QuoteCatalogueItem]:
+    """Search the articles a quote line may name: active, not archived, and
+    orderable as they stand (a chosen variant, not a parent; nothing that
+    blocks its publication) — what the accepted quote puts back in the cart.
+    Priced for the request's account (its group's price) when it has one,
+    else at the reference price."""
+    quote = await _read_quote(session, quote_id)
+    requester = (
+        await session.get(User, quote.user_id) if quote.user_id is not None else None
+    )
+    currency = quote_currency(quote)
+    pattern = f"%{search.strip()}%"
+    rows = await session.exec(
+        select(Product)
+        .where(
+            col(Product.is_active).is_(True),
+            col(Product.is_admin_active).is_(True),
+            or_(
+                col(Product.has_variants).is_(False),
+                col(Product.variants_optional).is_(True),
+            ),
+            or_(
+                col(Product.name).ilike(pattern),
+                col(Product.vendor_part_number).ilike(pattern),
+                col(Product.supplier_sku).ilike(pattern),
+            ),
+        )
+        .order_by(col(Product.name))
+        .limit(_CATALOGUE_CANDIDATES)
+    )
+    found: list[QuoteCatalogueItem] = []
+    for candidate in rows.all():
+        try:
+            product = await _get_active_product_or_404(
+                session,
+                product_id=candidate.id,
+                user=requester,
+                allow_quote_only=True,
+            )
+        except AppError:
+            continue  # not orderable as it stands (blockers…)
+        found.append(
+            QuoteCatalogueItem(
+                product_id=product.id,
+                name=product.name,
+                reference=product.vendor_part_number or product.supplier_sku,
+                image_url=product.image_url or product.supplier_image_url,
+                unit_price=quantize_amount(
+                    Decimal(str(product.base_price or 0)), currency
+                ),
+                sale_mode=str(getattr(product.sale_mode, "value", product.sale_mode)),
+            )
+        )
+        if len(found) >= limit:
+            break
+    return found
 
 
 @router.get("/{quote_id}", response_model=AdminQuoteRequestDetail)

@@ -327,6 +327,7 @@
   "query.order_by_not_allowed": "Tri non autorisé sur ce champ.",
   "quote.already_converted": "Ce devis a déjà été transformé en commande.",
   "quote.expired": "Ce devis a expiré.",
+  "quote.line_not_orderable": "« {product_name} » ne peut pas être commandé tel quel : choisissez une déclinaison ou un autre article du catalogue, ou faites-en une ligne libre.",
   "quote.not_found": "Devis introuvable.",
   "quote.not_issued": "Ce devis n'est pas (ou plus) proposé à la commande.",
   "quote.not_orderable": "Ce devis contient des lignes hors catalogue : contactez-nous.",
