@@ -547,6 +547,9 @@ takes a tag as its `ref`.
 - An e-mail given up after its retries alerts the shop (at most once an
   hour): an expired provider key stopped every e-mail without a sound.
 
+- `docs/internal/CHANTIER_BLOG.md`: plan (nothing delivered) for a « Conseils »
+  blog: articles citing products and configurations, quote requests from an
+  article, SEO, lots and the decisions it waits for.
 - `docs/internal/CHANTIER_MARQUES_DEVIS.md`: plan (nothing delivered) for
   richer brand pages, quote requests without a cart, quote-only products and
   product configurations, with the decisions it waits for.
