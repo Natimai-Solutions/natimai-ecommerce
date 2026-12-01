@@ -36,18 +36,35 @@
     </div>
 
     <section class="app-section">
+      <div class="admin-toolbar justify-end">
+        <ColumnChooser
+          :options="columnView.options.value"
+          :hidden="columnView.hidden.value"
+          @toggle="columnView.setHidden"
+          @reset="columnView.reset"
+        />
+      </div>
       <q-table
         :rows="departures"
         :columns="columns"
+        :visible-columns="columnView.visibleColumns.value"
         row-key="id"
         :loading="loading"
         flat
         bordered
+        dense
         :rows-per-page-options="[0]"
         hide-pagination
         :selected="selected ? [selected] : []"
-        @row-click="(_evt: Event, row: Departure) => select(row)"
+        @row-click="onRowClick"
       >
+        <template #body-cell-name="props">
+          <q-td :props="props">
+            <RowLink :title="props.row.name" @open="select(props.row)">
+              {{ props.row.name }}
+            </RowLink>
+          </q-td>
+        </template>
         <template #body-cell-status="props">
           <q-td :props="props">
             <StatusTag
@@ -66,46 +83,36 @@
           </q-td>
         </template>
         <template #body-cell-actions="props">
-          <q-td :props="props" align="right">
-            <q-btn
-              v-if="nextDepartureStatus(props.row.status)"
-              flat
-              dense
-              no-caps
-              icon="ph:skip-forward"
-              :label="departureStatusLabel(nextDepartureStatus(props.row.status) ?? '')"
-              @click.stop="advance(props.row)"
-            >
-              <q-tooltip>{{ $t('departures.next_step') }}</q-tooltip>
-            </q-btn>
-            <q-btn
-              :aria-label="$t('common.edit')"
-              flat
-              round
-              dense
-              icon="ph:pencil-simple"
-              @click.stop="openEdit(props.row)"
-            >
-              <q-tooltip>{{ $t('common.edit') }}</q-tooltip>
-            </q-btn>
-            <q-btn
-              :aria-label="
-                props.row.orders_count > 0 ? $t('departures.move_first') : $t('departures.delete')
-              "
-              flat
-              round
-              dense
-              color="negative"
-              icon="ph:trash"
-              :disable="props.row.orders_count > 0"
-              @click.stop="remove(props.row)"
-            >
-              <q-tooltip>
-                {{
+          <q-td :props="props" class="table-actions-cell">
+            <RowActionsMenu :loading="busyDepartureId === props.row.id">
+              <RowAction
+                icon="ph:pencil-simple"
+                :label="$t('common.edit')"
+                @click="openEdit(props.row)"
+              />
+              <RowAction
+                v-if="nextDepartureStatus(props.row.status)"
+                icon="ph:skip-forward"
+                :label="
+                  $t('departures.advance_to', {
+                    status: departureStatusLabel(nextDepartureStatus(props.row.status) ?? ''),
+                  })
+                "
+                :disable="busyDepartureId === props.row.id"
+                data-testid="departure-advance"
+                @click="advance(props.row)"
+              />
+              <RowAction
+                icon="ph:trash"
+                :label="
                   props.row.orders_count > 0 ? $t('departures.move_first') : $t('departures.delete')
-                }}
-              </q-tooltip>
-            </q-btn>
+                "
+                :disable="props.row.orders_count > 0 || busyDepartureId === props.row.id"
+                danger
+                data-testid="departure-delete"
+                @click="remove(props.row)"
+              />
+            </RowActionsMenu>
           </q-td>
         </template>
         <template #no-data>
@@ -168,6 +175,7 @@
           dense
           :rows-per-page-options="[0]"
           hide-pagination
+          @row-click="onOrderRowClick"
         >
           <template #top>
             <div class="admin-toolbar full-width q-mb-none">
@@ -940,6 +948,7 @@
 import { useI18n } from 'vue-i18n';
 import { labels } from '@/i18n/global';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
@@ -956,6 +965,11 @@ import {
 } from '@app/utils';
 import PageHeader from '@/components/PageHeader.vue';
 import HelpPanel, { type HelpItem } from '@/components/HelpPanel.vue';
+import ColumnChooser from '@/components/table/ColumnChooser.vue';
+import RowAction from '@/components/table/RowAction.vue';
+import RowActionsMenu from '@/components/table/RowActionsMenu.vue';
+import RowLink from '@/components/table/RowLink.vue';
+import { useColumnChooser, useRowOpen } from '@/composables/useTableView';
 import {
   addSupplierOrder,
   assignOrders,
@@ -1029,7 +1043,13 @@ const cutoffLabel = (d: Departure) => departureCutoffLabel(d);
 const departureTone = (status: string): StatusTone => (status === 'open' ? 'ok' : 'neutral');
 
 const columns = computed<QTableColumn[]>(() => [
-  { name: 'name', label: t('departures.col_departure'), field: 'name', align: 'left' },
+  {
+    name: 'name',
+    label: t('departures.col_departure'),
+    field: 'name',
+    align: 'left',
+    required: true,
+  },
   {
     name: 'cutoff',
     label: t('departures.col_cutoff'),
@@ -1046,8 +1066,24 @@ const columns = computed<QTableColumn[]>(() => [
   },
   { name: 'status', label: t('departures.col_status'), field: 'status', align: 'left' },
   { name: 'orders', label: t('departures.col_orders'), field: 'orders_count', align: 'left' },
-  { name: 'actions', label: '', field: 'id', align: 'right' },
+  { name: 'actions', label: '', field: 'id', align: 'right', required: true },
 ]);
+// The estimated delivery is hidden by default (it is in the edit form and on
+// the storefront); the chooser brings it back.
+const columnView = useColumnChooser('grouped-departures', columns, { hidden: ['delivery'] });
+/**
+ * A departure has no page of its own: the whole row selects it and shows its
+ * orders, purchase orders and reception below (the name is the keyboard path).
+ */
+const onRowClick = useRowOpen<Departure>((row) => select(row));
+/** A departure's order row opens the order; Ctrl / Cmd-click in a new tab. */
+const router = useRouter();
+const onOrderRowClick = useRowOpen<AdminOrderListItem>(
+  (row) => void router.push(`/orders/${row.order_id}`),
+  (row) => router.resolve(`/orders/${row.order_id}`).href,
+);
+/** A lifecycle action (next step, deletion) is running on this departure. */
+const busyDepartureId = ref<string | null>(null);
 
 async function load() {
   loading.value = true;
@@ -1654,7 +1690,12 @@ async function advance(d: Departure) {
   // Closing is the assisted close (thresholds, stock, next departure), never
   // a bare status change — the API refuses one.
   if (next === 'closed') {
-    await closeSelected(false, d);
+    busyDepartureId.value = d.id;
+    try {
+      await closeSelected(false, d);
+    } finally {
+      busyDepartureId.value = null;
+    }
     return;
   }
   // Every order of the departure moves, and each customer gets an e-mail.
@@ -1669,6 +1710,7 @@ async function advance(d: Departure) {
   });
   if (!confirmed) return;
   error.value = null;
+  busyDepartureId.value = d.id;
   try {
     const updated = await updateDeparture(d.id, { status: next });
     const moved = updated.orders_updated ?? 0;
@@ -1680,12 +1722,15 @@ async function advance(d: Departure) {
     await load();
   } catch (err) {
     error.value = extractApiError(err) ?? t('departures.status_failed');
+  } finally {
+    busyDepartureId.value = null;
   }
 }
 
 async function remove(d: Departure) {
   if (!(await confirmDelete(d.name))) return;
   error.value = null;
+  busyDepartureId.value = d.id;
   try {
     await deleteDeparture(d.id);
     if (selected.value?.id === d.id) selected.value = null;
@@ -1693,6 +1738,8 @@ async function remove(d: Departure) {
     await load();
   } catch (err) {
     error.value = extractApiError(err) ?? t('common.delete_failed');
+  } finally {
+    busyDepartureId.value = null;
   }
 }
 
