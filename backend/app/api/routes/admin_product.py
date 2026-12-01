@@ -684,6 +684,13 @@ async def admin_set_sale_mode(
         if payload.quote_price_hint is not None:
             row.quote_price_hint = payload.quote_price_hint
         session.add(row)
+    # A variant whose price is now hidden must stop giving its parent the
+    # « à partir de » (and one shown again may give it back).
+    parent_ids = {row.parent_product_id for row in rows if row.parent_product_id}
+    for parent_id in parent_ids:
+        parent = await session.get(Product, parent_id)
+        if parent is not None:
+            await refresh_parent_from_variants(session, parent)
     await session.commit()
     logger.info(
         "Admin %s set sale_mode=%s on %d products",

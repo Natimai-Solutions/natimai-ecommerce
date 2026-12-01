@@ -25,6 +25,7 @@ from app.features.product.models.product import (
     ProductPublic,
     ProductsPublic,
     ProductUpdate,
+    SaleMode,
 )
 from app.features.product.services.publication import (
     content_ready_condition,
@@ -128,6 +129,10 @@ class ProductRouter(
             status: str | None = None,
             search: str | None = None,
             sort: str | None = None,
+            sale_mode: Annotated[
+                SaleMode | None,
+                Query(description="Admin only: direct sale or sold on quote"),
+            ] = None,
             current_user: CurrentUser | None = Depends(get_current_user_optional),
         ) -> Any:
             await self._check_auth(session, "read", current_user)
@@ -157,6 +162,9 @@ class ProductRouter(
                     conditions.append(not_(content_ready_condition()))
                 elif status == "draft":
                     conditions.append(col(Product.is_draft).is_(True))
+                if sale_mode is not None:
+                    # The product's own mode, as the bulk action sets it.
+                    conditions.append(col(Product.sale_mode) == sale_mode.value)
                 term = (search or "").strip()
                 if term:
                     pattern = f"%{term}%"

@@ -3,7 +3,9 @@
 ``products.sale_mode = quote``: the storefront shows « Demander un devis »
 instead of « Ajouter au panier », and the article reaches a cart only through
 an accepted quote. A variant follows its parent: a parent on quote puts all
-its variants on quote.
+its variants on quote, and a parent whose price is hidden hides theirs too.
+The other way round, a parent (never sold itself) whose active variants are
+all on quote is on quote as well, and hides its price when all of them do.
 
 ``quote_price_hint`` says what the storefront shows of the price: ``from``
 (« À partir de … F », the usual price, without commitment) or ``none`` (« Sur
@@ -18,6 +20,8 @@ from collections.abc import Iterable, Sequence
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy import and_, exists, or_
+from sqlalchemy.orm import aliased
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -29,7 +33,8 @@ Rule = tuple[str, str]
 DIRECT_RULE: Rule = (SaleMode.DIRECT.value, QuotePriceHint.FROM.value)
 
 
-def _own_rule(product: Any) -> Rule:
+def own_rule(product: Any) -> Rule:
+    """The product's own ``(sale_mode, quote_price_hint)``, parent ignored."""
     mode = getattr(product, "sale_mode", None) or SaleMode.DIRECT
     hint = getattr(product, "quote_price_hint", None) or QuotePriceHint.FROM
     return (str(getattr(mode, "value", mode)), str(getattr(hint, "value", hint)))
@@ -43,16 +48,38 @@ def hides_price(rule: Rule) -> bool:
     return is_quote(rule) and rule[1] == QuotePriceHint.NONE.value
 
 
+def _rule_over(own: Rule, parent: Rule | None) -> Rule:
+    """A variant's rule under its parent's: the parent's when the parent is
+    on quote and the variant is not, or when the parent hides its price (its
+    ``none`` wins over the variant's own « from »)."""
+    if parent is None or not is_quote(parent):
+        return own
+    if not is_quote(own) or hides_price(parent):
+        return parent
+    return own
+
+
+def _rolled_up(variant_rules: list[Rule]) -> Rule | None:
+    """A parent's rule from its active variants: on quote when all of them
+    are, the price hidden when all of them hide it; None otherwise."""
+    if not variant_rules or not all(is_quote(rule) for rule in variant_rules):
+        return None
+    if all(hides_price(rule) for rule in variant_rules):
+        return (SaleMode.QUOTE.value, QuotePriceHint.NONE.value)
+    return (SaleMode.QUOTE.value, QuotePriceHint.FROM.value)
+
+
 async def effective_rules(
     session: AsyncSession, products: Sequence[Any]
 ) -> dict[uuid.UUID, Rule]:
-    """``product id → rule``: its own when it is on quote, else its parent's
-    (one query for the parents)."""
-    rules = {p.id: _own_rule(p) for p in products}
+    """``product id → rule``: a variant takes its parent's rule as
+    ``_rule_over`` says; a parent with variants (not optional) whose price is
+    not hidden takes the rule of its active variants (``_rolled_up``) when
+    they are all on quote and it is not, or when they all hide their price.
+    Two queries at most, whatever the number of products."""
+    rules = {p.id: own_rule(p) for p in products}
     parent_ids = {
-        p.parent_product_id
-        for p in products
-        if getattr(p, "parent_product_id", None) and not is_quote(rules[p.id])
+        p.parent_product_id for p in products if getattr(p, "parent_product_id", None)
     }
     if parent_ids:
         rows = await session.exec(
@@ -60,13 +87,90 @@ async def effective_rules(
                 col(Product.id).in_(parent_ids)
             )
         )
-        parents = {row[0]: _own_rule(_Row(row[1], row[2])) for row in rows.all()}
+        parents = {row[0]: own_rule(_Row(row[1], row[2])) for row in rows.all()}
         for product in products:
             parent_id = getattr(product, "parent_product_id", None)
-            parent = parents.get(parent_id) if parent_id is not None else None
-            if parent is not None and is_quote(parent):
-                rules[product.id] = parent
+            if parent_id is not None:
+                rules[product.id] = _rule_over(
+                    rules[product.id], parents.get(parent_id)
+                )
+    rolled_ids = {
+        p.id
+        for p in products
+        if getattr(p, "has_variants", False)
+        and not getattr(p, "variants_optional", False)
+        and not getattr(p, "parent_product_id", None)
+        and not hides_price(rules[p.id])
+    }
+    if rolled_ids:
+        variant_rows = await session.exec(
+            select(
+                col(Product.parent_product_id),
+                col(Product.sale_mode),
+                col(Product.quote_price_hint),
+            ).where(
+                col(Product.parent_product_id).in_(rolled_ids),
+                col(Product.is_active).is_(True),
+                col(Product.is_admin_active).is_(True),
+            )
+        )
+        by_parent: dict[uuid.UUID, list[Rule]] = {}
+        for row in variant_rows.all():
+            if row[0] is not None:
+                own = own_rule(_Row(row[1], row[2]))
+                by_parent.setdefault(row[0], []).append(_rule_over(own, rules[row[0]]))
+        for parent_id in rolled_ids:
+            rolled = _rolled_up(by_parent.get(parent_id, []))
+            # A parent on quote « from » still hides its price when none of
+            # its variants shows one (its « from » would be a hidden price).
+            if rolled is not None and (
+                not is_quote(rules[parent_id]) or hides_price(rolled)
+            ):
+                rules[parent_id] = rolled
     return rules
+
+
+def _quote_conditions(*, hidden: bool) -> Any:
+    """SQL twin of ``effective_rules`` on ``Product`` (correlated, for the
+    search): on quote (``hidden=False``) or with its price hidden
+    (``hidden=True``)."""
+    parent = aliased(Product, name="sale_mode_parent")
+    child = aliased(Product, name="sale_mode_child")
+
+    def matches(table: Any) -> Any:
+        on_quote = col(table.sale_mode) == SaleMode.QUOTE.value
+        if not hidden:
+            return on_quote
+        return and_(on_quote, col(table.quote_price_hint) == QuotePriceHint.NONE.value)
+
+    active_child = and_(
+        col(child.parent_product_id) == col(Product.id),
+        col(child.is_active).is_(True),
+        col(child.is_admin_active).is_(True),
+    )
+    rolled_up = and_(
+        col(Product.has_variants).is_(True),
+        col(Product.variants_optional).is_(False),
+        col(Product.parent_product_id).is_(None),
+        exists().where(active_child),
+        ~exists().where(active_child, ~matches(child)),
+    )
+    from_parent = exists().where(
+        col(parent.id) == col(Product.parent_product_id), matches(parent)
+    )
+    return or_(matches(Product), from_parent, rolled_up)
+
+
+def quote_condition() -> Any:
+    """SQL: the product is sold on quote (its own rule, its parent's, or its
+    variants')."""
+    return _quote_conditions(hidden=False)
+
+
+def hidden_price_condition() -> Any:
+    """SQL: the product's price is hidden from the storefront; it must not
+    weigh on anything public — price filters, price facets, price sort."""
+    return _quote_conditions(hidden=True)
 
 
 class _Row:
@@ -112,8 +216,11 @@ __all__ = [
     "Rule",
     "apply_to_publics",
     "effective_rules",
+    "hidden_price_condition",
     "hides_price",
     "is_quote",
     "is_quote_only",
     "mask_public",
+    "own_rule",
+    "quote_condition",
 ]

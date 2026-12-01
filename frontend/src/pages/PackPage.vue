@@ -12,7 +12,13 @@
       <h1 class="pack__title">
         {{ store.error === 'not_found' ? $t('pack.not_found') : $t('pack.load_failed') }}
       </h1>
-      <q-btn unelevated no-caps color="primary" :label="$t('brand.see_catalogue')" to="/catalogue" />
+      <q-btn
+        unelevated
+        no-caps
+        color="primary"
+        :label="$t('brand.see_catalogue')"
+        to="/catalogue"
+      />
     </div>
 
     <template v-else-if="pack">
@@ -224,7 +230,14 @@ const canBuy = computed(
     pack.value.complete &&
     pack.value.available &&
     !pack.value.on_quote &&
-    pack.value.price_from != null,
+    pack.value.price_from != null &&
+    // An option sold on quote only cannot go in the cart either.
+    !pack.value.lines.some(
+      (line) =>
+        line.is_optional &&
+        chosen.value.includes(line.product.id) &&
+        line.product.sale_mode === 'quote',
+    ),
 );
 
 /** The required components and the options ticked go in the cart; the

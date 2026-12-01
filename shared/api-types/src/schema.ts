@@ -32963,6 +32963,8 @@ export interface operations {
                 status?: string | null;
                 search?: string | null;
                 sort?: string | null;
+                /** @description Admin only: direct sale or sold on quote */
+                sale_mode?: components["schemas"]["SaleMode"] | null;
             };
             header?: never;
             path?: never;

@@ -21,6 +21,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.features.product.models.product import Product
+from app.features.product.services.sale_mode import hides_price, own_rule
 from app.utils.money import reference_price
 
 ZERO = Decimal("0.00")
@@ -75,6 +76,11 @@ async def refresh_parent_from_variants(
 
     With ``variants_optional`` the parent is the base configuration, sold and
     priced as is: nothing is rolled up but ``has_variants``.
+
+    A variant whose price is hidden (on quote, « Sur devis ») never gives the
+    parent its price: the « à partir de » would show it. When every variant
+    hides its price, the parent keeps what it had and hides it too
+    (``sale_mode.effective_rules`` rolls the rule up).
     """
     variants = await list_variants(session, parent.id)
     parent.has_variants = bool(variants)
@@ -84,7 +90,9 @@ async def refresh_parent_from_variants(
     priced = [
         v
         for v in variants
-        if v.sale_price_cached is not None and v.sale_price_cached > ZERO
+        if v.sale_price_cached is not None
+        and v.sale_price_cached > ZERO
+        and not hides_price(own_rule(v))
     ]
     if priced:
         cheapest = min(priced, key=lambda v: v.sale_price_cached or ZERO)

@@ -46,6 +46,10 @@ from app.features.product.services.publication import (
     content_ready_condition,
     publication_conditions,
 )
+from app.features.product.services.sale_mode import (
+    hidden_price_condition,
+    quote_condition,
+)
 from app.features.product.services.variants import (
     active_variants_of_enclosing_product,
 )
@@ -705,10 +709,12 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
         """ORDER BY of a search page; the newest first breaks ties."""
         price = col(Product.sale_price_cached)
         newest = col(Product.created_at).desc().nulls_last()
-        if sort == "price_asc":
-            return [price.asc().nulls_last(), newest]
-        if sort == "price_desc":
-            return [price.desc().nulls_last(), newest]
+        if sort in ("price_asc", "price_desc"):
+            # Sold on quote: last, whatever their price (a hidden price must
+            # not be read from where the article lands in the list).
+            shown = case((hidden_price_condition(), null()), else_=price)
+            by_price = shown.asc() if sort == "price_asc" else shown.desc()
+            return [quote_condition().asc(), by_price.nulls_last(), newest]
         if sort == "newest":
             return [newest]
         return [rank.desc().nulls_last(), newest]
@@ -837,6 +843,10 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
             conditions.append(supplier_stock_expression() > 0)
         if condition:
             conditions.append(col(Product.condition) == condition)
+        if price_min is not None or price_max is not None:
+            # A hidden price never answers a price filter (bisecting the
+            # bounds would read it back).
+            conditions.append(~hidden_price_condition())
         if price_min is not None:
             conditions.append(col(Product.sale_price_cached) >= price_min)
         if price_max is not None:
@@ -910,6 +920,9 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
         if group_offers:
             candidates = candidates.distinct(group_key).order_by(
                 group_key,
+                # An offer whose price is hidden stands for the item only
+                # when no other offer shows one (its rank would tell it).
+                hidden_price_condition().asc(),
                 col(Product.sale_price_cached).asc().nulls_last(),
                 (available_quantity_expression() > 0).desc(),
             )
@@ -1054,6 +1067,8 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
                 select(bucket, func.count())
                 .select_from(Product)
                 .join(representatives, representatives.c.id == col(Product.id))
+                # A hidden price is in no price range.
+                .where(~hidden_price_condition())
                 .group_by(bucket)
             )
         ).all()

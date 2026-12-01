@@ -59,6 +59,18 @@
         data-testid="products-sort"
         @update:model-value="onSortChange"
       />
+      <q-select
+        v-model="saleModeFilter"
+        :options="saleModeOptions"
+        :label="$t('products.f_sale_mode')"
+        outlined
+        dense
+        emit-value
+        map-options
+        style="min-width: 180px"
+        data-testid="products-sale-mode"
+        @update:model-value="onSaleModeChange"
+      />
     </div>
 
     <div v-if="store.error || notice" class="admin-notices">
@@ -419,6 +431,7 @@ import {
   type PriceHistoryEntry,
   type ProductSort,
   type ProductPublic,
+  type SaleModeFilter,
 } from '@/stores/products';
 import { listPlaces, type Place } from '@/api/logistics';
 import ProductFormDialog from '@/components/ProductFormDialog.vue';
@@ -479,6 +492,18 @@ const sortOptions = computed<{ label: string; value: ProductSort }[]>(() => [
 
 function onSortChange(value: ProductSort) {
   store.applyFilters({ sort: value ?? '' });
+  currentPage.value = 1;
+}
+
+const saleModeFilter = ref<SaleModeFilter>(store.saleModeFilter);
+const saleModeOptions = computed<{ label: string; value: SaleModeFilter }[]>(() => [
+  { label: t('products.fsm_all'), value: 'all' },
+  { label: t('products.fsm_direct'), value: 'direct' },
+  { label: t('products.fsm_quote'), value: 'quote' },
+]);
+
+function onSaleModeChange(value: SaleModeFilter) {
+  store.applyFilters({ saleMode: value ?? 'all' });
   currentPage.value = 1;
 }
 

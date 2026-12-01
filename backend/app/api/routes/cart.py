@@ -153,7 +153,11 @@ from app.features.product.services.pricing import (
     resolve_tax_rate,
 )
 from app.features.product.services.publication import publication_blockers
-from app.features.product.services.sale_mode import is_quote_only
+from app.features.product.services.sale_mode import (
+    effective_rules,
+    hides_price,
+    is_quote_only,
+)
 from app.features.shipping.crud import (
     crud_shipping_route,
     crud_shipping_route_tracking,
@@ -3623,10 +3627,15 @@ async def estimate_product_shipping(
         session, product_id=product_id, allow_quote_only=True
     )
     weight = Decimal(str(product.weight)) if product.weight else Decimal("0")
+    # A hidden price (on quote, « Sur devis ») must not be read back from a
+    # value rate or a free-shipping threshold: the estimate then goes on the
+    # weight alone (the quote prices the real delivery).
+    hidden = hides_price((await effective_rules(session, [product]))[product.id])
+    declared_value = Decimal("0") if hidden else product.base_price * quantity
     return await _price_last_legs(
         session,
         products=[product],
-        declared_value=product.base_price * quantity,
+        declared_value=declared_value,
         total_weight_kg=(weight * quantity) if weight > 0 else Decimal("0"),
         currency=settings.REFERENCE_CURRENCY,
         destination_chain=await _destination_chain_for_place(session, place_id),
