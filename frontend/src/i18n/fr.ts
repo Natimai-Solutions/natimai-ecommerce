@@ -437,6 +437,7 @@ const fr = {
     brand_title: 'Configurations prêtes à l’emploi',
     n_parts: 'Aucun élément | 1 élément | {n} éléments',
     part_of: 'Fait partie de :',
+    part_of_version: '{name} (version {version})',
     add_to_cart: 'Ajouter la configuration au panier',
     discount: '−{pct} % sur l’ensemble, acheté complet',
     discount_short: '−{pct} % acheté complet',

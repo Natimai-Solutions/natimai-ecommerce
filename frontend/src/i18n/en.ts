@@ -433,6 +433,7 @@ const en: MessageSchema = {
     brand_title: 'Ready-to-use configurations',
     n_parts: 'No item | 1 item | {n} items',
     part_of: 'Part of:',
+    part_of_version: '{name} ({version} version)',
     add_to_cart: 'Add the configuration to the cart',
     discount: '−{pct} % on the whole, bought complete',
     discount_short: '−{pct} % bought complete',

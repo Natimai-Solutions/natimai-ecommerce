@@ -186,7 +186,9 @@
               <q-card-section class="q-gutter-sm">
                 <div class="row items-center no-wrap q-gutter-sm">
                   <div class="col">
-                    <div class="text-weight-medium">{{ item.product_name }}</div>
+                    <div class="text-weight-medium" data-testid="pack-item-name">
+                      {{ productLabel(item) }}
+                    </div>
                     <div class="text-caption text-subtle">
                       <span v-if="item.supplier_sku" class="font-mono">{{ item.supplier_sku }}</span>
                       <span v-if="item.issue" class="text-warning" data-testid="pack-item-issue">
@@ -330,8 +332,14 @@ import RichTextEditor from '@/components/RichTextEditor.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { extractApiError } from '@/api/errors';
 import { listBrands } from '@/api/brands';
-import { searchProducts, type ProductChoice } from '@/api/discounts';
-import { deletePack, listPacks, savePack, type AdminPack } from '@/api/packs';
+import {
+  deletePack,
+  listPacks,
+  savePack,
+  searchPackProducts,
+  type AdminPack,
+  type PackProductChoice,
+} from '@/api/packs';
 import type { MediaAsset } from '@/api/media';
 import { useShopConfigStore } from '@/stores/shopConfig';
 
@@ -358,6 +366,9 @@ interface ItemForm {
   product_id: string;
   product_name: string;
   supplier_sku: string | null;
+  /** A variant: its parent's name and option values. */
+  parent_name: string | null;
+  variant_options: Record<string, string> | null;
   visible: boolean;
   /** What keeps it from being bought directly, as the server last saw it. */
   issue: AdminPack['items'][number]['issue'];
@@ -454,6 +465,8 @@ function openEdit(pack: AdminPack | null) {
     product_id: item.product_id,
     product_name: item.product_name,
     supplier_sku: item.supplier_sku ?? null,
+    parent_name: item.parent_name ?? null,
+    variant_options: item.variant_options ?? null,
     visible: item.visible,
     issue: item.issue ?? null,
     quantity: item.quantity,
@@ -487,7 +500,24 @@ function move(index: number, step: number) {
   if (moved) form.items.splice(target, 0, moved);
 }
 
-type Choice = { value: string; label: string; product: ProductChoice };
+/** « Parent — 8 Go / Noir (déclinaison) » for a variant, its name otherwise. */
+function productLabel(product: {
+  product_name: string;
+  parent_name: string | null;
+  variant_options: Record<string, string> | null;
+}): string {
+  if (!product.parent_name) return product.product_name;
+  const values = Object.values(product.variant_options ?? {})
+    .map((value) => String(value).trim())
+    .filter(Boolean)
+    .join(' / ');
+  return t('packs.variant_label', {
+    parent: product.parent_name,
+    options: values || product.product_name,
+  });
+}
+
+type Choice = { value: string; label: string; product: PackProductChoice };
 const productChoices = ref<Choice[]>([]);
 function filterProducts(term: string, update: (fn: () => void) => void) {
   const query = term.trim();
@@ -495,16 +525,23 @@ function filterProducts(term: string, update: (fn: () => void) => void) {
     update(() => (productChoices.value = []));
     return;
   }
-  void searchProducts(query)
+  void searchPackProducts(query)
     .then((found) =>
       update(() => {
         productChoices.value = found
           .filter((p) => !form.items.some((item) => item.product_id === p.id))
-          .map((p) => ({
-            value: p.id,
-            label: p.supplier_sku ? `${p.name} · ${p.supplier_sku}` : p.name,
-            product: p,
-          }));
+          .map((p) => {
+            const name = productLabel({
+              product_name: p.name,
+              parent_name: p.parent_name ?? null,
+              variant_options: p.variant_options ?? null,
+            });
+            return {
+              value: p.id,
+              label: p.supplier_sku ? `${name} · ${p.supplier_sku}` : name,
+              product: p,
+            };
+          });
       }),
     )
     .catch(() => update(() => (productChoices.value = [])));
@@ -515,7 +552,9 @@ function addItem(choice: Choice | null) {
   form.items.push({
     product_id: choice.product.id,
     product_name: choice.product.name,
-    supplier_sku: choice.product.supplier_sku,
+    supplier_sku: choice.product.supplier_sku ?? null,
+    parent_name: choice.product.parent_name ?? null,
+    variant_options: choice.product.variant_options ?? null,
     visible: true,
     issue: null,
     quantity: 1,

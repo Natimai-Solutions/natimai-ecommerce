@@ -364,7 +364,9 @@
             <template v-for="(item, index) in partOf" :key="item.id"
               ><span v-if="index">, </span
               ><router-link :to="{ name: 'pack', params: { slug: item.slug } }">{{
-                item.name
+                item.variant_label
+                  ? $t('pack.part_of_version', { name: item.name, version: item.variant_label })
+                  : item.name
               }}</router-link></template
             >
           </p>
@@ -663,7 +665,11 @@ import { categoryLineage } from '@/utils/categories';
 import { useShopModulesStore } from '@/stores/shopModules';
 import { useProductDetailStore } from '@/stores/productDetail';
 import { storeToRefs } from 'pinia';
-import { getProductRouteByIdAndName, slugifyProductName } from '@/utils/productRoute';
+import {
+  getProductRouteByIdAndName,
+  slugifyProductName,
+  VARIANT_QUERY,
+} from '@/utils/productRoute';
 
 type ProductPublic = components['schemas']['ProductPublic'];
 type Spec = { name: string; value: string; unit: string };
@@ -1227,6 +1233,15 @@ useMeta(() => {
   };
 });
 
+/** A link that names a variant (a configuration's component, `?variante=`):
+ * select its option values. */
+function preselectVariant() {
+  const wanted = route.query[VARIANT_QUERY];
+  if (typeof wanted !== 'string') return;
+  const variant = variants.value?.variants.find((v) => v.id === wanted);
+  if (variant?.variant_options) selectedOptions.value = { ...variant.variant_options };
+}
+
 async function loadProduct() {
   selectedImage.value = null;
   cartError.value = null;
@@ -1257,6 +1272,7 @@ async function loadProduct() {
   if (variants.value?.variants.length === 1 && !data.variants_optional) {
     selectedOptions.value = { ...(variants.value.variants[0]?.variant_options ?? {}) };
   }
+  preselectVariant();
 
   // Shipping modes and sibling offers are interactive/client-only — skip on SSR
   if (typeof window !== 'undefined') {
@@ -1410,6 +1426,14 @@ onMounted(async () => {
   }
   void refreshWishlistState();
 });
+
+// Same product, another variant named in the link.
+watch(
+  () => route.query[VARIANT_QUERY],
+  (current, previous) => {
+    if (current !== previous && product.value?.id === route.params.id) preselectVariant();
+  },
+);
 
 watch(
   () => route.params.id,

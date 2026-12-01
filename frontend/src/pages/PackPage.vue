@@ -127,7 +127,7 @@
               :alt="line.product.name"
             />
             <div class="part__body">
-              <router-link :to="getProductRoute(line.product)" class="part__name">{{
+              <router-link :to="lineRoute(line)" class="part__name">{{
                 line.product.name
               }}</router-link>
               <span v-if="line.note" class="part__note">{{ line.note }}</span>
@@ -195,7 +195,11 @@ import { useCurrencyStore } from '@/stores/currency';
 import { useUiStore } from '@/stores/ui';
 import { usePackPageStore } from '@/stores/packPage';
 import { useShopModulesStore } from '@/stores/shopModules';
-import { getProductRoute } from '@/utils/productRoute';
+import {
+  getProductRoute,
+  getProductRouteByIdAndName,
+  VARIANT_QUERY,
+} from '@/utils/productRoute';
 import { absoluteUrl, breadcrumbList, jsonLd, NOINDEX } from '@/utils/seo';
 
 type PackLine = PackPage['lines'][number];
@@ -218,6 +222,15 @@ const chosen = ref<string[]>([]);
 
 const pack = computed(() => store.pack);
 const slug = computed(() => (typeof route.params.slug === 'string' ? route.params.slug : ''));
+
+/** A variant is sold on its parent's page: the link preselects it. */
+function lineRoute(line: PackLine) {
+  if (!line.parent_id) return getProductRoute(line.product);
+  return {
+    ...getProductRouteByIdAndName(line.parent_id, line.parent_name ?? line.product.name),
+    query: { [VARIANT_QUERY]: line.product.id },
+  };
+}
 
 function price(line: PackLine): number {
   return parseFloat(line.product.base_price) * line.quantity;

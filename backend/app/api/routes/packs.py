@@ -15,7 +15,8 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, exists, not_
+from sqlalchemy import and_, exists, not_, or_
+from sqlalchemy.orm import aliased
 from sqlmodel import col, func, select
 
 from app.api.deps import CurrentSuperUser, CurrentUserOptional, SessionDep
@@ -37,13 +38,18 @@ from app.core.rate_limit import rate_limited
 from app.features.cart.models.cart import CheckoutPackDiscount
 from app.features.media.models import MediaAsset
 from app.features.media.service import public_base_url
-from app.features.product.crud.product import crud_product
 from app.features.product.models.brand import Brand
 from app.features.product.models.pack import Pack, PackItem
 from app.features.product.models.product import Product, ProductPublic
 from app.features.product.services import brands as brand_service
 from app.features.product.services.pack_discounts import cart_pack_discounts
-from app.features.product.services.packs import needs_variant, pack_items, pack_state
+from app.features.product.services.packs import (
+    component_shown_condition,
+    needs_variant,
+    pack_items,
+    pack_state,
+    variant_label,
+)
 from app.features.product.services.publication import price_blockers
 from app.features.product.services.sale_mode import effective_rules, is_quote
 
@@ -73,6 +79,10 @@ class PackSummaryPublic(BaseModel):
     #: Days to the customer: the longest of the required components, as
     #: their product pages count it (None: unknown).
     lead_days: int | None = None
+    #: Listed by ``product_id`` through one of its variants: the variant
+    #: (the product page preselects it) and its option values (« 8 Go »).
+    variant_id: uuid.UUID | None = None
+    variant_label: str | None = None
 
 
 class PackLinePublic(BaseModel):
@@ -83,6 +93,10 @@ class PackLinePublic(BaseModel):
     #: Can go in a cart from this page; otherwise (sold on quote, price
     #: hidden, a variant to choose) it goes through a quote request.
     buyable: bool = True
+    #: A variant component: its parent, whose product page sells it (the
+    #: link preselects the variant), and the parent's name.
+    parent_id: uuid.UUID | None = None
+    parent_name: str | None = None
 
 
 class PackPagePublic(PackSummaryPublic):
@@ -132,6 +146,10 @@ class AdminPackItem(BaseModel):
     product_id: uuid.UUID
     product_name: str
     supplier_sku: str | None = None
+    #: A variant: its parent's name and its option values (the screen shows
+    #: « Parent — 8 Go (déclinaison) »).
+    parent_name: str | None = None
+    variant_options: dict[str, str] | None = None
     #: The storefront shows it (otherwise the configuration is unavailable).
     visible: bool
     #: What keeps it from being bought directly (None: nothing).
@@ -162,6 +180,18 @@ class AdminPack(BaseModel):
     #: Required components with an ``issue`` (hidden ones included): the
     #: configuration cannot be bought directly while there is one.
     blocked_count: int = 0
+
+
+class PackProductChoice(BaseModel):
+    """A product the admin can add to a configuration, variants included."""
+
+    id: uuid.UUID
+    name: str
+    supplier_sku: str | None = None
+    is_active: bool
+    parent_id: uuid.UUID | None = None
+    parent_name: str | None = None
+    variant_options: dict[str, str] | None = None
 
 
 class PackItemWrite(BaseModel):
@@ -238,11 +268,22 @@ async def list_packs(
     query = select(Pack).where(col(Pack.is_published).is_(True))
     if brand_id is not None:
         query = query.where(col(Pack.brand_id) == brand_id)
+    matched: set[uuid.UUID] = set()
     if product_id is not None:
+        # The product itself, or one of its variants (« version 8 Go »).
+        matched = {product_id} | set(
+            (
+                await session.exec(
+                    select(Product.id).where(
+                        col(Product.parent_product_id) == product_id
+                    )
+                )
+            ).all()
+        )
         query = query.where(
             col(Pack.id).in_(
                 select(col(PackItem.pack_id)).where(
-                    col(PackItem.product_id) == product_id
+                    col(PackItem.product_id).in_(matched)
                 )
             )
         )
@@ -257,8 +298,24 @@ async def list_packs(
     out: list[PackSummaryPublic] = []
     for pack in packs:
         summary, state = await _summary(session, pack, current_user, base_url)
-        if state.lines:
-            out.append(summary)
+        if not state.lines:
+            continue
+        if product_id is not None:
+            # Only through a component the storefront shows: the product
+            # itself first, else its first variant shown.
+            shown = [
+                line.product
+                for line in state.lines
+                if line.product is not None and line.item.product_id in matched
+            ]
+            if not shown:
+                continue
+            if not any(p.id == product_id for p in shown):
+                summary.variant_id = shown[0].id
+                summary.variant_label = (
+                    variant_label(shown[0].variant_options) or shown[0].name
+                )
+        out.append(summary)
     return out
 
 
@@ -294,6 +351,8 @@ async def get_pack_page(
                 is_optional=line.item.is_optional,
                 note=notes.get("note") or line.item.note,
                 buyable=line.buyable,
+                parent_id=line.parent_id,
+                parent_name=line.parent_name,
             )
         )
     return PackPagePublic(
@@ -366,7 +425,7 @@ async def pack_sitemap(session: SessionDep) -> list[PackSitemapEntry]:
     required = and_(
         col(PackItem.pack_id) == col(Pack.id), col(PackItem.is_optional).is_(False)
     )
-    shown = select(col(Product.id)).where(*crud_product.storefront_conditions())
+    shown = select(col(Product.id)).where(component_shown_condition())
     packs = (
         await session.exec(
             select(Pack)
@@ -408,11 +467,12 @@ async def _admin_view(session: SessionDep, pack: Pack, base_url: str) -> AdminPa
             (
                 await session.exec(
                     select(Product.id).where(
-                        col(Product.id).in_(ids), *crud_product.storefront_conditions()
+                        col(Product.id).in_(ids), component_shown_condition()
                     )
                 )
             ).all()
         )
+    parent_names = await _parent_names(session, list(products.values()))
     brand = await session.get(Brand, pack.brand_id) if pack.brand_id else None
     issues = await _issues(session, list(products.values()), visible)
     rows = [
@@ -420,6 +480,10 @@ async def _admin_view(session: SessionDep, pack: Pack, base_url: str) -> AdminPa
             product_id=item.product_id,
             product_name=products[item.product_id].name,
             supplier_sku=products[item.product_id].supplier_sku,
+            parent_name=parent_names.get(item.product_id),
+            variant_options=products[item.product_id].variant_options
+            if products[item.product_id].parent_product_id is not None
+            else None,
             visible=item.product_id in visible,
             issue=issues.get(item.product_id),
             quantity=item.quantity,
@@ -450,6 +514,27 @@ async def _admin_view(session: SessionDep, pack: Pack, base_url: str) -> AdminPa
     )
 
 
+async def _parent_names(
+    session: SessionDep, products: list[Product]
+) -> dict[uuid.UUID, str]:
+    """``variant id → its parent's name`` (source language)."""
+    parent_ids = {p.parent_product_id for p in products if p.parent_product_id}
+    if not parent_ids:
+        return {}
+    names = dict(
+        (
+            await session.exec(
+                select(Product.id, Product.name).where(col(Product.id).in_(parent_ids))
+            )
+        ).all()
+    )
+    return {
+        p.id: names[p.parent_product_id]
+        for p in products
+        if p.parent_product_id is not None and p.parent_product_id in names
+    }
+
+
 async def _issues(
     session: SessionDep, products: list[Product], visible: set[uuid.UUID]
 ) -> dict[uuid.UUID, PackItemIssue]:
@@ -467,6 +552,58 @@ async def _issues(
         elif await price_blockers(session, product):
             out[product.id] = "no_price"
     return out
+
+
+@admin_router.get(
+    "/products",
+    response_model=list[PackProductChoice],
+    summary="Products to add to a configuration",
+)
+async def admin_pack_products(
+    session: SessionDep,
+    _admin: CurrentSuperUser,
+    search: Annotated[str, Query(min_length=2, max_length=100)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> list[PackProductChoice]:
+    """Products and variants matching ``search`` (name, reference, or a
+    variant's parent's name), parents before their variants."""
+    parent = aliased(Product, name="pack_choice_parent")
+    pattern = f"%{search.strip()}%"
+    rows = (
+        await session.exec(
+            select(Product, parent.name)
+            .outerjoin(parent, col(parent.id) == col(Product.parent_product_id))
+            .where(
+                or_(
+                    col(Product.name).ilike(pattern),
+                    col(Product.supplier_sku).ilike(pattern),
+                    col(Product.vendor_part_number).ilike(pattern),
+                    col(parent.name).ilike(pattern),
+                ),
+                col(Product.gift_card_amount).is_(None),
+            )
+            .order_by(
+                func.lower(func.coalesce(col(parent.name), col(Product.name))),
+                col(Product.parent_product_id).is_not(None),
+                func.lower(col(Product.name)),
+            )
+            .limit(limit)
+        )
+    ).all()
+    return [
+        PackProductChoice(
+            id=product.id,
+            name=product.name,
+            supplier_sku=product.supplier_sku,
+            is_active=bool(product.is_active and product.is_admin_active),
+            parent_id=product.parent_product_id,
+            parent_name=parent_name if product.parent_product_id else None,
+            variant_options=product.variant_options
+            if product.parent_product_id
+            else None,
+        )
+        for product, parent_name in rows
+    ]
 
 
 @admin_router.get("", response_model=list[AdminPack], summary="Configurations")
@@ -557,31 +694,16 @@ async def _check(
                         "field": "items",
                     },
                 )
-            if product.parent_product_id is not None:
-                # The storefront never shows a variant on its own (it is
-                # reached through its parent): the line would stay hidden.
-                raise AppError(
-                    code="pack.item_is_variant",
-                    status_code=422,
-                    message=(
-                        "{name} is a variant: a configuration cannot show it, "
-                        "add another product."
-                    ),
-                    details={
-                        "name": product.name,
-                        "product_id": str(product.id),
-                        "field": "items",
-                    },
-                )
             if not item.is_optional and needs_variant(product):
-                # The cart refuses a parent whose variant must be chosen, and
-                # a variant cannot stand in for it (see above).
+                # The cart refuses a parent whose variant must be chosen: the
+                # variant itself is the component to add (decision of
+                # 01/12/2026).
                 raise AppError(
                     code="pack.item_has_variants",
                     status_code=422,
                     message=(
-                        "{name} has variants: it cannot be a required item, and "
-                        "a configuration cannot show one of its variants."
+                        "{name} has variants: it cannot be a required item, "
+                        "add the variant to sell instead."
                     ),
                     details={
                         "name": product.name,

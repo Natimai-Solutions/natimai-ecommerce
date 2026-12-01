@@ -1,9 +1,9 @@
 """Integration tests (real DB): what a configuration's components allow —
 verification of 01/12/2026 of the brand and quote chantier.
 
-* a gift card is refused as a component, a parent whose variant must be
-  chosen as a required one (the cart refuses it), and a variant (the
-  storefront never shows one alone); a parent already saved makes the
+* a gift card is refused as a component, and a parent whose variant must be
+  chosen as a required one (the cart refuses it: the variant itself is
+  added, see ``test_pack_variants.py``); a parent already saved makes the
   configuration unavailable;
 * each line says whether it can go in the cart from the page (an option on
   quote or with its price hidden goes through a quote);
@@ -104,33 +104,6 @@ async def test_a_gift_card_or_a_required_parent_with_variants_is_refused(
     assert by_id[seed.nas].buyable is True
     assert by_id[parent_id].buyable is False
     assert page.available is True
-
-
-async def test_a_variant_is_refused_as_a_component(db_session: AsyncSession) -> None:
-    """The storefront never shows a variant on its own: as a component it
-    would stay hidden and the configuration unavailable."""
-    seed = await _seed(db_session)
-    parent = _product("Switch 16 ports", "20000", has_variants=True)
-    db_session.add(parent)
-    await db_session.flush()
-    variant = _product("Switch 16 ports — PoE", "24000", parent_product_id=parent.id)
-    db_session.add(variant)
-    await db_session.flush()
-    variant_id = variant.id
-    await db_session.commit()
-
-    for optional in (False, True):
-        with pytest.raises(AppError) as refused:
-            await _create(
-                db_session,
-                seed,
-                items=[
-                    PackItemWrite(product_id=seed.nas),
-                    PackItemWrite(product_id=variant_id, is_optional=optional),
-                ],
-            )
-        assert refused.value.code == "pack.item_is_variant"
-        assert refused.value.details["name"] == "Switch 16 ports — PoE"
 
 
 async def test_a_required_parent_with_variants_saved_before_is_not_orderable(

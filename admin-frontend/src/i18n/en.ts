@@ -1272,15 +1272,16 @@ const en: MessageSchema = {
     brand: 'Brand',
     brand_hint: 'The configuration also shows on this brand’s page.',
     items: 'Items',
-    items_hint: 'The « from » price adds up the required items; an option is offered as a tick box.',
+    items_hint: 'The « from » price adds up the required items; an option is offered as a tick box. A variant is added like any item (« Parent — 8 GB (variant) »).',
     blocked_items:
       '{n} required item(s) on quote, without a price or with variants prevent buying it directly: see the details in the configuration.',
     issue: {
       hidden: 'no longer shown on the storefront: the configuration is unavailable',
       on_quote: 'sold on quote: the whole configuration goes on quote',
       no_price: 'price cannot be computed: the configuration has no price',
-      variants: 'has variants: cannot be required, and a variant is not shown in a configuration',
+      variants: 'has variants: cannot be required, add the variant to sell instead',
     },
+    variant_label: '{parent} — {options} (variant)',
     quantity: 'Qty',
     optional: 'Option',
     remove_item: 'Remove the item',

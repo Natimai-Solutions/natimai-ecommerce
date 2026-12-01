@@ -14,7 +14,13 @@ Rules:
   one whose price is hidden hides the configuration's price too;
 * a parent whose variants must be chosen cannot go in a cart as it is (the
   cart refuses it): as a required component it makes the configuration
-  unavailable, as an option it cannot be bought directly;
+  unavailable, as an option it cannot be bought directly — the variant
+  itself is the component to add;
+* a variant is a component like any other (decision of 01/12/2026): it is
+  shown when its parent is shown by the storefront and the variant itself is
+  active and publishable (:func:`component_shown_condition`); it keeps its
+  own name, price (supplement included) and stock, its parent's image when it
+  has none, and the sale rule it inherits from its parent;
 * the delay is the longest of the required components', counted as the
   product page counts it (``lead_times.delivery_days``).
 """
@@ -26,14 +32,53 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy import and_, or_
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.content_i18n import translated_values
+from app.core.i18n import request_locale
 from app.features.inventory.services.availability import publish_with_availability
 from app.features.product.crud.product import crud_product
 from app.features.product.models.pack import Pack, PackItem
 from app.features.product.models.product import BACKORDER_MODES, Product, ProductPublic
 from app.features.product.services.lead_times import delivery_days
+from app.features.product.services.publication import (
+    content_ready_condition,
+    publication_conditions,
+)
+
+
+def component_shown_condition() -> Any:
+    """SQL: a configuration shows this component — a product the storefront
+    shows, or a variant whose parent the storefront shows and which is itself
+    active, admin-active and publishable (the same publication rules: content,
+    draft, a computable price unless sold on quote, its parent's quote mode
+    included)."""
+    # Not correlated with the outer ``products``: the parent is another row.
+    shown_parents = (
+        select(col(Product.id))
+        .where(*crud_product.storefront_conditions())
+        .correlate(None)
+    )
+    return or_(
+        and_(*crud_product.storefront_conditions()),
+        and_(
+            col(Product.parent_product_id).is_not(None),
+            col(Product.is_active).is_(True),
+            col(Product.is_admin_active).is_(True),
+            content_ready_condition(),
+            *publication_conditions(),
+            col(Product.parent_product_id).in_(shown_parents),
+        ),
+    )
+
+
+def variant_label(options: dict[str, str] | None) -> str:
+    """« 8 Go / Noir »: the option values that name a variant."""
+    return " / ".join(
+        str(value).strip() for value in (options or {}).values() if str(value).strip()
+    )
 
 
 async def published_pack_name(session: AsyncSession, pack_id: uuid.UUID) -> str | None:
@@ -89,6 +134,10 @@ class PackLine:
     item: PackItem
     #: None: the catalogue does not show it (anymore).
     product: ProductPublic | None
+    #: A variant's parent (the product page that sells it), its name in the
+    #: request's language.
+    parent_id: uuid.UUID | None = None
+    parent_name: str | None = None
 
     @property
     def buyable(self) -> bool:
@@ -121,7 +170,7 @@ async def pack_state(session: AsyncSession, pack: Pack, *, customer: Any) -> Pac
             await session.exec(
                 select(Product).where(
                     col(Product.id).in_([i.product_id for i in items]),
-                    *crud_product.storefront_conditions(),
+                    component_shown_condition(),
                 )
             )
         ).all()
@@ -131,7 +180,28 @@ async def pack_state(session: AsyncSession, pack: Pack, *, customer: Any) -> Pac
         p.id: p
         for p in await publish_with_availability(session, products, customer=customer)
     }
-    state = PackState(lines=[PackLine(i, shown.get(i.product_id)) for i in items])
+    parents = await _parents(session, list(shown.values()))
+    state = PackState()
+    for item in items:
+        public = shown.get(item.product_id)
+        parent = (
+            parents.get(public.parent_product_id)
+            if public is not None and public.parent_product_id is not None
+            else None
+        )
+        if public is not None and parent is not None:
+            if not public.image_url and not public.supplier_image_url:
+                # A variant without a picture of its own shows its parent's.
+                public.image_url = parent.image_url
+                public.supplier_image_url = parent.supplier_image_url
+        state.lines.append(
+            PackLine(
+                item,
+                public,
+                parent_id=parent.id if parent is not None else None,
+                parent_name=_name(parent) if parent is not None else None,
+            )
+        )
     required = [line for line in state.lines if not line.item.is_optional]
     state.complete = bool(required) and all(line.product for line in required)
     state.on_quote = any(
@@ -163,13 +233,31 @@ async def pack_state(session: AsyncSession, pack: Pack, *, customer: Any) -> Pac
     return state
 
 
+async def _parents(
+    session: AsyncSession, publics: list[ProductPublic]
+) -> dict[uuid.UUID, Product]:
+    ids = {p.parent_product_id for p in publics if p.parent_product_id is not None}
+    if not ids:
+        return {}
+    rows = await session.exec(select(Product).where(col(Product.id).in_(ids)))
+    return {row.id: row for row in rows.all()}
+
+
+def _name(product: Product) -> str:
+    """The product's name in the request's language."""
+    names = translated_values(product.translations, ("name",), request_locale())
+    return str(names.get("name") or product.name)
+
+
 __all__ = [
     "PackLine",
     "PackState",
     "buyable",
+    "component_shown_condition",
     "needs_variant",
     "orderable",
     "pack_items",
     "pack_state",
     "published_pack_name",
+    "variant_label",
 ]

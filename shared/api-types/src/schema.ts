@@ -5135,6 +5135,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/packs/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Products to add to a configuration
+         * @description Products and variants matching ``search`` (name, reference, or a
+         *     variant's parent's name), parents before their variants.
+         */
+        get: operations["admin-pack-admin_pack_products"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/packs": {
         parameters: {
             query?: never;
@@ -10544,6 +10565,12 @@ export interface components {
             product_name: string;
             /** Supplier Sku */
             supplier_sku?: string | null;
+            /** Parent Name */
+            parent_name?: string | null;
+            /** Variant Options */
+            variant_options?: {
+                [key: string]: string;
+            } | null;
             /** Visible */
             visible: boolean;
             /** Issue */
@@ -17848,6 +17875,10 @@ export interface components {
              * @default true
              */
             buyable: boolean;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Parent Name */
+            parent_name?: string | null;
         };
         /** PackPagePublic */
         PackPagePublic: {
@@ -17887,6 +17918,10 @@ export interface components {
             discount_pct: string;
             /** Lead Days */
             lead_days?: number | null;
+            /** Variant Id */
+            variant_id?: string | null;
+            /** Variant Label */
+            variant_label?: string | null;
             /** Description */
             description?: string | null;
             /** Brand Name */
@@ -17903,6 +17938,31 @@ export interface components {
              * @default []
              */
             lines: components["schemas"]["PackLinePublic"][];
+        };
+        /**
+         * PackProductChoice
+         * @description A product the admin can add to a configuration, variants included.
+         */
+        PackProductChoice: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Supplier Sku */
+            supplier_sku?: string | null;
+            /** Is Active */
+            is_active: boolean;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Parent Name */
+            parent_name?: string | null;
+            /** Variant Options */
+            variant_options?: {
+                [key: string]: string;
+            } | null;
         };
         /** PackSitemapEntry */
         PackSitemapEntry: {
@@ -17952,6 +18012,10 @@ export interface components {
             discount_pct: string;
             /** Lead Days */
             lead_days?: number | null;
+            /** Variant Id */
+            variant_id?: string | null;
+            /** Variant Label */
+            variant_label?: string | null;
         };
         /** PackWrite */
         PackWrite: {
@@ -35167,6 +35231,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PackSitemapEntry"][];
+                };
+            };
+        };
+    };
+    "admin-pack-admin_pack_products": {
+        parameters: {
+            query: {
+                search: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackProductChoice"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

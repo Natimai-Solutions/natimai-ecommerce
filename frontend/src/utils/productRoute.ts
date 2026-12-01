@@ -12,6 +12,10 @@ export function slugifyProductName(name: string): string {
     .slice(0, 90);
 }
 
+/** Query parameter of a product page that preselects one of its variants
+ * (`/produit/<parent>/<slug>?variante=<variant id>`). */
+export const VARIANT_QUERY = 'variante';
+
 export function getProductRouteByIdAndName(id: string, name: string) {
   const slug = slugifyProductName(name);
   if (!slug) return { name: 'product-detail', params: { id } };
