@@ -342,6 +342,7 @@ import {
 } from '@/api/packs';
 import type { MediaAsset } from '@/api/media';
 import { useShopConfigStore } from '@/stores/shopConfig';
+import { packProductLabel, type PackProductNaming } from '@/utils/packs';
 
 const { t } = useI18n();
 const shop = useShopConfigStore();
@@ -501,20 +502,8 @@ function move(index: number, step: number) {
 }
 
 /** « Parent — 8 Go / Noir (déclinaison) » for a variant, its name otherwise. */
-function productLabel(product: {
-  product_name: string;
-  parent_name: string | null;
-  variant_options: Record<string, string> | null;
-}): string {
-  if (!product.parent_name) return product.product_name;
-  const values = Object.values(product.variant_options ?? {})
-    .map((value) => String(value).trim())
-    .filter(Boolean)
-    .join(' / ');
-  return t('packs.variant_label', {
-    parent: product.parent_name,
-    options: values || product.product_name,
-  });
+function productLabel(product: PackProductNaming): string {
+  return packProductLabel(product, (values) => t('packs.variant_label', values));
 }
 
 type Choice = { value: string; label: string; product: PackProductChoice };

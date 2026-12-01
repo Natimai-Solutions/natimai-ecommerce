@@ -666,9 +666,10 @@ import { useShopModulesStore } from '@/stores/shopModules';
 import { useProductDetailStore } from '@/stores/productDetail';
 import { storeToRefs } from 'pinia';
 import {
+  canonicalProductRoute,
   getProductRouteByIdAndName,
-  slugifyProductName,
   VARIANT_QUERY,
+  variantOptionsFromQuery,
 } from '@/utils/productRoute';
 
 type ProductPublic = components['schemas']['ProductPublic'];
@@ -1236,10 +1237,8 @@ useMeta(() => {
 /** A link that names a variant (a configuration's component, `?variante=`):
  * select its option values. */
 function preselectVariant() {
-  const wanted = route.query[VARIANT_QUERY];
-  if (typeof wanted !== 'string') return;
-  const variant = variants.value?.variants.find((v) => v.id === wanted);
-  if (variant?.variant_options) selectedOptions.value = { ...variant.variant_options };
+  const options = variantOptionsFromQuery(route.query, variants.value?.variants ?? []);
+  if (options) selectedOptions.value = options;
 }
 
 async function loadProduct() {
@@ -1281,14 +1280,9 @@ async function loadProduct() {
     void loadKeySpecs(routeId);
   }
 
-  const expectedSlug = slugifyProductName(data.name);
   const currentSlug = typeof route.params.slug === 'string' ? route.params.slug : '';
-  if (expectedSlug && expectedSlug !== currentSlug) {
-    void router.replace({
-      ...getProductRouteByIdAndName(data.id, data.name),
-      query: route.query,
-    });
-  }
+  const canonical = canonicalProductRoute(data.id, data.name, currentSlug, route.query);
+  if (canonical) void router.replace(canonical);
 }
 
 function setQuantity(value: number) {

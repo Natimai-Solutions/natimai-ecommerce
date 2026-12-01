@@ -280,10 +280,15 @@ async def list_packs(
                 )
             ).all()
         )
+        # Through a component the storefront shows, in SQL so that a
+        # configuration holding only a hidden variant takes no LIMIT slot.
+        shown_matched = select(col(Product.id)).where(
+            col(Product.id).in_(matched), component_shown_condition()
+        )
         query = query.where(
             col(Pack.id).in_(
                 select(col(PackItem.pack_id)).where(
-                    col(PackItem.product_id).in_(matched)
+                    col(PackItem.product_id).in_(shown_matched)
                 )
             )
         )

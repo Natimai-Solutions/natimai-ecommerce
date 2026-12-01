@@ -325,3 +325,60 @@ async def test_a_variant_is_discounted_and_ordered_through_the_checkout(
     order = await db_session.get(Order, response.order_id)
     assert order is not None
     assert order.pack_discount_amount == Decimal("31800.00")
+
+
+async def test_configurations_of_a_hidden_variant_take_no_slot_of_the_limit(
+    db_session: AsyncSession,
+) -> None:
+    """« Fait partie de » asks for 4: four leading configurations that only
+    hold a since deactivated variant must not crowd out a later one showing
+    another variant of the same parent."""
+    seed = await _with_variant(db_session)
+    other = _product(
+        "PC bureau — 16 Go",
+        "120000",
+        parent_product_id=seed.parent,
+        variant_options={"Mémoire": "16 Go"},
+        price_extra=Decimal("20000"),
+        is_enriched=False,
+        is_supplier_managed=False,
+    )
+    db_session.add(other)
+    await db_session.flush()
+    other_id = other.id
+    await db_session.commit()
+    await refresh_sale_prices(db_session)
+
+    for position in range(1, 5):
+        await _create(
+            db_session,
+            seed,
+            name=f"Poste 8 Go n°{position}",
+            position=position,
+            items=[PackItemWrite(product_id=seed.variant)],
+        )
+    shown = await _create(
+        db_session,
+        seed,
+        name="Poste 16 Go",
+        position=5,
+        items=[PackItemWrite(product_id=other_id)],
+    )
+
+    variant = await db_session.get(Product, seed.variant)
+    assert variant is not None
+    variant.is_active = False
+    db_session.add(variant)
+    await db_session.commit()
+
+    listed = await pack_routes.list_packs(
+        _Request(),  # type: ignore[arg-type]
+        Response(),
+        db_session,
+        None,
+        product_id=seed.parent,
+        limit=4,
+    )
+    assert [(p.slug, p.variant_id, p.variant_label) for p in listed] == [
+        (shown.slug, other_id, "16 Go")
+    ]
