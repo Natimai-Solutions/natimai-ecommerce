@@ -5,12 +5,19 @@
  */
 
 export const AI_DRAFT_FIELDS = [
+  // product (lot 1)
   'name',
   'description',
   'long_description',
   'features',
   'seo_title',
   'seo_description',
+  // brand sheet (lot 2): description and long_description above, then
+  'quote_title',
+  'quote_text',
+  // « Notre sélection » line (lot 2)
+  'label',
+  'pitch',
 ] as const;
 export type AiDraftField = (typeof AI_DRAFT_FIELDS)[number];
 
@@ -21,7 +28,23 @@ export const AI_LIMITS: Partial<Record<AiDraftField, number>> = {
   seo_title: 70,
   seo_description: 160,
   features: 120,
+  quote_title: 120,
+  quote_text: 300,
+  label: 60,
+  pitch: 240,
 };
+
+/** Fields edited on one line (the others in a text area). */
+const SINGLE_LINE: ReadonlySet<AiDraftField> = new Set([
+  'name',
+  'seo_title',
+  'quote_title',
+  'label',
+]);
+
+export function isSingleLine(field: AiDraftField): boolean {
+  return SINGLE_LINE.has(field);
+}
 export const FEATURES_MIN = 3;
 export const FEATURES_MAX = 6;
 

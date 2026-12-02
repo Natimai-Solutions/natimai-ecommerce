@@ -6,6 +6,7 @@ import {
   canAccept,
   initialReviews,
   isBlocked,
+  isSingleLine,
   overLimit,
   textToFeatures,
 } from './aiDraft';
@@ -73,5 +74,36 @@ describe('AI draft review', () => {
     expect(asText(null)).toBe('');
     expect(asText(['a', ' b '])).toBe('a\nb');
     expect(textToFeatures(' a \n\nb')).toEqual(['a', 'b']);
+  });
+
+  it('reviews a brand draft and a selection hook with their own limits', () => {
+    const brand = initialReviews(
+      {
+        quote_text: 'Texte',
+        description: 'Résumé',
+        quote_title: 'Équiper votre équipe',
+        long_description: '<p>Long</p>',
+      },
+      { description: 'Ancien' },
+    );
+    expect(brand.map((r) => r.field)).toEqual([
+      'description',
+      'long_description',
+      'quote_title',
+      'quote_text',
+    ]);
+    const title = { ...brand[2]!, text: 'x'.repeat(125) };
+    expect(overLimit(title)).toBe(5);
+    expect(isSingleLine('quote_title')).toBe(true);
+    expect(isSingleLine('quote_text')).toBe(false);
+
+    const hook = initialReviews({ pitch: 'p', label: 'TPE, 5 postes' }, null);
+    expect(hook.map((r) => r.field)).toEqual(['label', 'pitch']);
+    expect(overLimit({ ...hook[0]!, text: 'x'.repeat(61) })).toBe(1);
+    expect(overLimit({ ...hook[1]!, text: 'x'.repeat(240) })).toBe(0);
+    expect(acceptPayload([{ ...hook[0]!, choice: 'ignore' }, hook[1]!])).toEqual({
+      label: null,
+      pitch: 'p',
+    });
   });
 });

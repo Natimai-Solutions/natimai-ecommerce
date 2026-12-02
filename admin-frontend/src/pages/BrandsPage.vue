@@ -93,6 +93,14 @@
               class="q-ml-sm"
               :label="$t('brands.hidden')"
             />
+            <StatusTag
+              v-if="aiOn && hasPending(brand.ai_pending)"
+              tone="warn"
+              icon="ph:sparkle"
+              class="q-ml-sm"
+              :label="$t('ai.pending_badge')"
+              data-testid="brand-ai-pending"
+            />
           </q-item-label>
           <q-item-label caption>
             /marque/{{ brand.slug }} ·
@@ -172,6 +180,80 @@
           <AppNotice v-if="dialogError" tone="error" dense class="q-ma-md">{{
             dialogError
           }}</AppNotice>
+          <q-card-section
+            v-if="aiOn && editingId && tab !== 'picks'"
+            class="brands__ai q-gutter-sm"
+            data-testid="brand-ai"
+          >
+            <div class="row items-center q-gutter-sm">
+              <q-btn
+                outline
+                no-caps
+                color="primary"
+                icon="ph:sparkle"
+                :label="$t('brands.ai_propose')"
+                :disable="brandAi.busy.value"
+                data-testid="brand-ai-open"
+                @click="aiPanel = !aiPanel"
+              />
+              <template v-if="brandAi.draft.value">
+                <StatusTag tone="warn" icon="ph:sparkle" :label="$t('ai.pending_badge')" />
+                <q-btn
+                  flat
+                  dense
+                  no-caps
+                  :label="$t('ai.review')"
+                  data-testid="brand-ai-review"
+                  @click="openReview('brand')"
+                />
+              </template>
+            </div>
+            <div v-if="aiPanel" class="q-gutter-sm">
+              <p class="admin-hint q-mb-none">{{ $t('brands.ai_hint') }}</p>
+              <q-input
+                v-model="aiInstructions"
+                :label="$t('ai.instructions')"
+                outlined
+                dense
+                maxlength="1000"
+              />
+              <q-input
+                v-model="aiFacts"
+                type="textarea"
+                autogrow
+                outlined
+                dense
+                counter
+                maxlength="2000"
+                :label="$t('brands.ai_facts')"
+                :hint="$t('brands.ai_facts_hint')"
+                data-testid="brand-ai-facts"
+              />
+              <q-checkbox
+                v-if="brandAi.insufficient.value"
+                v-model="aiForce"
+                :label="$t('brands.ai_force')"
+              />
+              <p v-if="brandAi.estimateText.value" class="admin-hint q-mb-none">
+                {{ brandAi.estimateText.value }}
+              </p>
+              <div class="row items-center q-gutter-sm">
+                <q-btn
+                  unelevated
+                  no-caps
+                  color="primary"
+                  :label="$t('ai.generate')"
+                  :loading="brandAi.busy.value"
+                  data-testid="brand-ai-generate"
+                  @click="generateBrand()"
+                />
+                <span v-if="brandAi.busy.value" class="admin-hint">{{ $t('ai.generating') }}</span>
+              </div>
+            </div>
+            <AppNotice v-if="brandAi.error.value && !reviewOpen" tone="error" dense>
+              {{ brandAi.error.value }}
+            </AppNotice>
+          </q-card-section>
           <q-card-section v-show="tab === 'page'" class="q-gutter-sm">
             <p class="text-subtle q-ma-none">{{ $t('brands.page_hint') }}</p>
             <ImageDropTarget
@@ -251,6 +333,9 @@
           </q-card-section>
           <q-card-section v-show="tab === 'picks'" class="q-gutter-sm" data-testid="brand-picks">
             <p class="text-subtle q-ma-none">{{ $t('brands.picks_hint') }}</p>
+            <AppNotice v-if="hookAi.error.value && !reviewOpen" tone="error" dense>
+              {{ hookAi.error.value }}
+            </AppNotice>
             <q-inner-loading :showing="picksLoading" />
             <div v-if="!picks.length && !picksLoading" class="text-subtle">
               {{ $t('brands.picks_empty') }}
@@ -319,6 +404,38 @@
                     maxlength="240"
                     :label="$t('brands.pick_pitch')"
                   />
+                </div>
+                <div v-if="aiOn" class="row items-center q-gutter-sm">
+                  <q-btn
+                    flat
+                    dense
+                    no-caps
+                    color="primary"
+                    icon="ph:sparkle"
+                    :label="$t('brands.ai_hook')"
+                    :disable="!pick.id || hookAi.busy.value"
+                    :loading="hookAi.busy.value && hookAi.target.value === pick.id"
+                    data-testid="brand-pick-ai"
+                    @click="generateHook(pick)"
+                  >
+                    <q-tooltip v-if="!pick.id">{{ $t('brands.ai_hook_save_first') }}</q-tooltip>
+                  </q-btn>
+                  <template v-if="pick.ai_pending">
+                    <StatusTag tone="warn" icon="ph:sparkle" :label="$t('ai.pending_badge')" />
+                    <q-btn
+                      flat
+                      dense
+                      no-caps
+                      :label="$t('ai.review')"
+                      :disable="hookAi.busy.value"
+                      @click="reviewHook(pick)"
+                    />
+                  </template>
+                  <span
+                    v-if="hookAi.busy.value && hookAi.target.value === pick.id"
+                    class="admin-hint"
+                    >{{ $t('ai.generating') }}</span
+                  >
                 </div>
                 <div v-for="lang in otherLocales" :key="lang" class="row q-col-gutter-sm">
                   <q-input
@@ -456,6 +573,32 @@
       </q-card>
     </q-dialog>
 
+    <q-dialog v-model="reviewOpen">
+      <q-card class="app-dialog app-dialog--wide" data-testid="brand-ai-dialog">
+        <q-card-section class="app-dialog__head row items-center">
+          <h2 class="app-dialog__title col">
+            {{ reviewKind === 'brand' ? $t('ai.compare_title') : $t('brands.ai_hook_title') }}
+          </h2>
+          <q-btn v-close-popup flat round dense icon="ph:x" :aria-label="$t('ai.close')" />
+        </q-card-section>
+        <q-card-section>
+          <AppNotice v-if="reviewAi.error.value" tone="error" dense class="q-mb-sm">
+            {{ reviewAi.error.value }}
+          </AppNotice>
+          <AiDraftCompare
+            v-if="reviewAi.draft.value"
+            :draft="reviewAi.draft.value"
+            :busy="reviewAi.busy.value || reviewAi.accepting.value"
+            :can-force="reviewAi.canForce.value"
+            :field-label="aiFieldLabel"
+            @accept="onAiAccept"
+            @reject="onAiReject"
+            @regenerate="onAiRegenerate"
+          />
+        </q-card-section>
+      </q-card>
+    </q-dialog>
+
     <q-dialog v-model="mergeDialog">
       <q-card class="app-dialog">
         <q-card-section class="app-dialog__head">
@@ -496,9 +639,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useQuasar } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
+import StatusTag from '@app/ui/StatusTag.vue';
+
+import AiDraftCompare from '@/components/AiDraftCompare.vue';
+import { useAiDraft, type AiFields } from '@/composables/useAiDraft';
 
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
@@ -670,6 +818,8 @@ function openEdit(brand: AdminBrand | null) {
     otherLocales.value.map((lang) => [lang, translatedText(brand, lang, 'description')]),
   );
   formLogo.value = brand?.logo?.src ?? null;
+  resetAi();
+  if (brand && aiOn.value) void brandAi.loadOpen(brand.id);
   dialog.value = true;
 }
 
@@ -704,6 +854,11 @@ function clearHero() {
 
 // --- « Notre sélection » (lot A): recommended models, saved with the sheet ---
 interface PickForm {
+  /** The saved line (null until the selection is saved): an AI hook is
+   *  asked for a saved line only. */
+  id: string | null;
+  /** An AI hook waits for review. */
+  ai_pending: boolean;
   product_id: string;
   product_name: string;
   supplier_sku: string | null;
@@ -752,6 +907,8 @@ async function loadPicks(brand: AdminBrand | null) {
     const rows = await getBrandHighlights(brand.id);
     if (call !== picksCall) return;
     picks.value = rows.map((row) => ({
+      id: row.id,
+      ai_pending: hasPending(row.ai_pending),
       product_id: row.product_id,
       product_name: row.product_name,
       supplier_sku: row.supplier_sku ?? null,
@@ -814,6 +971,8 @@ function filterPicks(term: string, update: (fn: () => void) => void) {
 function addPick(choice: PickChoice | null) {
   if (!choice) return;
   picks.value.push({
+    id: null,
+    ai_pending: false,
     product_id: choice.product.product_id,
     product_name: choice.product.product_name,
     supplier_sku: choice.product.supplier_sku ?? null,
@@ -960,6 +1119,148 @@ async function linkNow() {
   }
 }
 
+// --- AI writing (module « ai_writing », lot 2): drafts a human reviews ---
+const $q = useQuasar();
+const aiOn = computed(() => shop.moduleOn('ai_writing'));
+const brandAi = useAiDraft('brand_sheet');
+const hookAi = useAiDraft('brand_highlight');
+const aiPanel = ref(false);
+const aiInstructions = ref('');
+/** Facts only a person knows (warranty, local after-sales…): the only
+ *  source the AI may use for them. */
+const aiFacts = ref('');
+const aiForce = ref(false);
+const reviewOpen = ref(false);
+const reviewKind = ref<'brand' | 'hook'>('brand');
+const reviewAi = computed(() => (reviewKind.value === 'brand' ? brandAi : hookAi));
+
+function hasPending(flags: Record<string, boolean> | null | undefined): boolean {
+  return Object.values(flags ?? {}).some(Boolean);
+}
+
+const AI_FIELD_LABELS: Record<string, string> = {
+  description: 'brands.description',
+  long_description: 'brands.long_description',
+  quote_title: 'brands.quote_title',
+  quote_text: 'brands.quote_text',
+  label: 'brands.pick_label',
+  pitch: 'brands.pick_pitch',
+};
+
+function aiFieldLabel(field: string): string {
+  const key = AI_FIELD_LABELS[field];
+  return key ? t(key) : field;
+}
+
+function resetAi() {
+  brandAi.reset();
+  hookAi.reset();
+  aiPanel.value = false;
+  aiInstructions.value = '';
+  aiFacts.value = '';
+  aiForce.value = false;
+  reviewOpen.value = false;
+}
+
+watch(aiPanel, (open) => {
+  if (open) void brandAi.loadEstimate();
+});
+watch(dialog, (open) => {
+  if (!open) resetAi();
+});
+
+function openReview(kind: 'brand' | 'hook') {
+  reviewKind.value = kind;
+  reviewOpen.value = true;
+}
+
+async function generateBrand(instructions?: string) {
+  const brandId = editingId.value;
+  if (!brandId) return;
+  const draft = await brandAi.generate(brandId, {
+    instructions: instructions ?? aiInstructions.value,
+    humanFacts: aiFacts.value,
+    force: aiForce.value,
+  });
+  if (draft && editingId.value === brandId) {
+    aiPanel.value = false;
+    openReview('brand');
+  } else if (brandAi.insufficient.value) {
+    aiPanel.value = true;
+    reviewOpen.value = false;
+  }
+}
+
+/** The pick a hook draft is about. */
+function hookPick(): PickForm | undefined {
+  return picks.value.find((p) => p.id && p.id === hookAi.target.value);
+}
+
+async function generateHook(pick: PickForm, instructions?: string) {
+  if (!pick.id) return;
+  const draft = await hookAi.generate(pick.id, {
+    instructions: instructions ?? '',
+    humanFacts: aiFacts.value,
+  });
+  if (draft) {
+    pick.ai_pending = true;
+    openReview('hook');
+  }
+}
+
+async function reviewHook(pick: PickForm) {
+  if (!pick.id) return;
+  const draft = await hookAi.loadOpen(pick.id);
+  if (draft) openReview('hook');
+  else pick.ai_pending = false;
+}
+
+async function onAiAccept(fields: AiFields, force: boolean) {
+  if (reviewKind.value === 'brand') {
+    const kept = await brandAi.accept(fields, force);
+    if (!kept) return;
+    // Written already: the form shows the accepted texts (a later « Enregistrer »
+    // sends them back unchanged).
+    for (const [field, value] of Object.entries(kept)) {
+      if (typeof value !== 'string') continue;
+      if (field === 'description') form.description = value;
+      else if (field === 'long_description') form.long_description = value;
+      else if (field === 'quote_title') form.quote_title = value;
+      else if (field === 'quote_text') form.quote_text = value;
+    }
+  } else {
+    const pick = hookPick();
+    const kept = await hookAi.accept(fields, force);
+    if (!kept) return;
+    if (pick) {
+      if (typeof kept['label'] === 'string') pick.label = kept['label'];
+      if (typeof kept['pitch'] === 'string') pick.pitch = kept['pitch'];
+      pick.ai_pending = false;
+    }
+  }
+  reviewOpen.value = false;
+  $q.notify({ type: 'positive', message: t('brands.ai_accepted') });
+  void load();
+}
+
+async function onAiReject() {
+  const pick = reviewKind.value === 'hook' ? hookPick() : undefined;
+  if (!(await reviewAi.value.reject())) return;
+  if (pick) pick.ai_pending = false;
+  reviewOpen.value = false;
+  $q.notify({ type: 'info', message: t('ai.rejected') });
+  void load();
+}
+
+async function onAiRegenerate(instructions: string) {
+  if (reviewKind.value === 'brand') {
+    await generateBrand(instructions);
+    return;
+  }
+  const pick = hookPick();
+  if (pick) await generateHook(pick, instructions);
+}
+
 onMounted(load);
 </script>
 
@@ -970,6 +1271,10 @@ onMounted(load);
   object-fit: cover;
   border-radius: 6px;
   border: 1px solid var(--n-line);
+}
+
+.brands__ai {
+  border-bottom: 1px solid var(--n-line);
 }
 
 .brands__search {

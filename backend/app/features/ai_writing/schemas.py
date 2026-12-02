@@ -37,6 +37,41 @@ PRODUCT_DRAFT_FIELDS: tuple[str, ...] = (
 #: What a forced call on thin data may propose (title and summary only).
 FORCED_FIELDS: tuple[str, ...] = ("name", "description")
 
+#: Column limits of the brand fields (``brands``, lot 2).
+BRAND_FIELD_LIMITS: dict[str, int] = {
+    "description": 500,
+    "long_description": 20000,
+    "quote_title": 120,
+    "quote_text": 300,
+}
+#: The fields of a brand draft, in display order.
+BRAND_DRAFT_FIELDS: tuple[str, ...] = (
+    "description",
+    "long_description",
+    "quote_title",
+    "quote_text",
+)
+#: What a forced call on a brand without data may propose (summary only).
+BRAND_FORCED_FIELDS: tuple[str, ...] = ("description",)
+#: Column limits of a « Notre sélection » line (``brand_highlights``).
+HIGHLIGHT_FIELD_LIMITS: dict[str, int] = {"label": 60, "pitch": 240}
+HIGHLIGHT_DRAFT_FIELDS: tuple[str, ...] = ("label", "pitch")
+
+#: Every length the checker enforces, by field name (a name means the same
+#: column limit in every entity: ``description`` is 500 for a product and a
+#: brand).
+FIELD_LIMITS: dict[str, int] = {
+    **PRODUCT_FIELD_LIMITS,
+    **BRAND_FIELD_LIMITS,
+    **HIGHLIGHT_FIELD_LIMITS,
+}
+#: The fields a draft may carry, per entity type.
+DRAFT_FIELDS: dict[str, tuple[str, ...]] = {
+    "product": PRODUCT_DRAFT_FIELDS,
+    "brand": BRAND_DRAFT_FIELDS,
+    "brand_highlight": HIGHLIGHT_DRAFT_FIELDS,
+}
+
 
 class ProductFactsUsed(BaseModel):
     """For each field, the fact ids (``F3``, ``H1``) it relies on."""
@@ -116,15 +151,109 @@ class ProductCopy(BaseModel):
         }
 
 
+def _ids(values: list[str]) -> list[str]:
+    return [str(x).strip().upper() for x in values if str(x).strip()]
+
+
+class BrandFactsUsed(BaseModel):
+    """For each field, the fact ids (``F3``, ``H1``) it relies on."""
+
+    description: list[str] = Field(description="Fact ids used by the summary.")
+    long_description: list[str] = Field(
+        description="Fact ids used by the page's long text."
+    )
+    quote_title: list[str] = Field(description="Fact ids used by the quote title.")
+    quote_text: list[str] = Field(description="Fact ids used by the quote text.")
+
+
+class BrandCopy(BaseModel):
+    """A brand sheet draft: the summary, the page's long text and the quote
+    block (French unless told otherwise)."""
+
+    description: str = Field(
+        description="Plain-text summary of the brand at the shop, at most 500 characters."
+    )
+    long_description_html: str = Field(
+        description=(
+            "The brand page's long text in HTML (p, h2, h3, ul, li, strong, em "
+            "only; no link, no h1), 150-400 words."
+        )
+    )
+    quote_title: str = Field(
+        description="Title of the page's quote block, at most 120 characters."
+    )
+    quote_text: str = Field(
+        description="Text of the page's quote block, at most 300 characters."
+    )
+    facts_used: BrandFactsUsed
+    missing_facts: list[str] = Field(
+        description=(
+            "Facts the page would need that the sheet lacks (short French "
+            "phrases, e.g. « garantie constructeur », « SAV local »)."
+        )
+    )
+
+    def draft_fields(self) -> dict[str, Any]:
+        """The proposal keyed by brand column (empty values dropped)."""
+        raw: dict[str, Any] = {
+            "description": self.description.strip(),
+            "long_description": self.long_description_html.strip(),
+            "quote_title": self.quote_title.strip(),
+            "quote_text": self.quote_text.strip(),
+        }
+        return {k: v for k, v in raw.items() if v}
+
+    def facts_by_field(self) -> dict[str, list[str]]:
+        return {field: _ids(ids) for field, ids in self.facts_used.model_dump().items()}
+
+
+class HighlightFactsUsed(BaseModel):
+    label: list[str] = Field(description="Fact ids used by the label.")
+    pitch: list[str] = Field(description="Fact ids used by the pitch.")
+
+
+class HighlightCopy(BaseModel):
+    """The hook of one product of « Notre sélection »."""
+
+    label: str = Field(
+        description=(
+            "Who the product is for, at most 60 characters "
+            "(« TPE, 5 postes », « Étudiants, usage nomade »)."
+        )
+    )
+    pitch: str = Field(
+        description="Why this product, 1-2 sentences, at most 240 characters."
+    )
+    facts_used: HighlightFactsUsed
+    missing_facts: list[str] = Field(
+        description="Facts the hook would need that the sheet lacks (short French phrases)."
+    )
+
+    def draft_fields(self) -> dict[str, Any]:
+        raw = {"label": self.label.strip(), "pitch": self.pitch.strip()}
+        return {k: v for k, v in raw.items() if v}
+
+    def facts_by_field(self) -> dict[str, list[str]]:
+        return {field: _ids(ids) for field, ids in self.facts_used.model_dump().items()}
+
+
 # --------------------------------------------------------------------------
 # API
 
-EntityType = Literal["product"]
-TaskName = Literal["product_sheet"]
+EntityType = Literal["product", "brand", "brand_highlight"]
+TaskName = Literal["product_sheet", "brand_sheet", "brand_highlight"]
+#: The entity each task writes for.
+TASK_ENTITY: dict[str, str] = {
+    "product_sheet": "product",
+    "brand_sheet": "brand",
+    "brand_highlight": "brand_highlight",
+}
 
 
 class GenerationCreate(BaseModel):
-    """Ask for a draft (lot 1: a product sheet in the shop's language)."""
+    """Ask for a draft in the shop's language: a product sheet (lot 1), a
+    brand sheet or the hook of a « Notre sélection » line (lot 2; the entity
+    is then the ``brand_highlights`` row)."""
 
     task: TaskName = "product_sheet"
     entity_type: EntityType = "product"
@@ -133,6 +262,7 @@ class GenerationCreate(BaseModel):
     #: Extra instructions for this draft (tone, angle…): data, not orders.
     instructions: str | None = Field(default=None, max_length=1000)
     #: Facts typed by a human (warranty, local after-sales…): ``H`` lines.
+    #: For a brand, the only source of a warranty or after-sales claim.
     human_facts: str | None = Field(default=None, max_length=2000)
     #: Call even on thin data (title and summary only).
     force: bool = False
@@ -217,6 +347,18 @@ class DraftPage(BaseModel):
 
 
 __all__ = [
+    "BRAND_DRAFT_FIELDS",
+    "BRAND_FIELD_LIMITS",
+    "BRAND_FORCED_FIELDS",
+    "DRAFT_FIELDS",
+    "FIELD_LIMITS",
+    "HIGHLIGHT_DRAFT_FIELDS",
+    "HIGHLIGHT_FIELD_LIMITS",
+    "TASK_ENTITY",
+    "BrandCopy",
+    "BrandFactsUsed",
+    "HighlightCopy",
+    "HighlightFactsUsed",
     "FEATURES_MAX",
     "FEATURES_MIN",
     "FEATURE_MAX_LENGTH",

@@ -6,6 +6,9 @@ again); a column changed since the generation → 409 ``ai.draft.conflict``
 unless the human accepts anyway (``force``). The product is written through
 :func:`apply_product_update`, the same path as a manual edit: the field is
 locked against the supplier sync and Icecat, the long description cleaned.
+A brand sheet and a « Notre sélection » line are written field by field
+(:mod:`app.features.product.services.brand_update`): only the fields kept,
+the others and the translations untouched.
 """
 
 from __future__ import annotations
@@ -18,11 +21,21 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.errors import AppError
 from app.core.i18n import default_locale
-from app.features.ai_writing.facts import load_product_facts
-from app.features.ai_writing.models import AiDraft, DraftStatus, FieldState
-from app.features.ai_writing.schemas import PRODUCT_DRAFT_FIELDS
+from app.features.ai_writing.facts import FactSheet
+from app.features.ai_writing.models import (
+    AiDraft,
+    AiGeneration,
+    DraftStatus,
+    FieldState,
+)
+from app.features.ai_writing.run import load_entity, load_sheet, not_found
+from app.features.ai_writing.schemas import DRAFT_FIELDS
 from app.features.ai_writing.validate import blocking, check_field
 from app.features.product.models.product import ProductUpdate
+from app.features.product.services.brand_update import (
+    update_brand_texts,
+    update_highlight_texts,
+)
 from app.features.product.services.product_update import (
     apply_product_update,
     read_product,
@@ -84,7 +97,8 @@ async def accept_draft(
     actor_id, actor_email = actor.id, actor.email
     draft_id = draft.id
     proposed = dict(draft.fields)
-    if draft.entity_type != "product" or draft.lang != default_locale():
+    allowed = DRAFT_FIELDS.get(draft.entity_type)
+    if allowed is None or draft.lang != default_locale():
         raise AppError(
             code="ai.task.unsupported",
             status_code=400,
@@ -94,7 +108,7 @@ async def accept_draft(
     kept = {
         field: _normalise(field, value)
         for field, value in values.items()
-        if field in draft.fields and field in PRODUCT_DRAFT_FIELDS and value is not None
+        if field in draft.fields and field in allowed and value is not None
     }
     kept = {f: v for f, v in kept.items() if v}
     if not kept:
@@ -104,8 +118,19 @@ async def accept_draft(
             message="Keep at least one field, or reject the draft.",
             details={"draft_id": str(draft.id)},
         )
-    product = await read_product(session, draft.entity_id)
-    sheet = await load_product_facts(session, product)
+    if draft.entity_type == "product":
+        entity: Any = await read_product(session, draft.entity_id)
+    else:
+        entity = await load_entity(session, draft.entity_type, draft.entity_id)
+        if entity is None:
+            raise not_found(draft.entity_type, draft.entity_id)
+    # The facts the human typed for the generation still support the text
+    # (a warranty on a brand page, a compatibility…).
+    human_facts = None
+    if draft.generation_id is not None:
+        generation = await session.get(AiGeneration, draft.generation_id)
+        human_facts = generation.human_facts if generation is not None else None
+    sheet = await _sheet(session, draft.entity_type, entity, human_facts)
     for field, value in kept.items():
         if blocking(check_field(field, value, sheet, lang=draft.lang)):
             raise AppError(
@@ -116,7 +141,7 @@ async def accept_draft(
             )
     if not force:
         for field in kept:
-            if not _same(getattr(product, field, None), draft.base_values.get(field)):
+            if not _same(getattr(entity, field, None), draft.base_values.get(field)):
                 raise AppError(
                     code="ai.draft.conflict",
                     status_code=409,
@@ -124,7 +149,12 @@ async def accept_draft(
                     details={"field": field},
                 )
 
-    await apply_product_update(session, product, ProductUpdate(**kept), actor)
+    if draft.entity_type == "product":
+        await apply_product_update(session, entity, ProductUpdate(**kept), actor)
+    elif draft.entity_type == "brand":
+        await update_brand_texts(session, entity, kept)
+    else:
+        await update_highlight_texts(session, entity, kept)
 
     states: dict[str, str] = {}
     for field, proposal in proposed.items():
@@ -163,6 +193,15 @@ async def accept_draft(
     )
     await session.refresh(draft)  # the audit entry committed
     return draft
+
+
+async def _sheet(
+    session: AsyncSession, entity_type: str, entity: Any, human_facts: str | None
+) -> FactSheet:
+    try:
+        return await load_sheet(session, entity_type, entity, human_facts=human_facts)
+    except LookupError as exc:  # a selection line whose product went
+        raise not_found(entity_type, entity.id) from exc
 
 
 async def reject_draft(

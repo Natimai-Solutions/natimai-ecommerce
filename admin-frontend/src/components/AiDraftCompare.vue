@@ -52,7 +52,7 @@
           <q-input
             v-if="editing[review.field]"
             v-model="review.text"
-            :type="review.field === 'name' || review.field === 'seo_title' ? 'text' : 'textarea'"
+            :type="isSingleLine(review.field) ? 'text' : 'textarea'"
             autogrow
             outlined
             dense
@@ -166,6 +166,7 @@ import {
   canAccept,
   initialReviews,
   isBlocked,
+  isSingleLine,
   overLimit,
   textToFeatures,
   warningsOf,

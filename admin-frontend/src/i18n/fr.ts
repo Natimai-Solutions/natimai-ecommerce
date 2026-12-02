@@ -1470,6 +1470,17 @@ const fr = {
     written_by: 'Écrit par {name}',
   },
   brands: {
+    ai_propose: 'Proposer un texte (IA)',
+    ai_hint:
+      'Claude rédige le résumé, le texte long et le bloc devis à partir du catalogue de la boutique ; rien n’est publié sans votre relecture.',
+    ai_facts: 'Faits à fournir (un par ligne, facultatif)',
+    ai_facts_hint:
+      'Garantie, SAV local, statut de revendeur… : la seule source admise pour ces sujets. Sans eux, le texte laisse « [à compléter : …] ».',
+    ai_force: 'Rien de cette marque en vente : proposer quand même un résumé',
+    ai_hook: 'Proposer une accroche',
+    ai_hook_save_first: 'Enregistrez d’abord la sélection.',
+    ai_hook_title: 'Accroche proposée (IA)',
+    ai_accepted: 'Texte enregistré sur la fiche marque.',
     tab_sheet: 'Fiche',
     tab_page: 'Page',
     tab_picks: 'Sélection',
@@ -3354,7 +3365,11 @@ const fr = {
     rejected: 'Proposition rejetée.',
     insufficient:
       'Données insuffisantes : ajoutez des faits ou demandez seulement un titre et un résumé.',
+    insufficient_brand:
+      'Rien de cette marque n’est en vente : ajoutez des faits ou demandez seulement un résumé.',
     warning: {
+      placeholder: 'Texte à compléter avant de publier : {detail}',
+      service_claim_without_fact: 'Garantie ou SAV sans fait fourni : « {detail} »',
       price: 'Mentionne un prix',
       contact: 'Contient des coordonnées ou un lien',
       unsupported_compatibility: 'Compatibilité non attestée : {detail}',

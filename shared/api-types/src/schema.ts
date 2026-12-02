@@ -10682,6 +10682,13 @@ export interface components {
             quote_title?: string | null;
             /** Quote Text */
             quote_text?: string | null;
+            /**
+             * Ai Pending
+             * @default {}
+             */
+            ai_pending: {
+                [key: string]: boolean;
+            };
         };
         /**
          * AdminBrandHighlight
@@ -10689,6 +10696,11 @@ export interface components {
          *     (``visible``: the storefront shows it; otherwise the page skips it).
          */
         AdminBrandHighlight: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /**
              * Product Id
              * Format: uuid
@@ -10712,6 +10724,13 @@ export interface components {
                 [key: string]: {
                     [key: string]: unknown;
                 };
+            };
+            /**
+             * Ai Pending
+             * @default {}
+             */
+            ai_pending: {
+                [key: string]: boolean;
             };
             /** Brand Name */
             brand_name?: string | null;
@@ -15420,21 +15439,23 @@ export interface components {
         };
         /**
          * GenerationCreate
-         * @description Ask for a draft (lot 1: a product sheet in the shop's language).
+         * @description Ask for a draft in the shop's language: a product sheet (lot 1), a
+         *     brand sheet or the hook of a « Notre sélection » line (lot 2; the entity
+         *     is then the ``brand_highlights`` row).
          */
         GenerationCreate: {
             /**
              * Task
              * @default product_sheet
-             * @constant
+             * @enum {string}
              */
-            task: "product_sheet";
+            task: "product_sheet" | "brand_sheet" | "brand_highlight";
             /**
              * Entity Type
              * @default product
-             * @constant
+             * @enum {string}
              */
-            entity_type: "product";
+            entity_type: "product" | "brand" | "brand_highlight";
             /**
              * Entity Id
              * Format: uuid

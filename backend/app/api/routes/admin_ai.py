@@ -22,9 +22,14 @@ from app.core.errors import AppError
 from app.core.rate_limit import hit_rate_limit
 from app.features.ai_writing import budget, costs
 from app.features.ai_writing.apply import accept_draft, get_draft, reject_draft
-from app.features.ai_writing.facts import cited_facts, load_product_facts
+from app.features.ai_writing.facts import cited_facts
 from app.features.ai_writing.models import AiDraft, AiGeneration
-from app.features.ai_writing.run import interactive_model, request_generation
+from app.features.ai_writing.run import (
+    interactive_model,
+    load_entity,
+    load_sheet,
+    request_generation,
+)
 from app.features.ai_writing.schemas import (
     DraftAccept,
     DraftPage,
@@ -33,7 +38,6 @@ from app.features.ai_writing.schemas import (
     GenerationCreate,
     GenerationPublic,
 )
-from app.features.product.models.product import Product
 
 router = APIRouter(
     prefix="/admin/ai",
@@ -62,24 +66,37 @@ def _draft_public(draft: AiDraft) -> DraftPublic:
 
 async def _draft_detail(session: SessionDep, draft: AiDraft) -> DraftPublic:
     public = _draft_public(draft)
-    if draft.entity_type == "product":
-        product = await session.get(Product, draft.entity_id)
-        if product is not None:
-            sheet = await load_product_facts(session, product)
-            public.current_values = {f: sheet.current.get(f) for f in draft.fields}
-            ids = {i for ids in draft.facts_used.values() for i in ids}
-            public.facts = [
-                FactLine(id=f.id, label=f.label, value=f.value)
-                for f in cited_facts(sheet, ids)
-            ]
-            public.facts_changed = sheet.digest != draft.facts_digest and bool(
-                draft.facts_digest
+    generation = (
+        await session.get(AiGeneration, draft.generation_id)
+        if draft.generation_id is not None
+        else None
+    )
+    if generation is not None:
+        public.model_served = generation.model_served
+        public.cost_usd = generation.cost_usd
+    entity = await load_entity(session, draft.entity_type, draft.entity_id)
+    sheet = None
+    if entity is not None:
+        try:
+            sheet = await load_sheet(
+                session,
+                draft.entity_type,
+                entity,
+                # The H lines the draft may cite.
+                human_facts=generation.human_facts if generation else None,
             )
-    if draft.generation_id is not None:
-        generation = await session.get(AiGeneration, draft.generation_id)
-        if generation is not None:
-            public.model_served = generation.model_served
-            public.cost_usd = generation.cost_usd
+        except LookupError:  # a selection line whose product went
+            sheet = None
+    if sheet is not None:
+        public.current_values = {f: sheet.current.get(f) for f in draft.fields}
+        ids = {i for ids in draft.facts_used.values() for i in ids}
+        public.facts = [
+            FactLine(id=f.id, label=f.label, value=f.value)
+            for f in cited_facts(sheet, ids)
+        ]
+        public.facts_changed = sheet.digest != draft.facts_digest and bool(
+            draft.facts_digest
+        )
     return public
 
 

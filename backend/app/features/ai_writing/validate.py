@@ -32,7 +32,7 @@ from app.features.ai_writing.schemas import (
     FEATURE_MAX_LENGTH,
     FEATURES_MAX,
     FEATURES_MIN,
-    PRODUCT_FIELD_LIMITS,
+    FIELD_LIMITS,
 )
 
 # --- blocking ---------------------------------------------------------------
@@ -191,6 +191,22 @@ _ALLOWED_TAGS = re.compile(
     r"<(?!/?(?:p|h2|h3|ul|ol|li|strong|em|br)\b)[a-z][^>]*>", re.IGNORECASE
 )
 
+#: A placeholder the model leaves for a person (« [à compléter : garantie] »):
+#: it must be filled in or removed before the text is published.
+_PLACEHOLDER = re.compile(r"\[\s*à\s+compléter[^\]]*\]?", re.IGNORECASE)
+#: Warranty and after-sales claims: on a brand (or a « Notre sélection »
+#: line) only a fact typed by a person (an ``H`` line) may support them —
+#: the catalogue knows nothing of the brand's service.
+_SERVICE_CLAIM = re.compile(
+    r"\bgaranti(?:e|es|s)?\b|\bSAV\b|service\s+apr[èe]s[-\s]vente|"
+    r"\br[ée]parations?\b|\bassistance\b|support\s+technique|"
+    r"pi[èe]ces\s+d[ée]tach[ée]es|\bsur\s+site\b|\bretour\s+atelier\b|"
+    r"\bpr[êe]t\s+de\s+mat[ée]riel\b|revendeur\s+agr[ée][ée]|"
+    r"\bpartenaire\s+(?:officiel|agr[ée][ée]|certifi[ée])|\bwarranty\b",
+    re.IGNORECASE,
+)
+SERVICE_CLAIM_KINDS = frozenset({"brand", "brand_highlight"})
+
 #: Overlap of 5-word shingles with an Icecat text beyond which the text is
 #: duplicate content.
 SOURCE_OVERLAP_MAX = 0.5
@@ -242,9 +258,24 @@ def _compat_supported(target: str, sheet: FactSheet) -> bool:
     return all(word in haystack for word in words)
 
 
+def _service_supported(sheet: FactSheet) -> bool:
+    """A person typed a warranty or after-sales fact for this request."""
+    return any(_SERVICE_CLAIM.search(h.value) for h in sheet.human)
+
+
 def _check_text(field: str, raw: str, sheet: FactSheet, *, lang: str) -> list[Issue]:
     issues: list[Issue] = []
     text = _plain(raw)
+
+    placeholder = _PLACEHOLDER.search(text)
+    if placeholder:
+        issues.append(Issue(field, "placeholder", True, placeholder.group(0)[:80]))
+    if sheet.kind in SERVICE_CLAIM_KINDS and not _service_supported(sheet):
+        service = _SERVICE_CLAIM.search(_PLACEHOLDER.sub(" ", text))
+        if service:
+            issues.append(
+                Issue(field, "service_claim_without_fact", False, service.group(0))
+            )
 
     for pattern in _PRICE:
         match = pattern.search(text)
@@ -285,6 +316,8 @@ def _check_text(field: str, raw: str, sheet: FactSheet, *, lang: str) -> list[Is
         ):
             issues.append(Issue(field, "brand_not_in_facts", False, brand))
     for claim in WATCHED_CLAIMS:
+        if sheet.kind in SERVICE_CLAIM_KINDS and claim.startswith("garanti"):
+            continue  # the service check above speaks for it
         if re.search(rf"(?<!\w){re.escape(claim)}(?!\w)", lowered) and not _in_facts(
             claim, sheet
         ):
@@ -322,7 +355,7 @@ def check_field(
             issues.extend(_check_text(field, item, sheet, lang=lang))
         return _dedupe(issues)
     text = str(value or "")
-    limit = PRODUCT_FIELD_LIMITS.get(field)
+    limit = FIELD_LIMITS.get(field)
     if limit is not None and len(text) > limit:
         issues.append(Issue(field, "too_long", True, str(limit)))
     if field == "long_description":
@@ -367,6 +400,7 @@ def blocking(issues: list[Issue], field: str | None = None) -> list[Issue]:
 
 
 __all__ = [
+    "SERVICE_CLAIM_KINDS",
     "KNOWN_BRANDS",
     "WATCHED_CLAIMS",
     "Issue",

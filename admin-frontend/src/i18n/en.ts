@@ -1457,6 +1457,17 @@ const en: MessageSchema = {
     written_by: 'Written by {name}',
   },
   brands: {
+    ai_propose: 'Suggest a text (AI)',
+    ai_hint:
+      'Claude drafts the summary, the long text and the quote block from the shop’s catalogue; nothing is published without your review.',
+    ai_facts: 'Facts to provide (one per line, optional)',
+    ai_facts_hint:
+      'Warranty, local after-sales service, reseller status…: the only accepted source for these topics. Without them, the text leaves “[à compléter : …]”.',
+    ai_force: 'Nothing of this brand is on sale: suggest a summary anyway',
+    ai_hook: 'Suggest a hook',
+    ai_hook_save_first: 'Save the selection first.',
+    ai_hook_title: 'Suggested hook (AI)',
+    ai_accepted: 'Text saved on the brand sheet.',
     tab_sheet: 'Sheet',
     tab_page: 'Page',
     tab_picks: 'Selection',
@@ -3324,7 +3335,11 @@ const en: MessageSchema = {
     accepted: 'Text saved; the kept fields are locked against the sync.',
     rejected: 'Suggestion rejected.',
     insufficient: 'Not enough data: add facts or ask for a title and a summary only.',
+    insufficient_brand: 'Nothing of this brand is on sale: add facts or ask for a summary only.',
     warning: {
+      placeholder: 'Text to complete before publishing: {detail}',
+      service_claim_without_fact:
+        'Warranty or after-sales claim without a provided fact: “{detail}”',
       price: 'Mentions a price',
       contact: 'Contains contact details or a link',
       unsupported_compatibility: 'Unsupported compatibility: {detail}',

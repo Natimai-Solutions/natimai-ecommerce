@@ -218,6 +218,10 @@ class FactSheet:
     #: Current values of the draft fields (conflict detection).
     current: dict[str, Any]
     index: FactIndex = field(default_factory=FactIndex)
+    #: What the sheet describes: ``product``, ``brand`` or ``brand_highlight``.
+    kind: str = "product"
+    #: Brand sheet: the products of the brand on sale.
+    catalogue_size: int | None = None
 
     @property
     def content_count(self) -> int:
@@ -408,20 +412,8 @@ def build_product_facts(data: ProductFactInput) -> FactSheet:
     if locked:
         add("Champs déjà relus par un humain", ", ".join(locked), identity=True)
 
-    # Facts typed by a human for this request
-    human: list[Fact] = []
-    for line in (data.human_facts or "")[:HUMAN_FACTS_MAX].splitlines():
-        text = neutralise(line)
-        if text:
-            suspicious = suspicious or looks_like_instructions(text)
-            human.append(
-                Fact(
-                    id=f"H{len(human) + 1}",
-                    label="Fait fourni",
-                    value=text,
-                    source="human",
-                )
-            )
+    human = human_fact_lines(data.human_facts)
+    suspicious = suspicious or any(looks_like_instructions(h.value) for h in human)
 
     sheet = FactSheet(
         facts=facts,
@@ -443,6 +435,24 @@ def build_product_facts(data: ProductFactInput) -> FactSheet:
     for fact in (*facts, *human):
         sheet.index.add(f"{fact.label} {fact.value}")
     return sheet
+
+
+def human_fact_lines(raw: str | None) -> list[Fact]:
+    """The facts a human typed for one request: one ``H`` line per line,
+    neutralised, 2 000 characters at most."""
+    human: list[Fact] = []
+    for line in (raw or "")[:HUMAN_FACTS_MAX].splitlines():
+        text = neutralise(line)
+        if text:
+            human.append(
+                Fact(
+                    id=f"H{len(human) + 1}",
+                    label="Fait fourni",
+                    value=text,
+                    source="human",
+                )
+            )
+    return human
 
 
 # --------------------------------------------------------------------------
@@ -527,6 +537,467 @@ async def load_product_facts(
     )
 
 
+# --------------------------------------------------------------------------
+# Brands and « Notre sélection » (lot 2)
+#
+# Only the shop's catalogue is known about a brand: its name, its spellings,
+# the texts already written, what the shop sells of it (counts, product
+# lines, ranges of characteristics, new / refurbished) and a few products.
+# Nothing about the brand itself (warranty, after-sales, history) unless a
+# person types it as an ``H`` line. Never a price, a cost, a stock, a
+# supplier reference or a sale mode.
+
+#: Representative products listed on a brand sheet.
+BRAND_SAMPLE_MAX = 8
+#: Characteristics summarised as ranges on a brand sheet.
+BRAND_SPEC_RANGES_MAX = 12
+#: Product lines listed on a brand sheet.
+BRAND_LINES_MAX = 10
+#: Characters of a highlighted product's summary on a brand sheet.
+MINI_TEXT_MAX = 300
+
+_LINE_SPEC = re.compile(r"s[ée]rie|famille|series|family|gamme", re.IGNORECASE)
+
+
+@dataclass
+class ProductMini:
+    """A product in a few lines (a brand sheet's « Notre sélection »)."""
+
+    name: str
+    category: str | None = None
+    condition: str | None = None
+    key_specs: list[tuple[str, str]] = field(default_factory=list)
+    features: list[str] = field(default_factory=list)
+    summary: str | None = None
+    #: The current hook of the line (« Notre sélection »).
+    label: str | None = None
+    pitch: str | None = None
+
+
+@dataclass
+class BrandFactInput:
+    """Everything a brand sheet may contain, read from the base (whitelist)."""
+
+    name: str
+    aliases: list[str] = field(default_factory=list)
+    description: str | None = None
+    long_description: str | None = None
+    quote_title: str | None = None
+    quote_text: str | None = None
+    #: Products of the brand on sale.
+    product_count: int = 0
+    #: ``(category path, count)``, the largest first.
+    categories: list[tuple[str, int]] = field(default_factory=list)
+    #: Product lines (from the characteristics, else from the names).
+    product_lines: list[str] = field(default_factory=list)
+    #: ``(label, « 8 Go à 32 Go »)``.
+    spec_ranges: list[tuple[str, str]] = field(default_factory=list)
+    new_count: int = 0
+    refurbished_count: int = 0
+    #: One line each: « name — category — key specs ».
+    samples: list[str] = field(default_factory=list)
+    highlights: list[ProductMini] = field(default_factory=list)
+    human_facts: str | None = None
+
+
+def _mini_line(mini: ProductMini) -> str:
+    parts = [mini.name]
+    if mini.category:
+        parts.append(mini.category)
+    if mini.condition == "refurbished":
+        parts.append("reconditionné")
+    specs = ", ".join(f"{label} {value}" for label, value in mini.key_specs[:4])
+    if specs:
+        parts.append(specs)
+    if mini.features:
+        parts.append("points forts : " + " ; ".join(mini.features[:3]))
+    if mini.summary:
+        parts.append(mini.summary)
+    if mini.label:
+        parts.append(f"accroche actuelle : {mini.label}")
+    if mini.pitch:
+        parts.append(f"argument actuel : {mini.pitch}")
+    return " — ".join(parts)
+
+
+def build_brand_facts(data: BrandFactInput) -> FactSheet:
+    """The numbered fact sheet of a brand (pure: no database)."""
+    facts: list[Fact] = []
+    suspicious = False
+
+    def add(label: str, value: Any, **kw: Any) -> None:
+        text = neutralise(str(value)) if value not in (None, "") else ""
+        if text:
+            facts.append(Fact(id=f"F{len(facts) + 1}", label=label, value=text, **kw))
+
+    add("Marque", data.name, identity=True)
+    if data.aliases:
+        add("Autres graphies", ", ".join(data.aliases), identity=True)
+    for column, label, limit in (
+        ("description", "Résumé actuel", 500),
+        ("long_description", "Texte long actuel", SOURCE_TEXT_MAX),
+        ("quote_title", "Titre actuel du bloc devis", 120),
+        ("quote_text", "Texte actuel du bloc devis", 300),
+    ):
+        raw = getattr(data, column)
+        if raw:
+            suspicious = suspicious or looks_like_instructions(neutralise(raw))
+            add(label, neutralise(raw, limit=limit), source="admin", lang="fr")
+
+    add("Produits de la marque en vente", data.product_count or "0")
+    for path, count in data.categories:
+        add("Produits par catégorie", f"{path} : {count}")
+    if data.product_lines:
+        add("Gammes", ", ".join(data.product_lines[:BRAND_LINES_MAX]))
+    for label, span in data.spec_ranges[:BRAND_SPEC_RANGES_MAX]:
+        add(f"Plage — {label}", span)
+    if data.product_count:
+        add(
+            "Neuf / reconditionné",
+            f"{data.new_count} neuf(s), {data.refurbished_count} reconditionné(s)",
+        )
+    for line in data.samples[:BRAND_SAMPLE_MAX]:
+        suspicious = suspicious or looks_like_instructions(line)
+        add("Produit représentatif", neutralise(line, limit=400), source="catalogue")
+    for mini in data.highlights:
+        suspicious = suspicious or looks_like_instructions(_mini_line(mini))
+        add("Notre sélection", neutralise(_mini_line(mini), limit=600))
+
+    human = human_fact_lines(data.human_facts)
+    suspicious = suspicious or any(looks_like_instructions(h.value) for h in human)
+    sheet = FactSheet(
+        facts=facts,
+        human=human,
+        has_icecat=False,
+        linked=[],
+        suspicious=suspicious,
+        source_texts=[],
+        variant_values=[],
+        current={
+            "description": data.description,
+            "long_description": data.long_description,
+            "quote_title": data.quote_title,
+            "quote_text": data.quote_text,
+        },
+        kind="brand",
+        catalogue_size=data.product_count,
+    )
+    for fact in (*facts, *human):
+        sheet.index.add(f"{fact.label} {fact.value}")
+    return sheet
+
+
+def build_highlight_facts(
+    brand_name: str,
+    product_sheet: FactSheet,
+    *,
+    label: str | None,
+    pitch: str | None,
+    others: list[str] | None = None,
+    human_facts: str | None = None,
+) -> FactSheet:
+    """The sheet of one « Notre sélection » line: the page's brand, the
+    product's own sheet (renumbered after it), the current hook and the
+    other lines of the selection (to tell them apart)."""
+    facts: list[Fact] = []
+
+    def add(label_: str, value: Any, **kw: Any) -> None:
+        text = neutralise(str(value)) if value not in (None, "") else ""
+        if text:
+            facts.append(Fact(id=f"F{len(facts) + 1}", label=label_, value=text, **kw))
+
+    add("Page de la marque", brand_name, identity=True)
+    add("Accroche actuelle", label, source="admin", lang="fr")
+    add("Argument actuel", pitch, source="admin", lang="fr")
+    for line in others or []:
+        add("Autre produit de la sélection", neutralise(line, limit=200))
+    for fact in product_sheet.facts:
+        if fact.label == "Champs déjà relus par un humain":
+            continue
+        facts.append(
+            Fact(
+                id=f"F{len(facts) + 1}",
+                label=fact.label,
+                value=fact.value,
+                source=fact.source,
+                lang=fact.lang,
+                variant=fact.variant,
+                identity=fact.identity,
+            )
+        )
+    human = human_fact_lines(human_facts)
+    sheet = FactSheet(
+        facts=facts,
+        human=human,
+        has_icecat=product_sheet.has_icecat,
+        linked=list(product_sheet.linked),
+        suspicious=product_sheet.suspicious
+        or any(looks_like_instructions(h.value) for h in human)
+        or looks_like_instructions(f"{label or ''} {pitch or ''}"),
+        source_texts=list(product_sheet.source_texts),
+        variant_values=list(product_sheet.variant_values),
+        current={"label": label, "pitch": pitch},
+        kind="brand_highlight",
+    )
+    for fact in (*facts, *human):
+        sheet.index.add(f"{fact.label} {fact.value}")
+    return sheet
+
+
+def _line_from_name(name: str, brand_keys: set[str]) -> str | None:
+    """The product line a supplier title names right after the brand
+    (« Lenovo ThinkPad E14 » → « ThinkPad »; « HP 250 G10 » → « 250 »)."""
+    words = [w for w in re.split(r"\s+", name.strip()) if w]
+    while words and words[0].lower().strip(",.") in brand_keys:
+        words.pop(0)
+    if not words:
+        return None
+    word = words[0].strip(",.()")
+    if len(word) < 2 or not re.search(r"[A-Za-z0-9]", word):
+        return None
+    return word if not word.isupper() or len(word) <= 4 else word.capitalize()
+
+
+def product_lines(
+    names: list[str], line_specs: list[str], brand_keys: set[str]
+) -> list[str]:
+    """Product lines: the characteristics that name one first, then the word
+    most product titles put after the brand (kept when two products or more
+    share it)."""
+    counts: dict[str, int] = {}
+    for value in line_specs:
+        key = value.strip()
+        if key:
+            counts[key] = counts.get(key, 0) + 2
+    for name in names:
+        line = _line_from_name(name, brand_keys)
+        if line:
+            counts[line] = counts.get(line, 0) + 1
+    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))
+    return [line for line, n in ranked if n >= 2][:BRAND_LINES_MAX]
+
+
+def _span(values: list[Decimal], unit: str | None) -> str:
+    from app.features.product.services.key_specs import format_numeric
+
+    low, high = min(values), max(values)
+    if low == high:
+        return format_numeric(low, unit)
+    return f"{format_numeric(low, unit)} à {format_numeric(high, unit)}"
+
+
+async def _brand_products(session: AsyncSession, brand_id: Any) -> list[Product]:
+    from app.features.product.crud.product import crud_product
+
+    return list(
+        (
+            await session.exec(
+                select(Product)
+                .where(
+                    col(Product.brand_id) == brand_id,
+                    *crud_product.storefront_conditions(),
+                )
+                .order_by(col(Product.name), col(Product.id))
+            )
+        ).all()
+    )
+
+
+async def _spec_ranges(
+    session: AsyncSession, product_ids: list[Any]
+) -> tuple[list[tuple[str, str]], list[str]]:
+    """Ranges of the normalised characteristics shared by two products or
+    more, and the values of the « product line » characteristics."""
+    from app.features.product.services.spec_projection import (
+        get_effective_spec_definitions,
+    )
+
+    if not product_ids:
+        return [], []
+    defs = {str(d.get("key")): d for d in await get_effective_spec_definitions(session)}
+    rows = (
+        await session.exec(
+            select(ProductSpec).where(col(ProductSpec.product_id).in_(product_ids))
+        )
+    ).all()
+    numeric: dict[str, list[Decimal]] = {}
+    units: dict[str, str | None] = {}
+    texts: dict[str, dict[str, int]] = {}
+    lines: list[str] = []
+    for row in rows:
+        label = str(
+            (defs.get(row.spec_key) or {}).get("label_fr")
+            or (defs.get(row.spec_key) or {}).get("label")
+            or row.spec_key
+        )
+        if row.value_numeric is not None:
+            numeric.setdefault(row.spec_key, []).append(Decimal(row.value_numeric))
+            units[row.spec_key] = row.unit
+        elif row.value_text:
+            bucket = texts.setdefault(row.spec_key, {})
+            bucket[row.value_text] = bucket.get(row.value_text, 0) + 1
+            if _LINE_SPEC.search(f"{row.spec_key} {label}"):
+                lines.append(row.value_text)
+    ranges: list[tuple[str, int, str]] = []
+    for key, values in numeric.items():
+        if len(values) >= 2:
+            label = str((defs.get(key) or {}).get("label_fr") or key)
+            ranges.append((label, len(values), _span(values, units.get(key))))
+    for key, bucket in texts.items():
+        total = sum(bucket.values())
+        if total >= 2 and not _LINE_SPEC.search(key):
+            label = str((defs.get(key) or {}).get("label_fr") or key)
+            top = sorted(bucket.items(), key=lambda kv: (-kv[1], kv[0]))[:5]
+            ranges.append((label, total, ", ".join(v for v, _ in top)))
+    ranges.sort(key=lambda r: (-r[1], r[0].lower()))
+    return [(label, span) for label, _n, span in ranges], lines
+
+
+async def _mini(
+    session: AsyncSession, product: Product, category: str | None
+) -> ProductMini:
+    from app.features.product.services.key_specs import compute_key_specs
+
+    tiles = await compute_key_specs(session, product)
+    return ProductMini(
+        name=product.name,
+        category=category,
+        condition=str(getattr(product, "condition", "") or "") or None,
+        key_specs=[(t.label, t.value) for t in tiles],
+        features=[neutralise(str(f), limit=120) for f in (product.features or [])[:3]],
+        summary=neutralise(product.description, limit=MINI_TEXT_MAX) or None,
+    )
+
+
+def _pick_samples(
+    products: list[Product], category_of: dict[Any, str | None], limit: int
+) -> list[Product]:
+    """One product per category in turn, the largest categories first, so
+    the sample shows the range of what the shop sells of the brand."""
+    by_category: dict[str | None, list[Product]] = {}
+    for product in products:
+        by_category.setdefault(category_of.get(product.id), []).append(product)
+    queues = sorted(by_category.values(), key=lambda q: -len(q))
+    picked: list[Product] = []
+    while len(picked) < limit and any(queues):
+        for queue in queues:
+            if queue and len(picked) < limit:
+                picked.append(queue.pop(0))
+    return picked
+
+
+async def brand_sheet(
+    session: AsyncSession, brand: Any, *, human_facts: str | None = None
+) -> FactSheet:
+    """Read what the shop's catalogue says about ``brand`` and build its
+    sheet (the ``H`` lines typed for this request included)."""
+    from app.features.product.models.brand import BrandAlias, BrandHighlight
+    from app.features.product.services.category_tree import load_tree, path_titles
+
+    aliases = list(
+        (
+            await session.exec(
+                select(BrandAlias.alias)
+                .where(col(BrandAlias.brand_id) == brand.id)
+                .order_by(col(BrandAlias.alias))
+            )
+        ).all()
+    )
+    products = await _brand_products(session, brand.id)
+    tree = await load_tree(session)
+    category_of: dict[Any, str | None] = {}
+    counts: dict[str, int] = {}
+    for product in products:
+        path = (
+            " > ".join(path_titles(tree, product.category_id)[-2:])
+            if product.category_id is not None
+            else None
+        )
+        category_of[product.id] = path
+        if path:
+            counts[path] = counts.get(path, 0) + 1
+    ranges, line_values = await _spec_ranges(session, [p.id for p in products])
+    keys = {brand.name.lower(), *(a.lower() for a in aliases)}
+    keys |= {k for name in list(keys) for k in name.split()}
+    samples = [
+        _mini_line(await _mini(session, p, category_of.get(p.id)))
+        for p in _pick_samples(products, category_of, BRAND_SAMPLE_MAX)
+    ]
+    highlights: list[ProductMini] = []
+    rows = (
+        await session.exec(
+            select(BrandHighlight, Product)
+            .join(Product, col(Product.id) == col(BrandHighlight.product_id))
+            .where(col(BrandHighlight.brand_id) == brand.id)
+            .order_by(col(BrandHighlight.position))
+        )
+    ).all()
+    for row, product in rows:
+        path = (
+            " > ".join(path_titles(tree, product.category_id)[-2:])
+            if product.category_id is not None
+            else None
+        )
+        mini = await _mini(session, product, path)
+        mini.label, mini.pitch = row.label, row.pitch
+        highlights.append(mini)
+    refurbished = sum(
+        1 for p in products if str(getattr(p, "condition", "")) == "refurbished"
+    )
+    return build_brand_facts(
+        BrandFactInput(
+            name=brand.name,
+            aliases=aliases,
+            description=brand.description,
+            long_description=brand.long_description,
+            quote_title=brand.quote_title,
+            quote_text=brand.quote_text,
+            product_count=len(products),
+            categories=sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])),
+            product_lines=product_lines([p.name for p in products], line_values, keys),
+            spec_ranges=ranges,
+            new_count=len(products) - refurbished,
+            refurbished_count=refurbished,
+            samples=samples,
+            highlights=highlights,
+            human_facts=human_facts,
+        )
+    )
+
+
+async def highlight_sheet(
+    session: AsyncSession, highlight: Any, *, human_facts: str | None = None
+) -> FactSheet:
+    """The sheet of one « Notre sélection » line (``brand_highlights`` row)."""
+    from app.features.product.models.brand import Brand, BrandHighlight
+
+    brand = await session.get(Brand, highlight.brand_id)
+    product = await session.get(Product, highlight.product_id)
+    if brand is None or product is None:
+        raise LookupError("highlight without its brand or product")
+    others = (
+        await session.exec(
+            select(BrandHighlight, Product)
+            .join(Product, col(Product.id) == col(BrandHighlight.product_id))
+            .where(
+                col(BrandHighlight.brand_id) == brand.id,
+                col(BrandHighlight.id) != highlight.id,
+            )
+            .order_by(col(BrandHighlight.position))
+        )
+    ).all()
+    return build_highlight_facts(
+        brand.name,
+        await load_product_facts(session, product),
+        label=highlight.label,
+        pitch=highlight.pitch,
+        others=[
+            " — ".join(x for x in (other.name, row.label) if x) for row, other in others
+        ],
+        human_facts=human_facts,
+    )
+
+
 def cited_facts(sheet: FactSheet, ids: Iterable[str]) -> list[Fact]:
     """The facts behind ``ids`` (unknown ids skipped), in sheet order."""
     wanted = {str(i).upper() for i in ids}
@@ -534,6 +1005,14 @@ def cited_facts(sheet: FactSheet, ids: Iterable[str]) -> list[Fact]:
 
 
 __all__ = [
+    "BrandFactInput",
+    "ProductMini",
+    "brand_sheet",
+    "build_brand_facts",
+    "build_highlight_facts",
+    "highlight_sheet",
+    "human_fact_lines",
+    "product_lines",
     "Fact",
     "FactIndex",
     "FactSheet",

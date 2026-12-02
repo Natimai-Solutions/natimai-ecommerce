@@ -1,7 +1,8 @@
 import { api } from '@/boot/api';
 import type { components } from '@app/api-types';
 
-/** AI writing, lot 1 (module « ai_writing »): drafts a human reviews. */
+/** AI writing (module « ai_writing »): drafts a human reviews (lot 1:
+ * product sheets; lot 2: brand sheets and « Notre sélection » hooks). */
 export type AiEstimate = components['schemas']['AiEstimate'];
 export type AiGeneration = components['schemas']['GenerationPublic'];
 export type AiDraft = components['schemas']['DraftPublic'];
@@ -16,15 +17,28 @@ export async function getAiEstimate(): Promise<AiEstimate> {
   return data;
 }
 
-export async function requestProductDraft(payload: {
+export type AiTask = NonNullable<AiGenerationCreate['task']>;
+export type AiEntityType = NonNullable<AiGenerationCreate['entity_type']>;
+
+/** The entity each task writes for (the server refuses another pairing). */
+export const AI_TASK_ENTITY: Record<AiTask, AiEntityType> = {
+  product_sheet: 'product',
+  brand_sheet: 'brand',
+  brand_highlight: 'brand_highlight',
+};
+
+export interface AiDraftRequest {
   entity_id: string;
   instructions?: string | null;
   human_facts?: string | null;
   force?: boolean;
-}): Promise<AiGeneration> {
+}
+
+/** Ask for a draft: it is written in the background (poll the generation). */
+export async function requestAiDraft(task: AiTask, payload: AiDraftRequest): Promise<AiGeneration> {
   const body: AiGenerationCreate = {
-    task: 'product_sheet',
-    entity_type: 'product',
+    task,
+    entity_type: AI_TASK_ENTITY[task],
     entity_id: payload.entity_id,
     instructions: payload.instructions || null,
     human_facts: payload.human_facts || null,
@@ -34,18 +48,29 @@ export async function requestProductDraft(payload: {
   return data;
 }
 
+export function requestProductDraft(payload: AiDraftRequest): Promise<AiGeneration> {
+  return requestAiDraft('product_sheet', payload);
+}
+
 export async function getAiGeneration(id: string): Promise<AiGeneration> {
   const { data } = await api.get<AiGeneration>(`/admin/ai/generations/${id}`);
   return data;
 }
 
-/** The open draft of a product, if any (newest first). */
-export async function findOpenProductDraft(productId: string): Promise<AiDraft | null> {
+/** The open draft of an entity, if any (newest first). */
+export async function findOpenDraft(
+  entityType: AiEntityType,
+  entityId: string,
+): Promise<AiDraft | null> {
   const { data } = await api.get<{ items: AiDraft[] }>('/admin/ai/drafts', {
-    params: { entity_type: 'product', entity_id: productId, status: 'proposed', size: 1 },
+    params: { entity_type: entityType, entity_id: entityId, status: 'proposed', size: 1 },
   });
   const first = data.items[0];
   return first ? getAiDraft(first.id) : null;
+}
+
+export function findOpenProductDraft(productId: string): Promise<AiDraft | null> {
+  return findOpenDraft('product', productId);
 }
 
 export async function getAiDraft(id: string): Promise<AiDraft> {
