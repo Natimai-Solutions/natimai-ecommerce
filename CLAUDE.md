@@ -5,6 +5,14 @@ Monorepo: `backend/` (FastAPI, Python, `uv`), `frontend/` (storefront, Quasar),
 `@app/utils`, `@app/ui`). Day-to-day details: `docs/DEVELOPMENT.md`;
 operations: `docs/DEPLOYMENT.md`; what is left to do: `docs/internal/PLAN_DE_TRAVAIL.md`.
 
+`docs/internal/` (work plan, audits, chantier documents) is **not in this
+public repository**: it is the private repository
+`Natimai-Solutions/internal-docs`, cloned into `docs/internal/` (ignored by
+git): `git clone https://github.com/Natimai-Solutions/internal-docs docs/internal`.
+Changes to those documents are committed and pushed **there**. Never copy
+their content (risks, suppliers, audit findings) into this repository, its
+issues or its pull requests.
+
 ## Languages (decision of 18/11/2026)
 
 - **The API is language-agnostic.** An error is `{ code, message, details }`:
@@ -33,7 +41,8 @@ operations: `docs/DEPLOYMENT.md`; what is left to do: `docs/internal/PLAN_DE_TRA
 - Talk to the owner in French. Code, comments, CHANGELOG, tests: English;
   commit messages, the work plan and the audits: French.
 - Every change updates `CHANGELOG.md` (Unreleased) and, when it closes or opens
-  an item, `docs/internal/PLAN_DE_TRAVAIL.md` (it lists only what is left).
+  an item, `docs/internal/PLAN_DE_TRAVAIL.md` (it lists only what is left;
+  private repository, see above).
 - A schema change comes with its Alembic migration (check it upgrades and
   downgrades) and `pnpm gen:types` (commit `shared/api-types/src/schema.ts`).
 - Tests on a real database for anything touching orders, payments or stock

@@ -7,6 +7,12 @@ takes a tag as its `ref`.
 
 ## [Unreleased]
 
+### Removed
+
+- `docs/internal/` (work plan, audits, chantier documents) left this public
+  repository for the private `Natimai-Solutions/internal-docs`, with its
+  history; it is cloned into `docs/internal/`, now ignored by git.
+
 ### Security
 
 - Back-office HTML is cleaned server-side at save time with nh3 (new
