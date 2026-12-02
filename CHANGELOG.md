@@ -67,6 +67,17 @@ takes a tag as its `ref`.
 
 ### Changed
 
+- Admin, wide lists (continued): Users, Logistics routes (zones, places,
+  routes), Grouped departures, Invoices and Credit notes get the « … » menu
+  (with a spinner) and the per-user column chooser. On Users and Logistics the
+  row opens the edit form; on Grouped departures it selects the departure, and
+  an order row of its detail opens the order (Ctrl/Cmd-click: new tab).
+  Invoices and credit notes have no record screen: menu (PDF, order) and
+  columns only.
+- Product form: « The base product stays orderable as is » is shown, checked,
+  when creating a product too (with a note that variants are added once the
+  product exists); the price warning stays for editing.
+
 - Admin, wide lists (Products, Suppliers, Categories, Quote requests, Blog,
   Orders): the whole row opens the record (checkboxes, image, inline fields,
   toggles and buttons keep their action; the name is a keyboard link;
@@ -128,6 +139,19 @@ takes a tag as its `ref`.
   a message is French.
 
 ### Added
+
+- Admin media uploads: the browser refuses an image over 40 million pixels
+  (the API's `MAX_PIXELS`) before sending it, with a translated message (an
+  image whose dimensions cannot be read is left to the server). Images can be
+  dropped (or picked « From the computer ») directly on the site logo and icon
+  (Branding) and on each featured category of a homepage section.
+- Catalogue: the « See the {brand} page » link under a manufacturer filter is
+  resolved by the server (`brand_page` in `POST /products/search`) and shown
+  in the server render, for any spelling of the brand (name, alias or same
+  normalised key: « HP Inc. » → HP). Only a validated, shown brand with
+  products on sale is linked; the link of a previous filter never lingers
+  while a new search runs or after it fails. The lookup reads listed brands
+  and aliases only.
 
 - Blog « Conseils » (`docs/internal/CHANTIER_BLOG.md`, lots 1 to 3, module
   `blog`, off by default even in full mode — `ModuleSpec.full_default`):
