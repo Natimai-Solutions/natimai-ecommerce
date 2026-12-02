@@ -106,19 +106,41 @@ async def brand_page_for_name(session: AsyncSession, name: str | None) -> Brand 
     alias (« HP Inc. », « Hewlett-Packard ») or the same key. Only a page
     the storefront lists: validated, shown, with an address and products on
     sale; a brand to validate or hidden has none (None).
+
+    Public and anonymous (every catalogue search with a manufacturer): an
+    unknown name never reads the whole brand table as ``find_brand`` does,
+    only the alias key and the listed sheets (the sheets « to validate »
+    that supplier imports keep adding are left out).
     """
     clean = (name or "").strip()
-    if not clean:
+    key = brand_key(clean)
+    if not clean or not key:
         return None
+    listed = (
+        col(Brand.is_validated).is_(True),
+        col(Brand.is_active).is_(True),
+        col(Brand.slug).is_not(None),
+    )
     brand = (
         await session.exec(
-            select(Brand).where(
-                col(Brand.is_validated).is_(True),
-                col(Brand.is_active).is_(True),
-                func.lower(col(Brand.name)) == clean.lower(),
-            )
+            select(Brand).where(*listed, func.lower(col(Brand.name)) == clean.lower())
         )
-    ).first() or await find_brand(session, clean)
+    ).first()
+    if brand is None:
+        alias = (
+            await session.exec(select(BrandAlias).where(col(BrandAlias.key) == key))
+        ).first()
+        if alias is not None:
+            brand = await session.get(Brand, alias.brand_id)
+        else:
+            brand = next(
+                (
+                    b
+                    for b in (await session.exec(select(Brand).where(*listed))).all()
+                    if brand_key(b.name) == key
+                ),
+                None,
+            )
     if brand is None or not (brand.is_validated and brand.is_active and brand.slug):
         return None
     on_sale = await session.exec(

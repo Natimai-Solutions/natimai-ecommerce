@@ -886,8 +886,8 @@ watch(locale, () => void loadCatalogueData());
 // search answers it (any spelling or alias of the brand), in the server
 // render too. Read from the store, as the active filters are, so the
 // hydration shows what the server rendered; hidden as soon as the filter
-// goes, before the next answer.
-const filteredBrand = computed(() => (store.filters.manufacturer ? store.brandPage : null));
+// goes or changes to another manufacturer, before the next answer.
+const filteredBrand = computed(() => store.filteredBrandPage);
 
 onServerPrefetch(loadCatalogueData);
 

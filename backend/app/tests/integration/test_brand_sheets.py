@@ -565,3 +565,29 @@ async def test_a_manufacturer_filter_leads_to_its_brand_page(
     assert await page_of("Vide") is None
     assert await page_of("Lenovo") is None
     assert await page_of(None) is None
+
+
+async def test_an_unknown_manufacturer_filter_reads_only_the_listed_sheets(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The public search never scans the sheets « to validate » that supplier
+    imports pile up to resolve a manufacturer filter (review of 02/12/2026)."""
+    db_session.add_all(
+        [
+            Brand(name=f"Fournisseur {n}", slug=f"fournisseur-{n}", is_validated=False)
+            for n in range(40)
+        ]
+    )
+    db_session.add(Brand(name="HP", slug="hp"))
+    await db_session.commit()
+
+    keyed: list[str] = []
+    real_key = brands.brand_key
+
+    def counting_key(name: str | None) -> str:
+        keyed.append(name or "")
+        return real_key(name)
+
+    monkeypatch.setattr(brands, "brand_key", counting_key)
+    assert await brands.brand_page_for_name(db_session, "Marque inexistante") is None
+    assert not any(n.startswith("Fournisseur") for n in keyed)

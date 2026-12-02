@@ -15,3 +15,18 @@ export function baseProductUnpriced(form: {
   const price = Number(form.base_price);
   return !Number.isFinite(price) || price <= 0;
 }
+
+/**
+ * The notice under the « base product orderable » option. None while the
+ * item is being created: it has no variants yet (they are added once it is
+ * created) and its price is still to be typed, so the warning would greet
+ * every new item; the option and its hint are enough there.
+ */
+export function variantsOptionalNotice(
+  form: Parameters<typeof baseProductUnpriced>[0],
+  isEdit: boolean,
+): 'unpriced' | 'reminder' | null {
+  if (!isEdit) return null;
+  if (baseProductUnpriced(form)) return 'unpriced';
+  return form.variants_optional ? 'reminder' : null;
+}

@@ -931,7 +931,7 @@
             </div>
             <p class="admin-hint q-mb-none">{{ $t('product_form.variants_optional_hint') }}</p>
             <AppNotice
-              v-if="baseUnpriced"
+              v-if="variantsNotice === 'unpriced'"
               tone="warning"
               dense
               class="q-mt-sm"
@@ -940,7 +940,7 @@
               {{ $t('product_form.variants_optional_unpriced') }}
             </AppNotice>
             <AppNotice
-              v-else-if="form.variants_optional"
+              v-else-if="variantsNotice === 'reminder'"
               tone="info"
               dense
               class="q-mt-sm"
@@ -1034,7 +1034,7 @@ import {
 } from '@/api/productLinks';
 import { useDialogGuard } from '@/composables/useUnsavedGuard';
 import ProductVariantsPanel from '@/components/ProductVariantsPanel.vue';
-import { baseProductUnpriced } from '@/utils/variants';
+import { variantsOptionalNotice } from '@/utils/variants';
 import { useProductsStore, type ProductPublic } from '@/stores/products';
 import { useShopConfigStore } from '@/stores/shopConfig';
 
@@ -1277,8 +1277,9 @@ const PRICING_MODE_HINTS: Record<PricingMode, string> = labels({
   domestic: 'product_form.pm_hint_domestic',
   fixed: 'product_form.pm_hint_fixed',
 });
-/** A base product sold as is, at a fixed price of 0: not published. */
-const baseUnpriced = computed(() => baseProductUnpriced(form));
+/** Warning (sold as is at a fixed price of 0: not published) or reminder
+ *  under the variants option; none on creation. */
+const variantsNotice = computed(() => variantsOptionalNotice(form, isEdit.value));
 const pricingModeHint = computed(() => PRICING_MODE_HINTS[form.pricing_mode]);
 
 const availabilityModeOptions = computed<{ label: string; value: AvailabilityMode }[]>(() => [
