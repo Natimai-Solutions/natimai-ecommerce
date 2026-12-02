@@ -19,6 +19,9 @@
    without a result (expired, canceled, errored) release their reservation
    and can be resubmitted. Alerts: ``ai.batch_failed`` beyond 20 % of
    failures, ``ai.batch_stuck`` for a batch still running after 26 hours.
+   It also closes the one-by-one generations a dead worker left queued or
+   running (:data:`ORPHAN_AFTER`), which would otherwise hold their
+   reservation and keep their entity out of the batches.
 
 Batches are launched by hand only (no automatic batch).
 """
@@ -56,12 +59,12 @@ from app.features.ai_writing.models import (
     GenerationStatus,
 )
 from app.features.ai_writing.run import (
+    BASE_VALUES_OPTION,
     TASKS,
     finish_generation,
     load_entity,
     not_found,
     record_result,
-    supersede,
     thin_data,
 )
 from app.features.ai_writing.schemas import PRODUCT_DRAFT_FIELDS, TranslationCopy
@@ -82,6 +85,14 @@ STUCK_AFTER = timedelta(hours=26)
 #: A batch never sent this long after it was asked (the worker was down) is
 #: closed and its reservation released.
 BUILDING_TIMEOUT = timedelta(hours=1)
+#: The upload timed out or was cut: the batch may exist (and be billed) at
+#: Anthropic. Its estimate is counted as spent and the operator alerted.
+SUBMIT_UNCERTAIN = "ai.batch.submit_uncertain"
+#: A one-by-one generation still queued or running this long after it was
+#: asked lost its worker (deploy, OOM, a job dropped by Redis): it is closed
+#: so that it no longer holds its reservation nor blocks its entity from the
+#: batches (the ARQ job times out after 10 minutes).
+ORPHAN_AFTER = timedelta(minutes=30)
 
 #: Why a product was left out of a batch.
 SKIP_REASONS: tuple[str, ...] = (
@@ -454,6 +465,11 @@ async def submit_batch(session: AsyncSession, batch: AiBatch) -> AiBatch:
             effort=plan.effort,
             prompt_version=prompts.VERSION_BY_TASK[batch.task],
             facts_digest=sheet.digest,
+            # The texts the model is shown: accepting conflicts with a human
+            # edit made while the batch ran.
+            options=None
+            if plan.translating
+            else {BASE_VALUES_OPTION: dict(sheet.current)},
             estimated_usd=per_item,
             requested_by_id=batch.requested_by_id,
         )
@@ -480,9 +496,15 @@ async def submit_batch(session: AsyncSession, batch: AiBatch) -> AiBatch:
     error_code: str | None = None
     remote: Any = None
     try:
-        remote = await client.get_client().messages.batches.create(requests=requests)
+        # Never retried: a POST that timed out may have been accepted, and a
+        # retry would create (and bill) a second batch.
+        api = client.get_client().with_options(max_retries=0)
+        remote = await api.messages.batches.create(requests=requests)
     except client.AiNotConfigured:
         error_code = "ai.not_configured"
+    except anthropic.APIConnectionError:
+        # Timed out or cut after the upload: Anthropic may have the batch.
+        error_code = SUBMIT_UNCERTAIN
     except client.BATCH_ERRORS as exc:
         error_code = client.batch_error_code(exc)
 
@@ -499,17 +521,30 @@ async def submit_batch(session: AsyncSession, batch: AiBatch) -> AiBatch:
         batch.error_code = None
         batch.ended_at = None
     if error_code is not None:
+        uncertain = error_code == SUBMIT_UNCERTAIN
         for generation in generations:
             await session.refresh(generation)
             finish_generation(
                 generation, GenerationStatus.FAILED, error_code=error_code
             )
+            if uncertain:
+                # It may run and be billed: counted as spent, not released.
+                generation.cost_usd = generation.estimated_usd
             session.add(generation)
         batch.failed_count = len(generations)
-        batch.cost_usd = Decimal(0)
+        batch.cost_usd = total if uncertain else Decimal(0)
         await _close(session, batch, BatchStatus.FAILED, error_code)
         if error_code == "ai.auth_failed":
             await alert("ai.auth_failed", source="ai_writing")
+        if uncertain:
+            await alert(
+                "ai.batch_submit_uncertain",
+                source="ai_writing",
+                batch=short_id(batch),
+                items=len(generations),
+                amount=f"{total:.2f}",
+                sent=datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
+            )
         return batch
 
     batch.anthropic_batch_id = str(getattr(remote, "id", "") or "")[:128] or None
@@ -679,8 +714,7 @@ async def _process_translation(
             error_code=not_found(generation.entity_type, generation.entity_id).code,
         )
         return result
-    await supersede(session, generation, "translate")
-    translate.record_translation(session, generation, result, source)
+    await translate.record_translation(session, generation, result, source)
     return result
 
 
@@ -862,6 +896,33 @@ async def _alert_stuck(session: AsyncSession, now: datetime) -> int:
     return len(stuck)
 
 
+async def _close_orphans(session: AsyncSession, now: datetime) -> int:
+    """Close the one-by-one generations left open by a dead worker."""
+    orphans = (
+        await session.exec(
+            select(AiGeneration).where(
+                col(AiGeneration.batch_id).is_(None),
+                col(AiGeneration.status).in_(OPEN_GENERATION_STATUSES),
+                col(AiGeneration.created_at) < now - ORPHAN_AFTER,
+            )
+        )
+    ).all()
+    for generation in orphans:
+        # Running: the call may have been paid, the estimate is counted as
+        # spent (as when the task crashes). Queued: never sent.
+        was_running = generation.status == GenerationStatus.RUNNING.value
+        finish_generation(
+            generation, GenerationStatus.FAILED, error_code="ai.unavailable"
+        )
+        if was_running:
+            generation.cost_usd = generation.estimated_usd
+        session.add(generation)
+    if orphans:
+        await session.commit()
+        logger.warning("AI writing: %d orphaned generation(s) closed", len(orphans))
+    return len(orphans)
+
+
 async def poll_open_batches(
     session: AsyncSession, now: datetime | None = None
 ) -> dict[str, Any]:
@@ -897,12 +958,14 @@ async def poll_open_batches(
                 if done.status != BatchStatus.SUBMITTED.value:
                     collected += 1
     stuck = await _alert_stuck(session, now)
+    orphans = await _close_orphans(session, now)
     return {
         "status": "ok",
         "open": len(batches),
         "collected": collected,
         "stuck": stuck,
         "stale": len(stale),
+        "orphans": orphans,
     }
 
 

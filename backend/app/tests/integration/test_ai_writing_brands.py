@@ -237,7 +237,7 @@ async def test_brand_sheet_carries_the_catalogue_but_no_price_or_internal_field(
     done = await run_generation(db_session, generation)
     assert done.status == "succeeded"
     call = fake.calls[0]
-    assert call["output_format"] is BrandCopy
+    assert call["output_config"]["format"] == client.output_format(BrandCopy)
     assert "brand pages" in call["system"][0]["text"]
     user_turn = call["messages"][0]["content"]
     assert "<faits_humains>" in user_turn

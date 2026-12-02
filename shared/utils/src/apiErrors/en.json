@@ -20,6 +20,7 @@
   "ai.batch.not_found": "Batch not found.",
   "ai.batch.nothing_to_resubmit": "No failed item to send again in this batch.",
   "ai.batch.running": "This batch is still running.",
+  "ai.batch.submit_uncertain": "The batch may have reached the AI service despite the error: its estimate is counted as spent. Check with the operator before sending these items again.",
   "ai.batch.too_large": "A batch holds at most {max} products; narrow the selection.",
   "ai.batch_canceled": "Canceled with its batch.",
   "ai.batch_expired": "Not processed in time by the batch service (expired). It can be sent again.",

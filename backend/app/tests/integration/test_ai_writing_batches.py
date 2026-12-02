@@ -456,3 +456,148 @@ async def test_content_filters_of_the_product_list(db_session: AsyncSession) -> 
     assert await matching("no_long_text") == {named_id, clean}
     assert await matching("no_icecat") == {named_id}
     assert await matching("ai_draft") == {clean}
+
+
+@pytest.mark.asyncio
+async def test_a_human_edit_made_while_the_batch_ran_is_a_conflict(
+    db_session: AsyncSession, fake: FakeAnthropic
+) -> None:
+    """The draft's base values are the texts the batch was sent with, not
+    those found when it is collected."""
+    from app.features.ai_writing.apply import accept_draft
+
+    admin = await _setup(db_session)
+    product_id = (await _product(db_session, "NB HUMAN EDIT")).id
+    batch = await _send(db_session, admin, BatchSelection(product_ids=[product_id]))
+    (item,) = await _generations(db_session, batch)
+    assert item.options == {
+        "base_values": {
+            "name": "NB HUMAN EDIT",
+            "description": "Business laptop.",
+            "long_description": "<p>Laptop for work.</p>",
+            "features": [],
+            "seo_title": None,
+            "seo_description": None,
+        }
+    }
+    item_id = item.id
+
+    # An admin rewrites the summary by hand while the batch runs.
+    edited = await db_session.get(Product, product_id)
+    assert edited is not None
+    edited.description = "Written by a person."
+    db_session.add(edited)
+    await db_session.commit()
+
+    fake.end(
+        "msgbatch_0001",
+        [fa.line(str(item_id), "succeeded", fa.batch_message(_copy("HP edit")))],
+    )
+    await batches.poll_open_batches(db_session)
+    (draft,) = await _drafts(db_session)
+    assert draft.base_values["description"] == "Business laptop."
+    with pytest.raises(AppError) as conflict:
+        await accept_draft(
+            db_session,
+            draft,
+            {"description": draft.fields["description"]},
+            force=False,
+            actor=admin,
+        )
+    assert conflict.value.code == "ai.draft.conflict"
+    assert conflict.value.details == {"field": "description"}
+
+
+@pytest.mark.asyncio
+async def test_an_upload_that_timed_out_is_not_retried_and_counted_as_spent(
+    db_session: AsyncSession,
+    fake: FakeAnthropic,
+    alerts: list[tuple[str, dict[str, Any]]],
+) -> None:
+    """Anthropic may have accepted the batch: no retry (a second, billed
+    batch), its estimate stays counted and the operator is told."""
+    import anthropic
+    import httpx2 as httpx
+
+    admin = await _setup(db_session)
+    products = [(await _product(db_session, f"NB TIMEOUT {i}")).id for i in range(2)]
+    fake.batch_errors.append(
+        anthropic.APITimeoutError(
+            request=httpx.Request("POST", "https://api.anthropic.invalid/v1/x")
+        )
+    )
+    before = (await budget.state(db_session)).spent
+    batch = await _send(db_session, admin, BatchSelection(product_ids=products))
+    assert fake.options == [{"max_retries": 0}]
+    assert (batch.status, batch.error_code) == ("failed", "ai.batch.submit_uncertain")
+    assert batch.cost_usd == ITEM * 2
+    items = await _generations(db_session, batch)
+    assert {(g.status, g.cost_usd) for g in items} == {("failed", ITEM)}
+    state = await budget.state(db_session)
+    assert state.reserved == 0
+    assert state.spent - before == ITEM * 2
+    assert [k for k, _ in alerts] == ["ai.batch_submit_uncertain"]
+    assert alerts[0][1]["items"] == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("fake")
+async def test_the_poller_closes_generations_a_dead_worker_left_open(
+    db_session: AsyncSession,
+) -> None:
+    admin = await _setup(db_session)
+    running = (await _product(db_session, "NB ORPHAN RUNNING")).id
+    queued = (await _product(db_session, "NB ORPHAN QUEUED")).id
+    fresh = (await _product(db_session, "NB ORPHAN FRESH")).id
+    estimate = costs.estimate("claude-opus-5-5")
+    old = datetime.now(UTC) - batches.ORPHAN_AFTER - timedelta(minutes=1)
+    rows = {
+        product_id: AiGeneration(
+            task="product_sheet",
+            entity_type="product",
+            entity_id=product_id,
+            lang="fr",
+            mode="interactive",
+            model_requested="claude-opus-5-5",
+            prompt_version="test",
+            status=status,
+            estimated_usd=estimate,
+            requested_by_id=admin.id,
+            created_at=created,
+        )
+        for product_id, status, created in (
+            (running, "running", old),
+            (queued, "queued", old),
+            (fresh, "running", datetime.now(UTC)),
+        )
+    }
+    ids = [row.id for row in rows.values()]
+    db_session.add_all(rows.values())
+    await db_session.commit()
+    assert (await budget.state(db_session)).reserved == estimate * 3
+
+    result = await batches.poll_open_batches(db_session)
+    assert result["orphans"] == 2
+    closed = {
+        g.entity_id: g
+        for g in (
+            await db_session.exec(
+                select(AiGeneration).where(col(AiGeneration.id).in_(ids))
+            )
+        ).all()
+    }
+    assert (closed[running].status, closed[running].error_code) == (
+        "failed",
+        "ai.unavailable",
+    )
+    assert closed[running].cost_usd == estimate  # may have been paid
+    assert closed[queued].cost_usd == 0  # never sent
+    assert closed[fresh].status == "running"
+    assert (await budget.state(db_session)).reserved == estimate
+    plan = await batches.plan_batch(
+        db_session, BatchSelection(product_ids=[running, queued, fresh])
+    )
+    assert sorted(str(p.id) for p, _ in plan.items) == sorted(
+        [str(running), str(queued)]
+    )
+    assert plan.skipped["in_progress"] == 1

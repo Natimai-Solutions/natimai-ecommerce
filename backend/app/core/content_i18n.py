@@ -39,6 +39,15 @@ SOURCE_KEY = "_source"
 #: Sent by the back-office to mark a translation as reviewed (fresh digest)
 #: without changing its text.
 REFRESH_KEY = "_refresh"
+#: Set by a partial review (some fields of the language were not reviewed):
+#: the entry keeps its previous ``_source`` even though its texts changed,
+#: so a translation that was stale stays stale. Wins over ``_refresh``.
+KEEP_SOURCE_KEY = "_keep_source"
+
+#: Product fields never shown in the default language on a page in another
+#: one: without their own translation the storefront uses the translated
+#: name and summary instead.
+PRODUCT_SEO_FIELDS: tuple[str, ...] = ("seo_title", "seo_description")
 
 #: Translatable fields per entity (the column names of the default language).
 #: Appending a field changes every product's source digest: the migration
@@ -153,7 +162,10 @@ def clean_translations(
     * ``_source`` is kept from ``previous`` when the texts did not change, so
       a save that only touched the source language still shows the
       translation as stale; it is refreshed when the texts changed or when
-      the entry carries ``_refresh``.
+      the entry carries ``_refresh``;
+    * an entry carrying ``_keep_source`` keeps the ``_source`` of
+      ``previous`` (an empty one, so « stale », when there was none): only
+      part of it was reviewed.
     """
     if not incoming:
         return {}
@@ -175,8 +187,13 @@ def clean_translations(
             continue
         before = previous.get(lang) or {}
         unchanged = _texts(before, fields) == texts and SOURCE_KEY in before
-        refresh = bool(entry.get(REFRESH_KEY)) or not unchanged
-        out[lang] = {**texts, SOURCE_KEY: digest if refresh else before[SOURCE_KEY]}
+        if entry.get(KEEP_SOURCE_KEY):
+            stamp = str(before.get(SOURCE_KEY) or "")
+        elif entry.get(REFRESH_KEY) or not unchanged:
+            stamp = digest
+        else:
+            stamp = before[SOURCE_KEY]
+        out[lang] = {**texts, SOURCE_KEY: stamp}
     return out
 
 
@@ -215,25 +232,39 @@ def translated_values(
     return _texts(translations.get(lang) or {}, fields)
 
 
-def localize(obj: Any, fields: Sequence[str], *, lang: str | None = None) -> Any:
+def localize(
+    obj: Any,
+    fields: Sequence[str],
+    *,
+    lang: str | None = None,
+    own_only: Sequence[str] = (),
+) -> Any:
     """Overlay the translation of ``lang`` (default: the request's language)
     on a public schema instance, field by field; the source text stays for a
-    field without translation. Returns ``obj``."""
+    field without translation, except for the ``own_only`` fields (SEO
+    texts: a page in English never gets a French ``<title>``), which become
+    ``None`` so the storefront falls back on its translated texts. Returns
+    ``obj``."""
     code = lang or request_locale()
-    for field, value in translated_values(
-        getattr(obj, "translations", None), fields, code
-    ).items():
+    values = translated_values(getattr(obj, "translations", None), fields, code)
+    for field, value in values.items():
         setattr(obj, field, value)
+    if code != default_locale():
+        for field in own_only:
+            if field not in values:
+                setattr(obj, field, None)
     return obj
 
 
-def localize_all(items: Iterable[Any], fields: Sequence[str]) -> None:
+def localize_all(
+    items: Iterable[Any], fields: Sequence[str], *, own_only: Sequence[str] = ()
+) -> None:
     """:func:`localize` every item for the request's language (one lookup)."""
     code = request_locale()
     if code == default_locale():
         return
     for item in items:
-        localize(item, fields, lang=code)
+        localize(item, fields, lang=code, own_only=own_only)
 
 
 __all__ = [
@@ -249,6 +280,8 @@ __all__ = [
     "LIST_FIELDS",
     "PRODUCT_FIELDS",
     "PRODUCT_LIST_FIELDS",
+    "PRODUCT_SEO_FIELDS",
+    "KEEP_SOURCE_KEY",
     "REFRESH_KEY",
     "SOURCE_KEY",
     "SPEC_DEFINITION_FIELDS",

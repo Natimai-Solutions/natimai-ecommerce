@@ -102,7 +102,8 @@ class AiGeneration(SQLModel, table=True):
     #: The admin forced a call on thin data (title and summary only).
     forced: bool = Field(default=False)
     #: What a blog assist (lot 5) was asked: mode, brief, audience and the
-    #: form's texts at the time (the article may be unsaved).
+    #: form's texts at the time (the article may be unsaved). A batch item
+    #: of a product sheet: the texts it was sent with (``base_values``).
     options: dict[str, Any] | None = Field(
         default=None, sa_column=Column(JSONB, nullable=True)
     )

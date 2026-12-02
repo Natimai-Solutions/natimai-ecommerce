@@ -292,6 +292,11 @@ async def reserve_and_enqueue(
     return generation
 
 
+#: ``AiGeneration.options`` key of a batch item: the entity's texts when the
+#: batch was sent (the draft's ``base_values``).
+BASE_VALUES_OPTION = "base_values"
+
+
 async def supersede(session: AsyncSession, generation: AiGeneration, kind: str) -> None:
     await session.exec(
         sa_update(AiDraft)
@@ -330,7 +335,8 @@ def finish_generation(
         generation.cache_read_tokens = tokens.cache_read
         generation.cost_usd = result.cost.usd
     elif result.error_code in {"ai.invalid_output"}:
-        # The SDK lost the usage: the reservation is counted as spent.
+        # No usage came back with the answer: the reservation is counted
+        # as spent (the call may have been billed).
         generation.cost_usd = generation.estimated_usd
     else:
         # The API refused the request before any sampling: nothing billed.
@@ -363,7 +369,13 @@ async def record_result(
     # Nothing usable (the model said the facts were too thin, or wrote
     # nothing): recorded as such, nothing to review.
     insufficient = not fields
-    await supersede(session, generation, "write")
+    # The texts the model was shown: a batch item recorded them when it was
+    # sent (a human edit made while it ran must show as a conflict).
+    sent = (generation.options or {}).get(BASE_VALUES_OPTION)
+    base = sent if isinstance(sent, dict) else sheet.current
+    if not insufficient:
+        # Only a reviewable draft replaces the one awaiting review.
+        await supersede(session, generation, "write")
     draft = AiDraft(
         generation_id=generation.id,
         entity_type=generation.entity_type,
@@ -380,7 +392,7 @@ async def record_result(
         # The facts the model was given (a batch item may be read hours
         # later: a different digest now shows « data changed »).
         facts_digest=generation.facts_digest or sheet.digest,
-        base_values={k: sheet.current.get(k) for k in fields},
+        base_values={k: base.get(k) for k in fields},
         field_states=dict.fromkeys(fields, FieldState.PROPOSED.value),
         status=(
             DraftStatus.INSUFFICIENT_DATA.value
@@ -545,6 +557,7 @@ __all__ = [
     "finish_generation",
     "record_result",
     "supersede",
+    "BASE_VALUES_OPTION",
     "TaskSpec",
     "load_entity",
     "load_sheet",

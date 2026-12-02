@@ -8,8 +8,14 @@ the model actually served and the cost. It never raises an SDK error and
 never logs a request, a response body or the key.
 
 Request shape (docs/internal/CHANTIER_IA_REDACTION.md §3):
-``client.beta.messages.parse`` with the Pydantic output model,
-``output_config={"effort": …}``, ``max_tokens=16000``; no ``temperature``,
+``client.beta.messages.create`` with ``output_config={"effort": …,
+"format": <the Pydantic output model's JSON schema>}``, ``max_tokens=16000``;
+not ``messages.parse``, which validates every text block inside the call,
+before the stop reason can be read (a truncated or refused answer, or the
+declining model's partial text before a fallback, would then lose its stop
+reason, the fallback's answer and the usage). The answer is validated here,
+after the stop reason, on the text after the last ``fallback`` block. No
+``temperature``,
 no prefill, no forced ``tool_choice`` and **no tools**. Thinking is left to
 the model (adaptive on the 5.5 models). The server-side refusal fallback
 (``fallbacks="default"``) is added on the models that accept it — not on
@@ -103,14 +109,13 @@ def request_kwargs(
     model: str,
     effort: str,
 ) -> dict[str, Any]:
-    """The arguments of ``beta.messages.parse`` (separate for the tests)."""
+    """The arguments of ``beta.messages.create`` (separate for the tests)."""
     kwargs: dict[str, Any] = {
         "model": model,
         "max_tokens": MAX_TOKENS,
         "system": system,
         "messages": [{"role": "user", "content": user}],
-        "output_format": schema,
-        "output_config": {"effort": effort},
+        "output_config": {"effort": effort, "format": output_format(schema)},
     }
     if uses_fallback(model):
         kwargs["betas"] = [FALLBACK_BETA]
@@ -135,11 +140,7 @@ async def call_structured(
         system=system, user=user, schema=schema, model=model, effort=effort
     )
     try:
-        response = await client.beta.messages.parse(**kwargs)
-    except ValidationError:
-        # The text was not the schema (cut or refused mid-way): the SDK
-        # parses before we see the response, the usage is lost.
-        return CallResult(status="failed", error_code="ai.invalid_output")
+        response = await client.beta.messages.create(**kwargs)
     except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
         return CallResult(
             status="failed",
@@ -183,12 +184,11 @@ async def call_structured(
         result.status = "failed"
         result.error_code = "ai.truncated"
         return result
-    output = getattr(response, "parsed_output", None)
-    if not isinstance(output, schema):
+    try:
+        result.output = schema.model_validate_json(_message_text(response))
+    except ValidationError:
         result.status = "failed"
         result.error_code = "ai.invalid_output"
-        return result
-    result.output = output
     return result
 
 
@@ -256,11 +256,16 @@ BATCH_ERRORS: tuple[type[Exception], ...] = (
 
 
 def _message_text(message: Any) -> str:
-    return "".join(
-        str(getattr(block, "text", "") or "")
-        for block in (getattr(message, "content", None) or [])
-        if getattr(block, "type", None) == "text"
-    )
+    """The answer's text: the text blocks after the last ``fallback`` block
+    (what came before is the declining model's, cut mid-way)."""
+    parts: list[str] = []
+    for block in getattr(message, "content", None) or []:
+        kind = getattr(block, "type", None)
+        if kind == "fallback":
+            parts = []
+        elif kind == "text":
+            parts.append(str(getattr(block, "text", "") or ""))
+    return "".join(parts)
 
 
 def batch_message_result(message: Any, schema: type[BaseModel]) -> CallResult:

@@ -20,6 +20,7 @@
   "ai.batch.not_found": "Lot introuvable.",
   "ai.batch.nothing_to_resubmit": "Aucun élément en échec à relancer dans ce lot.",
   "ai.batch.running": "Ce lot est encore en cours.",
+  "ai.batch.submit_uncertain": "Le lot est peut-être parvenu au service d'IA malgré l'erreur : son estimation est comptée comme dépensée. Voyez avec l'exploitant avant de relancer ces éléments.",
   "ai.batch.too_large": "Un lot compte au plus {max} produits ; restreignez la sélection.",
   "ai.batch_canceled": "Annulé avec son lot.",
   "ai.batch_expired": "Non traité à temps par le service de lots (expiré). Il peut être relancé.",

@@ -309,6 +309,17 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "après {hours} heures (envoyé le {submitted}). Ses résultats sont "
         "gardés 29 jours ; vérifiez que le worker relève les lots.",
     ),
+    "ai.batch_submit_uncertain": (
+        "AI writing: sending batch {batch} ({items} items) failed on a timeout "
+        "or a cut connection ({sent}); Anthropic may have received it and "
+        "bill it. Its estimate (${amount}) is counted as spent. Check the "
+        "batches in the Anthropic console before sending these items again.",
+        "Rédaction IA : l'envoi du lot {batch} ({items} éléments) a échoué sur "
+        "un délai dépassé ou une connexion coupée ({sent}) ; Anthropic l'a "
+        "peut-être reçu et le facturera. Son estimation ({amount} $) est "
+        "comptée comme dépensée. Vérifiez les lots dans la console Anthropic "
+        "avant de relancer ces éléments.",
+    ),
     "notify.subject": (
         "[Payments] {label} — order {order}",
         "[Paiements] {label} — commande {order}",

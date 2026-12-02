@@ -1,9 +1,12 @@
 """An offline stand-in for ``anthropic.AsyncAnthropic`` (no test reaches the network).
 
-Only the surface the AI writing uses: ``client.beta.messages.parse(**kwargs)``.
+Only the surface the AI writing uses: ``client.beta.messages.create(**kwargs)``.
 Each call is recorded (``fake.calls``) and answered from a queue of
-scripted outcomes: a parsed response, a refusal, a truncation, a fallback
-with per-iteration usage, or an exception to raise.
+scripted outcomes: a response whose JSON is in a text block (as the API
+returns it: nothing is parsed for us), a refusal, a truncation with partial
+text, a fallback (the declining model's partial text, a ``fallback`` block,
+then the fallback model's answer) with per-iteration usage, or an exception
+to raise.
 
 Batches (lot 3): ``client.messages.batches.create / retrieve / results /
 cancel`` keep their batches in memory (``fake.batches``). A test ends one
@@ -62,15 +65,34 @@ def response(
     stop_reason: str = "end_turn",
     usage_: Any = None,
     refusal_category: str | None = None,
+    text: str | None = None,
+    declined_text: str | None = None,
+    declined_by: str = "claude-opus-5-5",
 ) -> SimpleNamespace:
+    """A ``BetaMessage``: a thinking block, then the JSON of ``parsed`` (or
+    ``text``) in a text block. ``declined_text``: the declining model's
+    partial text and a ``fallback`` block come first."""
+    body = text if text is not None else (parsed.model_dump_json() if parsed else "")
+    content: list[Any] = [SimpleNamespace(type="thinking", thinking="")]
+    if declined_text is not None:
+        content += [
+            SimpleNamespace(type="text", text=declined_text),
+            SimpleNamespace(
+                type="fallback",
+                from_=SimpleNamespace(model=declined_by),
+                to=SimpleNamespace(model=model),
+            ),
+        ]
+    if body:
+        content.append(SimpleNamespace(type="text", text=body))
     return SimpleNamespace(
-        parsed_output=parsed,
         model=model,
         stop_reason=stop_reason,
         stop_details=SimpleNamespace(category=refusal_category)
         if refusal_category
         else None,
         usage=usage_ if usage_ is not None else usage(),
+        content=content,
         _request_id="req_test_0001",
     )
 
@@ -85,7 +107,7 @@ class _Messages:
     def __init__(self, owner: FakeAnthropic) -> None:
         self._owner = owner
 
-    async def parse(self, **kwargs: Any) -> Any:
+    async def create(self, **kwargs: Any) -> Any:
         self._owner.calls.append(kwargs)
         if not self._owner.outcomes:
             raise AssertionError("FakeAnthropic: no scripted outcome left")
@@ -176,7 +198,7 @@ class _Batches:
 
 
 class FakeAnthropic:
-    """``client.beta.messages.parse`` answered from a script; message
+    """``client.beta.messages.create`` answered from a script; message
     batches kept in memory."""
 
     def __init__(self) -> None:
@@ -188,6 +210,12 @@ class FakeAnthropic:
         self.batch_errors: list[Exception] = []
         self.retrieved: list[str] = []
         self.messages = SimpleNamespace(batches=_Batches(self))
+        #: The per-request options asked with ``with_options``.
+        self.options: list[dict[str, Any]] = []
+
+    def with_options(self, **options: Any) -> FakeAnthropic:
+        self.options.append(options)
+        return self
 
     def end(self, batch_id: str, lines: list[Any]) -> FakeAnthropic:
         """The batch has ended with these result lines."""

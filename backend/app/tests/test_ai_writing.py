@@ -8,7 +8,6 @@ from typing import Any
 
 import anthropic
 import pytest
-from pydantic import ValidationError
 
 from app.core import operator_messages, runtime_settings
 from app.core.config import settings
@@ -365,8 +364,12 @@ def test_request_shape_has_effort_no_tools_and_fallback_except_haiku() -> None:
     kwargs = client.request_kwargs(
         system=[], user="u", schema=ProductCopy, model="claude-opus-5-5", effort="low"
     )
-    assert kwargs["output_config"] == {"effort": "low"}
-    assert kwargs["output_format"] is ProductCopy
+    assert kwargs["output_config"] == {
+        "effort": "low",
+        "format": client.output_format(ProductCopy),
+    }
+    # The SDK's ``parse`` would validate before the stop reason is read.
+    assert "output_format" not in kwargs
     assert kwargs["max_tokens"] == client.MAX_TOKENS
     assert kwargs["fallbacks"] == "default"
     assert kwargs["betas"] == [client.FALLBACK_BETA]
@@ -446,13 +449,145 @@ async def test_sdk_errors_become_codes(
 
 @pytest.mark.asyncio
 async def test_unparseable_output_is_an_invalid_output(fake: FakeAnthropic) -> None:
-    try:
-        ProductCopy.model_validate_json("{}")
-    except ValidationError as exc:
-        fake.queue(exc)
-    fake.queue(fa.response(None))
-    assert (await _call()).error_code == "ai.invalid_output"
-    assert (await _call()).error_code == "ai.invalid_output"
+    fake.queue(fa.response(None, text="{}"), fa.response(None))
+    for _ in range(2):
+        result = await _call()
+        assert result.error_code == "ai.invalid_output"
+        # The usage came back with the response: the call is priced.
+        assert result.cost_usd == Decimal("0.042000")
+
+
+@pytest.mark.asyncio
+async def test_truncated_partial_json_is_truncated_and_priced(
+    fake: FakeAnthropic,
+) -> None:
+    """A long text cut at ``max_tokens`` leaves partial JSON: it is reported
+    as truncated (not invalid) and priced from its real usage."""
+    fake.queue(
+        fa.response(
+            None,
+            text='{"title": "Portable 15',
+            stop_reason="max_tokens",
+            usage_=fa.usage(6000, 16000),
+        )
+    )
+    result = await _call()
+    assert (result.status, result.error_code) == ("failed", "ai.truncated")
+    assert result.cost_usd == Decimal("0.344000")  # 6000 × 4 + 16000 × 20 per M
+
+
+@pytest.mark.asyncio
+async def test_fallback_answer_after_a_declined_partial_text_is_kept(
+    fake: FakeAnthropic,
+) -> None:
+    """The declining model's partial JSON comes before the ``fallback``
+    block: only the fallback model's answer is read."""
+    use = fa.usage(
+        iterations=[
+            fa.iteration("message", "claude-opus-5-5", 3000, 10),
+            fa.iteration("fallback_message", "claude-sonnet-5-5", 3000, 1500),
+        ]
+    )
+    fake.queue(
+        fa.response(
+            _copy(),
+            model="claude-sonnet-5-5",
+            usage_=use,
+            declined_text='{"title": "Ordin',
+        )
+    )
+    result = await _call()
+    assert result.status == "succeeded"
+    assert isinstance(result.output, ProductCopy)
+    assert result.output == _copy()
+    assert result.model_served == "claude-sonnet-5-5"
+
+
+@pytest.mark.asyncio
+async def test_refusal_with_partial_text_is_a_refusal(fake: FakeAnthropic) -> None:
+    fake.queue(
+        fa.response(
+            None, text='{"title": "', stop_reason="refusal", refusal_category="cyber"
+        )
+    )
+    result = await _call()
+    assert (result.status, result.error_code) == ("refused", "ai.refused")
+    assert result.refusal_category == "cyber"
+    assert result.cost_usd is not None
+
+
+def _sdk_client(
+    monkeypatch: pytest.MonkeyPatch, body: dict[str, Any], seen: list[Any]
+) -> None:
+    """The real SDK over a mocked transport (no network): what the API
+    returns goes through the SDK's own response handling."""
+    import json
+
+    import httpx2
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(json.loads(request.content))
+        return httpx2.Response(200, json=body, headers={"request-id": "req_sdk"})
+
+    real = anthropic.AsyncAnthropic(
+        api_key="sk-ant-test-not-a-key",
+        max_retries=0,
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
+    )
+    monkeypatch.setattr(client, "get_client", lambda: real)
+
+
+def _api_message(content: list[dict[str, Any]], stop_reason: str) -> dict[str, Any]:
+    return {
+        "id": "msg_sdk",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": content,
+        "stop_reason": stop_reason,
+        "stop_sequence": None,
+        "usage": {"input_tokens": 3000, "output_tokens": 16000},
+    }
+
+
+@pytest.mark.asyncio
+async def test_the_real_sdk_keeps_the_stop_reason_of_partial_json(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Any] = []
+    body = _api_message(
+        [{"type": "text", "text": '{"name": "Portable 15'}], "max_tokens"
+    )
+    _sdk_client(monkeypatch, body, seen)
+    result = await _call()
+    assert (result.status, result.error_code) == ("failed", "ai.truncated")
+    assert result.cost_usd == Decimal("0.166000")  # 3000 × 2 + 16000 × 10 per M
+    sent = seen[0]
+    assert sent["output_config"]["format"]["type"] == "json_schema"
+    assert sent["fallbacks"] == "default"
+
+
+@pytest.mark.asyncio
+async def test_the_real_sdk_reads_the_answer_after_a_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = _api_message(
+        [
+            {"type": "text", "text": '{"name": "Ordin'},
+            {
+                "type": "fallback",
+                "from": {"model": "claude-opus-5-5"},
+                "to": {"model": "claude-sonnet-5-5"},
+                "trigger": {"type": "refusal"},
+            },
+            {"type": "text", "text": _copy().model_dump_json()},
+        ],
+        "end_turn",
+    )
+    _sdk_client(monkeypatch, body, [])
+    result = await _call()
+    assert result.status == "succeeded", result.error_code
+    assert result.output == _copy()
 
 
 @pytest.mark.asyncio

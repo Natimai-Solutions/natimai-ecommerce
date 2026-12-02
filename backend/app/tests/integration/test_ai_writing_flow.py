@@ -196,6 +196,22 @@ async def test_generation_writes_a_draft_and_supersedes_the_previous_one(
         await accept_draft(db_session, first, {"name": "x"}, force=False, actor=admin)
     assert closed.value.code == "ai.draft.closed"
 
+    # A call that gives nothing usable leaves the draft awaiting review.
+    empty = _copy(
+        insufficient_data=True,
+        name="",
+        description="",
+        long_description_html="",
+        features=[],
+        seo_title="",
+        seo_description="",
+    )
+    thin = await _generate(db_session, product, admin, fake, fa.response(empty))
+    assert thin.status == "insufficient_data"
+    third = await _draft_of(db_session, thin)
+    await db_session.refresh(second)
+    assert (second.status, third.status) == ("proposed", "insufficient_data")
+
 
 @pytest.mark.asyncio
 async def test_accepting_locks_the_fields_against_icecat_and_cleans_html(

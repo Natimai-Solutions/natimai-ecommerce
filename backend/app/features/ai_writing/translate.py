@@ -10,7 +10,9 @@ text it does not translate.
 
 Accepting writes ``translations.en`` through the entity's normal save path
 (``clean_translations`` with ``_refresh``: a fresh ``_source``, right since
-a person reviewed it; HTML cleaned by ``clean_html_translations``). Until
+a person reviewed it; HTML cleaned by ``clean_html_translations``). A
+partial accept that leaves a French text out keeps the previous ``_source``
+(``_keep_source``): the English of that field was not reviewed. Until
 then the public ``translations`` column is untouched: a draft is never
 published.
 
@@ -39,6 +41,7 @@ from app.core.content_i18n import (
     BLOG_POST_PRODUCT_FIELDS,
     BRAND_FIELDS,
     BRAND_HIGHLIGHT_FIELDS,
+    KEEP_SOURCE_KEY,
     LIST_FIELDS,
     PRODUCT_FIELDS,
     REFRESH_KEY,
@@ -379,14 +382,16 @@ async def system_blocks(session: AsyncSession) -> list[dict[str, Any]]:
     return prompts.system_blocks(style, task=AiTask.TRANSLATE.value)
 
 
-def record_translation(
+async def record_translation(
     session: AsyncSession,
     generation: AiGeneration,
     result: client.CallResult,
     source: TranslationSource,
 ) -> AiDraft | None:
     """Close ``generation`` with ``result`` and, on success, add its
-    translation draft (no commit; the caller superseded the active one)."""
+    translation draft, the active one becoming ``superseded`` (no commit).
+    A refused, failed or empty call leaves the draft awaiting review as it
+    is."""
     if result.status == "refused":
         finish_generation(generation, GenerationStatus.REFUSED, result=result)
         return None
@@ -404,6 +409,7 @@ def record_translation(
             error_code="ai.invalid_output",
         )
         return None
+    await supersede(session, generation, "translate")
     draft = AiDraft(
         generation_id=generation.id,
         entity_type=generation.entity_type,
@@ -481,8 +487,7 @@ async def run_translation(
         model=generation.model_requested,
         effort=generation.effort or TRANSLATE_EFFORT,
     )
-    await supersede(session, generation, "translate")
-    record_translation(session, generation, result, source)
+    await record_translation(session, generation, result, source)
     session.add(generation)
     await session.commit()
     await session.refresh(generation)
@@ -516,10 +521,17 @@ async def run_translation(
 
 
 def _merged_entry(
-    translations: dict[str, Any] | None, lang: str, kept: dict[str, Any]
+    translations: dict[str, Any] | None,
+    lang: str,
+    kept: dict[str, Any],
+    *,
+    complete: bool = True,
 ) -> dict[str, Any]:
     """Every language as it is, ``lang`` with the kept texts over its
-    current ones and the refresh flag (a person reviewed it)."""
+    current ones and the refresh flag (a person reviewed it). When the kept
+    texts do not cover every French text (``complete=False``), the entry
+    keeps its previous ``_source`` instead: the fields left out were not
+    reviewed, so a stale translation stays stale."""
     incoming: dict[str, Any] = {
         code: dict(entry)
         for code, entry in (translations or {}).items()
@@ -527,7 +539,7 @@ def _merged_entry(
     }
     entry = {k: v for k, v in (incoming.get(lang) or {}).items() if k != SOURCE_KEY}
     entry.update(kept)
-    entry[REFRESH_KEY] = True
+    entry[REFRESH_KEY if complete else KEEP_SOURCE_KEY] = True
     incoming[lang] = entry
     return incoming
 
@@ -551,13 +563,18 @@ async def write_translation(
     entity, through its own save rules (fresh ``_source``). Commits."""
     entity, lang = source.entity, source.lang
     own = {k: v for k, v in kept.items() if not k.startswith(PRODUCT_LABEL_PREFIX)}
+    # Fresh only when every French text of the entity was reviewed: a field
+    # left out keeps its old English, which may translate an older French.
+    complete = all(
+        k in own for k in source.texts if not k.startswith(PRODUCT_LABEL_PREFIX)
+    )
     html = HTML_FIELDS.get(source.entity_type, ())
     try:
         if source.entity_type == "product":
             if "features" in own:
                 own["features"] = clean_features(own["features"]) or []
             incoming = clean_html_translations(
-                _merged_entry(entity.translations, lang, own), html
+                _merged_entry(entity.translations, lang, own, complete=complete), html
             )
             await apply_product_update(
                 session, entity, ProductUpdate(translations=incoming), actor
@@ -565,11 +582,11 @@ async def write_translation(
             return
         if source.entity_type == "brand":
             set_brand_translations(
-                entity, _merged_entry(entity.translations, lang, own)
+                entity, _merged_entry(entity.translations, lang, own, complete=complete)
             )
         elif source.entity_type == "brand_highlight":
             entity.translations = highlight_translations(
-                _merged_entry(entity.translations, lang, own),
+                _merged_entry(entity.translations, lang, own, complete=complete),
                 previous=entity.translations,
                 label=entity.label,
                 pitch=entity.pitch,
@@ -577,7 +594,8 @@ async def write_translation(
         else:  # blog_post
             entity.translations = clean_translations(
                 clean_html_translations(
-                    _merged_entry(entity.translations, lang, own), html
+                    _merged_entry(entity.translations, lang, own, complete=complete),
+                    html,
                 ),
                 previous=entity.translations,
                 source_values={f: getattr(entity, f) for f in BLOG_POST_FIELDS},

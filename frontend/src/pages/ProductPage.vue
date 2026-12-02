@@ -1207,7 +1207,8 @@ const productJsonLd = computed<Record<string, unknown> | null>(() => {
 useMeta(() => {
   const shopName = shopModules.config.shop_name || 'Natimai';
   // The SEO title / description written in the back office win (lot 1 of
-  // the AI writing); otherwise the name and the summary.
+  // the AI writing); otherwise the name and the summary. In English the API
+  // leaves them empty when they have no English text of their own.
   const seoTitle = product.value?.seo_title?.trim();
   const title = product.value
     ? t('product.meta_title', { name: seoTitle || product.value.name, shop: shopName })

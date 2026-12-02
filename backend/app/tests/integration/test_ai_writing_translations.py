@@ -243,7 +243,7 @@ async def test_product_translation_accepted_reads_ok(
     done = await run_generation(db_session, generation)
     assert done.status == "succeeded"
     call = fake.calls[0]
-    assert call["output_format"] is TranslationCopy
+    assert call["output_config"]["format"] == client.output_format(TranslationCopy)
     assert call["output_config"]["effort"] == "low"
     turn = call["messages"][0]["content"]
     assert "<texte_source>" in turn and "<glossaire>" in turn
@@ -316,6 +316,113 @@ async def test_translation_refused_once_the_french_changed(
         assert refused.value.details["source_changed"] is True
     await db_session.refresh(saved)
     assert saved.translations.get("en") is None
+
+
+async def test_a_partial_accept_keeps_a_stale_translation_stale(
+    db_session: AsyncSession, fake: FakeAnthropic
+) -> None:
+    """The fields left out keep an English that may translate an older
+    French: the entry is not stamped « up to date »."""
+    admin = await _admin(db_session)
+    product = await _laptop(
+        db_session,
+        translations={
+            "en": {
+                "name": "Old English name",
+                "description": "Old English summary.",
+                "long_description": "<p>Old English text.</p>",
+                "features": ["Old screen", "Old memory"],
+                "_source": "0123456789abcdef",
+            }
+        },
+    )
+    product_id = product.id
+    assert _product_status(product) == "stale"
+    fake.queue(fa.response(_english()))
+    draft = await _translated(db_session, product_id, admin)
+
+    # Only the name is kept: the long text's translation is poor.
+    await accept_draft(
+        db_session,
+        draft,
+        {"name": draft.fields["name"]},
+        force=False,
+        actor=admin,
+    )
+    saved = await db_session.get(Product, product_id)
+    assert saved is not None
+    await db_session.refresh(saved)
+    entry = saved.translations["en"]
+    assert entry["name"] == "ASUS ExpertBook B1 15.6-inch 16 GB"
+    assert entry["long_description"] == "<p>Old English text.</p>"
+    assert _product_status(saved) == "stale"
+    todos = await translate.translation_todos(db_session, "en", "product")
+    assert product_id in {t.entity_id for t in todos}
+
+    # Every French text reviewed: up to date.
+    fake.queue(fa.response(_english()))
+    draft = await _translated(db_session, product_id, admin)
+    await accept_draft(
+        db_session,
+        draft,
+        dict(draft.fields),
+        force=False,
+        actor=admin,
+    )
+    await db_session.refresh(saved)
+    assert _product_status(saved) == "ok"
+
+
+async def test_a_partial_first_translation_is_not_up_to_date(
+    db_session: AsyncSession, fake: FakeAnthropic
+) -> None:
+    admin = await _admin(db_session)
+    product = await _laptop(db_session)
+    product_id = product.id
+    fake.queue(fa.response(_english()))
+    draft = await _translated(db_session, product_id, admin)
+    await accept_draft(
+        db_session, draft, {"name": draft.fields["name"]}, force=False, actor=admin
+    )
+    saved = await db_session.get(Product, product_id)
+    assert saved is not None
+    await db_session.refresh(saved)
+    assert saved.translations["en"]["name"] == "ASUS ExpertBook B1 15.6-inch 16 GB"
+    assert _product_status(saved) == "stale"
+
+
+async def test_a_failed_translation_keeps_the_draft_awaiting_review(
+    db_session: AsyncSession, fake: FakeAnthropic
+) -> None:
+    admin = await _admin(db_session)
+    product = await _laptop(db_session)
+    product_id = product.id
+    fake.queue(fa.response(_english()))
+    draft = await _translated(db_session, product_id, admin)
+    draft_id = draft.id
+
+    fake.queue(
+        fa.api_error(__import__("anthropic").InternalServerError, 500),
+        fa.response(None, stop_reason="refusal", refusal_category="other"),
+        fa.response(TranslationCopy(fields=[], notes=[])),
+    )
+    for expected in ("failed", "refused", "failed"):
+        generation = await translate.request_translation(
+            db_session, "product", product_id, admin
+        )
+        done = await run_generation(db_session, generation)
+        assert done.status == expected
+        kept = await db_session.get(AiDraft, draft_id)
+        assert kept is not None
+        await db_session.refresh(kept)
+        assert kept.status == "proposed"
+
+    # A new draft does replace it.
+    fake.queue(fa.response(_english(name="ASUS ExpertBook B1")))
+    newer = await _translated(db_session, product_id, admin)
+    assert kept is not None
+    await db_session.refresh(kept)
+    assert (kept.status, newer.status) == ("superseded", "proposed")
 
 
 async def test_nothing_to_translate_is_refused(

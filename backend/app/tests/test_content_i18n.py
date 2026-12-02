@@ -8,7 +8,10 @@ import pytest
 
 from app.core import i18n
 from app.core.content_i18n import (
+    KEEP_SOURCE_KEY,
     PRODUCT_FIELDS,
+    PRODUCT_SEO_FIELDS,
+    REFRESH_KEY,
     InvalidTranslations,
     clean_translations,
     localize,
@@ -121,3 +124,57 @@ def test_localize_overlays_the_request_language_and_keeps_the_source_elsewhere()
         assert again.name == "Souris"
     finally:
         i18n.reset_request_locale(token)
+
+
+def test_seo_texts_never_fall_back_on_the_default_language() -> None:
+    """An English page without English SEO texts gets none (the storefront
+    then uses the translated name and summary), never the French ones."""
+    public = SimpleNamespace(
+        name="Souris",
+        description="Sans fil",
+        seo_title="Souris sans fil pas chère",
+        seo_description="Une souris sans fil.",
+        translations={"en": {"name": "Mouse", "seo_title": "Wireless mouse"}},
+    )
+    localize(public, PRODUCT_FIELDS, lang="en", own_only=PRODUCT_SEO_FIELDS)
+    assert (public.name, public.seo_title, public.seo_description) == (
+        "Mouse",
+        "Wireless mouse",
+        None,
+    )
+    # The default language keeps its own SEO texts.
+    french = SimpleNamespace(
+        seo_title="Souris", seo_description="Sans fil", translations={}
+    )
+    localize(french, PRODUCT_FIELDS, lang="fr", own_only=PRODUCT_SEO_FIELDS)
+    assert (french.seo_title, french.seo_description) == ("Souris", "Sans fil")
+
+
+def test_keep_source_leaves_a_partly_reviewed_translation_stale() -> None:
+    digest = source_digest(SOURCE, PRODUCT_FIELDS)
+    previous = {"en": {"name": "Mouse", "description": "Old", "_source": "0ld"}}
+    incoming = {"en": {"name": "Wireless mouse", "description": "Old"}}
+
+    kept = clean_translations(
+        {"en": {**incoming["en"], KEEP_SOURCE_KEY: True, REFRESH_KEY: True}},
+        previous=previous,
+        source_values=SOURCE,
+        fields=PRODUCT_FIELDS,
+    )
+    assert kept["en"]["_source"] == "0ld"
+    assert translation_status(kept, SOURCE, PRODUCT_FIELDS, locales=["en"]) == {
+        "en": "stale"
+    }
+    # No previous stamp: still stale, never « up to date ».
+    first = clean_translations(
+        {"en": {"name": "Mouse", KEEP_SOURCE_KEY: True}},
+        previous=None,
+        source_values=SOURCE,
+        fields=PRODUCT_FIELDS,
+    )
+    assert first["en"]["_source"] != digest
+    # Without the flag a text edit refreshes the stamp, as before.
+    edited = clean_translations(
+        incoming, previous=previous, source_values=SOURCE, fields=PRODUCT_FIELDS
+    )
+    assert edited["en"]["_source"] == digest
