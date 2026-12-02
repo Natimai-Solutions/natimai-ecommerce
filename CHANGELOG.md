@@ -7,6 +7,13 @@ takes a tag as its `ref`.
 
 ## [Unreleased]
 
+### Removed
+
+- `docs/internal/` (work plan, audits, chantier documents) left this public
+  repository for the private `Natimai-Solutions/internal-docs`, with its
+  history; it is cloned into `docs/internal/`, now ignored by git. This
+  project's documents are under `ecommerce/` there (`audits/`, `chantiers/`).
+
 ### Security
 
 - Back-office HTML is cleaned server-side at save time with nh3 (new
@@ -66,12 +73,6 @@ takes a tag as its `ref`.
   older than the column, which keep the previous rule).
 
 ### Changed
-
-- The internal documents (`docs/internal/`: work plan, audits of November
-  2026, plans of the blog, brands and quotes, reception and messaging, AI
-  writing) left this public repository for the private repository
-  `Natimai-Solutions/internal-docs` (`ecommerce/`). The `docs/internal/…`
-  paths quoted in other entries are found there.
 
 - Catalogue: the manufacturer filter (`?mfr=`) follows the brand sheet like
   the « See the brand page » link: the sheet's name, an alias or a spelling
