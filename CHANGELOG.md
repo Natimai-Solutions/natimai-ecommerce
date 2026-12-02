@@ -904,6 +904,12 @@ takes a tag as its `ref`.
 
 ### Fixed
 
+- Storefront: the server render no longer sends the template's « Ecommerce
+  Frontend » title and English description (« A ecommerce frontend for
+  fastapi-ecommerce API ») next to the page's own, where search engines and
+  link previews could read them. A page that sets none gets the shop name and
+  the storefront description.
+
 - Storefront: opening a brand page or a configuration page from another one
   no longer shows the previous brand (logo, texts, products) or configuration
   for a second or two before switching; a placeholder shows while it loads.
