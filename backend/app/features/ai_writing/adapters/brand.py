@@ -13,6 +13,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.content_i18n import BRAND_FIELDS, translated_values
 from app.features.ai_writing import prompts
 from app.features.ai_writing.facts import FactSheet, brand_sheet
+from app.features.ai_writing.images import (
+    EntityImage,
+    from_media,
+    gather,
+    html_images,
+)
 from app.features.ai_writing.registry import BaseAdapter
 from app.features.ai_writing.schemas import BRAND_FIELD_SPECS, BrandCopy
 from app.features.ai_writing.translate import (
@@ -41,6 +47,19 @@ class BrandAdapter(BaseAdapter):
     not_found_code = "brand.not_found"
     not_found_message = "Brand not found."
     model = Brand
+    # Lot 6, step 3: a placement plan and the check before publishing.
+    modes = ("fill", "advise")
+    advice_kinds = ("image_plan", "image_check")
+    image_kinds = ("image_plan", "image_check")
+    pickable_media_kinds = ("branding", "other")
+
+    def images(self, entity: Any) -> list[EntityImage]:
+        """The banner, the logo, then the images of the long text."""
+        return gather(
+            from_media(entity.hero_media_id, "hero"),
+            from_media(entity.media_id, "logo"),
+            html_images(entity.long_description),
+        )
 
     @property
     def output_schema(self) -> type[BaseModel]:

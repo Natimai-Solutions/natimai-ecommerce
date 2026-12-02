@@ -773,7 +773,21 @@
                 outlined
                 dense
                 maxlength="255"
-              />
+              >
+                <template #append>
+                  <AiImageAssist
+                    v-if="form.media_id"
+                    entity-type="homepage_block"
+                    :entity-id="editingId"
+                    :alt-image-ids="[form.media_id]"
+                    :only="['alt']"
+                    compact
+                    :label="$t('ai.images.alt_button')"
+                    testid="homepage-image-ai"
+                    @accepted="onBlockAccepted"
+                  />
+                </template>
+              </AiField>
             </template>
 
             <h3 class="admin-subtitle q-mt-md">{{ $t('homepage.audience') }}</h3>
@@ -890,6 +904,7 @@ import { formatDateTime, fromShopDateTimeInput, toShopDateTimeInput } from '@app
 import PageHeader from '@/components/PageHeader.vue';
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
+import AiImageAssist from '@/components/ai/AiImageAssist.vue';
 import HomepageCalendar from '@/components/homepage/HomepageCalendar.vue';
 import HomepagePreviewDialog from '@/components/homepage/HomepagePreviewDialog.vue';
 import HomepageSeoCard from '@/components/homepage/HomepageSeoCard.vue';

@@ -70,8 +70,11 @@ async def test_content_types_per_user(db_session: AsyncSession) -> None:
     assert {f.name: f.limit for f in product.fields}["seo_title"] == 70
     writer = await admin_ai.content_types(users["writer"])
     assert [(t.entity_type, t.modes, t.can_accept) for t in writer] == [
-        ("blog_post", ["advise"], False)
+        ("blog_post", ["advise"], False),
+        # Lot 6, step 3: the blog's and the pages' images, advice only.
+        ("media_asset", [], False),
     ]
+    assert writer[1].image_kinds == ["alt", "image_check"] and not writer[1].image_alt
 
 
 async def test_preview_shows_the_whitelisted_facts_and_journals_nothing(

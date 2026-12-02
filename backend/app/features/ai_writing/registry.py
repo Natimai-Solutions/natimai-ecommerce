@@ -38,6 +38,14 @@ if TYPE_CHECKING:
 #: What a person may ask of a type: write its fields (a draft reviewed
 #: field by field) or advise (suggestions the human copies, nothing saved).
 MODES: tuple[str, ...] = ("fill", "advise")
+#: The journal's tasks of the image help (lot 6, step 3): an alternative
+#: text written from the image (a draft), an advice on images.
+IMAGE_ALT_TASK = "image_alt"
+IMAGE_ADVICE_TASK = "image_advice"
+IMAGE_TASKS: tuple[str, ...] = (IMAGE_ALT_TASK, IMAGE_ADVICE_TASK)
+#: The advice kinds on images (``alt``: the alternative text as an advice
+#: to copy, for a role that cannot accept a draft).
+IMAGE_KINDS: tuple[str, ...] = ("alt", "sheet_images", "image_plan", "image_check")
 
 
 @dataclass(frozen=True)
@@ -107,6 +115,15 @@ class BaseAdapter:
     not_found_message: str = "Not found."
     #: The SQLModel class of the entity.
     model: Any = None
+    #: Lot 6, step 3: the advice kinds that look at images (part of
+    #: ``advice_kinds``).
+    image_kinds: tuple[str, ...] = ()
+    #: The field an alternative text written from the image fills.
+    alt_field: str | None = None
+    #: A fill of this type is always written from its image (a media).
+    fill_from_image: bool = False
+    #: The library kinds whose images a placement plan may also look at.
+    pickable_media_kinds: tuple[str, ...] = ()
 
     # -- description --------------------------------------------------------
 
@@ -132,7 +149,28 @@ class BaseAdapter:
         """The mode of a generation of this type, from its task."""
         if task == "translate":
             return "translate"
+        if task == IMAGE_ADVICE_TASK:
+            return "advise"
+        if task == IMAGE_ALT_TASK:
+            return "fill"
         return "advise" if self.advise_task and task == self.advise_task else "fill"
+
+    @property
+    def text_advice_kinds(self) -> tuple[str, ...]:
+        """The advice kinds on the texts (the « Conseiller » tab)."""
+        return tuple(k for k in self.advice_kinds if k not in self.image_kinds)
+
+    def image_kinds_for(self, user: Any) -> list[str]:
+        """The advice kinds on images ``user`` may ask for (``alt`` only for
+        a role that cannot accept the draft of an alternative text)."""
+        if not self.image_kinds or not self.can_request(user, "advise"):
+            return []
+        alt_draft = self.image_alt_for(user)
+        return [k for k in self.image_kinds if not (k == "alt" and alt_draft)]
+
+    def image_alt_for(self, user: Any) -> bool:
+        """Whether ``user`` may ask for an alternative text as a draft."""
+        return bool(self.alt_field) and self.can_request(user, "fill")
 
     # -- roles --------------------------------------------------------------
 
@@ -150,17 +188,28 @@ class BaseAdapter:
 
     def describe(self, user: Any) -> dict[str, Any]:
         """The descriptor the admin reads (``GET /admin/ai/content-types``)."""
-        modes = [m for m in self.modes if self.can_request(user, m)]
+        texts = self.text_advice_kinds
+        modes = [
+            m
+            for m in self.modes
+            if self.can_request(user, m)
+            and (m != "advise" or texts)
+            and (m != "fill" or not self.fill_from_image)
+        ]
+        image_kinds = self.image_kinds_for(user)
+        image_alt = self.image_alt_for(user)
         return {
             "entity_type": self.entity_type,
             "task": self.task or None,
             "advise_task": self.advise_task,
             "modes": modes,
-            "advice_kinds": list(self.advice_kinds) if "advise" in modes else [],
+            "advice_kinds": list(texts) if "advise" in modes else [],
             "fields": [f.describe() for f in self.fields],
             "translatable": self.translatable and self.can_request(user, "translate"),
-            "images": False,
-            "can_request": bool(modes),
+            "images": bool(image_kinds or image_alt),
+            "image_kinds": image_kinds,
+            "image_alt": image_alt,
+            "can_request": bool(modes or image_kinds or image_alt),
             "can_accept": self.can_accept(user),
         }
 
@@ -194,7 +243,9 @@ class BaseAdapter:
         return {}
 
     def images(self, entity: Any) -> list[Any]:
-        """The images of the entity the model may see (lot 6, step 3)."""
+        """The images of the entity the model may see (lot 6, step 3): a
+        list of :class:`~app.features.ai_writing.images.EntityImage`, the
+        main one first."""
         del entity
         return []
 
@@ -369,6 +420,10 @@ def field_limits() -> dict[str, int]:
 
 
 __all__ = [
+    "IMAGE_ADVICE_TASK",
+    "IMAGE_ALT_TASK",
+    "IMAGE_KINDS",
+    "IMAGE_TASKS",
     "MODES",
     "REGISTRY",
     "BaseAdapter",

@@ -111,6 +111,17 @@ export function useAiAssist(entityType: string) {
     return preview.value;
   }
 
+  /** What an advice would send and cost (the images it reads, their
+   * tokens); `null` on error. */
+  async function loadAdvicePreview(entityId: string, options: AdviseOptions) {
+    try {
+      preview.value = await previewAiAssist(adviseBody(entityType, entityId, options));
+    } catch {
+      preview.value = null;
+    }
+    return preview.value;
+  }
+
   /** The draft waiting for `entityId`, if any. */
   async function loadOpen(entityId: string): Promise<AiDraft | null> {
     reset();
@@ -273,6 +284,7 @@ export function useAiAssist(entityType: string) {
     stop,
     loadEstimate,
     loadPreview,
+    loadAdvicePreview,
     loadOpen,
     generate,
     advise,

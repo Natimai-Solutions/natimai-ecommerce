@@ -530,6 +530,57 @@ class TextAdviceCopy(BaseModel):
     )
 
 
+class AltCopy(BaseModel):
+    """The alternative text of one image, in French and in English (lot 6,
+    step 3). The model carries no length constraint: :mod:`.validate`
+    checks it."""
+
+    alt_fr: str = Field(
+        description=(
+            "The French alternative text: what the image shows, aim for 125 "
+            "characters, never more than 255; no « image de » at the start."
+        )
+    )
+    alt_en: str = Field(description="The same text in English, same rules.")
+    decorative: bool = Field(
+        description="True when the image only decorates and says nothing needed."
+    )
+    notes: list[str] = Field(
+        description="At most three short French remarks for the person; else empty."
+    )
+
+
+class ImageSuggestionOut(BaseModel):
+    """One suggestion of an advice on images."""
+
+    image: str = Field(
+        description="The id of the image it is about (I1…); empty for the page."
+    )
+    text: str = Field(description="The suggestion: one or two short French sentences.")
+    reason: str = Field(description="Why, in a few French words.")
+    where: str = Field(
+        description="Image plan: where in the text (« après le paragraphe 2 »); else empty."
+    )
+    severity: Literal["info", "warning"] = Field(
+        description="`warning` for a problem to fix before publishing, else `info`."
+    )
+    facts_used: list[str] = Field(description="The fact ids it relies on (F3, H1…).")
+    field: str = Field(
+        description="Alternative text only: `alt` (French) or `alt_en`; else empty."
+    )
+
+
+class ImageAdviceCopy(BaseModel):
+    """An advice on images: suggestions and general remarks."""
+
+    suggestions: list[ImageSuggestionOut] = Field(
+        description="The suggestions, the most useful first; at most 12."
+    )
+    notes: list[str] = Field(
+        description="At most three short French remarks; else empty."
+    )
+
+
 # --------------------------------------------------------------------------
 # API
 
@@ -546,6 +597,9 @@ TEXT_MAX = 200_000
 INSTRUCTIONS_MAX = 1000
 #: Images an advice may look at, at most (lot 6, step 3).
 IMAGES_MAX = 6
+#: Image ids a request may name (beyond the help's own maximum: 400
+#: ``ai.too_many_images``).
+IMAGE_IDS_MAX = 12
 #: What the blog assist does (lot 5).
 BlogAssistMode = Literal["outline", "summary", "proofread", "translate"]
 #: Characters of a brief, at most (it is untrusted input, like a fact).
@@ -622,8 +676,9 @@ class GenerationCreate(BaseModel):
     fields: list[Annotated[str, Field(max_length=64)]] | None = Field(
         default=None, max_length=20
     )
-    #: Lot 6, step 3: the images to look at (unused yet).
-    image_ids: list[uuid.UUID] = Field(default_factory=list, max_length=IMAGES_MAX)
+    #: Lot 6, step 3: the images to look at (the entity's own; at most one
+    #: for an alternative text or a check, six for an advice).
+    image_ids: list[uuid.UUID] = Field(default_factory=list, max_length=IMAGE_IDS_MAX)
     #: ``task=blog_assist`` only (lot 5): the mode and the form's texts.
     blog: BlogAssistRequest | None = None
 
@@ -808,9 +863,34 @@ class ContentType(BaseModel):
     advice_kinds: list[str] = []
     fields: list[ContentTypeField]
     translatable: bool = False
+    #: The image help offered to this user (lot 6, step 3).
     images: bool = False
+    #: The advice on images this user may ask for (``sheet_images``,
+    #: ``image_plan``, ``image_check``, ``alt`` for a role that cannot
+    #: accept a draft).
+    image_kinds: list[str] = []
+    #: An alternative text written from the image, as a draft.
+    image_alt: bool = False
     can_request: bool
     can_accept: bool
+
+
+class PreviewImage(BaseModel):
+    """An image of the entity the help may look at (lot 6, step 3)."""
+
+    id: uuid.UUID
+    role: str
+    #: Its size as it would be sent, and its tokens.
+    width: int
+    height: int
+    tokens: int
+    #: Its stored width (a small image is reported by the server).
+    stored_width: int
+    alt: str | None = None
+    #: A small variant, for the picker.
+    thumb_url: str | None = None
+    #: Retained by default (or asked for).
+    selected: bool = False
 
 
 class AiPreview(BaseModel):
@@ -831,6 +911,10 @@ class AiPreview(BaseModel):
     input_tokens: int
     output_tokens: int
     image_tokens: int = 0
+    #: Lot 6, step 3: the entity's library images (``selected``: sent).
+    images: list[PreviewImage] = []
+    #: Its external images (supplier, Icecat): never sent.
+    images_external: int = 0
     estimated_usd: Decimal | None = None
     budget_left_usd: Decimal | None = None
     #: The estimate does not fit what is left of the month's budget.

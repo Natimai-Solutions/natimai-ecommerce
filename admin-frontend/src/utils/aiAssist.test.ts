@@ -5,11 +5,15 @@ import {
   aiButtonState,
   fieldAiTarget,
   fillBody,
+  imageActions,
+  imageLimit,
+  imageWarnings,
   keptTexts,
   replaceOnce,
   insufficientKey,
   pollGeneration,
   proposedIn,
+  toggleImage,
   warningsFor,
   type AssistDescriptor,
 } from './aiAssist';
@@ -200,5 +204,58 @@ describe('accepted texts and proofreading suggestions', () => {
     expect(replaceOnce('a a', 'a', 'b')).toBe('b a');
     expect(replaceOnce('texte', 'absent', 'x')).toBeNull();
     expect(replaceOnce('texte', '', 'x')).toBeNull();
+  });
+});
+
+describe('the image help (lot 6, step 3)', () => {
+  it('sends the images chosen, once each, and nothing when none is', () => {
+    expect(fillBody('media_asset', 'm1', { imageIds: ['a', 'a'] })).toMatchObject({
+      mode: 'fill',
+      image_ids: ['a'],
+    });
+    expect(fillBody('media_asset', 'm1')).not.toHaveProperty('image_ids');
+    expect(fillBody('media_asset', 'm1', { imageIds: [] })).not.toHaveProperty('image_ids');
+    expect(
+      adviseBody('product', 'p1', { kind: 'sheet_images', imageIds: ['a', 'b'] }),
+    ).toMatchObject({ mode: 'advise', advice_kind: 'sheet_images', image_ids: ['a', 'b'] });
+    expect(adviseBody('brand', 'b1', { kind: 'image_plan' })).not.toHaveProperty('image_ids');
+  });
+
+  it('offers the alternative text as a draft first, then the image advice', () => {
+    expect(imageActions({ image_alt: true, image_kinds: ['image_check'] })).toEqual([
+      'alt',
+      'image_check',
+    ]);
+    // An editorial role: the alternative text as an advice (listed once).
+    expect(imageActions({ image_alt: false, image_kinds: ['alt', 'image_check'] })).toEqual([
+      'alt',
+      'image_check',
+    ]);
+    expect(imageActions(null)).toEqual([]);
+    expect(imageActions(undefined)).toEqual([]);
+  });
+
+  it('caps the images as the server does', () => {
+    expect(imageLimit('alt')).toBe(1);
+    expect(imageLimit('image_check')).toBe(1);
+    expect(imageLimit('sheet_images')).toBe(6);
+    expect(imageLimit('image_plan')).toBe(6);
+  });
+
+  it('toggles an image within the cap', () => {
+    expect(toggleImage(['a'], 'b', 1)).toEqual(['b']);
+    expect(toggleImage(['a', 'b'], 'a', 6)).toEqual(['b']);
+    expect(toggleImage(['a', 'b'], 'c', 2)).toEqual(['b', 'c']);
+    expect(toggleImage([], 'a', 6)).toEqual(['a']);
+  });
+
+  it('keeps the warnings about the images apart', () => {
+    const warnings = [
+      { field: '_images', code: 'images_external', blocking: false, detail: '2' },
+      { field: 'image:abc', code: 'image_small', blocking: false, detail: '400×300' },
+      { field: 'suggestion:0', code: 'price', blocking: true },
+      { field: '_sheet', code: 'source_suspicious', blocking: false },
+    ];
+    expect(imageWarnings(warnings).map((w) => w.code)).toEqual(['images_external', 'image_small']);
   });
 });

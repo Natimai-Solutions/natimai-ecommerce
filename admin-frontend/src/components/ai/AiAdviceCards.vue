@@ -3,6 +3,19 @@
     <AppNotice v-if="suspicious" tone="warning" dense>
       {{ $t('ai.warning.source_suspicious') }}
     </AppNotice>
+    <div
+      v-if="aboutImages.length"
+      class="ai-advice__chips"
+      :data-testid="`${testid}-image-warnings`"
+    >
+      <StatusTag
+        v-for="(w, i) in aboutImages"
+        :key="i"
+        :tone="warningTone(w)"
+        icon="ph:image"
+        :label="imageWarningText(w)"
+      />
+    </div>
     <template v-if="proposed.length">
       <div class="row items-center">
         <span class="text-weight-medium col">
@@ -58,8 +71,26 @@
       >
         <div class="row items-center no-wrap q-gutter-x-sm">
           <span class="text-caption text-weight-medium col">
-            {{ fieldLabel(s.field ?? '') }} · {{ s.reason }}
+            {{ suggestionHeading(s) }}
           </span>
+          <StatusTag
+            v-if="s.severity === 'warning'"
+            tone="warn"
+            icon="ph:warning"
+            :label="$t('ai.images.to_fix')"
+          />
+          <q-btn
+            v-if="copyable(s)"
+            flat
+            dense
+            no-caps
+            color="primary"
+            icon="ph:copy"
+            :label="$t('ai.images.copy')"
+            :disable="disabled || warningsFor(warnings, index).some((w) => w.blocking)"
+            :data-testid="`${testid}-copy`"
+            @click="copy(s.text)"
+          />
           <StatusTag
             v-if="applied.has(index)"
             tone="ok"
@@ -84,6 +115,9 @@
           </template>
           <ins>{{ shown(s.field ?? '', s.text) }}</ins>
         </div>
+        <p v-if="s.where" class="text-caption text-subtle q-my-none">
+          {{ $t('ai.images.where', { where: s.where }) }}
+        </p>
         <p v-if="!s.found || missing.has(index)" class="text-caption text-subtle q-my-none">
           {{ $t('blog_ai.not_found') }}
         </p>
@@ -120,12 +154,19 @@
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { copyToClipboard, useQuasar } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 
 import type { AiAdvice } from '@/api/ai';
 import { isHtmlField, type AiDraftField } from '@/utils/aiDraft';
-import { proposedIn, warningTone, warningsFor, type AdviceWarning } from '@/utils/aiAssist';
+import {
+  imageWarnings,
+  proposedIn,
+  warningTone,
+  warningsFor,
+  type AdviceWarning,
+} from '@/utils/aiAssist';
 
 const props = withDefaults(
   defineProps<{
@@ -139,6 +180,8 @@ const props = withDefaults(
     suggest?: ((field: string, original: string, replacement: string) => boolean) | undefined;
     /** The advice kinds whose suggestions are corrections to apply. */
     correctionKinds?: readonly string[];
+    /** How a suggestion names its image (an advice on images). */
+    imageLabel?: ((id: string) => string) | undefined;
     testid?: string;
   }>(),
   {
@@ -153,6 +196,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const $q = useQuasar();
 const used = ref(new Set<string>());
 const applied = ref(new Set<number>());
 const missing = ref(new Set<number>());
@@ -175,6 +219,45 @@ watch(
     missing.value = new Set();
   },
 );
+
+/** The fields of an alternative text proposed as an advice (copied by
+ * hand: an image is edited in the media library). */
+const ALT_FIELDS = new Set(['alt', 'alt_en']);
+
+const aboutImages = computed(() => imageWarnings(warnings.value));
+
+type Suggestion = AiAdvice['suggestions'][number];
+
+function suggestionHeading(s: Suggestion): string {
+  const parts: string[] = [];
+  if (s.image_id && props.imageLabel) parts.push(props.imageLabel(s.image_id));
+  if (s.field)
+    parts.push(
+      ALT_FIELDS.has(s.field) ? t(`ai.images.field.${s.field}`) : props.fieldLabel(s.field),
+    );
+  if (s.reason) parts.push(s.reason);
+  return parts.filter(Boolean).join(' · ');
+}
+
+function copyable(s: Suggestion): boolean {
+  return !!s.field && ALT_FIELDS.has(s.field) && !s.original;
+}
+
+async function copy(text: string) {
+  try {
+    await copyToClipboard(text);
+    $q.notify({ type: 'positive', message: t('ai.images.copied') });
+  } catch {
+    $q.notify({ type: 'warning', message: t('ai.images.copy_failed') });
+  }
+}
+
+function imageWarningText(w: AdviceWarning): string {
+  const text = warningText(w);
+  const id = w.field.startsWith('image:') ? w.field.slice('image:'.length) : '';
+  const name = id && props.imageLabel ? props.imageLabel(id) : '';
+  return name ? `${name} · ${text}` : text;
+}
 
 function warningText(w: AdviceWarning): string {
   const key = `ai.warning.${w.code}`;

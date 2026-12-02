@@ -23,6 +23,7 @@ from app.core import runtime_settings
 from app.core.content_i18n import HOMEPAGE_BLOCK_FIELDS
 from app.features.ai_writing.adapters._text import SheetBuilder, TextAdapter
 from app.features.ai_writing.facts import FactSheet
+from app.features.ai_writing.images import EntityImage, from_media, from_url, gather
 from app.features.ai_writing.registry import FieldSpec
 from app.features.content.homepage_update import update_block_texts, update_seo_texts
 from app.features.content.models import (
@@ -186,6 +187,8 @@ class HomepageBlockAdapter(TextAdapter):
     not_found_message = "Block not found."
     model = HomepageBlock
     subject = "a section of the shop's homepage"
+    # Lot 6, step 3: the image's alternative text, from the image itself.
+    alt_field = "alt"
     thin_code = "no_target"
     hints = {
         "title": "The section's title.",
@@ -201,6 +204,13 @@ class HomepageBlockAdapter(TextAdapter):
 
     def entity_fields(self, entity: Any) -> tuple[str, ...]:
         return block_fields(entity)
+
+    def images(self, entity: Any) -> list[EntityImage]:
+        """The section's image (a media of the library, or a URL)."""
+        return gather(
+            from_media(entity.media_id, "hero"),
+            None if entity.media_id else from_url(entity.image_url, "hero"),
+        )
 
     async def sheet(
         self, session: AsyncSession, entity: Any, *, human_facts: str | None = None

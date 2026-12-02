@@ -13,6 +13,7 @@ counted at the most expensive price and reported (``ai.price_unknown``).
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -194,6 +195,34 @@ def estimate(
     )
 
 
+#: Image tokens (lot 6, step 3): one token per tile of
+#: ``IMAGE_TILE_PX`` × ``IMAGE_TILE_PX`` pixels of the image as sent (after
+#: the server-side reduction), at most ``IMAGE_TOKENS_MAX`` per image (the
+#: high-resolution models: 2 576 px on the long side, about 3.75 million
+#: pixels, « up to 4 784 tokens per image »). To re-check against the
+#: official Vision page before merging, and against ``usage.input_tokens``
+#: (the gap is logged after every image call).
+IMAGE_TILE_PX = 28
+IMAGE_TOKENS_MAX = 4_784
+#: Margin on the image tokens reserved before the call.
+IMAGE_TOKEN_MARGIN = Decimal("1.2")
+
+
+def image_tokens(width: int, height: int) -> int:
+    """The input tokens of one image of ``width`` × ``height`` pixels."""
+    if width <= 0 or height <= 0:
+        return 0
+    tiles = math.ceil(width / IMAGE_TILE_PX) * math.ceil(height / IMAGE_TILE_PX)
+    return min(tiles, IMAGE_TOKENS_MAX)
+
+
+def images_estimate(sizes: list[tuple[int, int]]) -> int:
+    """The image tokens reserved for images of these sizes (with the
+    margin)."""
+    total = sum(image_tokens(w, h) for w, h in sizes)
+    return int((Decimal(total) * IMAGE_TOKEN_MARGIN).to_integral_value(ROUND_HALF_UP))
+
+
 #: Rough size of the English translation of an accepted French sheet (lot 4):
 #: the French text in, the English text out, effort ``low``.
 TRANSLATION_INPUT_TOKENS = 4_000
@@ -212,6 +241,9 @@ def translation_estimate(model: str, *, batch: bool = True) -> Decimal:
 
 
 __all__ = [
+    "IMAGE_TILE_PX",
+    "IMAGE_TOKENS_MAX",
+    "IMAGE_TOKEN_MARGIN",
     "MODEL_CHOICES",
     "NO_FALLBACK_MODELS",
     "PRICES",
@@ -220,6 +252,8 @@ __all__ = [
     "Tokens",
     "cost_of",
     "estimate",
+    "image_tokens",
+    "images_estimate",
     "price_of",
     "tokens_cost",
     "tokens_of",

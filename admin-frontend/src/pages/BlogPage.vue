@@ -526,6 +526,13 @@
               </div>
 
               <aside class="col-12 col-md-4 q-gutter-y-md">
+                <AiImageAssist
+                  v-if="aiOn && !readonly"
+                  entity-type="blog_post"
+                  :entity-id="current?.id ?? null"
+                  :only="['image_plan', 'image_check']"
+                  testid="blog-image-ai"
+                />
                 <AiAssistPanel
                   v-if="aiOn && !readonly"
                   :assist="blogAi"
@@ -896,6 +903,7 @@ import PageHeader from '@/components/PageHeader.vue';
 import ColumnChooser from '@/components/table/ColumnChooser.vue';
 import { useColumnChooser, useRowOpen } from '@/composables/useTableView';
 import RichTextEditor from '@/components/RichTextEditor.vue';
+import AiImageAssist from '@/components/ai/AiImageAssist.vue';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';

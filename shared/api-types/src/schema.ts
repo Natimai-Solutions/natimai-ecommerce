@@ -8416,7 +8416,7 @@ export interface paths {
         head?: never;
         /**
          * Update Media
-         * @description Change the alternative text or the kind.
+         * @description Change the alternative text, its translations or the kind.
          */
         patch: operations["media-update_media"];
         trace?: never;
@@ -12076,6 +12076,16 @@ export interface components {
              * @default 0
              */
             image_tokens: number;
+            /**
+             * Images
+             * @default []
+             */
+            images: components["schemas"]["PreviewImage"][];
+            /**
+             * Images External
+             * @default 0
+             */
+            images_external: number;
             /** Estimated Usd */
             estimated_usd?: string | null;
             /** Budget Left Usd */
@@ -14687,6 +14697,16 @@ export interface components {
              * @default false
              */
             images: boolean;
+            /**
+             * Image Kinds
+             * @default []
+             */
+            image_kinds: string[];
+            /**
+             * Image Alt
+             * @default false
+             */
+            image_alt: boolean;
             /** Can Request */
             can_request: boolean;
             /** Can Accept */
@@ -18191,6 +18211,12 @@ export interface components {
             kind: string;
             /** Alt */
             alt?: string | null;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
             /** Original Filename */
             original_filename?: string | null;
             /** Width */
@@ -18211,13 +18237,19 @@ export interface components {
         };
         /**
          * MediaAssetUpdate
-         * @description Admin edit: the alternative text and the kind.
+         * @description Admin edit: the alternative text, its translations and the kind.
          */
         MediaAssetUpdate: {
             /** Alt */
             alt?: string | null;
             /** Kind */
             kind?: string | null;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
         };
         /**
          * MediaVariantPublic
@@ -21644,6 +21676,36 @@ export interface components {
             country: string;
             /** Entries */
             entries?: components["schemas"]["PostalCodeDirectoryEntry"][];
+        };
+        /**
+         * PreviewImage
+         * @description An image of the entity the help may look at (lot 6, step 3).
+         */
+        PreviewImage: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Role */
+            role: string;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Tokens */
+            tokens: number;
+            /** Stored Width */
+            stored_width: number;
+            /** Alt */
+            alt?: string | null;
+            /** Thumb Url */
+            thumb_url?: string | null;
+            /**
+             * Selected
+             * @default false
+             */
+            selected: boolean;
         };
         /**
          * PreviewLink

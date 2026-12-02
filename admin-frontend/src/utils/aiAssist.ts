@@ -101,6 +101,8 @@ export interface FillOptions {
   force?: boolean;
   /** Ask for these fields only (all of the type's when absent). */
   fields?: readonly string[] | null;
+  /** The media library images to read (an alternative text from an image). */
+  imageIds?: readonly string[] | null | undefined;
 }
 
 export interface AdviseOptions {
@@ -112,6 +114,13 @@ export interface AdviseOptions {
   /** The texts as the form holds them (not saved yet). */
   texts?: Record<string, string>;
   lang?: string | null;
+  /** The media library images to read (an advice on images). */
+  imageIds?: readonly string[] | null | undefined;
+}
+
+/** `image_ids` when some are given (absent otherwise: the server picks). */
+function imageIdsOf(ids: readonly string[] | null | undefined) {
+  return ids?.length ? { image_ids: [...new Set(ids)] } : {};
 }
 
 /** The body of `POST /admin/ai/generations` for a fill (lot 6 payload; the
@@ -125,6 +134,7 @@ export function fillBody(entityType: string, entityId: string, options: FillOpti
     human_facts: options.humanFacts || null,
     force: options.force ?? false,
     ...(options.fields?.length ? { fields: [...options.fields] } : {}),
+    ...imageIdsOf(options.imageIds),
   };
 }
 
@@ -145,6 +155,7 @@ export function adviseBody(entityType: string, entityId: string, options: Advise
     texts: { ...(options.texts ?? {}) },
     lang: options.lang ?? null,
     force: false,
+    ...imageIdsOf(options.imageIds),
   };
 }
 
@@ -235,4 +246,43 @@ export function replaceOnce(text: string, original: string, replacement: string)
   const at = text.indexOf(original);
   if (at < 0) return null;
   return text.slice(0, at) + replacement + text.slice(at + original.length);
+}
+
+// -- images (lot 6, step 3) ----------------------------------------------
+
+/** The image action « write the alternative text » (a draft, or an advice
+ * to copy when the user cannot accept one). */
+export const IMAGE_ALT_ACTION = 'alt';
+
+/** How many images an image action reads at most (as the server caps it:
+ * one for an alternative text or a check, six for an advice). */
+export function imageLimit(action: string): number {
+  return action === IMAGE_ALT_ACTION || action === 'image_check' ? 1 : 6;
+}
+
+/** The actions of the images tab: the alternative text as a draft first
+ * (when allowed), then the type's image advice kinds. */
+export function imageActions(
+  descriptor: { image_alt?: boolean; image_kinds?: readonly string[] } | null | undefined,
+): string[] {
+  const list: string[] = [];
+  if (descriptor?.image_alt) list.push(IMAGE_ALT_ACTION);
+  for (const kind of descriptor?.image_kinds ?? []) {
+    if (!list.includes(kind)) list.push(kind);
+  }
+  return list;
+}
+
+/** Toggle `id` in a selection limited to `most` images: a single choice
+ * replaces the previous one, otherwise the oldest goes when full. */
+export function toggleImage(selected: readonly string[], id: string, most: number): string[] {
+  if (selected.includes(id)) return selected.filter((x) => x !== id);
+  if (most <= 1) return [id];
+  return [...selected, id].slice(-most);
+}
+
+/** The warnings about the images as a whole (`_images`) or about one
+ * image (`image:<id>`), not about a suggestion or a field. */
+export function imageWarnings(warnings: readonly AdviceWarning[]): AdviceWarning[] {
+  return warnings.filter((w) => w.field === '_images' || w.field.startsWith('image:'));
 }

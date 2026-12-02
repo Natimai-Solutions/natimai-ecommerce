@@ -332,7 +332,19 @@
               dense
               bottom-slots
               data-testid="category-image-alt"
-            />
+            >
+              <template #append>
+                <AiImageAssist
+                  entity-type="media_asset"
+                  :entity-id="imageMediaId"
+                  :only="['alt']"
+                  compact
+                  :label="$t('ai.images.alt_button')"
+                  testid="category-image-ai"
+                  @accepted="onImageAltAccepted"
+                />
+              </template>
+            </q-input>
             <q-select
               v-model="editForm.default_tax_rate_id"
               :options="taxRateOptions"
@@ -504,6 +516,7 @@ import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import AiField from '@/components/ai/AiField.vue';
 import AiTextAssist from '@/components/ai/AiTextAssist.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
+import AiImageAssist from '@/components/ai/AiImageAssist.vue';
 import { getMedia, updateMedia, type MediaAsset } from '@/api/media';
 import { mediaIdFromUrl } from '@/utils/media';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
@@ -847,6 +860,14 @@ function onPickImage(asset: MediaAsset) {
 function onImageDropped(assets: MediaAsset[]) {
   const asset = assets[assets.length - 1];
   if (asset) onPickImage(asset);
+}
+
+/** An alternative text written from the image and accepted: the server
+ * saved it on the media asset. */
+function onImageAltAccepted(payload: { mode: string; fields: Record<string, string> }) {
+  if (payload.mode !== 'write' || payload.fields.alt === undefined) return;
+  editForm.image_alt = payload.fields.alt;
+  loadedImageAlt.value = payload.fields.alt;
 }
 
 function onMediaUpdated(asset: MediaAsset) {

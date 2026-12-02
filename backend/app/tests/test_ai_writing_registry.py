@@ -90,7 +90,9 @@ def test_roles(adapter: BaseAdapter) -> None:
         assert not adapter.can_accept(user)
         assert not adapter.can_request(user, "fill")
         assert not adapter.can_request(user, "translate")
-    editorial = adapter.entity_type == "blog_post"
+    # Lot 6, step 3: the editorial roles also get advice on the images of
+    # the blog and of the pages (never a draft).
+    editorial = adapter.entity_type in {"blog_post", "media_asset"}
     for user in (WRITER, EDITOR):
         assert adapter.can_request(user, "advise") is editorial
         assert adapter.describe(user)["can_request"] is editorial
@@ -103,13 +105,18 @@ def test_descriptors_for_a_writer_and_a_superuser() -> None:
     assert blog["modes"] == ["advise"]
     assert blog["advice_kinds"] == ["outline", "summary", "proofread", "translate"]
     assert blog["translatable"] is False and blog["can_accept"] is False
+    assert blog["image_kinds"] == ["image_plan", "image_check"]
     product = get_adapter("product").describe(SUPERUSER)
     assert product["modes"] == ["fill"] and product["can_accept"] is True
     by_name = {f["name"]: f for f in product["fields"]}
     assert by_name["features"]["list"] is True
     assert by_name["features"]["max_items"] == 6
     assert by_name["name"]["forced"] is True
-    assert product["images"] is False
+    # Lot 6, step 3: what the sheet's images lack, an advice; no text
+    # advice, so no « Conseiller » mode.
+    assert product["images"] is True
+    assert product["image_kinds"] == ["sheet_images"]
+    assert product["image_alt"] is False
 
 
 def test_derived_views_are_those_of_lots_1_and_2() -> None:
@@ -215,8 +222,11 @@ def test_a_draft_keeps_its_short_instructions_an_advice_may_have_a_brief() -> No
 
 
 def test_texts_and_images_are_capped() -> None:
+    # Lot 6, step 3: up to 12 ids pass the payload, the help's own maximum
+    # answers ``ai.too_many_images``.
+    _ask(image_ids=[uuid.uuid4() for _ in range(12)])
     with pytest.raises(ValueError):
-        _ask(image_ids=[uuid.uuid4() for _ in range(7)])
+        _ask(image_ids=[uuid.uuid4() for _ in range(13)])
     with pytest.raises(ValueError):
         _ask(texts={f"f{i}": "x" for i in range(21)})
 

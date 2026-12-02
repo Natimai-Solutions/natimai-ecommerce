@@ -1934,6 +1934,7 @@ const fr = {
     alt_edit: "Texte alternatif de l'image sélectionnée",
     alt_edit_hint:
       'Modifiable après le téléversement ; repris partout où cette image est utilisée.',
+    alt_edit_en: 'Texte alternatif en anglais',
     alt_save: 'Enregistrer',
     close: 'Fermer',
     drop_choose: 'Choisir des fichiers',
@@ -3357,6 +3358,56 @@ const fr = {
     weight: 'Poids (kg)',
   },
   ai: {
+    images: {
+      alt_button: 'Proposer le texte alternatif d’après l’image (IA)',
+      open: 'Aide images (IA)',
+      title: 'Aide images (IA)',
+      hint: 'Claude regarde les images de la médiathèque choisies ci-dessous ; il ne crée, ne télécharge et ne modifie aucune image. Tout reste à relire.',
+      compare_title: 'Texte alternatif proposé (IA)',
+      analyse: 'Analyser',
+      none: 'Aucune image de la médiathèque à analyser.',
+      selected: '{n} image(s) choisie(s) sur {max} au plus',
+      external: '{n} image(s) hors médiathèque (fournisseur, adresse externe) : non envoyées',
+      estimate: 'Coût estimé : {cost} $ (dont {tokens} jetons d’image)',
+      tokens: '{n} jetons',
+      image_n: 'Image {n} ({role})',
+      where: 'Emplacement : {where}',
+      to_fix: 'À corriger',
+      copy: 'Copier',
+      copied: 'Texte copié',
+      copy_failed: 'Copie impossible : sélectionnez le texte à la main',
+      accepted: 'Texte alternatif enregistré',
+      field: {
+        alt: 'Texte alternatif (français)',
+        alt_en: 'Texte alternatif (anglais)',
+      },
+      role: {
+        main: 'photo principale',
+        gallery: 'galerie',
+        supplier: 'fournisseur',
+        icecat: 'Icecat',
+        hero: 'bannière',
+        logo: 'logo',
+        cover: 'couverture',
+        inline: 'dans le texte',
+        picked: 'choisie',
+      },
+      kind: {
+        alt: 'Texte alternatif (français et anglais)',
+        sheet_images: 'Ce qui manque aux photos de la fiche',
+        image_plan: 'Plan des images de la page',
+        image_check: 'Contrôle avant publication',
+      },
+      kind_hint: {
+        alt: 'Décrit l’image pour un lecteur d’écran et les moteurs de recherche.',
+        sheet_images:
+          'Vues manquantes, photo trop petite ou qui ne semble pas correspondre au produit.',
+        image_plan:
+          'Quelle image en bannière ou en couverture, lesquelles placer dans le texte et où.',
+        image_check:
+          'Texte illisible, logo d’une autre marque, filigrane, fond ou cadrage : ne bloque jamais la publication.',
+      },
+    },
     close: 'Fermer',
     propose: 'Proposer un texte (IA)',
     propose_hint:
@@ -3450,6 +3501,12 @@ const fr = {
       not_translated: 'Champ non traduit',
       legal_marker_changed:
         'Supprime ou modifie une mention « [À COMPLÉTER] » : à garder telle quelle',
+      alt_prefix: 'Commence par « image de » ou « photo de » : à retirer',
+      alt_long: 'Long pour un texte alternatif (conseillé : {detail} caractères)',
+      decorative: 'Image jugée décorative : un texte court suffit',
+      image_small: 'Image petite ({detail}) : préférer une version plus grande',
+      images_external: '{detail} image(s) du fournisseur non analysée(s) (hors médiathèque)',
+      single_photo: 'Une seule photo sur la fiche',
     },
     field: {
       title: 'Titre',

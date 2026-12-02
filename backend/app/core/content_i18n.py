@@ -98,6 +98,8 @@ HOMEPAGE_BLOCK_FIELDS: tuple[str, ...] = (
     "alt",
     "body_html",
 )
+#: A media library image: its alternative text (lot 6, step 3).
+MEDIA_ASSET_FIELDS: tuple[str, ...] = ("alt",)
 #: ``label_fr`` is the column of the default-language label (historical name).
 SPEC_DEFINITION_FIELDS: tuple[str, ...] = ("label_fr",)
 
@@ -278,6 +280,7 @@ __all__ = [
     "PACK_ITEM_FIELDS",
     "HOMEPAGE_BLOCK_FIELDS",
     "LIST_FIELDS",
+    "MEDIA_ASSET_FIELDS",
     "PRODUCT_FIELDS",
     "PRODUCT_LIST_FIELDS",
     "PRODUCT_SEO_FIELDS",

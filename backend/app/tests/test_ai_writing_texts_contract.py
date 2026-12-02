@@ -30,7 +30,12 @@ from app.features.ai_writing.validate import legal_markers, markers_kept
 from app.features.content.legal_templates import LEGAL_TEMPLATE_SLUGS
 from app.features.content.models import HOMEPAGE_SEO_FIELDS
 
-TEXT_ADAPTERS = [a for a in adapters() if isinstance(a, TextAdapter)]
+# Lot 6, step 2's types (step 3's media images are tested with the images).
+TEXT_ADAPTERS = [
+    a
+    for a in adapters()
+    if isinstance(a, TextAdapter) and a.entity_type != "media_asset"
+]
 SUPERUSER = SimpleNamespace(id=uuid.uuid4(), is_superuser=True, staff_role=None)
 WRITER = SimpleNamespace(id=uuid.uuid4(), is_superuser=False, staff_role="writer")
 
@@ -124,7 +129,7 @@ def test_no_fact_is_named_after_a_price_a_stock_a_supplier_or_a_contact(
 
 def test_legal_pages_are_advice_only_and_markers_are_guarded() -> None:
     adapter = get_adapter("content_page")
-    assert {"proofread", "missing_info"} == set(adapter.advice_kinds)
+    assert {"proofread", "missing_info"} == set(adapter.text_advice_kinds)
     for slug in LEGAL_TEMPLATE_SLUGS:
         with pytest.raises(Exception) as refused:
             adapter.check_fill(SimpleNamespace(slug=slug))

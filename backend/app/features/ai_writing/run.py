@@ -36,7 +36,14 @@ from app.features.ai_writing.models import (
     FieldState,
     GenerationStatus,
 )
-from app.features.ai_writing.registry import BaseAdapter, find_adapter, get_adapter
+from app.features.ai_writing.registry import (
+    IMAGE_ADVICE_TASK,
+    IMAGE_ALT_TASK,
+    IMAGE_TASKS,
+    BaseAdapter,
+    find_adapter,
+    get_adapter,
+)
 from app.features.ai_writing.schemas import GenerationCreate
 from app.features.ai_writing.validate import check_draft
 from app.features.system import audit
@@ -188,6 +195,19 @@ def resolve(payload: GenerationCreate) -> AssistAsk:
     for name in ask.fields:
         if adapter.field(name) is None:
             raise field_not_allowed(adapter.entity_type, name)
+    # Lot 6, step 3: the image help. A fill naming images (or of a type
+    # always written from its image) is an alternative text; an advice of
+    # an image kind looks at images.
+    if ask.mode == "fill" and (ask.image_ids or adapter.fill_from_image):
+        if not adapter.alt_field:
+            raise _mode_not_allowed(adapter.entity_type, ask.mode, "alt")
+        if ask.fields and ask.fields != [adapter.alt_field]:
+            raise field_not_allowed(adapter.entity_type, ask.fields[0])
+        ask.task, ask.fields = IMAGE_ALT_TASK, [adapter.alt_field]
+    elif ask.mode == "advise" and ask.advice_kind in adapter.image_kinds:
+        ask.task = IMAGE_ADVICE_TASK
+    elif ask.image_ids:
+        raise _mode_not_allowed(adapter.entity_type, ask.mode, ask.advice_kind)
     return ask
 
 
@@ -240,6 +260,10 @@ async def request_ask(
             lang=ask.lang,
             instructions=ask.instructions,
         )
+    if ask.task in IMAGE_TASKS:
+        from app.features.ai_writing.image_assist import request_image
+
+        return await request_image(session, ask, actor)
     if ask.mode == "advise":
         return await adapter.request_advice(session, ask, actor)
     lang = ask.lang or default_locale()
@@ -520,6 +544,10 @@ async def run_generation(
         from app.features.ai_writing.translate import run_translation
 
         return await run_translation(session, generation)
+    if generation.task in IMAGE_TASKS:
+        from app.features.ai_writing.image_assist import run_image
+
+        return await run_image(session, generation)
     adapter = find_adapter(generation.entity_type)
     if (
         adapter is not None

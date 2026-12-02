@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.features.ai_writing import prompts_images as _images
 from app.features.ai_writing import prompts_texts as _texts
 
 PROMPT_VERSION = "product-2026-12-02.1"
@@ -487,6 +488,9 @@ VERSION_BY_TASK: dict[str, str] = {
 # Lot 6, step 2: the shop's other texts (``prompts_texts``).
 SYSTEM_BY_TASK.update(_texts.SYSTEM_BY_TASK)
 VERSION_BY_TASK.update(_texts.VERSION_BY_TASK)
+# Lot 6, step 3: the image help (``prompts_images``).
+SYSTEM_BY_TASK.update(_images.SYSTEM_BY_TASK)
+VERSION_BY_TASK.update(_images.VERSION_BY_TASK)
 
 STYLE_NOTES_PREFIX = (
     "# House style of the shop (from its settings; it refines the style "

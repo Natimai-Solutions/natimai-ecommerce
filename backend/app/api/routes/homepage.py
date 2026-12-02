@@ -84,7 +84,7 @@ from app.features.content.models import (
 )
 from app.features.inventory.services.availability import publish_with_availability
 from app.features.media.models import MediaAsset
-from app.features.media.service import public_base_url, to_public
+from app.features.media.service import alt_in, public_base_url, to_public
 from app.features.product.crud.product import crud_product
 from app.features.product.models.brand import Brand
 from app.features.product.models.category import Category
@@ -219,7 +219,15 @@ async def _to_public(
                 srcset=described.srcset,
                 width=described.width,
                 height=described.height,
-                alt=alt or (media.alt or ""),
+                alt=alt
+                or (
+                    alt_in(
+                        media.alt,
+                        media.translations,
+                        request_locale() if localized else None,
+                    )
+                    or ""
+                ),
             )
     if item.image is None and block.image_url:
         item.image = HomepageImage(src=block.image_url, alt=alt)

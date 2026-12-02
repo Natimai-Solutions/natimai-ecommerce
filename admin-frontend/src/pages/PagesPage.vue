@@ -138,6 +138,12 @@
             @accepted="onPageAccepted"
             @apply="onPageApply"
           />
+          <AiImageAssist
+            entity-type="content_page"
+            :entity-id="pageId"
+            :only="['image_plan', 'image_check']"
+            testid="page-image-ai"
+          />
           <q-btn
             :aria-label="$t('common.close')"
             flat
@@ -251,6 +257,7 @@ import StatusTag from '@app/ui/StatusTag.vue';
 import { formatDateTime } from '@app/utils';
 import PageHeader from '@/components/PageHeader.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
+import AiImageAssist from '@/components/ai/AiImageAssist.vue';
 import AiField from '@/components/ai/AiField.vue';
 import AiTextAssist from '@/components/ai/AiTextAssist.vue';
 import { replaceOnce } from '@/utils/aiAssist';

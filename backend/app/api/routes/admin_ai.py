@@ -38,6 +38,7 @@ from app.core.rate_limit import hit_rate_limit
 from app.features.ai_writing import batches, budget, costs, translate
 from app.features.ai_writing.apply import accept_draft, get_draft, reject_draft
 from app.features.ai_writing.facts import cited_facts
+from app.features.ai_writing.image_assist import preview_image
 from app.features.ai_writing.models import (
     OPEN_GENERATION_STATUSES,
     AiBatch,
@@ -48,6 +49,8 @@ from app.features.ai_writing.models import (
     FieldState,
 )
 from app.features.ai_writing.registry import (
+    IMAGE_ADVICE_TASK,
+    IMAGE_TASKS,
     adapters,
     find_adapter,
 )
@@ -60,6 +63,7 @@ from app.features.ai_writing.run import (
     wanted_fields,
 )
 from app.features.ai_writing.schemas import (
+    AdviceResult,
     AiPreview,
     AiUsage,
     BatchCreate,
@@ -78,10 +82,12 @@ from app.features.ai_writing.schemas import (
     FactLine,
     GenerationCreate,
     GenerationPublic,
+    PreviewImage,
     TranslationTodo,
     TranslationTodoPage,
     UsageLine,
 )
+from app.features.media.service import public_base_url
 from app.features.product.models.brand import BrandHighlight
 from app.features.product.models.product import Product
 from app.features.product.services.category_tree import (
@@ -219,7 +225,25 @@ async def preview(
     sheet = None
     missing: list[str] = []
     insufficient = False
-    if ask.mode == "translate":
+    image_tokens = 0
+    shown_images: list[PreviewImage] = []
+    external = 0
+    if ask.task in IMAGE_TASKS:
+        planned = await preview_image(
+            session,
+            ask,
+            current_user,
+            model,
+            # ``MEDIA_PUBLIC_BASE_URL`` (the API's own origin in development).
+            public_base_url(),
+        )
+        sheet = planned["sheet"]
+        estimated = planned["estimated"]
+        read, written = planned["input_tokens"], planned["output_tokens"]
+        image_tokens = planned["image_tokens"]
+        shown_images = [PreviewImage.model_validate(i) for i in planned["images"]]
+        external = planned["images_external"]
+    elif ask.mode == "translate":
         try:
             source = await translate.load_source(
                 session, adapter.entity_type, entity, translate.target_lang(ask.lang)
@@ -265,6 +289,9 @@ async def preview(
         insufficient_data=insufficient,
         input_tokens=read,
         output_tokens=written,
+        image_tokens=image_tokens,
+        images=shown_images,
+        images_external=external,
         estimated_usd=estimated if superuser else None,
         budget_left_usd=left if superuser else None,
         budget_reached=not insufficient and estimated > left,
@@ -288,7 +315,10 @@ def _generation_public(
     only learn « budget reached »)."""
     public = GenerationPublic.model_validate(generation, from_attributes=True)
     adapter = find_adapter(generation.entity_type)
-    if (
+    if generation.result is not None and generation.task == IMAGE_ADVICE_TASK:
+        # The image help's answer has one shape whatever the type.
+        public.advice = AdviceResult.model_validate(generation.result)
+    elif (
         generation.result is not None
         and adapter is not None
         and adapter.mode_of(generation.task) == "advise"
@@ -366,7 +396,8 @@ async def read_generation(
         await session.exec(
             select(AiDraft)
             .where(AiDraft.generation_id == generation.id)
-            .order_by(col(AiDraft.created_at).desc())
+            # An alternative text gives two drafts: the French one first.
+            .order_by(col(AiDraft.kind) == "translate", col(AiDraft.created_at).desc())
         )
     ).first()
     if draft is not None:

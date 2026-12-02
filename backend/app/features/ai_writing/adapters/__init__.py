@@ -15,6 +15,7 @@ from app.features.ai_writing.adapters.homepage import (
     HomepageBlockAdapter,
     HomepageSeoAdapter,
 )
+from app.features.ai_writing.adapters.media_asset import MediaAssetAdapter
 from app.features.ai_writing.adapters.pack import PackAdapter, PackItemAdapter
 from app.features.ai_writing.adapters.product import ProductAdapter
 from app.features.ai_writing.adapters.spec_definition import SpecDefinitionAdapter
@@ -32,6 +33,8 @@ CONTENT_PAGE = register(ContentPageAdapter())
 HOMEPAGE_BLOCK = register(HomepageBlockAdapter())
 HOMEPAGE_SEO = register(HomepageSeoAdapter())
 SPEC_DEFINITION = register(SpecDefinitionAdapter())
+# Lot 6, step 3: the images of the media library.
+MEDIA_ASSET = register(MediaAssetAdapter())
 
 __all__ = [
     "BLOG_POST",
@@ -41,6 +44,7 @@ __all__ = [
     "CONTENT_PAGE",
     "HOMEPAGE_BLOCK",
     "HOMEPAGE_SEO",
+    "MEDIA_ASSET",
     "PACK",
     "PACK_ITEM",
     "PRODUCT",

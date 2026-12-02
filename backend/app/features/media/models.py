@@ -14,6 +14,7 @@ import uuid
 from typing import Any
 
 from sqlalchemy import JSON, Column
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
 from app.features.base.models import Base
@@ -56,6 +57,14 @@ class MediaAsset(MediaAssetBase, table=True):
 
     __tablename__ = "media_assets"
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, index=True)
+    translations: dict[str, dict[str, Any]] | None = Field(
+        default=None,
+        sa_column=Column(JSONB, nullable=True),
+        description=(
+            "The alternative text in the other languages (lot 6): "
+            '{"en": {"alt": "…", "_source": "<digest>"}}'
+        ),
+    )
 
 
 class MediaVariantPublic(SQLModel):
@@ -71,7 +80,11 @@ class MediaAssetPublic(SQLModel):
 
     id: uuid.UUID
     kind: str
+    #: The alternative text in the language asked for (the French one when
+    #: it has no translation).
     alt: str | None = None
+    #: The other languages' alternative texts (the admin edits them).
+    translations: dict[str, dict[str, Any]] | None = None
     original_filename: str | None = None
     width: int
     height: int
@@ -84,7 +97,9 @@ class MediaAssetPublic(SQLModel):
 
 
 class MediaAssetUpdate(SQLModel):
-    """Admin edit: the alternative text and the kind."""
+    """Admin edit: the alternative text, its translations and the kind."""
 
     alt: str | None = Field(default=None, max_length=255)
     kind: str | None = Field(default=None, max_length=30)
+    #: ``{"en": {"alt": "…"}}`` (cleaned and stamped on save).
+    translations: dict[str, dict[str, Any]] | None = None

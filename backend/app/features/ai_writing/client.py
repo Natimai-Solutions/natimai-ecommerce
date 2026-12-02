@@ -30,6 +30,7 @@ from decimal import Decimal
 from typing import Any
 
 import anthropic
+from anthropic.types import ImageDimensionsTooLargeError
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import settings
@@ -156,6 +157,12 @@ async def call_structured(
             status="failed",
             error_code="ai.rate_limited",
             request_id=getattr(exc, "request_id", None),
+        )
+    except ImageDimensionsTooLargeError as exc:
+        # An image larger than the model takes (lot 6): never billed.
+        logger.warning("Claude API refused an image (request %s)", exc.request_id)
+        return CallResult(
+            status="failed", error_code="ai.image_rejected", request_id=exc.request_id
         )
     except anthropic.APIStatusError as exc:
         logger.warning(

@@ -175,6 +175,12 @@
                     data-testid="product-ai-open"
                     @click="aiPanel = !aiPanel"
                   />
+                  <AiImageAssist
+                    entity-type="product"
+                    :entity-id="product?.id"
+                    :only="['sheet_images']"
+                    testid="product-image-ai"
+                  />
                   <template v-if="aiDraft">
                     <StatusTag tone="warn" icon="ph:sparkle" :label="$t('ai.pending_badge')" />
                     <q-btn flat dense no-caps :label="$t('ai.review')" @click="openWriteReview" />
@@ -1157,6 +1163,7 @@ import { adjustInventory } from '@/api/inventory';
 import MarginPreviewPanel from '@/components/MarginPreviewPanel.vue';
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
+import AiImageAssist from '@/components/ai/AiImageAssist.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
 import { useAiTranslation } from '@/composables/useAiTranslation';

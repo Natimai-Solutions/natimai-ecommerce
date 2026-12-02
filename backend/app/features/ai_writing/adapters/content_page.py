@@ -24,6 +24,7 @@ from app.core.content_i18n import CONTENT_PAGE_FIELDS
 from app.core.errors import AppError
 from app.features.ai_writing.adapters._text import SheetBuilder, TextAdapter
 from app.features.ai_writing.facts import FactSheet
+from app.features.ai_writing.images import EntityImage, html_images
 from app.features.ai_writing.registry import FieldSpec
 from app.features.ai_writing.validate import Issue, markers_kept
 from app.features.content.legal_templates import LEGAL_TEMPLATE_SLUGS
@@ -106,7 +107,10 @@ class ContentPageAdapter(TextAdapter):
     task = "page_copy"
     advise_task = "page_advice"
     modes = ("fill", "advise")
-    advice_kinds = ("proofread", "missing_info")
+    advice_kinds = ("proofread", "missing_info", "image_plan", "image_check")
+    # Lot 6, step 3: a placement plan and the check before publishing.
+    image_kinds = ("image_plan", "image_check")
+    pickable_media_kinds = ("page",)
     fields = CONTENT_PAGE_FIELD_SPECS
     translation_fields = CONTENT_PAGE_FIELDS
     translation_html = ("body_html",)
@@ -123,6 +127,10 @@ class ContentPageAdapter(TextAdapter):
     async def load(self, session: AsyncSession, entity_id: Any) -> Any | None:
         page = await session.get(ContentPage, entity_id)
         return page if page is not None and page.is_active else None
+
+    def images(self, entity: Any) -> list[EntityImage]:
+        """The images of the page's text."""
+        return html_images(entity.body_html)
 
     def check_fill(self, entity: Any) -> None:
         if is_legal(entity):

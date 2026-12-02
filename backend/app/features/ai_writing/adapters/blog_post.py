@@ -57,6 +57,12 @@ from app.features.ai_writing.facts import (
     looks_like_instructions,
     neutralise,
 )
+from app.features.ai_writing.images import (
+    EntityImage,
+    from_media,
+    gather,
+    html_images,
+)
 from app.features.ai_writing.models import AiGeneration, AiTask, GenerationStatus
 from app.features.ai_writing.registry import BaseAdapter, superuser
 from app.features.ai_writing.run import (
@@ -625,7 +631,18 @@ class BlogPostAdapter(BaseAdapter):
     task = ""
     advise_task = AiTask.BLOG_ASSIST.value
     modes = ("advise",)
-    advice_kinds = ("outline", "summary", "proofread", "translate")
+    advice_kinds = (
+        "outline",
+        "summary",
+        "proofread",
+        "translate",
+        "image_plan",
+        "image_check",
+    )
+    # Lot 6, step 3: a placement plan and the check before publishing, on
+    # an article the person may edit (the same roles).
+    image_kinds = ("image_plan", "image_check")
+    pickable_media_kinds = ("blog",)
     fields = BLOG_FIELD_SPECS
     translation_fields = BLOG_POST_FIELDS
     translation_html = ("body_html",)
@@ -643,6 +660,12 @@ class BlogPostAdapter(BaseAdapter):
     def check_entity_access(self, user: Any, entity: Any) -> None:
         if not blog_service.can_edit(user, entity):
             raise _forbidden()
+
+    def images(self, entity: Any) -> list[EntityImage]:
+        """The cover, then the images of the text."""
+        return gather(
+            from_media(entity.cover_media_id, "cover"), html_images(entity.body_html)
+        )
 
     async def labels(
         self, session: AsyncSession, ids: Sequence[uuid.UUID]

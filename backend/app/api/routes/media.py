@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile
 from sqlalchemy import Text, cast
@@ -38,6 +38,7 @@ from app.features.media.service import (
     ingest_image,
     public_base_url,
     to_public,
+    update_media_texts,
     validate_kind,
 )
 from app.features.product.models.brand import Brand
@@ -195,20 +196,22 @@ async def update_media(
     session: SessionDep,
     admin: CurrentSuperUser,
 ) -> MediaAssetPublic:
-    """Change the alternative text or the kind."""
+    """Change the alternative text, its translations or the kind."""
     asset = await session.get(MediaAsset, asset_id)
     if asset is None or not asset.is_active:
         raise _not_found(asset_id)
     changes = payload.model_dump(exclude_unset=True)
-    if "kind" in changes and changes["kind"] is not None:
-        asset.kind = validate_kind(changes["kind"])
+    extra: dict[str, Any] = {}
     if "alt" in changes:
-        asset.alt = (changes["alt"] or "").strip() or None
-    asset.modify_at = utcnow()
-    asset.modify_by_id = admin.id
-    session.add(asset)
-    await session.commit()
-    await session.refresh(asset)
+        extra["alt"] = changes["alt"]
+    asset = await update_media_texts(
+        session,
+        asset,
+        admin.id,
+        kind=changes.get("kind"),
+        translations=changes.get("translations"),
+        **extra,
+    )
     return to_public(asset, public_base_url(request_origin(request)))
 
 

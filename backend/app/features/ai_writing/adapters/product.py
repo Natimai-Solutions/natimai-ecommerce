@@ -14,6 +14,7 @@ from app.core.content_i18n import PRODUCT_FIELDS, translated_values
 from app.core.html_clean import clean_html_translations
 from app.features.ai_writing import prompts
 from app.features.ai_writing.facts import FactSheet, load_product_facts
+from app.features.ai_writing.images import EntityImage, from_url, gather
 from app.features.ai_writing.registry import BaseAdapter
 from app.features.ai_writing.schemas import PRODUCT_FIELD_SPECS, ProductCopy
 from app.features.ai_writing.translate import (
@@ -42,6 +43,36 @@ class ProductAdapter(BaseAdapter):
     not_found_code = "product.not_found"
     not_found_message = "Product not found."
     model = Product
+    # Lot 6, step 3: what the sheet's images lack (an advice).
+    modes = ("fill", "advise")
+    advice_kinds = ("sheet_images",)
+    image_kinds = ("sheet_images",)
+
+    def images(self, entity: Any) -> list[EntityImage]:
+        """The main image, then the gallery (an external URL is counted,
+        never sent)."""
+        # Counted only (each Icecat picture once).
+        icecat = [
+            EntityImage(role="icecat", asset_id=None, url=f"icecat:{index}")
+            for index, item in enumerate(entity.icecat_images or [])
+            if item
+        ]
+        supplier = (
+            [EntityImage(role="supplier", asset_id=None, url=entity.supplier_image_url)]
+            if entity.supplier_image_url
+            and entity.supplier_image_url != entity.image_url
+            else []
+        )
+        return gather(
+            from_url(entity.image_url, "main"),
+            [
+                image
+                for url in entity.gallery_urls or []
+                if (image := from_url(str(url), "gallery")) is not None
+            ],
+            supplier,
+            icecat,
+        )
 
     @property
     def output_schema(self) -> type[BaseModel]:

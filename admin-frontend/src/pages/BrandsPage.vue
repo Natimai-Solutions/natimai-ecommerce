@@ -158,10 +158,17 @@
 
     <q-dialog v-model="dialog">
       <q-card class="app-dialog app-dialog--wide">
-        <q-card-section class="app-dialog__head">
-          <h2 class="app-dialog__title">
+        <q-card-section class="app-dialog__head row items-center no-wrap q-gutter-x-sm">
+          <h2 class="app-dialog__title col">
             {{ editingId ? $t('brands.edit_title') : $t('brands.new') }}
           </h2>
+          <AiImageAssist
+            v-if="editingId"
+            entity-type="brand"
+            :entity-id="editingId"
+            :only="['image_plan', 'image_check']"
+            testid="brand-image-ai"
+          />
         </q-card-section>
         <q-tabs v-model="tab" dense align="left" no-caps class="q-px-md" data-testid="brand-tabs">
           <q-tab name="sheet" :label="$t('brands.tab_sheet')" />
@@ -668,6 +675,7 @@ import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
+import AiImageAssist from '@/components/ai/AiImageAssist.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { extractApiError } from '@/api/errors';
 import {
