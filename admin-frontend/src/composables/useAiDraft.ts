@@ -13,7 +13,7 @@ import {
   type AiDraft,
   type AiEstimate,
   type AiGeneration,
-  type AiTask,
+  type AiWriteTask,
   AI_TASK_ENTITY,
 } from '@/api/ai';
 import { apiErrorCode, extractApiError } from '@/api/errors';
@@ -30,7 +30,7 @@ export type AiFields = Record<string, string | string[] | null>;
  * or reject. Nothing is written without `accept` (the server checks again).
  * Error texts come from the shared catalogue, never from the server.
  */
-export function useAiDraft(task: AiTask) {
+export function useAiDraft(task: AiWriteTask) {
   const { t } = useI18n();
 
   /** The entity the current draft is about. */
@@ -41,6 +41,9 @@ export function useAiDraft(task: AiTask) {
   const canForce = ref(false);
   const insufficient = ref(false);
   const error = ref<string | null>(null);
+  /** After an accept asking for it: the translation queued, or why not. */
+  const translationQueued = ref(false);
+  const translationError = ref<string | null>(null);
   const estimate = ref<AiEstimate | null>(null);
   /** Bumped by `reset`: a running poll stops. */
   let run = 0;
@@ -64,6 +67,8 @@ export function useAiDraft(task: AiTask) {
     canForce.value = false;
     insufficient.value = false;
     error.value = null;
+    translationQueued.value = false;
+    translationError.value = null;
   }
 
   async function loadEstimate() {
@@ -80,7 +85,7 @@ export function useAiDraft(task: AiTask) {
     target.value = entityId;
     const mine = run;
     try {
-      const found = await findOpenDraft(AI_TASK_ENTITY[task], entityId);
+      const found = await findOpenDraft(AI_TASK_ENTITY[task], entityId, 'write');
       if (mine === run) draft.value = found;
       return found;
     } catch {
@@ -140,13 +145,25 @@ export function useAiDraft(task: AiTask) {
     }
   }
 
-  /** Keep the fields given; resolves to them once written, else `null`. */
-  async function accept(fields: AiFields, force: boolean): Promise<AiFields | null> {
+  /** Keep the fields given; resolves to them once written, else `null`.
+   * `translate`: also queue the translation (its outcome in
+   * `translationQueued` / `translationError`). */
+  async function accept(
+    fields: AiFields,
+    force: boolean,
+    translate = false,
+  ): Promise<AiFields | null> {
     if (!draft.value) return null;
     accepting.value = true;
     error.value = null;
+    translationQueued.value = false;
+    translationError.value = null;
     try {
-      await acceptAiDraft(draft.value.id, fields, force);
+      const done = await acceptAiDraft(draft.value.id, fields, force, translate);
+      translationQueued.value = !!done.translation_generation_id;
+      translationError.value = done.translation_error
+        ? (apiErrorText(done.translation_error, null, currentLocale()) ?? done.translation_error)
+        : null;
       draft.value = null;
       canForce.value = false;
       return fields;
@@ -187,6 +204,8 @@ export function useAiDraft(task: AiTask) {
     canForce,
     insufficient,
     error,
+    translationQueued,
+    translationError,
     estimate,
     estimateText,
     reset,

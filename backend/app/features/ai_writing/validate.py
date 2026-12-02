@@ -21,6 +21,7 @@ from typing import Any
 
 from app.core.html_clean import clean_html
 from app.features.ai_writing.facts import (
+    FactIndex,
     FactSheet,
     neutralise,
     norm_number,
@@ -29,10 +30,13 @@ from app.features.ai_writing.facts import (
     references,
 )
 from app.features.ai_writing.schemas import (
+    BLOG_PRODUCT_LABEL_MAX,
     FEATURE_MAX_LENGTH,
     FEATURES_MAX,
     FEATURES_MIN,
     FIELD_LIMITS,
+    TRANSLATED_FEATURE_MAX_LENGTH,
+    TRANSLATION_LIMITS,
 )
 
 # --- blocking ---------------------------------------------------------------
@@ -395,11 +399,165 @@ def check_draft(
     return issues
 
 
+# --- translations (lot 4) ---------------------------------------------------
+
+#: A translated field holding HTML (checked against the allow-list).
+TRANSLATION_HTML_FIELDS = frozenset({"long_description", "body_html"})
+#: The key prefix of a blog article's cited-product label.
+PRODUCT_LABEL_PREFIX = "product_label:"
+
+
+def _numbers(text: str) -> set[str]:
+    """The numbers of a text, normalised (« 15,6 » = « 15.6 »)."""
+    index = FactIndex()
+    index.add(_plain(text))
+    return index.numbers
+
+
+def _refs(text: str) -> set[str]:
+    return {
+        norm_reference(ref)
+        for ref in references(_plain(text))
+        if not _UNIT_ONLY.match(ref)
+    }
+
+
+def translation_limit(entity_type: str, field: str) -> int | None:
+    """The column limit of a translated field (``None``: no limit)."""
+    if field.startswith(PRODUCT_LABEL_PREFIX):
+        return BLOG_PRODUCT_LABEL_MAX
+    return TRANSLATION_LIMITS.get(entity_type, {}).get(field)
+
+
+def _check_translated_text(
+    field: str, text: str, source: str, glossary: list[str], *, lang: str
+) -> list[Issue]:
+    issues: list[Issue] = []
+    plain, plain_source = _plain(text), _plain(source)
+    # What the French does not say is not translated: a price, a contact,
+    # a link added by the model blocks (a source quoting one does not).
+    for patterns, code in ((_PRICE, "price"), (_CONTACT, "contact")):
+        for pattern in patterns:
+            haystack = text if pattern.pattern.startswith("<a") else plain
+            origin = source if pattern.pattern.startswith("<a") else plain_source
+            match = pattern.search(haystack)
+            if match and not pattern.search(origin):
+                issues.append(Issue(field, code, True, match.group(0)))
+                break
+    added = sorted(_numbers(text) - _numbers(source))
+    dropped = sorted(_numbers(source) - _numbers(text))
+    if added or dropped:
+        issues.append(
+            Issue(field, "number_mismatch", False, ", ".join([*added, *dropped][:6]))
+        )
+    missing_refs = sorted(_refs(source) - _refs(text))
+    added_refs = sorted(_refs(text) - _refs(source))
+    if missing_refs or added_refs:
+        issues.append(
+            Issue(
+                field,
+                "reference_mismatch",
+                False,
+                ", ".join([*missing_refs, *added_refs][:6]),
+            )
+        )
+    lowered, lowered_source = plain.lower(), plain_source.lower()
+    for term in glossary:
+        key = term.strip().lower()
+        if len(key) < 2:
+            continue
+        term_re = rf"(?<![\w-]){re.escape(key)}(?![\w-])"
+        if re.search(term_re, lowered_source) and not re.search(term_re, lowered):
+            issues.append(Issue(field, "glossary_term_missing", False, term[:80]))
+    if _PLACEHOLDER.search(plain) and not _PLACEHOLDER.search(plain_source):
+        # A French placeholder translated stays a placeholder (blocking on
+        # publication anyway); one the model added is a problem.
+        issues.append(Issue(field, "placeholder", True, None))
+    if len(plain) >= 80:
+        en, fr = len(_EN_WORDS.findall(plain)), len(_FR_WORDS.findall(plain))
+        if (lang == "en" and fr > en) or (lang == "fr" and en > fr):
+            issues.append(Issue(field, "language", False, lang))
+    return issues
+
+
+def check_translation(
+    entity_type: str,
+    field: str,
+    value: Any,
+    source: Any,
+    glossary: list[str],
+    *,
+    lang: str = "en",
+) -> list[Issue]:
+    """The issues of one translated field against its French source: same
+    numbers and references, glossary terms kept, HTML within the allow-list,
+    the column's length; a price, a contact or a link the French does not
+    have blocks."""
+    issues: list[Issue] = []
+    if isinstance(value, list) or isinstance(source, list):
+        items = [str(v) for v in (value or [])]
+        sources = [str(v) for v in (source or [])] if isinstance(source, list) else []
+        if len(items) != len(sources):
+            issues.append(
+                Issue(
+                    field, "item_count_mismatch", False, f"{len(items)}/{len(sources)}"
+                )
+            )
+        for item in items:
+            if len(item) > TRANSLATED_FEATURE_MAX_LENGTH:
+                issues.append(
+                    Issue(field, "too_long", True, str(TRANSLATED_FEATURE_MAX_LENGTH))
+                )
+        issues.extend(
+            _check_translated_text(
+                field, "\n".join(items), "\n".join(sources), glossary, lang=lang
+            )
+        )
+        return _dedupe(issues)
+    text, origin = str(value or ""), str(source or "")
+    limit = translation_limit(entity_type, field)
+    if limit is not None and len(text) > limit:
+        issues.append(Issue(field, "too_long", True, str(limit)))
+    if field in TRANSLATION_HTML_FIELDS and text:
+        if _ALLOWED_TAGS.search(text) or (clean_html(text) or "") != text:
+            issues.append(Issue(field, "html_removed", False, None))
+    issues.extend(_check_translated_text(field, text, origin, glossary, lang=lang))
+    return _dedupe(issues)
+
+
+def check_translation_draft(
+    entity_type: str,
+    fields: dict[str, Any],
+    sources: dict[str, Any],
+    glossary: list[str],
+    *,
+    lang: str = "en",
+) -> list[Issue]:
+    """Every issue of a translation draft; a source field left untranslated
+    is reported too."""
+    issues: list[Issue] = []
+    for field, value in fields.items():
+        issues.extend(
+            check_translation(
+                entity_type, field, value, sources.get(field), glossary, lang=lang
+            )
+        )
+    for field in sources:
+        if field not in fields:
+            issues.append(Issue(field, "not_translated", False, None))
+    return issues
+
+
 def blocking(issues: list[Issue], field: str | None = None) -> list[Issue]:
     return [i for i in issues if i.blocking and (field is None or i.field == field)]
 
 
 __all__ = [
+    "PRODUCT_LABEL_PREFIX",
+    "TRANSLATION_HTML_FIELDS",
+    "check_translation",
+    "check_translation_draft",
+    "translation_limit",
     "SERVICE_CLAIM_KINDS",
     "KNOWN_BRANDS",
     "WATCHED_CLAIMS",

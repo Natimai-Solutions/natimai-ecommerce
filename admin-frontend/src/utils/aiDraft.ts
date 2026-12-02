@@ -5,6 +5,10 @@
  */
 
 export const AI_DRAFT_FIELDS = [
+  // blog article (lot 4, translations only)
+  'title',
+  'excerpt',
+  'body_html',
   // product (lot 1)
   'name',
   'description',
@@ -19,10 +23,21 @@ export const AI_DRAFT_FIELDS = [
   'label',
   'pitch',
 ] as const;
-export type AiDraftField = (typeof AI_DRAFT_FIELDS)[number];
+type KnownField = (typeof AI_DRAFT_FIELDS)[number];
+/** The prefix of a blog article's cited-product label in a translation
+ * draft (`product_label:<product id>`). */
+export const PRODUCT_LABEL_PREFIX = 'product_label:';
+export type AiDraftField = KnownField | `${typeof PRODUCT_LABEL_PREFIX}${string}`;
+/** A writing draft (the shop's language) or a translation (lot 4). */
+export type AiDraftKind = 'write' | 'translate';
 
-/** Character limits (features: per line), as the server checks them. */
-export const AI_LIMITS: Partial<Record<AiDraftField, number>> = {
+export function isProductLabel(field: string): field is `product_label:${string}` {
+  return field.startsWith(PRODUCT_LABEL_PREFIX);
+}
+
+/** Character limits of a writing draft (features: per line), as the server
+ * checks them. */
+export const AI_LIMITS: Partial<Record<KnownField, number>> = {
   name: 100,
   description: 500,
   seo_title: 70,
@@ -34,16 +49,38 @@ export const AI_LIMITS: Partial<Record<AiDraftField, number>> = {
   pitch: 240,
 };
 
+/** Limits of a translation: the target columns' (a translated highlight
+ * line may be longer than a written one; no count of lines). */
+const TRANSLATION_LIMITS: Partial<Record<KnownField, number>> = {
+  ...AI_LIMITS,
+  features: 300,
+  title: 200,
+  excerpt: 300,
+};
+const PRODUCT_LABEL_MAX = 80;
+
+/** The limit of `field` (features: per line), `undefined` when none. */
+export function limitOf(field: AiDraftField, kind: AiDraftKind = 'write'): number | undefined {
+  if (isProductLabel(field)) return PRODUCT_LABEL_MAX;
+  return (kind === 'translate' ? TRANSLATION_LIMITS : AI_LIMITS)[field];
+}
+
 /** Fields edited on one line (the others in a text area). */
-const SINGLE_LINE: ReadonlySet<AiDraftField> = new Set([
+const SINGLE_LINE: ReadonlySet<string> = new Set([
   'name',
   'seo_title',
   'quote_title',
   'label',
+  'title',
 ]);
 
 export function isSingleLine(field: AiDraftField): boolean {
-  return SINGLE_LINE.has(field);
+  return SINGLE_LINE.has(field) || isProductLabel(field);
+}
+
+/** HTML fields (shown as text in the review). */
+export function isHtmlField(field: AiDraftField): boolean {
+  return field === 'long_description' || field === 'body_html';
 }
 export const FEATURES_MIN = 3;
 export const FEATURES_MAX = 6;
@@ -57,6 +94,10 @@ export interface FieldReview {
   text: string;
   proposed: string;
   current: string;
+  /** A translation: the source text it translates (the shop's language). */
+  source?: string;
+  /** The limit checked (features: per line); none when absent. */
+  limit?: number;
 }
 
 export interface WarningLike {
@@ -82,20 +123,29 @@ export function textToFeatures(text: string): string[] {
     .filter(Boolean);
 }
 
-/** One review row per proposed field, in display order, all kept. */
+/** One review row per proposed field, in display order (an article's
+ * product labels last), all kept. A translation also shows its source. */
 export function initialReviews(
   fields: Record<string, unknown>,
   current: Record<string, unknown> | null | undefined,
+  options: { kind?: AiDraftKind; source?: Record<string, unknown> | null } = {},
 ): FieldReview[] {
-  return AI_DRAFT_FIELDS.filter((field) => field in fields).map((field) => {
+  const kind = options.kind ?? 'write';
+  const known: AiDraftField[] = AI_DRAFT_FIELDS.filter((field) => field in fields);
+  const labels = Object.keys(fields).filter(isProductLabel);
+  return [...known, ...labels].map((field) => {
     const proposed = asText(fields[field]);
-    return {
+    const review: FieldReview = {
       field,
       choice: 'keep',
       text: proposed,
       proposed,
       current: asText(current?.[field]),
     };
+    const limit = limitOf(field, kind);
+    if (limit !== undefined) review.limit = limit;
+    if (options.source) review.source = asText(options.source[field]);
+    return review;
   });
 }
 
@@ -117,7 +167,7 @@ export function isBlocked(review: FieldReview, warnings: readonly WarningLike[])
 
 /** Characters over the limit (0 when within it). */
 export function overLimit(review: FieldReview): number {
-  const limit = AI_LIMITS[review.field];
+  const limit = review.limit ?? limitOf(review.field);
   if (!limit) return 0;
   if (review.field === 'features') {
     return Math.max(0, ...textToFeatures(review.text).map((line) => line.length - limit));

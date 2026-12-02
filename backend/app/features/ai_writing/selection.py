@@ -30,6 +30,7 @@ from app.features.ai_writing.models import AiDraft, DraftStatus
 from app.features.product.models.product import Product
 
 ContentFilter = Literal["ai_draft", "no_long_text", "raw_title", "no_icecat"]
+TranslatableType = Literal["product", "brand", "brand_highlight", "blog_post"]
 CONTENT_FILTERS: tuple[str, ...] = (
     "ai_draft",
     "no_long_text",
@@ -96,6 +97,12 @@ class BatchSelection(BaseModel):
     #: Also products whose every target field is locked by a person.
     include_locked: bool = False
     filters: list[ContentFilter] = Field(default_factory=list, max_length=4)
+    #: A translation batch (lot 4): the kind of text and the ones picked
+    #: (the « Traductions » tab's selection). Ignored by a writing batch.
+    entity_type: TranslatableType | None = None
+    entity_ids: list[uuid.UUID] = Field(
+        default_factory=list, max_length=PRODUCT_IDS_MAX
+    )
 
 
 def selection_conditions(selection: BatchSelection) -> list[Any]:
@@ -131,6 +138,7 @@ __all__ = [
     "PRODUCT_IDS_MAX",
     "BatchSelection",
     "ContentFilter",
+    "TranslatableType",
     "content_condition",
     "locked_condition",
     "pending_draft_condition",

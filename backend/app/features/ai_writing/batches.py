@@ -34,6 +34,7 @@ from decimal import Decimal
 from typing import Any
 
 import anthropic
+from pydantic import BaseModel
 from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -43,7 +44,7 @@ from app.core.errors import AppError
 from app.core.i18n import default_locale
 from app.core.operator_messages import alert
 from app.features.ai_writing import budget, client, costs, prompts
-from app.features.ai_writing.facts import FactSheet, load_product_facts
+from app.features.ai_writing.facts import load_product_facts
 from app.features.ai_writing.models import (
     OPEN_GENERATION_STATUSES,
     AiBatch,
@@ -58,10 +59,12 @@ from app.features.ai_writing.run import (
     TASKS,
     finish_generation,
     load_entity,
+    not_found,
     record_result,
+    supersede,
     thin_data,
 )
-from app.features.ai_writing.schemas import PRODUCT_DRAFT_FIELDS
+from app.features.ai_writing.schemas import PRODUCT_DRAFT_FIELDS, TranslationCopy
 from app.features.ai_writing.selection import BatchSelection, selection_conditions
 from app.features.product.models.product import Product
 from app.features.system import audit
@@ -85,6 +88,13 @@ SKIP_REASONS: tuple[str, ...] = (
     "insufficient_data",
     "pending_draft",
     "locked",
+    "in_progress",
+)
+
+#: Why a text was left out of a translation batch.
+TRANSLATION_SKIP_REASONS: tuple[str, ...] = (
+    "nothing_to_translate",
+    "pending_draft",
     "in_progress",
 )
 
@@ -112,16 +122,26 @@ async def max_items(session: AsyncSession) -> int:
 
 @dataclass
 class BatchPlan:
-    """The products a batch would write for, and what it would cost."""
+    """The products a batch would write for (or the texts it would
+    translate), and what it would cost."""
 
     model: str
     effort: str
     max_items: int
-    items: list[tuple[Product, FactSheet]] = field(default_factory=list)
+    #: ``(product, fact sheet)``; for a translation batch
+    #: ``(entity, TranslationSource)``.
+    items: list[tuple[Any, Any]] = field(default_factory=list)
     skipped: dict[str, int] = field(default_factory=dict)
+    task: str = AiTask.PRODUCT_SHEET.value
+
+    @property
+    def translating(self) -> bool:
+        return self.task == AiTask.TRANSLATE.value
 
     @property
     def item_estimate(self) -> Decimal:
+        if self.translating:
+            return costs.translation_estimate(self.model, batch=True)
         return costs.estimate(self.model, batch=True)
 
     @property
@@ -130,7 +150,10 @@ class BatchPlan:
 
     @property
     def translation_usd(self) -> Decimal:
-        """The English translations the accepted texts will call for."""
+        """The English translations the accepted texts will call for (none
+        after a translation batch)."""
+        if self.translating:
+            return Decimal(0)
         return costs.translation_estimate(self.model) * len(self.items)
 
 
@@ -148,6 +171,8 @@ async def plan_batch(
 ) -> BatchPlan:
     """Read the selection, build each fact sheet, leave out what is not worth
     a call. Raises 400 ``ai.batch.too_large`` beyond ``ai_batch_max_items``."""
+    if task == AiTask.TRANSLATE.value:
+        return await plan_translation_batch(session, selection)
     if task != AiTask.PRODUCT_SHEET.value:
         raise AppError(
             code="ai.task.unsupported",
@@ -216,6 +241,84 @@ async def plan_batch(
             continue
         plan.items.append((product, sheet))
     plan.skipped = {reason: skipped[reason] for reason in SKIP_REASONS}
+    return plan
+
+
+async def plan_translation_batch(
+    session: AsyncSession, selection: BatchSelection
+) -> BatchPlan:
+    """A translation batch (lot 4): the texts picked (``entity_ids``), or
+    every text of ``entity_type`` whose translation is missing or stale.
+    Left out: nothing in the shop's language, a translation being written,
+    a translation draft already waiting for the same French."""
+    from app.features.ai_writing import translate
+
+    model, _effort = await batch_model(session)
+    limit = await max_items(session)
+    lang = translate.target_lang()
+    entity_type = selection.entity_type or "product"
+    ids = list(dict.fromkeys(selection.entity_ids))
+    if not ids:
+        ids = [
+            t.entity_id
+            for t in await translate.translation_todos(session, lang, entity_type)
+        ]
+    if len(ids) > limit:
+        raise too_large(limit, len(ids))
+    plan = BatchPlan(
+        model=model,
+        effort=translate.TRANSLATE_EFFORT,
+        max_items=limit,
+        task=AiTask.TRANSLATE.value,
+    )
+    skipped: Counter[str] = Counter()
+    if ids:
+        in_progress = set(
+            (
+                await session.exec(
+                    select(col(AiGeneration.entity_id)).where(
+                        col(AiGeneration.entity_type) == entity_type,
+                        col(AiGeneration.entity_id).in_(ids),
+                        col(AiGeneration.task) == AiTask.TRANSLATE.value,
+                        col(AiGeneration.status).in_(OPEN_GENERATION_STATUSES),
+                    )
+                )
+            ).all()
+        )
+        pending: dict[uuid.UUID, str | None] = dict(
+            (
+                await session.exec(
+                    select(col(AiDraft.entity_id), col(AiDraft.facts_digest)).where(
+                        col(AiDraft.entity_type) == entity_type,
+                        col(AiDraft.entity_id).in_(ids),
+                        col(AiDraft.status) == DraftStatus.PROPOSED.value,
+                        col(AiDraft.kind) == "translate",
+                        col(AiDraft.lang) == lang,
+                    )
+                )
+            ).all()
+        )
+        for entity_id in ids:
+            if entity_id in in_progress:
+                skipped["in_progress"] += 1
+                continue
+            entity = await load_entity(session, entity_type, entity_id)
+            if entity is None:
+                skipped["nothing_to_translate"] += 1
+                continue
+            try:
+                source = await translate.load_source(session, entity_type, entity, lang)
+            except LookupError:
+                skipped["nothing_to_translate"] += 1
+                continue
+            if not source.texts:
+                skipped["nothing_to_translate"] += 1
+                continue
+            if pending.get(entity_id) == source.digest:
+                skipped["pending_draft"] += 1
+                continue
+            plan.items.append((entity, source))
+    plan.skipped = {reason: skipped[reason] for reason in TRANSLATION_SKIP_REASONS}
     return plan
 
 
@@ -324,7 +427,6 @@ async def submit_batch(session: AsyncSession, batch: AiBatch) -> AiBatch:
         await _close(session, batch, BatchStatus.FAILED, "ai.batch.empty")
         return batch
 
-    spec = TASKS[batch.task]
     style = str(await runtime_settings.get("ai_style_notes", session) or "")
     system = prompts.system_blocks(style, task=batch.task)
     per_item = plan.item_estimate
@@ -340,12 +442,12 @@ async def submit_batch(session: AsyncSession, batch: AiBatch) -> AiBatch:
 
     generations: list[AiGeneration] = []
     requests: list[dict[str, Any]] = []
-    for product, sheet in plan.items:
+    for entity, sheet in plan.items:
         generation = AiGeneration(
             task=batch.task,
-            entity_type="product",
-            entity_id=product.id,
-            lang=default_locale(),
+            entity_type=sheet.entity_type if plan.translating else "product",
+            entity_id=entity.id,
+            lang=sheet.lang if plan.translating else default_locale(),
             mode="batch",
             batch_id=batch.id,
             model_requested=plan.model,
@@ -360,8 +462,8 @@ async def submit_batch(session: AsyncSession, batch: AiBatch) -> AiBatch:
             client.batch_request(
                 custom_id=str(generation.id),
                 system=system,
-                user=spec.user_turn(sheet.render(), human_facts=sheet.render_human()),
-                schema=spec.schema,
+                user=_batch_user_turn(batch.task, sheet),
+                schema=_batch_schema(batch.task),
                 model=plan.model,
                 effort=plan.effort,
             )
@@ -431,6 +533,21 @@ async def submit_batch(session: AsyncSession, batch: AiBatch) -> AiBatch:
     return batch
 
 
+def _batch_user_turn(task: str, sheet: Any) -> str:
+    if task == AiTask.TRANSLATE.value:
+        from app.features.ai_writing import translate
+
+        return translate.user_turn(sheet)
+    spec = TASKS[task]
+    return spec.user_turn(sheet.render(), human_facts=sheet.render_human())
+
+
+def _batch_schema(task: str) -> type[BaseModel]:
+    if task == AiTask.TRANSLATE.value:
+        return TranslationCopy
+    return TASKS[task].schema
+
+
 async def ai_batch_submit_task(_ctx: dict[str, Any], batch_id: str) -> dict[str, Any]:
     """ARQ task (journaled): build and send one batch. A batch no longer
     ``building`` (canceled meanwhile, already sent) is left alone."""
@@ -496,6 +613,8 @@ async def _process_item(
     """Close one item from its result line; returns the call result of a
     ``succeeded`` line (for its cost alerts)."""
     kind = getattr(outcome, "type", None)
+    if kind == "succeeded" and generation.task == AiTask.TRANSLATE.value:
+        return await _process_translation(session, generation, outcome)
     if kind == "succeeded":
         spec = TASKS[generation.task]
         result = client.batch_message_result(
@@ -530,6 +649,39 @@ async def _process_item(
             generation, GenerationStatus.FAILED, error_code="ai.batch_item_failed"
         )
     return None
+
+
+async def _process_translation(
+    session: AsyncSession, generation: AiGeneration, outcome: Any
+) -> client.CallResult:
+    """A translated item: checked against the French of now (it may have
+    changed since the batch was sent: the draft then reads « changed » and
+    cannot be accepted)."""
+    from app.features.ai_writing import translate
+
+    result = client.batch_message_result(
+        getattr(outcome, "message", None), TranslationCopy
+    )
+    entity = await load_entity(session, generation.entity_type, generation.entity_id)
+    source = None
+    if entity is not None:
+        try:
+            source = await translate.load_source(
+                session, generation.entity_type, entity, generation.lang
+            )
+        except LookupError:
+            source = None
+    if source is None:
+        finish_generation(
+            generation,
+            GenerationStatus.FAILED,
+            result=result,
+            error_code=not_found(generation.entity_type, generation.entity_id).code,
+        )
+        return result
+    await supersede(session, generation, "translate")
+    translate.record_translation(session, generation, result, source)
+    return result
 
 
 async def _items(session: AsyncSession, batch_id: uuid.UUID) -> list[AiGeneration]:
@@ -898,7 +1050,14 @@ async def resubmit_failed(
             details={"batch_id": str(batch.id)},
         )
     original = BatchSelection.model_validate(batch.selection)
-    selection = BatchSelection(product_ids=ids, include_locked=original.include_locked)
+    if batch.task == AiTask.TRANSLATE.value:
+        selection = BatchSelection(
+            entity_type=original.entity_type or "product", entity_ids=ids
+        )
+    else:
+        selection = BatchSelection(
+            product_ids=ids, include_locked=original.include_locked
+        )
     return await create_batch(session, selection, actor, task=batch.task)
 
 
@@ -907,6 +1066,8 @@ __all__ = [
     "FAILED_ALERT_SHARE",
     "RESUBMITTABLE",
     "SKIP_REASONS",
+    "TRANSLATION_SKIP_REASONS",
+    "plan_translation_batch",
     "STUCK_AFTER",
     "SUBMIT_TASK_NAME",
     "BatchPlan",

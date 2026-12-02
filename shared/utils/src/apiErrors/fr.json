@@ -38,6 +38,7 @@
   "ai.rate_limited": "Trop de demandes à l'IA : réessayez dans un instant.",
   "ai.refused": "L'IA a refusé de rédiger cette fiche. Rédigez-la à la main ou réessayez avec d'autres consignes.",
   "ai.task.unsupported": "Ce type de brouillon n'est pas encore disponible.",
+  "ai.translation.empty": "Rien à traduire : le texte dans la langue de la boutique est vide.",
   "ai.truncated": "La réponse de l'IA a été coupée. Réessayez.",
   "ai.unavailable": "Le service d'IA est indisponible pour le moment. Réessayez plus tard.",
   "attachment.key_mismatch": "Ce fichier n'appartient pas à ce paiement.",

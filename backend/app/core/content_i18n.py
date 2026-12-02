@@ -50,7 +50,17 @@ PRODUCT_FIELDS: tuple[str, ...] = (
     "long_description",
     "seo_title",
     "seo_description",
+    "features",
 )
+#: Translatable fields whose value is a list of texts (one per line): the
+#: highlights. Their translation is a list too; the digest joins the items
+#: (see ``e7b3c9d1f5a2_translated_features``).
+PRODUCT_LIST_FIELDS: tuple[str, ...] = ("features",)
+#: Every list field, whatever the entity (a field name means the same kind
+#: of value everywhere).
+LIST_FIELDS: frozenset[str] = frozenset(PRODUCT_LIST_FIELDS)
+#: Separator of the items of a list field inside the digest.
+_ITEM_SEPARATOR = "\x1e"
 CATEGORY_FIELDS: tuple[str, ...] = ("display_name", "description")
 #: A brand sheet's translated text (lot BR).
 BRAND_FIELDS: tuple[str, ...] = (
@@ -87,18 +97,41 @@ class InvalidTranslations(ValueError):
     """The back-office sent a language the shop does not know."""
 
 
+def list_items(value: Any) -> list[str]:
+    """The non-blank items of a list field (a text counts one item per
+    line), stripped, in order."""
+    if value is None:
+        return []
+    raw = value.splitlines() if isinstance(value, str) else value
+    if not isinstance(raw, list | tuple):
+        return []
+    return [str(item).strip() for item in raw if str(item or "").strip()]
+
+
+def _digest_text(field: str, value: Any) -> str:
+    if field in LIST_FIELDS:
+        return _ITEM_SEPARATOR.join(list_items(value))
+    return str(value or "").strip()
+
+
 def source_digest(values: Mapping[str, Any], fields: Sequence[str]) -> str:
-    """Fingerprint of the default-language texts (order of ``fields``)."""
-    joined = "\x1f".join(str(values.get(field) or "").strip() for field in fields)
+    """Fingerprint of the default-language texts (order of ``fields``; the
+    items of a list field joined)."""
+    joined = "\x1f".join(_digest_text(field, values.get(field)) for field in fields)
     return hashlib.sha1(joined.encode("utf-8")).hexdigest()[:16]  # noqa: S324
 
 
-def _texts(entry: Mapping[str, Any], fields: Sequence[str]) -> dict[str, str]:
-    """The non-blank translated texts of one language entry."""
-    out: dict[str, str] = {}
+def _texts(entry: Mapping[str, Any], fields: Sequence[str]) -> dict[str, Any]:
+    """The non-blank translated texts of one language entry (a list of
+    non-blank items for a list field)."""
+    out: dict[str, Any] = {}
     for field in fields:
         value = entry.get(field)
-        if isinstance(value, str) and value.strip():
+        if field in LIST_FIELDS:
+            items = list_items(value)
+            if items:
+                out[field] = items
+        elif isinstance(value, str) and value.strip():
             out[field] = value.strip()
     return out
 
@@ -175,7 +208,7 @@ def translation_status(
 
 def translated_values(
     translations: Mapping[str, Any] | None, fields: Sequence[str], lang: str
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """The texts of ``lang`` (non-blank only), empty for the default language."""
     if not translations or lang == default_locale():
         return {}
@@ -213,7 +246,9 @@ __all__ = [
     "PACK_FIELDS",
     "PACK_ITEM_FIELDS",
     "HOMEPAGE_BLOCK_FIELDS",
+    "LIST_FIELDS",
     "PRODUCT_FIELDS",
+    "PRODUCT_LIST_FIELDS",
     "REFRESH_KEY",
     "SOURCE_KEY",
     "SPEC_DEFINITION_FIELDS",
@@ -221,6 +256,7 @@ __all__ = [
     "Translations",
     "clean_translations",
     "localize",
+    "list_items",
     "localize_all",
     "source_digest",
     "translated_values",

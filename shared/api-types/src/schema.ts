@@ -3924,6 +3924,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/ai/translations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Translations
+         * @description What is left to translate: every text whose translation is missing
+         *     or stale (the French changed since), by type, with the drafts waiting
+         *     and the translations being written.
+         */
+        get: operations["admin-ai-list_translations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/ai/usage": {
         parameters: {
             query?: never;
@@ -10810,6 +10832,13 @@ export interface components {
             ai_pending: {
                 [key: string]: boolean;
             };
+            /**
+             * Translation Status
+             * @default {}
+             */
+            translation_status: {
+                [key: string]: string;
+            };
         };
         /**
          * AdminBrandHighlight
@@ -10845,6 +10874,13 @@ export interface components {
                 [key: string]: {
                     [key: string]: unknown;
                 };
+            };
+            /**
+             * Translation Status
+             * @default {}
+             */
+            translation_status: {
+                [key: string]: string;
             };
             /**
              * Ai Pending
@@ -12034,9 +12070,9 @@ export interface components {
             /**
              * Task
              * @default product_sheet
-             * @constant
+             * @enum {string}
              */
-            task: "product_sheet";
+            task: "product_sheet" | "translate";
             selection: components["schemas"]["BatchSelection"];
             /**
              * Dry Run
@@ -12173,6 +12209,11 @@ export interface components {
              */
             generation_id: string;
             /**
+             * Entity Type
+             * @default product
+             */
+            entity_type: string;
+            /**
              * Entity Id
              * Format: uuid
              */
@@ -12293,10 +12334,14 @@ export interface components {
             include_locked: boolean;
             /** Filters */
             filters?: ("ai_draft" | "no_long_text" | "raw_title" | "no_icecat")[];
+            /** Entity Type */
+            entity_type?: ("product" | "brand" | "brand_highlight" | "blog_post") | null;
+            /** Entity Ids */
+            entity_ids?: string[];
         };
         /**
          * BatchSkipped
-         * @description Products left out, by reason.
+         * @description Products (or texts to translate) left out, by reason.
          */
         BatchSkipped: {
             /**
@@ -12319,6 +12364,11 @@ export interface components {
              * @default 0
              */
             in_progress: number;
+            /**
+             * Nothing To Translate
+             * @default 0
+             */
+            nothing_to_translate: number;
         };
         /** BlogBrandRef */
         BlogBrandRef: {
@@ -15533,6 +15583,11 @@ export interface components {
              * @default false
              */
             force: boolean;
+            /**
+             * Translate
+             * @default false
+             */
+            translate: boolean;
         };
         /** DraftPage */
         DraftPage: {
@@ -15610,6 +15665,14 @@ export interface components {
             entity_label?: string | null;
             /** Task */
             task?: string | null;
+            /** Source Values */
+            source_values?: {
+                [key: string]: unknown;
+            } | null;
+            /** Translation Generation Id */
+            translation_generation_id?: string | null;
+            /** Translation Error */
+            translation_error?: string | null;
         };
         /** DraftWarning */
         DraftWarning: {
@@ -15882,7 +15945,9 @@ export interface components {
          * GenerationCreate
          * @description Ask for a draft in the shop's language: a product sheet (lot 1), a
          *     brand sheet or the hook of a « Notre sélection » line (lot 2; the entity
-         *     is then the ``brand_highlights`` row).
+         *     is then the ``brand_highlights`` row); or (lot 4, ``task=translate``)
+         *     the translation of an entity's accepted texts into ``lang`` (by default
+         *     the first offered language after the shop's).
          */
         GenerationCreate: {
             /**
@@ -15890,13 +15955,13 @@ export interface components {
              * @default product_sheet
              * @enum {string}
              */
-            task: "product_sheet" | "brand_sheet" | "brand_highlight";
+            task: "product_sheet" | "brand_sheet" | "brand_highlight" | "translate";
             /**
              * Entity Type
              * @default product
              * @enum {string}
              */
-            entity_type: "product" | "brand" | "brand_highlight";
+            entity_type: "product" | "brand" | "brand_highlight" | "blog_post";
             /**
              * Entity Id
              * Format: uuid
@@ -27210,6 +27275,48 @@ export interface components {
              */
             force: boolean;
         };
+        /**
+         * TranslationTodo
+         * @description A text whose translation is missing or stale (the « Traductions »
+         *     tab).
+         */
+        TranslationTodo: {
+            /** Entity Type */
+            entity_type: string;
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /** Label */
+            label: string;
+            /** Lang */
+            lang: string;
+            /** Status */
+            status: string;
+            /** Pending Draft Id */
+            pending_draft_id?: string | null;
+            /**
+             * In Progress
+             * @default false
+             */
+            in_progress: boolean;
+        };
+        /** TranslationTodoPage */
+        TranslationTodoPage: {
+            /** Items */
+            items: components["schemas"]["TranslationTodo"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+        };
         /** TwoFactorCode */
         TwoFactorCode: {
             /** Code */
@@ -34336,6 +34443,8 @@ export interface operations {
                 entity_id?: string | null;
                 status?: string | null;
                 task?: string | null;
+                kind?: string | null;
+                lang?: string | null;
                 brand_id?: string | null;
                 category_id?: string | null;
                 /** @description A checker code, or « blocking » for any blocking warning */
@@ -34645,6 +34754,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-list_translations": {
+        parameters: {
+            query?: {
+                entity_type?: string | null;
+                status?: string | null;
+                lang?: string | null;
+                q?: string | null;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranslationTodoPage"];
                 };
             };
             /** @description Validation Error */

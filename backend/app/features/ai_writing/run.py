@@ -53,6 +53,7 @@ from app.features.ai_writing.schemas import (
     ProductCopy,
 )
 from app.features.ai_writing.validate import check_draft
+from app.features.blog.models import BlogPost
 from app.features.product.models.brand import Brand, BrandHighlight
 from app.features.product.models.product import Product
 from app.features.system import audit
@@ -127,6 +128,7 @@ TASKS: dict[str, TaskSpec] = {
 }
 
 _NOT_FOUND: dict[str, tuple[str, str]] = {
+    "blog_post": ("blog.post.not_found", "Article not found."),
     "product": ("product.not_found", "Product not found."),
     "brand": ("brand.not_found", "Brand not found."),
     "brand_highlight": (
@@ -135,6 +137,7 @@ _NOT_FOUND: dict[str, tuple[str, str]] = {
     ),
 }
 _MODELS: dict[str, Any] = {
+    "blog_post": BlogPost,
     "product": Product,
     "brand": Brand,
     "brand_highlight": BrandHighlight,
@@ -193,6 +196,17 @@ async def request_generation(
     ``force``, nothing is called: the generation is recorded as
     ``insufficient_data`` at no cost.
     """
+    if payload.task == AiTask.TRANSLATE.value:
+        from app.features.ai_writing.translate import request_translation
+
+        return await request_translation(
+            session,
+            payload.entity_type,
+            payload.entity_id,
+            actor,
+            lang=payload.lang,
+            instructions=payload.instructions,
+        )
     lang = (payload.lang or default_locale()).lower()
     if lang != default_locale() or TASK_ENTITY.get(payload.task) != payload.entity_type:
         # Drafts are written in the shop's language; translations come with
@@ -233,6 +247,15 @@ async def request_generation(
         return generation
 
     generation.estimated_usd = costs.estimate(model)
+    return await reserve_and_enqueue(session, generation)
+
+
+async def reserve_and_enqueue(
+    session: AsyncSession, generation: AiGeneration
+) -> AiGeneration:
+    """Reserve ``generation.estimated_usd`` against the monthly budget (409
+    ``ai.budget_exceeded`` beyond it), record the generation and queue it
+    (503 ``ai.queue_failed``, reservation released, when Redis is down)."""
     await budget.reserve(session, generation.estimated_usd)
     session.add(generation)
     await session.commit()  # releases the budget lock, reservation visible
@@ -385,6 +408,10 @@ async def run_generation(
         await session.commit()
         await session.refresh(generation)
         return generation
+    if generation.task == AiTask.TRANSLATE.value:
+        from app.features.ai_writing.translate import run_translation
+
+        return await run_translation(session, generation)
     spec = TASKS.get(generation.task)
     entity = (
         await load_entity(session, generation.entity_type, generation.entity_id)
@@ -518,6 +545,7 @@ __all__ = [
     "ai_generate_task",
     "interactive_model",
     "request_generation",
+    "reserve_and_enqueue",
     "run_generation",
     "thin_data",
 ]

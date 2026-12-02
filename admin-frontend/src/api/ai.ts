@@ -20,8 +20,11 @@ export async function getAiEstimate(): Promise<AiEstimate> {
 export type AiTask = NonNullable<AiGenerationCreate['task']>;
 export type AiEntityType = NonNullable<AiGenerationCreate['entity_type']>;
 
-/** The entity each task writes for (the server refuses another pairing). */
-export const AI_TASK_ENTITY: Record<AiTask, AiEntityType> = {
+/** The writing tasks (in the shop's language) and the entity each writes
+ * for (the server refuses another pairing). A translation (`translate`,
+ * lot 4) is about any translatable entity: see `requestAiTranslation`. */
+export type AiWriteTask = Exclude<AiTask, 'translate'>;
+export const AI_TASK_ENTITY: Record<AiWriteTask, AiEntityType> = {
   product_sheet: 'product',
   brand_sheet: 'brand',
   brand_highlight: 'brand_highlight',
@@ -35,7 +38,10 @@ export interface AiDraftRequest {
 }
 
 /** Ask for a draft: it is written in the background (poll the generation). */
-export async function requestAiDraft(task: AiTask, payload: AiDraftRequest): Promise<AiGeneration> {
+export async function requestAiDraft(
+  task: AiWriteTask,
+  payload: AiDraftRequest,
+): Promise<AiGeneration> {
   const body: AiGenerationCreate = {
     task,
     entity_type: AI_TASK_ENTITY[task],
@@ -43,6 +49,25 @@ export async function requestAiDraft(task: AiTask, payload: AiDraftRequest): Pro
     instructions: payload.instructions || null,
     human_facts: payload.human_facts || null,
     force: payload.force ?? false,
+  };
+  const { data } = await api.post<AiGeneration>('/admin/ai/generations', body);
+  return data;
+}
+
+/** Ask for the translation of an entity's accepted texts (effort low; by
+ * default into the first offered language after the shop's). */
+export async function requestAiTranslation(
+  entityType: AiEntityType,
+  entityId: string,
+  options: { lang?: string | null; instructions?: string | null } = {},
+): Promise<AiGeneration> {
+  const body: AiGenerationCreate = {
+    task: 'translate',
+    entity_type: entityType,
+    entity_id: entityId,
+    lang: options.lang || null,
+    instructions: options.instructions || null,
+    force: false,
   };
   const { data } = await api.post<AiGeneration>('/admin/ai/generations', body);
   return data;
@@ -57,17 +82,21 @@ export async function getAiGeneration(id: string): Promise<AiGeneration> {
   return data;
 }
 
-/** The open draft of an entity, if any (newest first). */
+/** The open draft of an entity, if any (newest first): a writing draft
+ * (`write`, the shop's language) or a translation (`translate`). */
 export async function findOpenDraft(
   entityType: AiEntityType,
   entityId: string,
+  kind: AiDraftKind = 'write',
 ): Promise<AiDraft | null> {
   const { data } = await api.get<{ items: AiDraft[] }>('/admin/ai/drafts', {
-    params: { entity_type: entityType, entity_id: entityId, status: 'proposed', size: 1 },
+    params: { entity_type: entityType, entity_id: entityId, status: 'proposed', kind, size: 1 },
   });
   const first = data.items[0];
   return first ? getAiDraft(first.id) : null;
 }
+
+export type AiDraftKind = 'write' | 'translate';
 
 export function findOpenProductDraft(productId: string): Promise<AiDraft | null> {
   return findOpenDraft('product', productId);
@@ -78,13 +107,20 @@ export async function getAiDraft(id: string): Promise<AiDraft> {
   return data;
 }
 
-/** Keep the fields given (final text; `null` = ignored). */
+/** Keep the fields given (final text; `null` = ignored). `translate`: once
+ * accepted, queue the translation of the entity (a writing draft only; the
+ * answer then carries `translation_generation_id` or `translation_error`). */
 export async function acceptAiDraft(
   id: string,
   fields: Record<string, string | string[] | null>,
   force = false,
+  translate = false,
 ): Promise<AiDraft> {
-  const { data } = await api.post<AiDraft>(`/admin/ai/drafts/${id}/accept`, { fields, force });
+  const { data } = await api.post<AiDraft>(`/admin/ai/drafts/${id}/accept`, {
+    fields,
+    force,
+    translate,
+  });
   return data;
 }
 
@@ -124,6 +160,8 @@ export interface AiDraftFilters {
   category_id?: string | null;
   /** A checker code, or `blocking`. */
   warning?: string | null;
+  kind?: AiDraftKind | null;
+  entity_type?: AiEntityType | null;
   batch_id?: string | null;
   oldest_first?: boolean;
   page?: number;
@@ -159,13 +197,17 @@ export async function pendingAiEntities(
   return new Set(data);
 }
 
-/** Estimate (`dryRun`) or send a catalogue batch. */
+export type AiBatchTask = 'product_sheet' | 'translate';
+
+/** Estimate (`dryRun`) or send a catalogue batch: product sheets, or
+ * translations (`selection.entity_type` / `entity_ids`). */
 export async function postAiBatch(
   selection: AiBatchSelection,
   dryRun: boolean,
+  task: AiBatchTask = 'product_sheet',
 ): Promise<AiBatchCreated> {
   const { data } = await api.post<AiBatchCreated>('/admin/ai/batches', {
-    task: 'product_sheet',
+    task,
     selection,
     dry_run: dryRun,
   });
@@ -195,5 +237,38 @@ export async function resubmitAiBatch(id: string): Promise<AiBatchCreated> {
 
 export async function getAiUsage(): Promise<AiUsage> {
   const { data } = await api.get<AiUsage>('/admin/ai/usage');
+  return data;
+}
+
+/* ── Lot 4: translations ──────────────────────────────────────────────── */
+
+export type AiTranslationTodo = components['schemas']['TranslationTodo'];
+export type AiTranslationTodoPage = components['schemas']['TranslationTodoPage'];
+export type AiTranslatableType = 'product' | 'brand' | 'brand_highlight' | 'blog_post';
+export const AI_TRANSLATABLE_TYPES: AiTranslatableType[] = [
+  'product',
+  'brand',
+  'brand_highlight',
+  'blog_post',
+];
+
+export interface AiTranslationFilters {
+  entity_type?: AiTranslatableType | null;
+  status?: 'missing' | 'stale' | null;
+  lang?: string | null;
+  q?: string | null;
+  page?: number;
+  size?: number;
+}
+
+/** What is left to translate (missing or stale), with the counts by type. */
+export async function listAiTranslations(
+  filters: AiTranslationFilters = {},
+): Promise<AiTranslationTodoPage> {
+  const params: Record<string, string | number> = {};
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== null && value !== undefined && value !== '') params[key] = value;
+  }
+  const { data } = await api.get<AiTranslationTodoPage>('/admin/ai/translations', { params });
   return data;
 }

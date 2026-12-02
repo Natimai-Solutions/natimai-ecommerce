@@ -24,11 +24,10 @@ from app.core.content_i18n import (
     BRAND_FIELDS,
     BRAND_HIGHLIGHT_FIELDS,
     InvalidTranslations,
-    clean_translations,
     translated_values,
+    translation_status,
 )
 from app.core.errors import AppError
-from app.core.html_clean import clean_html_translations
 from app.core.i18n import offered_locales, request_locale
 from app.features.inventory.services.availability import publish_with_availability
 from app.features.media.models import MediaAsset
@@ -40,7 +39,9 @@ from app.features.product.services import brands as brand_service
 from app.features.product.services.brand_update import (
     BRAND_TEXT_FIELDS,
     clean_highlight_text,
+    highlight_translations,
     set_brand_texts,
+    set_brand_translations,
 )
 
 router = APIRouter(prefix="/brands", tags=["brand"])
@@ -101,6 +102,8 @@ class AdminBrandHighlight(BaseModel):
     label: str | None = None
     pitch: str | None = None
     translations: dict[str, dict[str, Any]] = {}
+    #: Per offered language: ``ok`` / ``stale`` / ``missing`` (lot 4).
+    translation_status: dict[str, str] = {}
     #: An AI draft of the hook waits for review, per language.
     ai_pending: dict[str, bool] = {}
     #: The product's brand (sheet name, else the supplier's manufacturer).
@@ -149,6 +152,9 @@ class AdminBrand(BrandPagePublic):
     #: An AI draft waits for review (« généré, à relire »), per offered
     #: language: the sheet's own or the hook of one of its selected products.
     ai_pending: dict[str, bool] = {}
+    #: Per offered language other than the shop's: ``ok`` (translated and up
+    #: to date), ``stale`` (the French changed since) or ``missing`` (lot 4).
+    translation_status: dict[str, str] = {}
 
 
 class AdminBrandList(BaseModel):
@@ -561,6 +567,11 @@ async def _admin_view(
             quote_title=b.quote_title,
             quote_text=b.quote_text,
             ai_pending=_pending_flags(pending.get(b.id, set())),
+            translation_status=translation_status(
+                b.translations,
+                {field: getattr(b, field) for field in BRAND_FIELDS},
+                BRAND_FIELDS,
+            ),
         )
         for b in brands
     ]
@@ -678,19 +689,7 @@ async def _save(
     # The same field rules as an accepted AI draft (one field at a time).
     set_brand_texts(brand, {field: getattr(body, field) for field in BRAND_TEXT_FIELDS})
     try:
-        brand.translations = clean_translations(
-            clean_html_translations(body.translations, ("long_description",)),
-            # Cleaned too: cleaning a legacy text alone is not an edit, so it
-            # never marks a stale translation as up to date.
-            previous=clean_html_translations(brand.translations, ("long_description",)),
-            source_values={
-                "description": brand.description,
-                "long_description": brand.long_description,
-                "quote_title": brand.quote_title,
-                "quote_text": brand.quote_text,
-            },
-            fields=BRAND_FIELDS,
-        )
+        set_brand_translations(brand, body.translations)
     except InvalidTranslations as exc:
         raise AppError(
             code="brand.translations",
@@ -920,6 +919,11 @@ async def _admin_highlights(
                 label=row.label,
                 pitch=row.pitch,
                 translations=row.translations or {},
+                translation_status=translation_status(
+                    row.translations,
+                    {"label": row.label, "pitch": row.pitch},
+                    BRAND_HIGHLIGHT_FIELDS,
+                ),
                 ai_pending=_pending_flags(pending.get(row.id, set())),
                 brand_name=brand_name,
                 other_brand=other_brand,
@@ -1077,11 +1081,11 @@ async def admin_replace_highlights(
         pitch = clean_highlight_text(item.pitch)
         before = previous.get(item.product_id)
         try:
-            translations = clean_translations(
+            translations = highlight_translations(
                 item.translations,
                 previous=before.translations if before else None,
-                source_values={"label": label, "pitch": pitch},
-                fields=BRAND_HIGHLIGHT_FIELDS,
+                label=label,
+                pitch=pitch,
             )
         except InvalidTranslations as exc:
             raise AppError(

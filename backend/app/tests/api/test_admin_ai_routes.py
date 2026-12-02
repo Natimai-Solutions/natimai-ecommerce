@@ -26,6 +26,7 @@ from app.core.config import settings
         ("post", f"/api/v1/admin/ai/batches/{uuid.uuid4()}/resubmit-failed"),
         ("get", "/api/v1/admin/ai/usage"),
         ("get", "/api/v1/admin/ai/pending"),
+        ("get", "/api/v1/admin/ai/translations"),
     ],
 )
 def test_without_a_key_every_route_is_switched_off(

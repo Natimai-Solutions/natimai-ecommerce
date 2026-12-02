@@ -38,6 +38,7 @@
   "ai.rate_limited": "Too many AI requests: try again in a moment.",
   "ai.refused": "The AI declined to write this sheet. Edit it by hand or try again with other instructions.",
   "ai.task.unsupported": "This kind of draft is not available yet.",
+  "ai.translation.empty": "Nothing to translate: the text in the shop's language is empty.",
   "ai.truncated": "The AI answer was cut off. Try again.",
   "ai.unavailable": "The AI service is unavailable for now. Try again later.",
   "attachment.key_mismatch": "This file does not belong to this payment.",

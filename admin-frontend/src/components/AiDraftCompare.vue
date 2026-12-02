@@ -1,8 +1,11 @@
 <template>
   <div class="ai-compare" data-testid="ai-draft-compare">
     <AppNotice v-if="draft.facts_changed" tone="warning" dense>
-      {{ $t('ai.facts_changed') }}
+      {{ translating ? $t('ai.translation.source_changed') : $t('ai.facts_changed') }}
     </AppNotice>
+    <p v-if="translating" class="admin-hint q-mb-none">
+      {{ $t('ai.translation.review_hint', { lang: draft.lang.toUpperCase() }) }}
+    </p>
     <AppNotice v-if="sheetSuspicious" tone="warning" dense>
       {{ $t('ai.warning.source_suspicious') }}
     </AppNotice>
@@ -40,7 +43,16 @@
         />
       </header>
 
-      <div class="ai-compare__columns">
+      <div class="ai-compare__columns" :class="{ 'ai-compare__columns--three': translating }">
+        <div v-if="translating" class="ai-compare__col ai-compare__col--source">
+          <span class="ai-compare__caption">{{ $t('ai.translation.source') }}</span>
+          <ul v-if="review.field === 'features'" class="ai-compare__list">
+            <li v-for="(line, i) in textToFeatures(review.source ?? '')" :key="i">{{ line }}</li>
+          </ul>
+          <p v-else class="ai-compare__text">
+            {{ shown(review.field, review.source ?? '') || $t('ai.empty') }}
+          </p>
+        </div>
         <div class="ai-compare__col">
           <span class="ai-compare__caption">{{ $t('ai.current') }}</span>
           <p class="ai-compare__text">
@@ -56,8 +68,8 @@
             autogrow
             outlined
             dense
-            :counter="!!limitOf(review.field) && review.field !== 'features'"
-            :maxlength="review.field === 'features' ? undefined : limitOf(review.field)"
+            :counter="!!review.limit && review.field !== 'features'"
+            :maxlength="review.field === 'features' ? undefined : review.limit"
           />
           <ul v-else-if="review.field === 'features'" class="ai-compare__list">
             <li v-for="(line, i) in textToFeatures(review.text)" :key="i">{{ line }}</li>
@@ -121,6 +133,14 @@
     </div>
 
     <div class="ai-compare__actions">
+      <q-checkbox
+        v-if="offerTranslation"
+        v-model="alsoTranslate"
+        dense
+        class="ai-compare__translate"
+        :label="$t('ai.translation.also_propose')"
+        data-testid="ai-also-translate"
+      />
       <q-btn
         flat
         no-caps
@@ -131,13 +151,13 @@
         @click="emit('reject')"
       />
       <q-btn
-        v-if="canForce"
+        v-if="canForce && !translating"
         outline
         no-caps
         color="warning"
         :label="$t('ai.accept_force')"
         :disable="busy || !accepting"
-        @click="emit('accept', acceptPayload(reviews), true)"
+        @click="emit('accept', acceptPayload(reviews), true, wantsTranslation)"
       />
       <q-btn
         unelevated
@@ -147,7 +167,7 @@
         :loading="busy"
         :disable="!accepting"
         data-testid="ai-accept"
-        @click="emit('accept', acceptPayload(reviews), false)"
+        @click="emit('accept', acceptPayload(reviews), false, wantsTranslation)"
       />
     </div>
   </div>
@@ -161,11 +181,11 @@ import { intlLocale } from '@app/utils';
 
 import type { AiDraft, AiDraftWarning } from '@/api/ai';
 import {
-  AI_LIMITS,
   acceptPayload,
   canAccept,
   initialReviews,
   isBlocked,
+  isHtmlField,
   isSingleLine,
   overLimit,
   textToFeatures,
@@ -180,9 +200,12 @@ const props = defineProps<{
   /** The last accept hit a conflict: offer to replace anyway. */
   canForce?: boolean;
   fieldLabel: (field: string) => string;
+  /** Offer « also propose the translation » (ticked by default) on a
+   * writing draft; the parent passes it on to the accept call. */
+  translatable?: boolean;
 }>();
 const emit = defineEmits<{
-  accept: [fields: Record<string, string | string[] | null>, force: boolean];
+  accept: [fields: Record<string, string | string[] | null>, force: boolean, translate: boolean];
   reject: [];
   regenerate: [instructions: string];
 }>();
@@ -192,11 +215,22 @@ const { t } = useI18n();
 const reviews = ref<FieldReview[]>([]);
 const editing = reactive<Record<string, boolean>>({});
 const regenInstructions = ref('');
+const alsoTranslate = ref(true);
+
+/** A translation draft: the source texts are shown beside it. */
+const translating = computed(() => props.draft.kind === 'translate');
+const offerTranslation = computed(() => !!props.translatable && !translating.value);
+const wantsTranslation = computed(() => offerTranslation.value && alsoTranslate.value);
 
 watch(
   () => props.draft.id,
   () => {
-    reviews.value = initialReviews(props.draft.fields, props.draft.current_values);
+    const kind = props.draft.kind === 'translate' ? 'translate' : 'write';
+    reviews.value = initialReviews(props.draft.fields, props.draft.current_values, {
+      kind,
+      source: kind === 'translate' ? (props.draft.source_values ?? props.draft.base_values) : null,
+    });
+    alsoTranslate.value = true;
     for (const key of Object.keys(editing)) delete editing[key];
   },
   { immediate: true },
@@ -217,14 +251,10 @@ const meta = computed(() =>
 /** Keep the selection as it stands (the review queue's « a » key). */
 function submit(): boolean {
   if (props.busy || !accepting.value) return false;
-  emit('accept', acceptPayload(reviews.value), false);
+  emit('accept', acceptPayload(reviews.value), false, wantsTranslation.value);
   return true;
 }
 defineExpose({ submit });
-
-function limitOf(field: AiDraftField): number | undefined {
-  return AI_LIMITS[field];
-}
 
 function warningText(w: AiDraftWarning): string {
   const key = `ai.warning.${w.code}`;
@@ -238,7 +268,7 @@ function warningText(w: AiDraftWarning): string {
  * inert: no script runs, no image loads.
  */
 function shown(field: AiDraftField, value: string): string {
-  if (field !== 'long_description' || !value) return value;
+  if (!isHtmlField(field) || !value) return value;
   const blocks = value.replace(/<\/(p|h2|h3|li)>|<br\s*\/?>/gi, '\n');
   const text = new DOMParser().parseFromString(blocks, 'text/html').body.textContent ?? '';
   return text.replace(/\n{3,}/g, '\n\n').trim();
@@ -281,6 +311,20 @@ function shown(field: AiDraftField, value: string): string {
   .ai-compare__columns {
     grid-template-columns: 1fr;
   }
+}
+.ai-compare__columns--three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.ai-compare__col--source {
+  opacity: 0.85;
+}
+@media (max-width: 1023px) {
+  .ai-compare__columns--three {
+    grid-template-columns: 1fr;
+  }
+}
+.ai-compare__translate {
+  margin-right: auto;
 }
 .ai-compare__caption {
   display: block;

@@ -514,10 +514,11 @@ async def test_migration_restamp_keeps_up_to_date_translations_ok(
 
     for product, expected in ((up_to_date, "ok"), (stale, "stale")):
         await db_session.refresh(product)
+        # The fields of that migration's time (lot 4 added ``features``).
         status = content_i18n.translation_status(
             product.translations,
             product.model_dump(),
-            content_i18n.PRODUCT_FIELDS,
+            migration.NEW_FIELDS,
             locales=["en"],
         )
         assert status == {"en": expected}

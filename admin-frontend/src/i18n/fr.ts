@@ -2418,6 +2418,7 @@ const fr = {
     f_seo_description: 'Méta-description',
     features: 'Points forts (un par ligne, 3 à 6)',
     features_hint: 'Courtes phrases affichées en liste sur la fiche produit.',
+    features_translation_hint: 'Un point par ligne, dans le même ordre que le texte de référence.',
     seo_title: 'Titre pour les moteurs de recherche',
     seo_description: 'Méta-description',
     seo_hint: 'Laissés vides, le nom et le résumé servent aux moteurs de recherche.',
@@ -3411,6 +3412,50 @@ const fr = {
       unknown_fact: 'Cite des faits inconnus : {detail}',
       source_suspicious:
         'Une source contient un texte qui ressemble à des instructions : vérifiez la proposition.',
+      number_mismatch: 'Nombres différents du texte français : {detail}',
+      reference_mismatch: 'Références différentes du texte français : {detail}',
+      glossary_term_missing: 'Terme à garder tel quel absent : {detail}',
+      item_count_mismatch: 'Nombre de points différent du français ({detail})',
+      not_translated: 'Champ non traduit',
+    },
+    field: {
+      title: 'Titre',
+      excerpt: 'Chapeau',
+      body_html: 'Article',
+      product_label: 'Libellé du produit cité',
+    },
+    translation: {
+      propose: 'Proposer la traduction (IA)',
+      also_propose: 'Proposer aussi la traduction',
+      compare_title: 'Traduction proposée (IA)',
+      source: 'Texte source',
+      review_hint:
+        'Traduction en {lang} du texte de référence : nombres, références et noms de marque doivent rester identiques.',
+      source_changed:
+        'Le texte de référence a changé depuis cette traduction : elle ne peut plus être acceptée, demandez-en une nouvelle.',
+      queued: 'Traduction demandée : elle apparaîtra à relire dans quelques instants.',
+      accepted: 'Traduction enregistrée.',
+    },
+  },
+  ai_tr: {
+    hint: 'Textes dont la traduction manque ou n’est plus à jour. Une traduction part du texte de référence accepté ; rien n’est publié sans relecture.',
+    f_status: 'État',
+    search: 'Rechercher',
+    batch_selected: 'Traduire la sélection en lot ({n})',
+    batch_all: 'Tout traduire en lot ({n})',
+    batch_title: 'Lot de traductions',
+    batch_confirm:
+      '{n} texte(s) à traduire, au plus {cost} USD (demi-tarif). {skipped} laissé(s) de côté (déjà en cours ou à relire).',
+    batch_nothing: 'Rien à envoyer : ces textes sont déjà en cours de traduction ou à relire.',
+    empty: 'Tout est traduit.',
+    in_progress: 'En cours',
+    col_text: 'Texte',
+    col_status: 'Traduction',
+    type: {
+      product: 'Produits',
+      brand: 'Marques',
+      brand_highlight: 'Notre sélection',
+      blog_post: 'Articles',
     },
   },
   ai_page: {
@@ -3418,6 +3463,7 @@ const fr = {
     hint: 'Propositions à relire, lots du catalogue et coûts du mois.',
     new_batch: 'Nouveau lot',
     tab_review: 'À relire',
+    tab_translations: 'Traductions',
     tab_batches: 'Lots',
     tab_costs: 'Coûts',
     f_task: 'Type',
@@ -3437,6 +3483,7 @@ const fr = {
       product_sheet: 'Fiche produit',
       brand_sheet: 'Fiche marque',
       brand_highlight: 'Accroche « Notre sélection »',
+      translate: 'Traduction',
     },
     mode: {
       interactive: 'Un par un',
@@ -3514,6 +3561,8 @@ const fr = {
     st_missing: 'à traduire',
     st_ok: 'traduit',
     st_stale: 'à relire',
+    ai_pending: 'Généré, à relire',
+    ai_review: 'Relire',
     stale_hint: 'Le texte de référence a changé depuis cette traduction : à relire.',
   },
   table: {

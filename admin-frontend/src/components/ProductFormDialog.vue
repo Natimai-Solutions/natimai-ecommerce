@@ -72,8 +72,32 @@
                 :locales="content.locales.value"
                 :status-of="content.statusOf"
                 :reviewed="content.reviewed.value"
+                :ai-pending="aiOn ? (translationAi.draft.value?.lang ?? null) : null"
                 @review="content.markReviewed"
+                @ai-review="openTranslationReview"
               />
+              <div
+                v-if="aiOn && !content.isSource.value && !translationAi.draft.value"
+                class="product-form__ai-bar"
+              >
+                <q-btn
+                  flat
+                  dense
+                  no-caps
+                  color="primary"
+                  icon="ph:translate"
+                  :label="$t('ai.translation.propose')"
+                  :loading="translationAi.busy.value"
+                  data-testid="product-ai-translate"
+                  @click="onTranslationGenerate()"
+                />
+                <span v-if="translationAi.busy.value" class="admin-hint">{{
+                  $t('ai.generating')
+                }}</span>
+              </div>
+              <AppNotice v-if="translationAi.error.value && !aiDialog" tone="error" dense>
+                {{ translationAi.error.value }}
+              </AppNotice>
               <q-input
                 v-model="texts.name"
                 :label="$t('product_form.name')"
@@ -107,6 +131,17 @@
                 data-testid="product-features"
               />
               <q-input
+                v-else
+                v-model="translatedFeaturesText"
+                type="textarea"
+                autogrow
+                :label="$t('product_form.features')"
+                :hint="$t('product_form.features_translation_hint')"
+                outlined
+                dense
+                :data-testid="`product-features-${content.lang.value}`"
+              />
+              <q-input
                 v-model="texts.seo_title"
                 :label="$t('product_form.seo_title')"
                 :hint="$t('product_form.seo_hint')"
@@ -127,7 +162,11 @@
                 maxlength="160"
                 data-testid="product-seo-description"
               />
-              <div v-if="aiOn" class="product-form__ai" data-testid="product-ai">
+              <div
+                v-if="aiOn && content.isSource.value"
+                class="product-form__ai"
+                data-testid="product-ai"
+              >
                 <div class="product-form__ai-bar">
                   <q-btn
                     outline
@@ -141,7 +180,7 @@
                   />
                   <template v-if="aiDraft">
                     <StatusTag tone="warn" icon="ph:sparkle" :label="$t('ai.pending_badge')" />
-                    <q-btn flat dense no-caps :label="$t('ai.review')" @click="aiDialog = true" />
+                    <q-btn flat dense no-caps :label="$t('ai.review')" @click="openWriteReview" />
                   </template>
                 </div>
                 <div v-if="aiPanel" class="product-form__ai-panel">
@@ -185,10 +224,30 @@
           <q-dialog v-model="aiDialog">
             <q-card class="product-form__ai-dialog">
               <q-card-section class="row items-center">
-                <div class="text-h6 col">{{ $t('ai.compare_title') }}</div>
+                <div class="text-h6 col">
+                  {{
+                    aiReviewing === 'translation'
+                      ? $t('ai.translation.compare_title')
+                      : $t('ai.compare_title')
+                  }}
+                </div>
                 <q-btn v-close-popup flat round dense icon="ph:x" :aria-label="$t('ai.close')" />
               </q-card-section>
-              <q-card-section>
+              <q-card-section v-if="aiReviewing === 'translation'">
+                <AppNotice v-if="translationAi.error.value" tone="error" dense class="q-mb-sm">
+                  {{ translationAi.error.value }}
+                </AppNotice>
+                <AiDraftCompare
+                  v-if="translationAi.draft.value"
+                  :draft="translationAi.draft.value"
+                  :busy="translationAi.busy.value || translationAi.accepting.value"
+                  :field-label="fieldLabel"
+                  @accept="onTranslationAccept"
+                  @reject="onTranslationReject"
+                  @regenerate="onTranslationGenerate"
+                />
+              </q-card-section>
+              <q-card-section v-else>
                 <AppNotice v-if="aiError" tone="error" dense class="q-mb-sm">{{
                   aiError
                 }}</AppNotice>
@@ -198,6 +257,7 @@
                   :busy="aiBusy || aiAccepting"
                   :can-force="aiCanForce"
                   :field-label="fieldLabel"
+                  :translatable="content.locales.value.length > 1"
                   @accept="onAiAccept"
                   @reject="onAiReject"
                   @regenerate="onAiGenerate"
@@ -1138,6 +1198,7 @@ import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
+import { useAiTranslation } from '@/composables/useAiTranslation';
 import {
   cloneTranslations,
   useContentTranslations,
@@ -2148,6 +2209,68 @@ const aiForce = ref(false);
 const aiInsufficient = ref(false);
 const aiDraft = ref<AiDraft | null>(null);
 const aiEstimate = ref<AiEstimate | null>(null);
+/** Which draft the review dialog shows: the French one or a translation. */
+const aiReviewing = ref<'write' | 'translation'>('write');
+/** The product's AI translation (lot 4): « généré, à relire » on its tab. */
+const translationAi = useAiTranslation('product');
+
+/** The highlights of the language shown (not the shop's), one per line. */
+const translatedFeaturesText = computed({
+  get: () => {
+    const value = form.translations[content.lang.value]?.['features'];
+    return Array.isArray(value) ? value.map((v) => String(v ?? '')).join('\n') : '';
+  },
+  set: (value: string) => {
+    const lang = content.lang.value;
+    form.translations[lang] = { ...(form.translations[lang] ?? {}), features: value.split('\n') };
+  },
+});
+
+function openWriteReview() {
+  aiReviewing.value = 'write';
+  aiDialog.value = true;
+}
+
+function openTranslationReview() {
+  aiReviewing.value = 'translation';
+  aiDialog.value = true;
+}
+
+async function onTranslationGenerate(instructions?: string) {
+  if (!props.product) return;
+  const draft = await translationAi.generate(props.product.id, {
+    instructions: instructions ?? '',
+  });
+  if (draft) {
+    content.lang.value = draft.lang;
+    openTranslationReview();
+  }
+}
+
+/** Written already (fresh fingerprint): the form shows the accepted texts. */
+async function onTranslationAccept(fields: Record<string, string | string[] | null>) {
+  const lang = translationAi.draft.value?.lang;
+  const kept = await translationAi.accept(fields);
+  if (!kept || !lang) return;
+  const accepted: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(kept)) {
+    if (value !== null) accepted[field] = Array.isArray(value) ? [...value] : value;
+  }
+  form.translations[lang] = { ...(form.translations[lang] ?? {}), ...accepted };
+  original.translations = {
+    ...original.translations,
+    [lang]: { ...(original.translations[lang] ?? {}), ...accepted },
+  };
+  aiDialog.value = false;
+  $q.notify({ type: 'positive', message: t('ai.translation.accepted') });
+  emit('saved');
+}
+
+async function onTranslationReject() {
+  if (!(await translationAi.reject())) return;
+  aiDialog.value = false;
+  $q.notify({ type: 'info', message: t('ai.rejected') });
+}
 /** Bumped when the dialog closes: a running poll stops. */
 let aiRun = 0;
 const AI_POLL_MS = 2000;
@@ -2184,11 +2307,14 @@ function resetAi() {
   aiInsufficient.value = false;
   aiCanForce.value = false;
   aiDraft.value = null;
+  aiReviewing.value = 'write';
+  translationAi.reset();
 }
 
 async function loadAiDraft() {
   resetAi();
   if (!aiOn.value || !props.product) return;
+  void translationAi.loadOpen(props.product.id);
   try {
     aiDraft.value = await findOpenProductDraft(props.product.id);
   } catch {
@@ -2229,7 +2355,7 @@ async function onAiGenerate(instructions?: string) {
       aiDraft.value = generation.draft;
       aiCanForce.value = false;
       aiPanel.value = false;
-      aiDialog.value = true;
+      openWriteReview();
     } else if (aiInsufficient.value) {
       aiPanel.value = true;
       aiDialog.value = false;
@@ -2256,17 +2382,26 @@ function applyAccepted(fields: Record<string, string | string[] | null>) {
   }
 }
 
-async function onAiAccept(fields: Record<string, string | string[] | null>, force: boolean) {
+async function onAiAccept(
+  fields: Record<string, string | string[] | null>,
+  force: boolean,
+  translate = false,
+) {
   if (!aiDraft.value) return;
   aiAccepting.value = true;
   aiError.value = null;
   try {
-    await acceptAiDraft(aiDraft.value.id, fields, force);
+    const done = await acceptAiDraft(aiDraft.value.id, fields, force, translate);
     applyAccepted(fields);
     aiDraft.value = null;
     aiDialog.value = false;
     aiCanForce.value = false;
     $q.notify({ type: 'positive', message: t('ai.accepted') });
+    if (done.translation_generation_id) {
+      $q.notify({ type: 'info', message: t('ai.translation.queued') });
+    } else if (done.translation_error) {
+      $q.notify({ type: 'warning', message: generationError(done.translation_error) });
+    }
     emit('saved');
   } catch (err) {
     aiError.value = extractApiError(err) ?? t('common.network_error');

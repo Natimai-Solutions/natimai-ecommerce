@@ -92,6 +92,10 @@ async def accept_draft(
 ) -> AiDraft:
     """Write the fields kept (``values``: final text, ``None`` = ignored)."""
     _require_open(draft)
+    if draft.kind == "translate":
+        return await accept_translation(
+            session, draft, values, force=force, actor=actor
+        )
     # The product update commits (which expires every loaded row): read
     # what is needed afterwards now.
     actor_id, actor_email = actor.id, actor.email
@@ -156,6 +160,28 @@ async def accept_draft(
     else:
         await update_highlight_texts(session, entity, kept)
 
+    return await _close_accepted(
+        session,
+        draft_id,
+        proposed,
+        kept,
+        actor_id=actor_id,
+        actor_email=actor_email,
+        force=force,
+    )
+
+
+async def _close_accepted(
+    session: AsyncSession,
+    draft_id: uuid.UUID,
+    proposed: dict[str, Any],
+    kept: dict[str, Any],
+    *,
+    actor_id: uuid.UUID,
+    actor_email: str,
+    force: bool,
+) -> AiDraft:
+    """Record what the human kept, edited and ignored; audit it."""
     states: dict[str, str] = {}
     for field, proposal in proposed.items():
         if field not in kept:
@@ -184,6 +210,8 @@ async def accept_draft(
         details={
             "draft": str(draft.id),
             "entity": f"{draft.entity_type}:{draft.entity_id}",
+            "kind": draft.kind,
+            "lang": draft.lang,
             "fields": sorted(kept),
             "edited": sorted(
                 f for f, s in states.items() if s == FieldState.EDITED.value
@@ -193,6 +221,100 @@ async def accept_draft(
     )
     await session.refresh(draft)  # the audit entry committed
     return draft
+
+
+async def accept_translation(
+    session: AsyncSession,
+    draft: AiDraft,
+    values: dict[str, Any],
+    *,
+    force: bool,
+    actor: User,
+) -> AiDraft:
+    """Write the kept fields of a translation draft into
+    ``translations[lang]`` (fresh digest: a person reviewed it).
+
+    Refused with 409 ``ai.draft.conflict`` when the French changed since the
+    draft — even with ``force``: the English would read « up to date » with
+    a text it does not translate. A blocking issue (a price, a contact the
+    French does not have, a length) → 422 ``ai.draft.field_blocked``.
+    """
+    from app.features.ai_writing.translate import load_source, write_translation
+    from app.features.ai_writing.validate import check_translation
+
+    actor_id, actor_email = actor.id, actor.email
+    draft_id, lang = draft.id, draft.lang
+    proposed = dict(draft.fields)
+    base = dict(draft.base_values)
+    digest = draft.facts_digest
+    if lang == default_locale():
+        raise AppError(
+            code="ai.task.unsupported",
+            status_code=400,
+            message="This kind of draft is not available yet.",
+            details={"task": "translate", "lang": lang},
+        )
+    kept = {
+        field: _normalise(field, value)
+        for field, value in values.items()
+        if field in proposed and value is not None
+    }
+    kept = {f: v for f, v in kept.items() if v}
+    if not kept:
+        raise AppError(
+            code="ai.draft.nothing_accepted",
+            status_code=400,
+            message="Keep at least one field, or reject the draft.",
+            details={"draft_id": str(draft_id)},
+        )
+    entity = await load_entity(session, draft.entity_type, draft.entity_id)
+    if entity is None:
+        raise not_found(draft.entity_type, draft.entity_id)
+    try:
+        source = await load_source(session, draft.entity_type, entity, lang)
+    except LookupError as exc:
+        raise not_found(draft.entity_type, draft.entity_id) from exc
+    for field in [*base, *(f for f in source.texts if f not in base)]:
+        if not _same(source.texts.get(field), base.get(field)):
+            raise AppError(
+                code="ai.draft.conflict",
+                status_code=409,
+                message="The field “{field}” changed since the draft was written.",
+                details={"field": field, "source_changed": True},
+            )
+    if digest and digest != source.digest:
+        raise AppError(
+            code="ai.draft.conflict",
+            status_code=409,
+            message="The field “{field}” changed since the draft was written.",
+            details={"field": "_source", "source_changed": True},
+        )
+    for field, value in kept.items():
+        issues = check_translation(
+            draft.entity_type,
+            field,
+            value,
+            source.texts.get(field),
+            source.glossary,
+            lang=lang,
+        )
+        if blocking(issues):
+            raise AppError(
+                code="ai.draft.field_blocked",
+                status_code=422,
+                message="The field “{field}” must be edited before it is accepted.",
+                details={"field": field},
+            )
+    await write_translation(session, source, kept, actor)
+    return await _close_accepted(
+        session,
+        draft_id,
+        proposed,
+        kept,
+        actor_id=actor_id,
+        actor_email=actor_email,
+        force=force,
+    )
 
 
 async def _sheet(
@@ -230,4 +352,4 @@ async def reject_draft(
     return draft
 
 
-__all__ = ["accept_draft", "get_draft", "reject_draft"]
+__all__ = ["accept_draft", "accept_translation", "get_draft", "reject_draft"]

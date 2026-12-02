@@ -7,6 +7,7 @@ import {
   initialReviews,
   isBlocked,
   isSingleLine,
+  limitOf,
   overLimit,
   textToFeatures,
 } from './aiDraft';
@@ -105,5 +106,40 @@ describe('AI draft review', () => {
       label: null,
       pitch: 'p',
     });
+  });
+
+  it('reviews a translation beside its source, with the target limits', () => {
+    const label = 'product_label:7f1c';
+    const reviews = initialReviews(
+      { [label]: 'For 10 seats', features: ['15.6-inch screen'], title: 'Choosing a laptop' },
+      { title: 'Old title' },
+      {
+        kind: 'translate',
+        source: {
+          title: 'Choisir un portable',
+          features: ['Écran 15,6 pouces'],
+          [label]: 'Pour 10 postes',
+        },
+      },
+    );
+    expect(reviews.map((r) => r.field)).toEqual(['title', 'features', label]);
+    expect(reviews[0]!.source).toBe('Choisir un portable');
+    expect(reviews[0]!.current).toBe('Old title');
+    expect(reviews[2]!.source).toBe('Pour 10 postes');
+    expect(isSingleLine(label)).toBe(true);
+    expect(limitOf(label, 'translate')).toBe(80);
+    // A translated highlight may run longer than a written one (300, not 120).
+    expect(overLimit({ ...reviews[1]!, text: 'x'.repeat(200) })).toBe(0);
+    expect(overLimit({ ...reviews[1]!, text: 'x'.repeat(301) })).toBe(1);
+    expect(overLimit({ ...reviews[0]!, text: 'x'.repeat(201) })).toBe(1);
+    expect(acceptPayload(reviews)).toEqual({
+      title: 'Choosing a laptop',
+      features: ['15.6-inch screen'],
+      [label]: 'For 10 seats',
+    });
+    // A writing draft keeps its own limits and no source.
+    const written = initialReviews({ features: ['x'.repeat(121)] }, null);
+    expect(written[0]!.source).toBeUndefined();
+    expect(overLimit(written[0]!)).toBe(1);
   });
 });

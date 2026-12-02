@@ -30,6 +30,11 @@
           {{ aiPending.count }}
         </q-badge>
       </q-tab>
+      <q-tab
+        name="translations"
+        :label="$t('ai_page.tab_translations')"
+        data-testid="ai-tab-translations"
+      />
       <q-tab name="batches" :label="$t('ai_page.tab_batches')" data-testid="ai-tab-batches" />
       <q-tab name="costs" :label="$t('ai_page.tab_costs')" data-testid="ai-tab-costs" />
     </q-tabs>
@@ -164,6 +169,7 @@
               :busy="deciding"
               :can-force="canForce"
               :field-label="fieldLabel"
+              :translatable="detail.kind !== 'translate'"
               @accept="onAccept"
               @reject="onReject"
               @regenerate="onRegenerate"
@@ -172,6 +178,13 @@
         </div>
       </div>
     </section>
+
+    <!-- ── Translations (lot 4) ───────────────────────────────────── -->
+    <AiTranslationsPanel
+      v-else-if="tab === 'translations'"
+      @review="reviewTranslations"
+      @sent="onBatchSent"
+    />
 
     <!-- ── Batches ────────────────────────────────────────────────── -->
     <section v-else-if="tab === 'batches'" data-testid="ai-batches">
@@ -394,11 +407,13 @@ import {
   listAiDrafts,
   rejectAiDraft,
   requestAiDraft,
+  requestAiTranslation,
   resubmitAiBatch,
   type AiBatch,
   type AiBatchDetail,
   type AiBatchSelection,
   type AiDraft,
+  type AiEntityType,
   type AiTask,
   type AiUsage,
 } from '@/api/ai';
@@ -407,6 +422,7 @@ import { categoryPathOptions, listCategories } from '@/api/categories';
 import { apiErrorCode, extractApiError } from '@/api/errors';
 import AiBatchDialog from '@/components/AiBatchDialog.vue';
 import AiDraftCompare from '@/components/AiDraftCompare.vue';
+import AiTranslationsPanel from '@/components/AiTranslationsPanel.vue';
 import HelpPanel from '@/components/HelpPanel.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { currentLocale } from '@/i18n/global';
@@ -423,7 +439,7 @@ import {
 } from '@/utils/aiQueue';
 import { aiHelp } from '@/utils/helpTopics';
 
-type Tab = 'review' | 'batches' | 'costs';
+type Tab = 'review' | 'translations' | 'batches' | 'costs';
 type Option = { label: string; value: string };
 
 const { t } = useI18n();
@@ -432,7 +448,7 @@ const route = useRoute();
 const router = useRouter();
 const aiPending = useAiPendingStore();
 
-const TABS: Tab[] = ['review', 'batches', 'costs'];
+const TABS: Tab[] = ['review', 'translations', 'batches', 'costs'];
 const tab = ref<Tab>(TABS.includes(route.query.tab as Tab) ? (route.query.tab as Tab) : 'review');
 watch(tab, (value) => {
   void router.replace({ query: { ...route.query, tab: value } });
@@ -451,7 +467,7 @@ function errorText(code: string): string {
   return apiErrorText(code, null, currentLocale()) ?? code;
 }
 
-const TASKS: AiTask[] = ['product_sheet', 'brand_sheet', 'brand_highlight'];
+const TASKS: AiTask[] = ['product_sheet', 'brand_sheet', 'brand_highlight', 'translate'];
 const taskOptions = computed(() =>
   TASKS.map((value) => ({ value, label: t(`ai_page.task.${value}`) })),
 );
@@ -476,6 +492,13 @@ const WARNING_CODES = [
   'source_overlap',
   'language',
   'source_suspicious',
+  // translations (lot 4)
+  'number_mismatch',
+  'reference_mismatch',
+  'glossary_term_missing',
+  'item_count_mismatch',
+  'not_translated',
+  'html_removed',
 ];
 const warningOptions = computed(() => [
   { value: 'blocking', label: t('ai_page.warning_blocking') },
@@ -497,8 +520,13 @@ const FIELD_LABELS: Record<string, string> = {
   quote_text: 'brands.quote_text',
   label: 'brands.pick_label',
   pitch: 'brands.pick_pitch',
+  // blog article (lot 4, translations)
+  title: 'ai.field.title',
+  excerpt: 'ai.field.excerpt',
+  body_html: 'ai.field.body_html',
 };
 function fieldLabel(field: string): string {
+  if (field.startsWith('product_label:')) return t('ai.field.product_label');
   const key = FIELD_LABELS[field];
   return key ? t(key) : field;
 }
@@ -629,13 +657,22 @@ async function dropCurrent() {
   await select(indexAfterRemoval(index, queue.value.length));
 }
 
-async function onAccept(fields: Record<string, string | string[] | null>, force: boolean) {
+async function onAccept(
+  fields: Record<string, string | string[] | null>,
+  force: boolean,
+  translate = false,
+) {
   if (!detail.value) return;
   deciding.value = true;
   reviewError.value = null;
   try {
-    await acceptAiDraft(detail.value.id, fields, force);
+    const done = await acceptAiDraft(detail.value.id, fields, force, translate);
     $q.notify({ type: 'positive', message: t('ai.accepted') });
+    if (done.translation_generation_id) {
+      $q.notify({ type: 'info', message: t('ai.translation.queued') });
+    } else if (done.translation_error) {
+      $q.notify({ type: 'warning', message: errorText(done.translation_error) });
+    }
     await dropCurrent();
   } catch (err) {
     reviewError.value = extractApiError(err) ?? t('common.network_error');
@@ -668,7 +705,17 @@ async function onRegenerate(instructions: string) {
   deciding.value = true;
   reviewError.value = null;
   try {
-    await requestAiDraft(task, { entity_id: detail.value.entity_id, instructions });
+    if (task === 'translate' || detail.value.kind === 'translate') {
+      await requestAiTranslation(detail.value.entity_type as AiEntityType, detail.value.entity_id, {
+        lang: detail.value.lang,
+        instructions,
+      });
+    } else {
+      await requestAiDraft(task, {
+        entity_id: detail.value.entity_id,
+        instructions,
+      });
+    }
     $q.notify({ type: 'info', message: t('ai_page.regenerating') });
     queue.value = queue.value.filter((_, i) => i !== current.value);
     queueTotal.value = Math.max(0, queueTotal.value - 1);
@@ -771,6 +818,12 @@ async function openDetail(id: string) {
     detailDialog.value = false;
     batchError.value = extractApiError(err) ?? t('common.network_error');
   }
+}
+
+/** The translation drafts waiting for review. */
+function reviewTranslations() {
+  filters.task = 'translate';
+  tab.value = 'review';
 }
 
 function reviewBatch(id: string) {

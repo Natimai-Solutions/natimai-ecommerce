@@ -30,13 +30,15 @@ from app.api.deps import CurrentSuperUser, SessionDep, module_required
 from app.core import runtime_settings
 from app.core.errors import AppError
 from app.core.rate_limit import hit_rate_limit
-from app.features.ai_writing import batches, budget, costs
+from app.features.ai_writing import batches, budget, costs, translate
 from app.features.ai_writing.apply import accept_draft, get_draft, reject_draft
 from app.features.ai_writing.facts import cited_facts
 from app.features.ai_writing.models import (
+    OPEN_GENERATION_STATUSES,
     AiBatch,
     AiDraft,
     AiGeneration,
+    AiTask,
     DraftStatus,
     FieldState,
 )
@@ -47,6 +49,7 @@ from app.features.ai_writing.run import (
     request_generation,
 )
 from app.features.ai_writing.schemas import (
+    TRANSLATABLE_TYPES,
     AiUsage,
     BatchCreate,
     BatchCreated,
@@ -62,8 +65,11 @@ from app.features.ai_writing.schemas import (
     FactLine,
     GenerationCreate,
     GenerationPublic,
+    TranslationTodo,
+    TranslationTodoPage,
     UsageLine,
 )
+from app.features.blog.models import BlogPost
 from app.features.product.models.brand import Brand, BrandHighlight
 from app.features.product.models.product import Product
 from app.features.product.services.category_tree import (
@@ -108,6 +114,8 @@ async def _draft_detail(session: SessionDep, draft: AiDraft) -> DraftPublic:
         public.model_served = generation.model_served
         public.cost_usd = generation.cost_usd
     entity = await load_entity(session, draft.entity_type, draft.entity_id)
+    if draft.kind == "translate":
+        return await _translation_detail(session, draft, public, entity)
     sheet = None
     if entity is not None:
         try:
@@ -130,6 +138,27 @@ async def _draft_detail(session: SessionDep, draft: AiDraft) -> DraftPublic:
         public.facts_changed = sheet.digest != draft.facts_digest and bool(
             draft.facts_digest
         )
+    return public
+
+
+async def _translation_detail(
+    session: SessionDep, draft: AiDraft, public: DraftPublic, entity: Any
+) -> DraftPublic:
+    """A translation draft: the French as it is now, the translation as it
+    is now, « the French changed since » when it did."""
+    if entity is None:
+        return public
+    try:
+        source = await translate.load_source(
+            session, draft.entity_type, entity, draft.lang
+        )
+    except LookupError:  # a selection line whose product went
+        return public
+    public.source_values = dict(source.texts)
+    public.current_values = {f: source.current.get(f) for f in draft.fields}
+    public.facts_changed = bool(draft.facts_digest) and (
+        source.digest != draft.facts_digest
+    )
     return public
 
 
@@ -190,13 +219,14 @@ async def read_generation(
     return public
 
 
-async def _labels(
-    session: SessionDep, drafts: Sequence[AiDraft]
+async def _entity_labels(
+    session: SessionDep, pairs: Sequence[tuple[str, uuid.UUID]]
 ) -> dict[uuid.UUID, str]:
-    """The names shown in the review queue (one query per kind)."""
+    """The names shown in the review queue and a batch's items (one query
+    per kind)."""
     by_type: dict[str, set[uuid.UUID]] = {}
-    for draft in drafts:
-        by_type.setdefault(draft.entity_type, set()).add(draft.entity_id)
+    for entity_type, entity_id in pairs:
+        by_type.setdefault(entity_type, set()).add(entity_id)
     labels: dict[uuid.UUID, str] = {}
     if ids := by_type.get("product"):
         rows = (
@@ -223,7 +253,22 @@ async def _labels(
             )
         ).all()
         labels.update(dict(rows))
+    if ids := by_type.get("blog_post"):
+        rows = (
+            await session.exec(
+                select(col(BlogPost.id), col(BlogPost.title)).where(
+                    col(BlogPost.id).in_(ids)
+                )
+            )
+        ).all()
+        labels.update(dict(rows))
     return labels
+
+
+async def _labels(
+    session: SessionDep, drafts: Sequence[AiDraft]
+) -> dict[uuid.UUID, str]:
+    return await _entity_labels(session, [(d.entity_type, d.entity_id) for d in drafts])
 
 
 async def _tasks(
@@ -250,6 +295,8 @@ async def list_drafts(
     entity_id: uuid.UUID | None = None,
     status: str | None = None,
     task: str | None = None,
+    kind: str | None = Query(default=None, pattern="^(write|translate)$"),
+    lang: str | None = Query(default=None, max_length=8),
     brand_id: uuid.UUID | None = None,
     category_id: uuid.UUID | None = None,
     warning: str | None = Query(
@@ -270,6 +317,10 @@ async def list_drafts(
         conditions.append(col(AiDraft.entity_id) == entity_id)
     if status:
         conditions.append(col(AiDraft.status) == status)
+    if kind:
+        conditions.append(col(AiDraft.kind) == kind)
+    if lang:
+        conditions.append(col(AiDraft.lang) == lang.lower())
     if task or batch_id is not None:
         generations = select(col(AiGeneration.id))
         if task:
@@ -388,7 +439,20 @@ async def accept(
     done = await accept_draft(
         session, draft, payload.fields, force=payload.force, actor=current_user
     )
-    return await _draft_detail(session, done)
+    done_id = done.id
+    generation_id: uuid.UUID | None = None
+    error: str | None = None
+    if payload.translate and done.kind == "write":
+        # « Proposer aussi l'anglais »: the accept stands whatever happens
+        # to the translation (budget reached, queue down: said, not raised).
+        generation_id, error = await translate.queue_after_accept(
+            session, done, current_user
+        )
+        done = await get_draft(session, done_id)
+    public = await _draft_detail(session, done)
+    public.translation_generation_id = generation_id
+    public.translation_error = error
+    return public
 
 
 @router.post("/drafts/{draft_id}/reject", response_model=DraftPublic)
@@ -507,8 +571,7 @@ async def read_batch(
     detail = BatchDetail(**(await _batch_public(session, batch)).model_dump())
     rows = (
         await session.exec(
-            select(AiGeneration, Product.name, AiDraft.id, AiDraft.status)
-            .join(Product, col(Product.id) == col(AiGeneration.entity_id), isouter=True)
+            select(AiGeneration, AiDraft.id, AiDraft.status)
             .join(
                 AiDraft,
                 col(AiDraft.generation_id) == col(AiGeneration.id),
@@ -518,18 +581,22 @@ async def read_batch(
             .order_by(col(AiGeneration.created_at), col(AiGeneration.id))
         )
     ).all()
+    labels = await _entity_labels(
+        session, [(g.entity_type, g.entity_id) for g, _, _ in rows]
+    )
     detail.items = [
         BatchItem(
             generation_id=generation.id,
+            entity_type=generation.entity_type,
             entity_id=generation.entity_id,
-            entity_label=name,
+            entity_label=labels.get(generation.entity_id),
             status=generation.status,
             error_code=generation.error_code,
             cost_usd=generation.cost_usd,
             draft_id=draft_id,
             draft_status=draft_status,
         )
-        for generation, name, draft_id, draft_status in rows
+        for generation, draft_id, draft_status in rows
     ]
     return detail
 
@@ -553,6 +620,85 @@ async def resubmit_failed(
     return BatchCreated(
         estimate=await _estimate(session, plan),
         batch=await _batch_public(session, created),
+    )
+
+
+# --------------------------------------------------------------------------
+# Translations (lot 4)
+
+
+@router.get("/translations", response_model=TranslationTodoPage)
+async def list_translations(
+    session: SessionDep,
+    _user: CurrentSuperUser,
+    entity_type: str | None = Query(default=None, max_length=32),
+    status: str | None = Query(default=None, pattern="^(missing|stale)$"),
+    lang: str | None = Query(default=None, max_length=8),
+    q: str | None = Query(default=None, max_length=100),
+    page: int = Query(default=1, ge=1),
+    size: int = Query(default=50, ge=1, le=300),
+) -> TranslationTodoPage:
+    """What is left to translate: every text whose translation is missing
+    or stale (the French changed since), by type, with the drafts waiting
+    and the translations being written."""
+    target = translate.target_lang(lang)
+    todos = await translate.translation_todos(session, target)
+    counts = Counter(t.entity_type for t in todos)
+    needle = (q or "").strip().lower()
+    shown = [
+        t
+        for t in todos
+        if (not entity_type or t.entity_type == entity_type)
+        and (not status or t.status == status)
+        and (not needle or needle in t.label.lower())
+    ]
+    chunk = shown[(page - 1) * size : page * size]
+    ids = [t.entity_id for t in chunk]
+    pending: dict[tuple[str, uuid.UUID], uuid.UUID] = {}
+    running: set[tuple[str, uuid.UUID]] = set()
+    if ids:
+        for draft_id, kind, entity_id in (
+            await session.exec(
+                select(
+                    col(AiDraft.id), col(AiDraft.entity_type), col(AiDraft.entity_id)
+                ).where(
+                    col(AiDraft.entity_id).in_(ids),
+                    col(AiDraft.kind) == "translate",
+                    col(AiDraft.lang) == target,
+                    col(AiDraft.status) == DraftStatus.PROPOSED.value,
+                )
+            )
+        ).all():
+            pending[(kind, entity_id)] = draft_id
+        for kind, entity_id in (
+            await session.exec(
+                select(
+                    col(AiGeneration.entity_type), col(AiGeneration.entity_id)
+                ).where(
+                    col(AiGeneration.entity_id).in_(ids),
+                    col(AiGeneration.task) == AiTask.TRANSLATE.value,
+                    col(AiGeneration.status).in_(OPEN_GENERATION_STATUSES),
+                )
+            )
+        ).all():
+            running.add((kind, entity_id))
+    return TranslationTodoPage(
+        items=[
+            TranslationTodo(
+                entity_type=t.entity_type,
+                entity_id=t.entity_id,
+                label=t.label,
+                lang=target,
+                status=t.status,
+                pending_draft_id=pending.get((t.entity_type, t.entity_id)),
+                in_progress=(t.entity_type, t.entity_id) in running,
+            )
+            for t in chunk
+        ],
+        total=len(shown),
+        page=page,
+        size=size,
+        counts={kind: counts[kind] for kind in TRANSLATABLE_TYPES},
     )
 
 

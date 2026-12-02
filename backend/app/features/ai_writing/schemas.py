@@ -74,6 +74,25 @@ DRAFT_FIELDS: dict[str, tuple[str, ...]] = {
     "brand_highlight": HIGHLIGHT_DRAFT_FIELDS,
 }
 
+#: Column limits of a blog article's translated texts (lot 4).
+BLOG_FIELD_LIMITS: dict[str, int] = {
+    "title": 200,
+    "excerpt": 300,
+    "seo_title": 70,
+    "seo_description": 160,
+}
+#: A translated « product cited by the article » label (``blog_post_products``).
+BLOG_PRODUCT_LABEL_MAX = 80
+#: A translated highlight line as stored (``clean_features``).
+TRANSLATED_FEATURE_MAX_LENGTH = 300
+#: Column limits of a translation, per entity type (the source columns').
+TRANSLATION_LIMITS: dict[str, dict[str, int]] = {
+    "product": PRODUCT_FIELD_LIMITS,
+    "brand": BRAND_FIELD_LIMITS,
+    "brand_highlight": HIGHLIGHT_FIELD_LIMITS,
+    "blog_post": BLOG_FIELD_LIMITS,
+}
+
 
 class ProductFactsUsed(BaseModel):
     """For each field, the fact ids (``F3``, ``H1``) it relies on."""
@@ -239,11 +258,68 @@ class HighlightCopy(BaseModel):
         return {field: _ids(ids) for field, ids in self.facts_used.model_dump().items()}
 
 
+class TranslatedField(BaseModel):
+    """One field of the English translation."""
+
+    field: str = Field(
+        description="The id of the source field, exactly as given in <champ id=…>."
+    )
+    text: str = Field(
+        description="The translated text (HTML kept for an HTML field). Empty for a list field."
+    )
+    items: list[str] = Field(
+        description=(
+            "For a list field only (`features`): the translated items, one per "
+            "source item, in the same order. Empty list otherwise."
+        )
+    )
+
+
+class TranslationCopy(BaseModel):
+    """An English translation of the shop's accepted French texts (lot 4)."""
+
+    fields: list[TranslatedField] = Field(
+        description="Every source field, translated, once each."
+    )
+    notes: list[str] = Field(
+        description=(
+            "Short notes for the reviewer (a term kept in French on purpose, "
+            "an ambiguous source). Empty when there is nothing to say."
+        )
+    )
+
+    def draft_fields(
+        self, wanted: dict[str, Any], list_fields: frozenset[str]
+    ) -> dict[str, Any]:
+        """The translation keyed by source field: only the fields asked for
+        (``wanted``), list fields as lists, empty values dropped."""
+        out: dict[str, Any] = {}
+        for item in self.fields:
+            key = item.field.strip()
+            if key not in wanted or key in out:
+                continue
+            if key in list_fields:
+                lines = item.items or item.text.splitlines()
+                values = [str(v).strip() for v in lines if str(v or "").strip()]
+                if values:
+                    out[key] = values
+            elif item.text.strip():
+                out[key] = item.text.strip()
+        return {k: out[k] for k in wanted if k in out}
+
+
 # --------------------------------------------------------------------------
 # API
 
-EntityType = Literal["product", "brand", "brand_highlight"]
-TaskName = Literal["product_sheet", "brand_sheet", "brand_highlight"]
+EntityType = Literal["product", "brand", "brand_highlight", "blog_post"]
+TaskName = Literal["product_sheet", "brand_sheet", "brand_highlight", "translate"]
+#: What a translation is about (lot 4).
+TRANSLATABLE_TYPES: tuple[str, ...] = (
+    "product",
+    "brand",
+    "brand_highlight",
+    "blog_post",
+)
 #: The entity each task writes for.
 TASK_ENTITY: dict[str, str] = {
     "product_sheet": "product",
@@ -255,7 +331,9 @@ TASK_ENTITY: dict[str, str] = {
 class GenerationCreate(BaseModel):
     """Ask for a draft in the shop's language: a product sheet (lot 1), a
     brand sheet or the hook of a « Notre sélection » line (lot 2; the entity
-    is then the ``brand_highlights`` row)."""
+    is then the ``brand_highlights`` row); or (lot 4, ``task=translate``)
+    the translation of an entity's accepted texts into ``lang`` (by default
+    the first offered language after the shop's)."""
 
     task: TaskName = "product_sheet"
     entity_type: EntityType = "product"
@@ -312,6 +390,12 @@ class DraftPublic(BaseModel):
     entity_label: str | None = None
     #: List view: what the draft was asked for (``product_sheet``…).
     task: str | None = None
+    #: Detail view of a translation: the source texts as they are now.
+    source_values: dict[str, Any] | None = None
+    #: After an accept asking for it: the translation queued (lot 4)…
+    translation_generation_id: uuid.UUID | None = None
+    #: …or why it could not be (an API error code, translated by the admin).
+    translation_error: str | None = None
 
 
 class GenerationPublic(BaseModel):
@@ -341,8 +425,13 @@ class DraftAccept(BaseModel):
     = ignored."""
 
     fields: dict[str, str | list[str] | None]
-    #: Accept even though the column changed since the generation.
+    #: Accept even though the column changed since the generation (a
+    #: translation whose source changed is never accepted: ask for another).
     force: bool = False
+    #: Once accepted, queue the translation of the entity's texts into the
+    #: other offered languages (a draft in the shop's language only; the
+    #: admin ticks it by default).
+    translate: bool = False
 
 
 class DraftPage(BaseModel):
@@ -355,7 +444,7 @@ class DraftPage(BaseModel):
 # --------------------------------------------------------------------------
 # Catalogue batches (lot 3)
 
-BatchTaskName = Literal["product_sheet"]
+BatchTaskName = Literal["product_sheet", "translate"]
 
 
 class BatchCreate(BaseModel):
@@ -367,7 +456,7 @@ class BatchCreate(BaseModel):
 
 
 class BatchSkipped(BaseModel):
-    """Products left out, by reason."""
+    """Products (or texts to translate) left out, by reason."""
 
     insufficient_data: int = 0
     #: A draft is already waiting, written from the same facts.
@@ -376,6 +465,8 @@ class BatchSkipped(BaseModel):
     locked: int = 0
     #: A draft is being written right now.
     in_progress: int = 0
+    #: A translation: no source text to translate.
+    nothing_to_translate: int = 0
 
 
 class BatchEstimate(BaseModel):
@@ -427,6 +518,7 @@ class BatchPublic(BaseModel):
 
 class BatchItem(BaseModel):
     generation_id: uuid.UUID
+    entity_type: str = "product"
     entity_id: uuid.UUID
     entity_label: str | None
     status: str
@@ -452,6 +544,31 @@ class BatchCreated(BaseModel):
 
     estimate: BatchEstimate
     batch: BatchPublic | None = None
+
+
+class TranslationTodo(BaseModel):
+    """A text whose translation is missing or stale (the « Traductions »
+    tab)."""
+
+    entity_type: str
+    entity_id: uuid.UUID
+    label: str
+    lang: str
+    #: ``missing`` or ``stale``.
+    status: str
+    #: A translation draft waits for review (« généré, à relire »).
+    pending_draft_id: uuid.UUID | None = None
+    #: A translation is being written.
+    in_progress: bool = False
+
+
+class TranslationTodoPage(BaseModel):
+    items: list[TranslationTodo]
+    total: int
+    page: int
+    size: int
+    #: ``{entity_type: n}`` of everything to translate (every type).
+    counts: dict[str, int]
 
 
 class UsageLine(BaseModel):
@@ -483,6 +600,15 @@ class AiUsage(BaseModel):
 
 
 __all__ = [
+    "BLOG_FIELD_LIMITS",
+    "BLOG_PRODUCT_LABEL_MAX",
+    "TRANSLATABLE_TYPES",
+    "TRANSLATED_FEATURE_MAX_LENGTH",
+    "TRANSLATION_LIMITS",
+    "TranslatedField",
+    "TranslationCopy",
+    "TranslationTodo",
+    "TranslationTodoPage",
     "AiUsage",
     "BatchCreate",
     "BatchCreated",

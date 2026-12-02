@@ -2398,6 +2398,7 @@ const en: MessageSchema = {
     f_seo_description: 'Meta description',
     features: 'Highlights (one per line, 3 to 6)',
     features_hint: 'Short sentences listed on the product page.',
+    features_translation_hint: 'One point per line, in the same order as the reference text.',
     seo_title: 'Title for search engines',
     seo_description: 'Meta description',
     seo_hint: 'Left blank, the name and the summary are used by search engines.',
@@ -3381,6 +3382,51 @@ const en: MessageSchema = {
       unknown_fact: 'Cites unknown facts: {detail}',
       source_suspicious:
         'A source contains text that reads like instructions: check the suggestion.',
+      number_mismatch: 'Numbers differ from the source text: {detail}',
+      reference_mismatch: 'References differ from the source text: {detail}',
+      glossary_term_missing: 'A term to keep as is is missing: {detail}',
+      item_count_mismatch: 'Not as many points as the source ({detail})',
+      not_translated: 'Field not translated',
+    },
+    field: {
+      title: 'Title',
+      excerpt: 'Standfirst',
+      body_html: 'Article',
+      product_label: 'Label of the cited product',
+    },
+    translation: {
+      propose: 'Propose the translation (AI)',
+      also_propose: 'Also propose the translation',
+      compare_title: 'Proposed translation (AI)',
+      source: 'Source text',
+      review_hint:
+        'Translation into {lang} of the reference text: numbers, references and brand names must stay the same.',
+      source_changed:
+        'The reference text changed since this translation: it can no longer be accepted, ask for a new one.',
+      queued: 'Translation requested: it will be ready to review in a few moments.',
+      accepted: 'Translation saved.',
+    },
+  },
+  ai_tr: {
+    hint: 'Texts whose translation is missing or out of date. A translation starts from the accepted reference text; nothing is published without a review.',
+    f_status: 'State',
+    search: 'Search',
+    batch_selected: 'Translate the selection as a batch ({n})',
+    batch_all: 'Translate all as a batch ({n})',
+    batch_title: 'Translation batch',
+    batch_confirm:
+      '{n} text(s) to translate, at most {cost} USD (half price). {skipped} left out (already in progress or to review).',
+    batch_nothing:
+      'Nothing to send: these texts are already being translated or waiting for review.',
+    empty: 'Everything is translated.',
+    in_progress: 'In progress',
+    col_text: 'Text',
+    col_status: 'Translation',
+    type: {
+      product: 'Products',
+      brand: 'Brands',
+      brand_highlight: 'Our selection',
+      blog_post: 'Articles',
     },
   },
   ai_page: {
@@ -3388,6 +3434,7 @@ const en: MessageSchema = {
     hint: 'Proposals to review, catalogue batches and the month’s costs.',
     new_batch: 'New batch',
     tab_review: 'To review',
+    tab_translations: 'Translations',
     tab_batches: 'Batches',
     tab_costs: 'Costs',
     f_task: 'Type',
@@ -3407,6 +3454,7 @@ const en: MessageSchema = {
       product_sheet: 'Product sheet',
       brand_sheet: 'Brand sheet',
       brand_highlight: '« Our selection » hook',
+      translate: 'Translation',
     },
     mode: {
       interactive: 'One by one',
@@ -3484,6 +3532,8 @@ const en: MessageSchema = {
     st_missing: 'to translate',
     st_ok: 'translated',
     st_stale: 'to review',
+    ai_pending: 'Generated, to review',
+    ai_review: 'Review',
     stale_hint: 'The reference text changed since this translation: review it.',
   },
   table: {
