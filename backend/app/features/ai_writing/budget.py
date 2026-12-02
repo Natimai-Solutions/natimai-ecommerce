@@ -123,7 +123,10 @@ async def reserve(
         raise AppError(
             code="ai.budget_exceeded",
             status_code=409,
-            message="Monthly AI budget reached: {spent} of {budget} USD spent or reserved.",
+            message=(
+                "Monthly AI budget reached: no new request until next month "
+                "or a higher budget."
+            ),
             details={
                 "spent": f"{current.committed - replacing:.2f}",
                 "budget": f"{current.budget:.2f}",

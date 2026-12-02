@@ -404,6 +404,17 @@ async def get_current_editorial_staff(current_user: CurrentUser) -> User:
 CurrentEditorialStaff = Annotated[User, Depends(get_current_editorial_staff)]
 
 
+async def get_current_ai_requester(current_user: CurrentUser) -> User:
+    """Asking Claude for a text (AI writing): superusers for every task, the
+    editorial roles (« Rédacteur », « Responsable éditorial ») for the blog
+    assist only — the route checks the task and the article; products,
+    brands, batches and costs stay with the superusers."""
+    return _require_role(current_user, *EDITORIAL_ROLES)
+
+
+CurrentAiRequester = Annotated[User, Depends(get_current_ai_requester)]
+
+
 async def get_current_editor(current_user: CurrentUser) -> User:
     """Publishing, scheduling, unpublishing and returning an article to its
     author: superusers and the « Responsable éditorial » role."""

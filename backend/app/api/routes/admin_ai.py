@@ -26,7 +26,12 @@ from sqlalchemy import func, or_
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import col, select
 
-from app.api.deps import CurrentSuperUser, SessionDep, module_required
+from app.api.deps import (
+    CurrentAiRequester,
+    CurrentSuperUser,
+    SessionDep,
+    module_required,
+)
 from app.core import runtime_settings
 from app.core.errors import AppError
 from app.core.rate_limit import hit_rate_limit
@@ -59,6 +64,7 @@ from app.features.ai_writing.schemas import (
     BatchPage,
     BatchPublic,
     BatchSkipped,
+    BlogAssistResult,
     DraftAccept,
     DraftPage,
     DraftPublic,
@@ -176,11 +182,40 @@ async def ai_estimate(session: SessionDep, _user: CurrentSuperUser) -> AiEstimat
     )
 
 
+def _superuser_required(user: Any) -> AppError:
+    return AppError(
+        code="auth.superuser.required",
+        status_code=403,
+        message="Administrator access required.",
+        details={"user_id": str(user.id)},
+    )
+
+
+def _generation_public(
+    generation: AiGeneration, *, superuser: bool
+) -> GenerationPublic:
+    """A generation as the API shows it: the blog assist's answer included;
+    no amount for the editorial roles (they only learn « budget reached »)."""
+    public = GenerationPublic.model_validate(generation, from_attributes=True)
+    if generation.result is not None and generation.task == AiTask.BLOG_ASSIST.value:
+        public.assist = BlogAssistResult.model_validate(generation.result)
+    if not superuser:
+        public.estimated_usd = None
+        public.cost_usd = None
+    return public
+
+
 @router.post("/generations", response_model=GenerationPublic, status_code=202)
 async def create_generation(
-    session: SessionDep, current_user: CurrentSuperUser, payload: GenerationCreate
+    session: SessionDep, current_user: CurrentAiRequester, payload: GenerationCreate
 ) -> GenerationPublic:
-    """Ask for a draft: budget reserved, written in the background."""
+    """Ask for a draft: budget reserved, written in the background. The
+    editorial roles may ask for the blog assist only (on an article they may
+    edit); every other task is for the superusers."""
+    # Read before any commit (the user row expires with it).
+    superuser = bool(current_user.is_superuser)
+    if payload.task != AiTask.BLOG_ASSIST.value and not superuser:
+        raise _superuser_required(current_user)
     if await hit_rate_limit(
         f"ai:generate:{current_user.id}", limit=REQUESTS_PER_HOUR, window_seconds=3600
     ):
@@ -190,15 +225,30 @@ async def create_generation(
             message="Too many AI requests: try again in a moment.",
             details={"window_seconds": 3600},
         )
-    generation = await request_generation(session, payload, current_user)
-    return GenerationPublic.model_validate(generation, from_attributes=True)
+    try:
+        generation = await request_generation(session, payload, current_user)
+    except AppError as exc:
+        if exc.code == "ai.budget_exceeded" and not superuser:
+            # The editorial roles never see an amount: the code alone.
+            exc.details = {}
+        raise
+    return _generation_public(generation, superuser=superuser)
 
 
 @router.get("/generations/{generation_id}", response_model=GenerationPublic)
 async def read_generation(
-    session: SessionDep, _user: CurrentSuperUser, generation_id: uuid.UUID
+    session: SessionDep, current_user: CurrentAiRequester, generation_id: uuid.UUID
 ) -> GenerationPublic:
+    """A generation and, once finished, its draft (or a blog assist's
+    answer). The editorial roles read only their own blog assists."""
+    superuser = bool(current_user.is_superuser)
     generation = await session.get(AiGeneration, generation_id)
+    if generation is not None and not superuser:
+        if (
+            generation.task != AiTask.BLOG_ASSIST.value
+            or generation.requested_by_id != current_user.id
+        ):
+            generation = None
     if generation is None:
         raise AppError(
             code="ai.generation.not_found",
@@ -206,7 +256,7 @@ async def read_generation(
             message="Generation not found.",
             details={"generation_id": str(generation_id)},
         )
-    public = GenerationPublic.model_validate(generation, from_attributes=True)
+    public = _generation_public(generation, superuser=superuser)
     draft = (
         await session.exec(
             select(AiDraft)

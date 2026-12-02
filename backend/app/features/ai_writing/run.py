@@ -196,6 +196,10 @@ async def request_generation(
     ``force``, nothing is called: the generation is recorded as
     ``insufficient_data`` at no cost.
     """
+    if payload.task == AiTask.BLOG_ASSIST.value:
+        from app.features.ai_writing.blog_assist import request_blog_assist
+
+        return await request_blog_assist(session, payload, actor)
     if payload.task == AiTask.TRANSLATE.value:
         from app.features.ai_writing.translate import request_translation
 
@@ -412,6 +416,10 @@ async def run_generation(
         from app.features.ai_writing.translate import run_translation
 
         return await run_translation(session, generation)
+    if generation.task == AiTask.BLOG_ASSIST.value:
+        from app.features.ai_writing.blog_assist import run_blog_assist
+
+        return await run_blog_assist(session, generation)
     spec = TASKS.get(generation.task)
     entity = (
         await load_entity(session, generation.entity_type, generation.entity_id)

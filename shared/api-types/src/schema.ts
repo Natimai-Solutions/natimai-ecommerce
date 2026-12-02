@@ -3721,7 +3721,9 @@ export interface paths {
         put?: never;
         /**
          * Create Generation
-         * @description Ask for a draft: budget reserved, written in the background.
+         * @description Ask for a draft: budget reserved, written in the background. The
+         *     editorial roles may ask for the blog assist only (on an article they may
+         *     edit); every other task is for the superusers.
          */
         post: operations["admin-ai-create_generation"];
         delete?: never;
@@ -3737,7 +3739,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read Generation */
+        /**
+         * Read Generation
+         * @description A generation and, once finished, its draft (or a blog assist's
+         *     answer). The editorial roles read only their own blog assists.
+         */
         get: operations["admin-ai-read_generation"];
         put?: never;
         post?: never;
@@ -12370,6 +12376,94 @@ export interface components {
              */
             nothing_to_translate: number;
         };
+        /**
+         * BlogAssistRequest
+         * @description What the blog assist is asked (``task=blog_assist``, lot 5).
+         */
+        BlogAssistRequest: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "outline" | "summary" | "proofread" | "translate";
+            /** Brief */
+            brief?: string | null;
+            /** Audience */
+            audience?: string | null;
+            /** Kind */
+            kind?: string | null;
+            texts?: components["schemas"]["BlogAssistTexts"];
+        };
+        /**
+         * BlogAssistResult
+         * @description The blog assist's answer: proposed texts for the form (never written
+         *     to the article), suggestions and the checker's warnings.
+         */
+        BlogAssistResult: {
+            /** Mode */
+            mode: string;
+            /** Lang */
+            lang: string;
+            /**
+             * Fields
+             * @default {}
+             */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * Suggestions
+             * @default []
+             */
+            suggestions: components["schemas"]["BlogSuggestion"][];
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: components["schemas"]["DraftWarning"][];
+            /**
+             * Missing Facts
+             * @default []
+             */
+            missing_facts: string[];
+            /**
+             * Notes
+             * @default []
+             */
+            notes: string[];
+        };
+        /**
+         * BlogAssistTexts
+         * @description The article's texts as the form holds them (saved or not), in the
+         *     shop's language.
+         */
+        BlogAssistTexts: {
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Excerpt
+             * @default
+             */
+            excerpt: string;
+            /**
+             * Body Html
+             * @default
+             */
+            body_html: string;
+            /**
+             * Seo Title
+             * @default
+             */
+            seo_title: string;
+            /**
+             * Seo Description
+             * @default
+             */
+            seo_description: string;
+        };
         /** BlogBrandRef */
         BlogBrandRef: {
             /**
@@ -12607,6 +12701,25 @@ export interface components {
             slug: string;
             /** Modify At */
             modify_at?: string | null;
+        };
+        /**
+         * BlogSuggestion
+         * @description A proofreading suggestion handed back to the form.
+         */
+        BlogSuggestion: {
+            /** Field */
+            field: string;
+            /** Original */
+            original: string;
+            /** Replacement */
+            replacement: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Found
+             * @default true
+             */
+            found: boolean;
         };
         /** Body_admin-messaging-post_staff_file */
         "Body_admin-messaging-post_staff_file": {
@@ -15955,7 +16068,7 @@ export interface components {
              * @default product_sheet
              * @enum {string}
              */
-            task: "product_sheet" | "brand_sheet" | "brand_highlight" | "translate";
+            task: "product_sheet" | "brand_sheet" | "brand_highlight" | "translate" | "blog_assist";
             /**
              * Entity Type
              * @default product
@@ -15978,6 +16091,7 @@ export interface components {
              * @default false
              */
             force: boolean;
+            blog?: components["schemas"]["BlogAssistRequest"] | null;
         };
         /** GenerationPublic */
         GenerationPublic: {
@@ -16014,9 +16128,9 @@ export interface components {
             /** Forced */
             forced: boolean;
             /** Estimated Usd */
-            estimated_usd: string;
+            estimated_usd?: string | null;
             /** Cost Usd */
-            cost_usd: string | null;
+            cost_usd?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -16025,6 +16139,7 @@ export interface components {
             /** Finished At */
             finished_at: string | null;
             draft?: components["schemas"]["DraftPublic"] | null;
+            assist?: components["schemas"]["BlogAssistResult"] | null;
         };
         /**
          * GiftCardIssue

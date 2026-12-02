@@ -3484,6 +3484,7 @@ const fr = {
       brand_sheet: 'Fiche marque',
       brand_highlight: 'Accroche « Notre sélection »',
       translate: 'Traduction',
+      blog_assist: 'Aide au blog',
     },
     mode: {
       interactive: 'Un par un',
@@ -3552,6 +3553,43 @@ const fr = {
     by_task: 'Par type',
     by_model: 'Par modèle',
     by_mode: 'Par mode',
+  },
+  blog_ai: {
+    title: 'Aide IA',
+    hint: "Claude propose, vous relisez : la proposition va dans le formulaire, jamais directement dans l'article. Vous enregistrez et soumettez comme d'habitude.",
+    save_first:
+      "Enregistrez d'abord le brouillon : l'aide lit les produits cités de l'article enregistré.",
+    mode: {
+      outline: 'Plan à partir d’un brief',
+      summary: 'Chapeau et SEO à partir du corps',
+      proofread: 'Relecture (fautes, clarté)',
+      translate: 'Version anglaise',
+    },
+    mode_hint: {
+      outline:
+        "Un titre de travail et le plan de l'article (rubrique, public, produits cités). Le texte reste à écrire.",
+      summary: 'Le chapeau, le titre SEO et la description SEO, tirés du texte actuel.',
+      proofread: 'Des corrections une par une, que vous appliquez ou non.',
+      translate: "Les cinq textes de l'article, traduits dans l'onglet de langue.",
+    },
+    brief: 'Brief',
+    brief_hint: 'Sujet, angle, ce que le lecteur doit savoir faire après lecture.',
+    audience: 'Public visé (facultatif)',
+    generate: 'Proposer',
+    proposal: 'Proposition ({lang})',
+    use: 'Utiliser',
+    use_all: 'Tout utiliser',
+    used: 'Dans le formulaire',
+    apply: 'Appliquer',
+    applied: 'Appliquée',
+    not_found: 'Ce passage n’est plus dans le texte : corrigez à la main.',
+    no_suggestion: 'Aucune correction proposée.',
+    review_hint:
+      'Les avertissements en rouge doivent être corrigés avant la publication ; en orange, à vérifier.',
+    too_long: 'La proposition prend plus de temps que prévu : réessayez dans un moment.',
+    generated: 'Généré, à relire',
+    generated_hint:
+      "Rempli par l'aide IA : relisez avant d'enregistrer. La marque disparaît à l'enregistrement.",
   },
   translations: {
     mark_reviewed: 'Marquer comme relue',

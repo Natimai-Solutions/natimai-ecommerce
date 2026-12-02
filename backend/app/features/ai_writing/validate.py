@@ -30,6 +30,7 @@ from app.features.ai_writing.facts import (
     references,
 )
 from app.features.ai_writing.schemas import (
+    BLOG_FIELD_LIMITS,
     BLOG_PRODUCT_LABEL_MAX,
     FEATURE_MAX_LENGTH,
     FEATURES_MAX,
@@ -548,11 +549,61 @@ def check_translation_draft(
     return issues
 
 
+# --- blog « Conseils » assist (lot 5) ---------------------------------------
+
+
+def check_blog_field(
+    field: str, value: str, sheet: FactSheet, *, lang: str = "fr"
+) -> list[Issue]:
+    """The issues of one text the blog assist proposes for the form: the
+    article's column limits, the HTML allow-list for the body, then the
+    checks of every draft (price, contact, compatibility, numbers and
+    references against the cited products' facts and the article's own
+    texts). Nothing blocks a save (the writer edits the form): blocking
+    issues are shown in red."""
+    issues: list[Issue] = []
+    text = str(value or "")
+    limit = BLOG_FIELD_LIMITS.get(field)
+    if limit is not None and len(text) > limit:
+        issues.append(Issue(field, "too_long", True, str(limit)))
+    if field == "body_html" and text:
+        if _ALLOWED_TAGS.search(text) or (clean_html(text) or "") != text:
+            issues.append(Issue(field, "html_removed", False, None))
+        if re.search(r"<h1\b", text, re.IGNORECASE):
+            issues.append(Issue(field, "html_removed", False, "h1"))
+    issues.extend(_check_text(field, text, sheet, lang=lang))
+    return _dedupe(issues)
+
+
+def check_blog_fields(
+    fields: dict[str, str],
+    facts_used: list[str],
+    sheet: FactSheet,
+    *,
+    lang: str = "fr",
+) -> list[Issue]:
+    """Every issue of the texts a blog assist proposes."""
+    issues: list[Issue] = []
+    for field, value in fields.items():
+        issues.extend(check_blog_field(field, value, sheet, lang=lang))
+    known = set(sheet.by_id())
+    unknown = [i for i in facts_used if i not in known]
+    if unknown and fields:
+        issues.append(
+            Issue(next(iter(fields)), "unknown_fact", False, ", ".join(unknown[:5]))
+        )
+    if sheet.suspicious:
+        issues.append(Issue("_sheet", "source_suspicious", False, None))
+    return issues
+
+
 def blocking(issues: list[Issue], field: str | None = None) -> list[Issue]:
     return [i for i in issues if i.blocking and (field is None or i.field == field)]
 
 
 __all__ = [
+    "check_blog_field",
+    "check_blog_fields",
     "PRODUCT_LABEL_PREFIX",
     "TRANSLATION_HTML_FIELDS",
     "check_translation",

@@ -101,6 +101,16 @@ class AiGeneration(SQLModel, table=True):
     human_facts: str | None = Field(default=None, sa_column=Column(Text))
     #: The admin forced a call on thin data (title and summary only).
     forced: bool = Field(default=False)
+    #: What a blog assist (lot 5) was asked: mode, brief, audience and the
+    #: form's texts at the time (the article may be unsaved).
+    options: dict[str, Any] | None = Field(
+        default=None, sa_column=Column(JSONB, nullable=True)
+    )
+    #: The blog assist's answer, handed back to the form (never written to
+    #: the article): fields, suggestions, checker warnings.
+    result: dict[str, Any] | None = Field(
+        default=None, sa_column=Column(JSONB, nullable=True)
+    )
     status: str = Field(default=GenerationStatus.QUEUED.value, max_length=24)
     stop_reason: str | None = Field(default=None, max_length=32)
     error_code: str | None = Field(default=None, max_length=64)

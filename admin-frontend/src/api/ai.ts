@@ -23,7 +23,7 @@ export type AiEntityType = NonNullable<AiGenerationCreate['entity_type']>;
 /** The writing tasks (in the shop's language) and the entity each writes
  * for (the server refuses another pairing). A translation (`translate`,
  * lot 4) is about any translatable entity: see `requestAiTranslation`. */
-export type AiWriteTask = Exclude<AiTask, 'translate'>;
+export type AiWriteTask = Exclude<AiTask, 'translate' | 'blog_assist'>;
 export const AI_TASK_ENTITY: Record<AiWriteTask, AiEntityType> = {
   product_sheet: 'product',
   brand_sheet: 'brand',
@@ -270,5 +270,33 @@ export async function listAiTranslations(
     if (value !== null && value !== undefined && value !== '') params[key] = value;
   }
   const { data } = await api.get<AiTranslationTodoPage>('/admin/ai/translations', { params });
+  return data;
+}
+
+/* ── Lot 5: the blog « Conseils » assist (editorial roles) ────────────── */
+
+export type BlogAssistRequest = components['schemas']['BlogAssistRequest'];
+export type BlogAssistMode = BlogAssistRequest['mode'];
+export type BlogAssistTexts = components['schemas']['BlogAssistTexts'];
+export type BlogAssistResult = components['schemas']['BlogAssistResult'];
+export type BlogSuggestion = components['schemas']['BlogSuggestion'];
+
+/** Ask the blog assist about an article the user may edit: the answer is
+ * written in the background (poll the generation) and goes back to the
+ * form only — never to the article. `lang`: the target of `translate`. */
+export async function requestBlogAssist(
+  postId: string,
+  blog: BlogAssistRequest,
+  lang: string | null = null,
+): Promise<AiGeneration> {
+  const body: AiGenerationCreate = {
+    task: 'blog_assist',
+    entity_type: 'blog_post',
+    entity_id: postId,
+    lang,
+    force: false,
+    blog,
+  };
+  const { data } = await api.post<AiGeneration>('/admin/ai/generations', body);
   return data;
 }

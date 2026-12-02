@@ -240,6 +240,15 @@
                 {{ readonlyReason }}
               </AppNotice>
               <AppNotice
+                v-if="aiMarked.length"
+                tone="warning"
+                dense
+                data-testid="blog-ai-generated"
+              >
+                <strong>{{ $t('blog_ai.generated') }} :</strong>
+                {{ aiMarked.map(aiFieldLabel).join(', ') }}. {{ $t('blog_ai.generated_hint') }}
+              </AppNotice>
+              <AppNotice
                 v-if="current?.review_comment && current.state === 'draft'"
                 tone="warning"
                 dense
@@ -263,6 +272,13 @@
                 <p v-if="!content.isSource.value" class="admin-hint q-my-none">
                   {{ $t('blog.optional_language') }}
                 </p>
+                <StatusTag
+                  v-if="aiTag('title')"
+                  tone="warn"
+                  icon="ph:sparkle"
+                  :label="$t('blog_ai.generated')"
+                  class="blog-form__ai-tag"
+                />
                 <q-input
                   v-model="texts.title"
                   :label="$t('blog.title_field')"
@@ -294,6 +310,13 @@
                   :readonly="readonly"
                   :rules="[(v: string) => !v || SLUG_PATTERN.test(v) || $t('blog.slug_rule')]"
                 />
+                <StatusTag
+                  v-if="aiTag('excerpt')"
+                  tone="warn"
+                  icon="ph:sparkle"
+                  :label="$t('blog_ai.generated')"
+                  class="blog-form__ai-tag"
+                />
                 <q-input
                   v-model="texts.excerpt"
                   :label="$t('blog.excerpt_field')"
@@ -304,6 +327,13 @@
                   counter
                   :maxlength="BLOG_LIMITS.excerpt"
                   :readonly="readonly"
+                />
+                <StatusTag
+                  v-if="aiTag('body_html')"
+                  tone="warn"
+                  icon="ph:sparkle"
+                  :label="$t('blog_ai.generated')"
+                  class="blog-form__ai-tag"
                 />
                 <RichTextEditor
                   v-model="texts.body_html"
@@ -496,6 +526,15 @@
               </div>
 
               <aside class="col-12 col-md-4 q-gutter-y-md">
+                <BlogAiPanel
+                  v-if="aiOn && !readonly"
+                  :post-id="current?.id ?? null"
+                  :texts="aiTexts"
+                  :kind="form.kind"
+                  :disabled="busy !== null"
+                  :suggest="applyAiSuggestion"
+                  @apply="applyAi"
+                />
                 <q-card flat bordered>
                   <q-card-section class="q-gutter-y-sm">
                     <h3 class="blog-form__heading">{{ $t('blog.publication') }}</h3>
@@ -621,6 +660,13 @@
                       </span>
                     </h3>
                     <p class="admin-hint q-my-none">{{ $t('blog.seo_hint') }}</p>
+                    <StatusTag
+                      v-if="aiTag('seo_title')"
+                      tone="warn"
+                      icon="ph:sparkle"
+                      :label="$t('blog_ai.generated')"
+                      class="blog-form__ai-tag"
+                    />
                     <q-input
                       v-model="texts.seo_title"
                       :label="$t('blog.seo_title')"
@@ -630,6 +676,13 @@
                       :maxlength="BLOG_LIMITS.seo_title"
                       :placeholder="texts.title"
                       :readonly="readonly"
+                    />
+                    <StatusTag
+                      v-if="aiTag('seo_description')"
+                      tone="warn"
+                      icon="ph:sparkle"
+                      :label="$t('blog_ai.generated')"
+                      class="blog-form__ai-tag"
                     />
                     <q-input
                       v-model="texts.seo_description"
@@ -808,6 +861,7 @@ import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import StorefrontAddress from '@/components/StorefrontAddress.vue';
+import BlogAiPanel from '@/components/BlogAiPanel.vue';
 import {
   cloneTranslations,
   useContentTranslations,
@@ -858,6 +912,7 @@ import {
   type BlogKind,
   type BlogTag,
 } from '@/utils/blog';
+import { applySuggestion, markKey, markedFields, type BlogAiField } from '@/utils/blogAi';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -1098,6 +1153,70 @@ const content = useContentTranslations({
   status: () => current.value?.translation_status,
 });
 const texts = content.texts;
+
+// --- AI assist (lot 5): the answer fills the form, never the article ---
+/** Shown when the AI writing module is on (an editorial role on an
+ *  article they may edit; the server checks the same). */
+const aiOn = computed(() => shop.moduleOn('ai_writing'));
+/** `lang:field` of the texts filled by the assist since the last save. */
+const aiMarks = ref(new Set<string>());
+const aiMarked = computed(() => markedFields(aiMarks.value, content.lang.value));
+const aiTexts = computed<Record<BlogAiField, string>>(() => ({
+  title: form.title,
+  excerpt: form.excerpt,
+  body_html: form.body_html,
+  seo_title: form.seo_title,
+  seo_description: form.seo_description,
+}));
+
+function aiTag(field: BlogAiField): boolean {
+  return aiMarks.value.has(markKey(content.lang.value, field));
+}
+
+function aiFieldLabel(field: BlogAiField): string {
+  const keys: Record<BlogAiField, string> = {
+    title: 'blog.title_field',
+    excerpt: 'blog.excerpt_field',
+    body_html: 'blog.body',
+    seo_title: 'blog.seo_title',
+    seo_description: 'blog.seo_description',
+  };
+  return t(keys[field]);
+}
+
+function markAi(lang: string, field: BlogAiField) {
+  aiMarks.value = new Set([...aiMarks.value, markKey(lang, field)]);
+}
+
+/** Proposed texts into the form, in their language (the tab follows). */
+function applyAi(payload: { lang: string; fields: Partial<Record<BlogAiField, string>> }) {
+  const source = content.source.value;
+  for (const [key, value] of Object.entries(payload.fields)) {
+    const field = key as BlogAiField;
+    if (typeof value !== 'string') continue;
+    if (payload.lang === source) {
+      form[field] = value;
+    } else {
+      form.translations[payload.lang] = {
+        ...(form.translations[payload.lang] ?? {}),
+        [field]: value,
+      };
+    }
+    markAi(payload.lang, field);
+  }
+  if (content.lang.value !== payload.lang) content.lang.value = payload.lang;
+}
+
+/** One proofreading correction into the shop's-language text. */
+function applyAiSuggestion(field: BlogAiField, original: string, replacement: string): boolean {
+  const next = applySuggestion(form[field], original, replacement);
+  if (next === null) return false;
+  form[field] = next;
+  const source = content.source.value;
+  markAi(source, field);
+  if (content.lang.value !== source) content.lang.value = source;
+  return true;
+}
 const snapshot = useFormSnapshot(() => form);
 const guard = useDialogGuard({
   isOpen: () => dialog.value,
@@ -1144,6 +1263,8 @@ const dateHint = computed(() => {
 
 function fill(post: AdminBlogPost | null) {
   current.value = post;
+  // Saved (or another article opened): the « généré, à relire » marks go.
+  aiMarks.value = new Set();
   Object.assign(form, emptyForm());
   if (post) {
     Object.assign(form, {
@@ -1725,6 +1846,10 @@ onMounted(() => {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
+}
+
+.blog-form__ai-tag {
+  align-self: flex-start;
 }
 
 .blog-form__cover {

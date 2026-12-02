@@ -702,6 +702,8 @@ async function onRegenerate(instructions: string) {
   const item = queue.value[current.value];
   if (!detail.value || !item) return;
   const task = (item.task as AiTask | null) ?? 'product_sheet';
+  // A blog assist answers the article form and leaves no draft here.
+  if (task === 'blog_assist') return;
   deciding.value = true;
   reviewError.value = null;
   try {

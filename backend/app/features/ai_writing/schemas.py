@@ -309,10 +309,99 @@ class TranslationCopy(BaseModel):
 
 
 # --------------------------------------------------------------------------
+# Blog « Conseils » assist (lot 5): the outputs
+
+
+class BlogOutlineCopy(BaseModel):
+    """The outline of an article, from the writer's brief."""
+
+    title: str = Field(
+        description="A working title for the article, at most 200 characters."
+    )
+    outline_html: str = Field(
+        description=(
+            "The outline in HTML (h2, h3, ul, li, p, em only; no link, no h1): "
+            "one h2 per part, under it a short <p><em>…</em></p> saying what "
+            "the part covers and the products or facts it would cite."
+        )
+    )
+    facts_used: list[str] = Field(
+        description="Fact ids (F3…) of the cited products the outline relies on."
+    )
+    missing_facts: list[str] = Field(
+        description=(
+            "What the writer should find out or provide before writing "
+            "(short French phrases)."
+        )
+    )
+
+
+class BlogSummaryCopy(BaseModel):
+    """The standfirst and the search-engine texts, from the article's body."""
+
+    excerpt: str = Field(
+        description="Standfirst: one or two plain-text sentences, at most 300 characters."
+    )
+    seo_title: str = Field(
+        description="Title for search engines, at most 70 characters. No shop name."
+    )
+    seo_description: str = Field(
+        description="Meta description: one plain-text sentence, at most 160 characters."
+    )
+    facts_used: list[str] = Field(
+        description="Fact ids (F3…) of the cited products these texts rely on."
+    )
+
+
+class BlogSuggestionOut(BaseModel):
+    """One proofreading suggestion."""
+
+    field: str = Field(
+        description=(
+            "The id of the field it applies to, exactly as given in <champ "
+            "id=…> (title, excerpt, body_html, seo_title, seo_description)."
+        )
+    )
+    original: str = Field(
+        description=(
+            "The exact passage to replace, copied character for character from "
+            "the field (HTML included for body_html), short: a word, a phrase, "
+            "at most one sentence, never across two paragraphs."
+        )
+    )
+    replacement: str = Field(description="The corrected passage.")
+    reason: str = Field(
+        description="Why, in a few French words (« accord du participe », « répétition »)."
+    )
+
+
+class BlogProofreadCopy(BaseModel):
+    """Proofreading of the article: spelling, grammar, clarity."""
+
+    suggestions: list[BlogSuggestionOut] = Field(
+        description="The corrections, in reading order; at most 40."
+    )
+    notes: list[str] = Field(
+        description=(
+            "General remarks on clarity or structure (short French sentences); "
+            "empty when there is nothing to say."
+        )
+    )
+
+
+# --------------------------------------------------------------------------
 # API
 
 EntityType = Literal["product", "brand", "brand_highlight", "blog_post"]
-TaskName = Literal["product_sheet", "brand_sheet", "brand_highlight", "translate"]
+TaskName = Literal[
+    "product_sheet", "brand_sheet", "brand_highlight", "translate", "blog_assist"
+]
+#: What the blog assist does (lot 5).
+BlogAssistMode = Literal["outline", "summary", "proofread", "translate"]
+#: Characters of a brief, at most (it is untrusted input, like a fact).
+BLOG_BRIEF_MAX = 2000
+#: Characters of an article's body sent to the model, at most.
+BLOG_BODY_MAX = 60_000
 #: What a translation is about (lot 4).
 TRANSLATABLE_TYPES: tuple[str, ...] = (
     "product",
@@ -326,6 +415,30 @@ TASK_ENTITY: dict[str, str] = {
     "brand_sheet": "brand",
     "brand_highlight": "brand_highlight",
 }
+
+
+class BlogAssistTexts(BaseModel):
+    """The article's texts as the form holds them (saved or not), in the
+    shop's language."""
+
+    title: str = Field(default="", max_length=400)
+    excerpt: str = Field(default="", max_length=1000)
+    body_html: str = Field(default="", max_length=200_000)
+    seo_title: str = Field(default="", max_length=400)
+    seo_description: str = Field(default="", max_length=1000)
+
+
+class BlogAssistRequest(BaseModel):
+    """What the blog assist is asked (``task=blog_assist``, lot 5)."""
+
+    mode: BlogAssistMode
+    #: The writer's brief (outline): untrusted data, own tag, capped.
+    brief: str | None = Field(default=None, max_length=BLOG_BRIEF_MAX)
+    #: Who the article is for (outline).
+    audience: str | None = Field(default=None, max_length=200)
+    #: The article's section (``guide``…); the saved one by default.
+    kind: str | None = Field(default=None, max_length=20)
+    texts: BlogAssistTexts = Field(default_factory=BlogAssistTexts)
 
 
 class GenerationCreate(BaseModel):
@@ -346,6 +459,8 @@ class GenerationCreate(BaseModel):
     human_facts: str | None = Field(default=None, max_length=2000)
     #: Call even on thin data (title and summary only).
     force: bool = False
+    #: ``task=blog_assist`` only: the mode and the form's texts.
+    blog: BlogAssistRequest | None = None
 
 
 class DraftWarning(BaseModel):
@@ -398,6 +513,33 @@ class DraftPublic(BaseModel):
     translation_error: str | None = None
 
 
+class BlogSuggestion(BaseModel):
+    """A proofreading suggestion handed back to the form."""
+
+    field: str
+    original: str
+    replacement: str
+    reason: str
+    #: ``original`` was found in the field as sent (it can be applied).
+    found: bool = True
+
+
+class BlogAssistResult(BaseModel):
+    """The blog assist's answer: proposed texts for the form (never written
+    to the article), suggestions and the checker's warnings."""
+
+    mode: str
+    #: The language of ``fields`` (``translate``: the target language).
+    lang: str
+    #: ``{field: text}`` of the form (``title``, ``excerpt``, ``body_html``,
+    #: ``seo_title``, ``seo_description``).
+    fields: dict[str, str] = {}
+    suggestions: list[BlogSuggestion] = []
+    warnings: list[DraftWarning] = []
+    missing_facts: list[str] = []
+    notes: list[str] = []
+
+
 class GenerationPublic(BaseModel):
     id: uuid.UUID
     task: str
@@ -412,12 +554,15 @@ class GenerationPublic(BaseModel):
     model_served: str | None
     effort: str | None
     forced: bool
-    estimated_usd: Decimal
-    cost_usd: Decimal | None
+    #: Amounts: ``None`` for the editorial roles (they never see costs).
+    estimated_usd: Decimal | None = None
+    cost_usd: Decimal | None = None
     created_at: datetime
     finished_at: datetime | None
     #: Once finished: the draft written (or ``None``).
     draft: DraftPublic | None = None
+    #: A blog assist, once finished: its answer for the form.
+    assist: BlogAssistResult | None = None
 
 
 class DraftAccept(BaseModel):
@@ -600,6 +745,17 @@ class AiUsage(BaseModel):
 
 
 __all__ = [
+    "BLOG_BODY_MAX",
+    "BLOG_BRIEF_MAX",
+    "BlogAssistMode",
+    "BlogAssistRequest",
+    "BlogAssistResult",
+    "BlogAssistTexts",
+    "BlogOutlineCopy",
+    "BlogProofreadCopy",
+    "BlogSuggestion",
+    "BlogSuggestionOut",
+    "BlogSummaryCopy",
     "BLOG_FIELD_LIMITS",
     "BLOG_PRODUCT_LABEL_MAX",
     "TRANSLATABLE_TYPES",
