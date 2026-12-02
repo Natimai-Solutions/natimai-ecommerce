@@ -21,6 +21,14 @@ export const usePackPageStore = defineStore('packPage', () => {
     const key = `${slug}|${locale}`;
     if (loadedKey.value === key && !loading.value && pack.value) return;
     const call = ++latest;
+    // Another configuration: never show the previous one while this one
+    // loads (the skeleton shows instead). The same one in another language
+    // stays on screen meanwhile.
+    // `loadedKey` (not a local variable) travels with the server render.
+    if (pack.value && loadedKey.value?.split('|')[0] !== slug) {
+      pack.value = null;
+      loadedKey.value = null;
+    }
     loading.value = true;
     error.value = null;
     try {

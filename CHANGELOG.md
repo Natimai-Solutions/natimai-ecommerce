@@ -898,6 +898,12 @@ takes a tag as its `ref`.
 
 ### Fixed
 
+- Storefront: opening a brand page or a configuration page from another one
+  no longer shows the previous brand (logo, texts, products) or configuration
+  for a second or two before switching; a placeholder shows while it loads.
+  The same page reloading for another language, or for a customer who signs
+  in, stays on screen meanwhile.
+
 - Storefront server render answers a real HTTP 404 (it answered 200) for
   unknown addresses and for a missing or unpublished product, brand page,
   configuration or article, and for a blog list page past the last one

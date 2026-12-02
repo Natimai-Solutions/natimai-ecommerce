@@ -45,6 +45,16 @@ export const useBrandPageStore = defineStore('brandPage', () => {
     const call = ++latest;
     loading.value = true;
     error.value = null;
+    // Another brand: never show the previous one (logo, texts, products)
+    // while this one loads. The same brand reloading for another language or
+    // customer keeps its page on screen.
+    // `loadedKey` (not a local variable) travels with the server render.
+    if (brand.value && loadedKey.value?.split('|')[0] !== slug) {
+      brand.value = null;
+      products.value = [];
+      total.value = 0;
+      loadedKey.value = null;
+    }
     try {
       const found = await getBrandPage(slug);
       const result = await searchProducts({
