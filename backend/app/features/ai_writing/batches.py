@@ -317,6 +317,12 @@ async def plan_translation_batch(
                 skipped["nothing_to_translate"] += 1
                 continue
             try:
+                get_adapter(entity_type).check_translate(entity)
+            except AppError:
+                # A legal page: never translated by the AI.
+                skipped["nothing_to_translate"] += 1
+                continue
+            try:
                 source = await translate.load_source(session, entity_type, entity, lang)
             except LookupError:
                 skipped["nothing_to_translate"] += 1

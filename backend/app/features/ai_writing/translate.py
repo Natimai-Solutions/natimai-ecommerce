@@ -64,7 +64,11 @@ from app.features.ai_writing.models import (
     FieldState,
     GenerationStatus,
 )
-from app.features.ai_writing.registry import find_adapter, translatable_types
+from app.features.ai_writing.registry import (
+    find_adapter,
+    get_adapter,
+    translatable_types,
+)
 from app.features.ai_writing.run import (
     finish_generation,
     finish_run,
@@ -250,6 +254,7 @@ async def request_translation(
     entity = await load_entity(session, entity_type, entity_id)
     if entity is None:
         raise not_found(entity_type, entity_id)
+    get_adapter(entity_type).check_translate(entity)
     try:
         source = await load_source(session, entity_type, entity, target)
     except LookupError as exc:

@@ -68,6 +68,8 @@ import AiTextAssist from '@/components/ai/AiTextAssist.vue';
 import { extractApiError } from '@/api/errors';
 import { getHomepageSeo, saveHomepageSeo } from '@/api/homepage';
 import { useShopConfigStore } from '@/stores/shopConfig';
+import { provideAiForm } from '@/composables/useAiForm';
+import { useFormSnapshot } from '@/composables/useUnsavedGuard';
 
 const { t } = useI18n();
 const shop = useShopConfigStore();
@@ -79,6 +81,9 @@ const saved = ref(false);
 const error = ref<string | null>(null);
 /** The stored row (`null` until first saved): what the AI help reads. */
 const seoId = ref<string | null>(null);
+// The AI help asks to save first while the card holds unsaved edits.
+const snapshot = useFormSnapshot(() => texts);
+provideAiForm(snapshot);
 
 function seoFieldLabel(field: string): string {
   return field === 'title' ? t('homepage.seo_meta_title') : t('homepage.seo_meta_description');
@@ -120,6 +125,7 @@ async function load() {
         description: typeof entry['description'] === 'string' ? entry['description'] : '',
       });
     }
+    snapshot.take();
   } catch (err) {
     error.value = extractApiError(err) ?? t('common.load_failed');
   }
@@ -142,6 +148,7 @@ async function save() {
       ),
     });
     seoId.value = stored.id ?? null;
+    snapshot.take();
     saved.value = true;
   } catch (err) {
     error.value = extractApiError(err) ?? t('common.save_failed');

@@ -33,6 +33,7 @@
   "ai.draft.field_blocked": "Le champ « {field} » doit être retouché avant d'être accepté.",
   "ai.draft.not_found": "Brouillon introuvable.",
   "ai.draft.nothing_accepted": "Gardez au moins un champ, ou rejetez le brouillon.",
+  "ai.draft.other_pending": "Une autre proposition de l'IA attend d'être relue sur ce contenu, pour d'autres champs : acceptez-la ou refusez-la d'abord.",
   "ai.field_not_allowed": "Le champ « {field} » n'a pas d'aide IA sur ce contenu.",
   "ai.generation.not_found": "Génération introuvable.",
   "ai.image_rejected": "Cette image n'a pas pu être préparée pour l'IA.",

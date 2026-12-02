@@ -236,6 +236,7 @@ import { useConfirm } from '@/composables/useConfirm';
 import { formatForKind, imageFormatLabelKey, type ImageFormatKey } from '@/utils/imageFormats';
 import { useAccessStore } from '@/stores/access';
 import AiImageAssist from '@/components/ai/AiImageAssist.vue';
+import { provideAiForm } from '@/composables/useAiForm';
 import {
   deleteMedia,
   EDITORIAL_MEDIA_KINDS,
@@ -249,6 +250,9 @@ import {
 
 const { t } = useI18n();
 const { confirmDelete } = useConfirm();
+// The alt written here is the media's own, saved by the library: not the
+// form of the page around.
+provideAiForm(null);
 
 /**
  * Médiathèque partagée : accueil, produits, catégories, pages. Ouvre la liste

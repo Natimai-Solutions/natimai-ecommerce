@@ -520,6 +520,7 @@ import AiImageAssist from '@/components/ai/AiImageAssist.vue';
 import { getMedia, updateMedia, type MediaAsset } from '@/api/media';
 import { mediaIdFromUrl } from '@/utils/media';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
+import { provideAiForm } from '@/composables/useAiForm';
 import { useDialogGuard, useFormSnapshot } from '@/composables/useUnsavedGuard';
 import {
   cloneTranslations,
@@ -802,6 +803,8 @@ function onCategoryAccepted(payload: {
 }
 // Unsaved edits are not lost on Escape, backdrop or navigation (R9 / T5).
 const snapshot = useFormSnapshot(() => editForm);
+// The AI help asks to save first while the form holds unsaved edits.
+provideAiForm(snapshot);
 const guard = useDialogGuard({
   isOpen: () => editDialog.value,
   close: () => (editDialog.value = false),

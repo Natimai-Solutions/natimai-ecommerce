@@ -381,6 +381,8 @@ import type { MediaAsset } from '@/api/media';
 import { useShopConfigStore } from '@/stores/shopConfig';
 import { packProductLabel, type PackProductNaming } from '@/utils/packs';
 import { replaceOnce } from '@/utils/aiAssist';
+import { provideAiForm } from '@/composables/useAiForm';
+import { useFormSnapshot } from '@/composables/useUnsavedGuard';
 
 const { t } = useI18n();
 const shop = useShopConfigStore();
@@ -445,6 +447,9 @@ const form = reactive<PackForm>({
   texts: {},
   items: [],
 });
+// The AI help asks to save first while the form holds unsaved edits.
+const snapshot = useFormSnapshot(() => form);
+provideAiForm(snapshot);
 
 const brandOptions = ref<{ label: string; value: string }[]>([]);
 
@@ -521,6 +526,7 @@ function openEdit(pack: AdminPack | null) {
       ]),
     ),
   }));
+  snapshot.take();
   dialog.value = true;
 }
 

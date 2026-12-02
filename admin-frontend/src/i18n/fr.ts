@@ -3458,6 +3458,10 @@ const fr = {
     assist: {
       title: 'Aide IA',
       save_first: "Enregistrez d'abord : l'aide lit la fiche enregistrée.",
+      save_changes_first:
+        "Enregistrez d'abord vos modifications : une proposition de l'IA part du texte enregistré et remplacerait ce que vous avez saisi.",
+      other_draft_pending:
+        "Une autre proposition de l'IA attend d'être relue sur ce contenu, pour d'autres champs : relisez-la avec le bouton « Proposer un texte (IA) » en haut du formulaire.",
       facts_sent: 'Ce qui sera envoyé',
       no_facts: 'Aucun fait à envoyer.',
       field_button: 'Proposer ce texte (IA)',

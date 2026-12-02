@@ -649,3 +649,105 @@ async def test_manual_edit_of_the_english_alt_goes_through_the_same_path(
             users["admin"],
         )
     assert long.value.code == "content.translations.invalid"
+
+
+async def test_an_alt_never_replaces_a_text_draft_waiting_on_the_section(
+    db_session: AsyncSession, fake: FakeAnthropic, storage: _Storage
+) -> None:
+    from app.features.ai_writing import translate
+    from app.features.ai_writing.schemas import TranslatedField, TranslationCopy
+    from app.tests.integration.test_ai_writing_texts import _copy
+
+    users = await _seed(db_session)
+    admin = users["admin"]
+    asset = await _asset(db_session, storage, kind="homepage")
+    block = HomepageBlock(
+        kind="banner", title="Sauvegardez", subtitle="Des NAS.", media_id=asset.id
+    )
+    db_session.add(block)
+    await db_session.commit()
+    block_id = block.id
+
+    def _alt() -> GenerationCreate:
+        return GenerationCreate(
+            entity_type="homepage_block", entity_id=block_id, image_ids=[asset.id]
+        )
+
+    # A text draft waits: the alternative text is refused, nothing called.
+    text = await request_generation(
+        db_session,
+        GenerationCreate(entity_type="homepage_block", entity_id=block_id),
+        admin,
+    )
+    fake.queue(fa.response(_copy("homepage_block", subtitle="Des NAS pour le bureau.")))
+    text_draft = (
+        await _drafts(db_session, (await run_generation(db_session, text)).id)
+    )[0]
+    calls = len(fake.calls)
+    with pytest.raises(AppError) as pending:
+        await request_generation(db_session, _alt(), admin)
+    assert (pending.value.code, pending.value.status_code) == (
+        "ai.draft.other_pending",
+        409,
+    )
+    assert len(fake.calls) == calls
+    text_draft = await _reload(db_session, AiDraft, text_draft.id)
+    assert text_draft.status == "proposed"
+
+    # Accepted, its English translation waits: refused as well.
+    await accept_draft(
+        db_session, text_draft, dict(text_draft.fields), force=False, actor=admin
+    )
+    english = await translate.request_translation(
+        db_session, "homepage_block", block_id, admin
+    )
+    fake.queue(
+        fa.response(
+            TranslationCopy(
+                fields=[
+                    TranslatedField(field="title", text="Back up", items=[]),
+                    TranslatedField(
+                        field="subtitle", text="NAS for the office.", items=[]
+                    ),
+                ],
+                notes=[],
+            )
+        )
+    )
+    english_draft = (
+        await _drafts(db_session, (await run_generation(db_session, english)).id)
+    )[0]
+    with pytest.raises(AppError) as translation_pending:
+        await request_generation(db_session, _alt(), admin)
+    assert translation_pending.value.code == "ai.draft.other_pending"
+    english_draft = await _reload(db_session, AiDraft, english_draft.id)
+    assert english_draft.status == "proposed"
+    await accept_draft(
+        db_session, english_draft, dict(english_draft.fields), force=False, actor=admin
+    )
+
+    # Nothing else waits: the alternative text goes; then a field's own
+    # button (another field) does not replace it either.
+    alt = await request_generation(db_session, _alt(), admin)
+    fake.queue(
+        fa.response(
+            AltCopy(
+                alt_fr="Serveur NAS", alt_en="NAS server", decorative=False, notes=[]
+            )
+        )
+    )
+    alt_drafts = await _drafts(db_session, (await run_generation(db_session, alt)).id)
+    with pytest.raises(AppError) as alt_pending:
+        await request_generation(
+            db_session,
+            GenerationCreate(
+                entity_type="homepage_block", entity_id=block_id, fields=["subtitle"]
+            ),
+            admin,
+        )
+    assert alt_pending.value.code == "ai.draft.other_pending"
+    # Asked again, the alternative text replaces its own drafts.
+    again = await request_generation(db_session, _alt(), admin)
+    assert again.task == "image_alt"
+    for draft in alt_drafts:
+        assert (await _reload(db_session, AiDraft, draft.id)).status == "proposed"

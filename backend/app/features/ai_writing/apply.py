@@ -28,7 +28,7 @@ from app.features.ai_writing.models import (
     DraftStatus,
     FieldState,
 )
-from app.features.ai_writing.registry import find_adapter
+from app.features.ai_writing.registry import find_adapter, get_adapter
 from app.features.ai_writing.run import load_entity, not_found
 from app.features.ai_writing.validate import blocking, check_field
 from app.features.system import audit
@@ -275,6 +275,7 @@ async def accept_translation(
     entity = await load_entity(session, draft.entity_type, draft.entity_id)
     if entity is None:
         raise not_found(draft.entity_type, draft.entity_id)
+    get_adapter(draft.entity_type).check_translate(entity)
     try:
         source = await load_source(session, draft.entity_type, entity, lang)
     except LookupError as exc:

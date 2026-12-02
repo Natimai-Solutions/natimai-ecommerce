@@ -399,7 +399,9 @@ class TextAdapter(BaseAdapter):
             prompt_version=prompts.VERSION_BY_TASK[task],
             facts_digest=sheet.digest,
             instructions=(ask.instructions or "").strip()[:1000] or None,
-            options={"kind": kind, "texts": texts},
+            # The form's texts until it runs, then their digest only
+            # (``drop_form_texts``, whatever the outcome).
+            options={"kind": kind, "texts": texts, "texts_private": True},
             requested_by_id=actor.id,
             estimated_usd=estimated,
         )

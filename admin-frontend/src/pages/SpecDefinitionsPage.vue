@@ -250,6 +250,7 @@ import StatusTag from '@app/ui/StatusTag.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
 import AiTextAssist from '@/components/ai/AiTextAssist.vue';
+import { provideAiForm } from '@/composables/useAiForm';
 import { useDialogGuard, useFormSnapshot } from '@/composables/useUnsavedGuard';
 import {
   cloneTranslations,
@@ -362,6 +363,8 @@ function onSpecAccepted(payload: { lang: string; fields: Record<string, string> 
 }
 // Unsaved edits are not lost on Escape, backdrop or navigation (R9 / T5).
 const snapshot = useFormSnapshot(() => form);
+// The AI help asks to save first while the form holds unsaved edits.
+provideAiForm(snapshot);
 const guard = useDialogGuard({
   isOpen: () => dialog.value,
   close: () => (dialog.value = false),

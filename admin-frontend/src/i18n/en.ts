@@ -3426,6 +3426,10 @@ const en: MessageSchema = {
     assist: {
       title: 'AI help',
       save_first: 'Save first: the help reads the saved record.',
+      save_changes_first:
+        'Save your changes first: an AI proposal starts from the saved text and would replace what you typed.',
+      other_draft_pending:
+        'Another AI proposal on this content, for other fields, is waiting for review: review it with the “Suggest a text (AI)” button at the top of the form.',
       facts_sent: 'What will be sent',
       no_facts: 'No fact to send.',
       field_button: 'Propose this text (AI)',

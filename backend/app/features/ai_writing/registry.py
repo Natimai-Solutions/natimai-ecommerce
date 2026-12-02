@@ -287,6 +287,11 @@ class BaseAdapter:
         """Raise when this very entity may not be filled (a legal page)."""
         del entity
 
+    def check_translate(self, entity: Any) -> None:
+        """Raise when this very entity may not be translated by the AI (a
+        legal page): checked at request, preview, batch and accept."""
+        del entity
+
     def missing(self, sheet: FactSheet, min_facts: int) -> list[str]:
         """Why the data is thin (codes the admin translates)."""
         return ["thin_data"] if self.thin_data(sheet, min_facts) else []

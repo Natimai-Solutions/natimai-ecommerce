@@ -33,6 +33,7 @@
   "ai.draft.field_blocked": "The field “{field}” must be edited before it is accepted.",
   "ai.draft.not_found": "Draft not found.",
   "ai.draft.nothing_accepted": "Keep at least one field, or reject the draft.",
+  "ai.draft.other_pending": "Another AI proposal on this content, for other fields, is waiting for review: accept or reject it first.",
   "ai.field_not_allowed": "The field “{field}” has no AI help on this content.",
   "ai.generation.not_found": "Generation not found.",
   "ai.image_rejected": "This image could not be prepared for the AI.",

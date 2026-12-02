@@ -27,7 +27,7 @@
       </q-card-section>
 
       <!-- The French alternative text first: the English one translates it. -->
-      <q-card-section v-if="assist.draft.value">
+      <q-card-section v-if="assist.draft.value && !unsaved">
         <AppNotice v-if="assist.error.value" tone="error" dense class="q-mb-sm">
           {{ assist.error.value }}
         </AppNotice>
@@ -42,7 +42,7 @@
         />
       </q-card-section>
 
-      <q-card-section v-else-if="translationAi.draft.value">
+      <q-card-section v-else-if="translationAi.draft.value && !unsaved">
         <AppNotice v-if="translationAi.error.value" tone="error" dense class="q-mb-sm">
           {{ translationAi.error.value }}
         </AppNotice>
@@ -56,12 +56,20 @@
         />
       </q-card-section>
 
-      <q-card-section v-else>
+      <q-card-section v-else class="q-gutter-y-md">
+        <AppNotice
+          v-if="altBlockedKey"
+          tone="warning"
+          dense
+          :data-testid="`${testid}-alt-blocked`"
+          >{{ $t(altBlockedKey) }}</AppNotice
+        >
         <AiAssistPanel
+          v-if="panelActions.length"
           :assist="assist"
           :entity-id="entityId"
           mode="images"
-          :kinds="actions"
+          :kinds="panelActions"
           kind-label-key="ai.images.kind"
           kind-hint-key="ai.images.kind_hint"
           :alt-draft="altDraft"
@@ -88,6 +96,11 @@
  * accepted unchanged. A user who cannot accept a draft gets the text as an
  * advice to copy. Errors come from the shared catalogue, never from the
  * server.
+ *
+ * The alternative text is written into the form around (`useAiForm`): it
+ * is not offered while that form holds unsaved edits, nor while another
+ * draft (a section's texts, their translation) waits on the entity, which
+ * it would replace.
  */
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -98,10 +111,11 @@ import type { AiDraft } from '@/api/ai';
 import AiDraftCompare from '@/components/AiDraftCompare.vue';
 import AiAssistPanel from '@/components/ai/AiAssistPanel.vue';
 import { useAiAssist, type AiFields } from '@/composables/useAiAssist';
+import { useAiForm } from '@/composables/useAiForm';
 import { useAiTranslation } from '@/composables/useAiTranslation';
 import { useAiContentTypesStore } from '@/stores/aiContentTypes';
 import { useShopConfigStore } from '@/stores/shopConfig';
-import { imageActions, keptTexts } from '@/utils/aiAssist';
+import { imageActions, keptTexts, otherDraftWaiting } from '@/utils/aiAssist';
 
 defineOptions({ inheritAttrs: false });
 
@@ -140,6 +154,20 @@ const actions = computed(() =>
   imageActions(descriptor.value).filter((a) => !props.only || props.only.includes(a)),
 );
 const altDraft = computed(() => !!descriptor.value?.image_alt && actions.value.includes('alt'));
+const form = useAiForm();
+/** The form holds unsaved edits: the alternative text waits. */
+const unsaved = computed(() => open.value && altDraft.value && !!form?.isDirty());
+/** Another draft waits on the entity (not an alternative text alone). */
+const otherDraft = ref(false);
+/** Why the alternative text is not offered now, if it is not. */
+const altBlockedKey = computed(() => {
+  if (!altDraft.value) return null;
+  if (unsaved.value) return 'ai.assist.save_changes_first';
+  return otherDraft.value ? 'ai.assist.other_draft_pending' : null;
+});
+const panelActions = computed(() =>
+  altBlockedKey.value ? actions.value.filter((a) => a !== 'alt') : actions.value,
+);
 /** Hidden while the descriptors are unknown: the actions come from them. */
 const state = computed(() => {
   if (!moduleOn.value || !descriptor.value || !actions.value.length) return 'hidden';
@@ -172,6 +200,9 @@ async function loadDrafts(entityId: string) {
     assist.loadOpen(entityId),
     translationAi.loadOpen(entityId),
   ]);
+  // Another draft waits (a section's texts, their translation): reviewed
+  // from the form's own button; an alternative text would replace it.
+  otherDraft.value = otherDraftWaiting([french, english], ['alt']);
   if (!altOnly(french)) assist.draft.value = null;
   if (!altOnly(english)) translationAi.draft.value = null;
 }
@@ -179,6 +210,7 @@ async function loadDrafts(entityId: string) {
 function openDialog() {
   if (!props.entityId) return;
   open.value = true;
+  otherDraft.value = false;
   assist.reset();
   void loadDrafts(props.entityId);
 }
@@ -188,7 +220,7 @@ function onHide() {
 }
 
 async function onRegenerate(instructions?: string) {
-  if (!props.entityId) return;
+  if (!props.entityId || altBlockedKey.value) return;
   translationAi.draft.value = null;
   await assist.generate(props.entityId, {
     instructions: instructions ?? assist.inputs.instructions,
@@ -197,9 +229,11 @@ async function onRegenerate(instructions?: string) {
 }
 
 async function onAccept(fields: AiFields, force: boolean) {
+  if (unsaved.value) return;
   const lang = assist.draft.value?.lang ?? '';
   if (!(await assist.accept(fields, force, false))) return;
   emit('accepted', { mode: 'write', lang, fields: keptTexts(fields) });
+  form?.take();
   $q.notify({ type: 'positive', message: t('ai.images.accepted') });
   // The English text, written with the French one, comes next.
   if (props.entityId) {
@@ -216,9 +250,11 @@ async function onReject() {
 }
 
 async function onTranslationAccept(fields: AiFields) {
+  if (unsaved.value) return;
   const lang = translationAi.draft.value?.lang ?? '';
   if (!(await translationAi.accept(fields))) return;
   emit('accepted', { mode: 'translate', lang, fields: keptTexts(fields) });
+  form?.take();
   $q.notify({ type: 'positive', message: t('ai.translation.accepted') });
   open.value = false;
 }

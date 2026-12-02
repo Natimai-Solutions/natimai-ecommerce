@@ -244,6 +244,7 @@ async def preview(
         shown_images = [PreviewImage.model_validate(i) for i in planned["images"]]
         external = planned["images_external"]
     elif ask.mode == "translate":
+        adapter.check_translate(entity)
         try:
             source = await translate.load_source(
                 session, adapter.entity_type, entity, translate.target_lang(ask.lang)

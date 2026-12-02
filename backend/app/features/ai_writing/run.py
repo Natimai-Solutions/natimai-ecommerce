@@ -11,6 +11,7 @@ is never lost with a dropped connection.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import uuid
 from dataclasses import dataclass, field
@@ -19,7 +20,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import update as sa_update
-from sqlmodel import col
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import runtime_settings
@@ -276,6 +277,12 @@ async def request_ask(
         raise adapter.not_found(ask.entity_id)
     adapter.check_fill(entity)
     fields = wanted_fields(adapter, entity, ask.fields)
+    if fields:
+        # A field's own button: a draft waiting on other fields is not
+        # silently replaced by this one.
+        await ensure_no_other_draft(
+            session, adapter.entity_type, ask.entity_id, fields, lang=lang
+        )
     sheet = await adapter.sheet(session, entity, human_facts=ask.human_facts)
     model, effort = await interactive_model(session)
     generation = AiGeneration(
@@ -340,13 +347,16 @@ async def reserve_and_enqueue(
         generation.error_code = "ai.queue_failed"
         generation.cost_usd = Decimal(0)
         generation.finished_at = datetime.now(UTC)
+        drop_form_texts(generation)
+        # Read before the commit expires the row (no lazy load in async).
+        generation_id = generation.id
         session.add(generation)
         await session.commit()
         raise AppError(
             code="ai.queue_failed",
             status_code=503,
             message="The draft could not be queued; try again in a moment.",
-            details={"generation_id": str(generation.id)},
+            details={"generation_id": str(generation_id)},
         ) from exc
     return generation
 
@@ -357,6 +367,75 @@ BASE_VALUES_OPTION = "base_values"
 #: ``AiGeneration.options`` key of a fill asked from one field's button: the
 #: fields kept (lot 6).
 FIELDS_OPTION = "fields"
+#: ``AiGeneration.options`` keys of a request carrying the form's texts (an
+#: advice of lot 6): ``texts`` until it runs, then their digest only, on
+#: every outcome (``drop_form_texts``) when ``texts_private`` is set.
+TEXTS_OPTION = "texts"
+TEXTS_PRIVATE_OPTION = "texts_private"
+TEXTS_DROPPED_OPTION = "texts_dropped_at"
+
+
+def text_digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+
+
+def drop_form_texts(generation: AiGeneration) -> None:
+    """Replace the form's texts of a finished request by their digest and
+    length (no commit): the journal never keeps them in clear, whatever
+    the outcome (done, failed, cancelled, not queued, crashed). Only for a
+    request marked ``texts_private``; idempotent."""
+    options = dict(generation.options or {})
+    texts = options.get(TEXTS_OPTION)
+    if not options.get(TEXTS_PRIVATE_OPTION) or options.get(TEXTS_DROPPED_OPTION):
+        return
+    if not isinstance(texts, dict) or not texts:
+        return
+    options[TEXTS_OPTION] = {
+        str(k): {"sha256": text_digest(str(v)), "length": len(str(v))}
+        for k, v in texts.items()
+    }
+    options[TEXTS_DROPPED_OPTION] = datetime.now(UTC).isoformat()
+    generation.options = options
+
+
+def other_draft_pending(draft_id: uuid.UUID) -> AppError:
+    return AppError(
+        code="ai.draft.other_pending",
+        status_code=409,
+        message=(
+            "Another AI proposal on this content, for other fields, is waiting "
+            "for review: accept or reject it first."
+        ),
+        details={"draft_id": str(draft_id)},
+    )
+
+
+async def ensure_no_other_draft(
+    session: AsyncSession,
+    entity_type: str,
+    entity_id: uuid.UUID,
+    covered: list[str] | tuple[str, ...],
+    *,
+    kind: str = "write",
+    lang: str | None = None,
+) -> None:
+    """409 ``ai.draft.other_pending`` when an open draft of ``kind`` on the
+    entity (in ``lang``, or any language) holds a field outside
+    ``covered``: a new request limited to ``covered`` would replace it
+    (one open draft per entity, language and kind) without anyone having
+    reviewed it."""
+    query = select(AiDraft).where(
+        col(AiDraft.entity_type) == entity_type,
+        col(AiDraft.entity_id) == entity_id,
+        col(AiDraft.kind) == kind,
+        col(AiDraft.status) == DraftStatus.PROPOSED.value,
+    )
+    if lang is not None:
+        query = query.where(col(AiDraft.lang) == lang)
+    allowed = set(covered)
+    for draft in (await session.exec(query)).all():
+        if set(draft.fields or {}) - allowed:
+            raise other_draft_pending(draft.id)
 
 
 async def supersede(session: AsyncSession, generation: AiGeneration, kind: str) -> None:
@@ -383,6 +462,7 @@ def finish_generation(
     generation.status = status.value
     generation.finished_at = datetime.now(UTC)
     generation.error_code = error_code or (result.error_code if result else None)
+    drop_form_texts(generation)
     if result is None:
         generation.cost_usd = Decimal(0)
         return
@@ -536,6 +616,8 @@ async def run_generation(
 ) -> AiGeneration:
     """Build, call, check and write. Commits; returns the generation."""
     if not await module_enabled(session, "ai_writing"):
+        # Loaded again: a commit may have expired it (its options are read).
+        await session.refresh(generation)
         finish_generation(
             generation, GenerationStatus.CANCELED, error_code="module.disabled"
         )
@@ -643,6 +725,12 @@ async def ai_generate_task(_ctx: dict[str, Any], generation_id: str) -> dict[str
 
 
 __all__ = [
+    "drop_form_texts",
+    "ensure_no_other_draft",
+    "other_draft_pending",
+    "text_digest",
+    "TEXTS_OPTION",
+    "TEXTS_PRIVATE_OPTION",
     "finish_generation",
     "record_result",
     "supersede",

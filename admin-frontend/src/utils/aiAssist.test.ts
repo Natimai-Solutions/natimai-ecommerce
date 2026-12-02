@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   adviseBody,
   aiButtonState,
+  draftWithin,
   fieldAiTarget,
   fillBody,
   imageActions,
@@ -11,6 +12,7 @@ import {
   keptTexts,
   replaceOnce,
   insufficientKey,
+  otherDraftWaiting,
   pollGeneration,
   proposedIn,
   toggleImage,
@@ -257,5 +259,33 @@ describe('the image help (lot 6, step 3)', () => {
       { field: '_sheet', code: 'source_suspicious', blocking: false },
     ];
     expect(imageWarnings(warnings).map((w) => w.code)).toEqual(['images_external', 'image_small']);
+  });
+});
+
+describe('drafts a field button may review', () => {
+  const whole = { fields: { name: 'A', summary: 'B', description: '<p>C</p>' } };
+  const nameOnly = { fields: { name: 'A' } };
+
+  it('reviews only a draft of its own fields from a field button', () => {
+    expect(draftWithin(nameOnly, ['name'])).toBe(true);
+    // Accepted from the « name » button, summary and description would be
+    // saved by the server and left stale in the form.
+    expect(draftWithin(whole, ['name'])).toBe(false);
+    expect(draftWithin({ fields: { summary: 'B' } }, ['name'])).toBe(false);
+  });
+
+  it('reviews every draft from the form button, and no draft at all', () => {
+    expect(draftWithin(whole, null)).toBe(true);
+    expect(draftWithin(whole, [])).toBe(true);
+    expect(draftWithin(null, ['name'])).toBe(true);
+  });
+
+  it('sees a text draft waiting where an alternative text is asked for', () => {
+    const alt = { fields: { alt: 'Serveur NAS' } };
+    const text = { fields: { title: 'T', subtitle: 'S' } };
+    expect(otherDraftWaiting([alt, alt], ['alt'])).toBe(false);
+    expect(otherDraftWaiting([null, null], ['alt'])).toBe(false);
+    expect(otherDraftWaiting([text, null], ['alt'])).toBe(true);
+    expect(otherDraftWaiting([null, text], ['alt'])).toBe(true);
   });
 });

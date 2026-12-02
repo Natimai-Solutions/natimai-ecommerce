@@ -241,10 +241,24 @@ def _estimate(
 async def request_image(session: AsyncSession, ask: Any, actor: User) -> AiGeneration:
     """Check, choose the images, reserve the budget (images counted), record
     the generation and queue it."""
-    from app.features.ai_writing.run import interactive_model, reserve_and_enqueue
+    from app.features.ai_writing.run import (
+        ensure_no_other_draft,
+        interactive_model,
+        reserve_and_enqueue,
+    )
 
     adapter: BaseAdapter = ask.adapter
     _entity, selection, sheet, texts, kind = await _inputs(session, ask, actor)
+    if ask.task == IMAGE_ALT_TASK:
+        # An alternative text replaces the open drafts of the entity (its
+        # text and its translation): not one waiting on other fields.
+        alt = [adapter.alt_field or "alt"]
+        await ensure_no_other_draft(
+            session, adapter.entity_type, ask.entity_id, alt, lang=default_locale()
+        )
+        await ensure_no_other_draft(
+            session, adapter.entity_type, ask.entity_id, alt, kind="translate"
+        )
     model, effort = await interactive_model(session)
     estimated, read, _written, image_tokens = _estimate(
         model, kind, sheet, texts, selection
@@ -260,7 +274,10 @@ async def request_image(session: AsyncSession, ask: Any, actor: User) -> AiGener
     if ask.task == IMAGE_ALT_TASK:
         options["fields"] = [adapter.alt_field]
     if texts:
+        # Until it runs, then their digest only (``drop_form_texts``,
+        # whatever the outcome).
         options["texts"] = texts
+        options["texts_private"] = True
     generation = AiGeneration(
         task=ask.task,
         entity_type=adapter.entity_type,

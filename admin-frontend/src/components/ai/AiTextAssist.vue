@@ -33,8 +33,15 @@
         <q-btn v-close-popup flat round dense icon="ph:x" :aria-label="$t('ai.close')" />
       </q-card-section>
 
+      <!-- Unsaved edits: a draft would replace them in the form. -->
+      <q-card-section v-if="unsaved && !adviceShown">
+        <AppNotice tone="warning" dense :data-testid="`${testid}-unsaved`">{{
+          $t('ai.assist.save_changes_first')
+        }}</AppNotice>
+      </q-card-section>
+
       <!-- A translation to review. -->
-      <q-card-section v-if="translationAi.draft.value">
+      <q-card-section v-else-if="translationAi.draft.value && !unsaved">
         <AppNotice v-if="translationAi.error.value" tone="error" dense class="q-mb-sm">
           {{ translationAi.error.value }}
         </AppNotice>
@@ -49,7 +56,7 @@
       </q-card-section>
 
       <!-- A draft to review. -->
-      <q-card-section v-else-if="assist.draft.value">
+      <q-card-section v-else-if="assist.draft.value && !unsaved">
         <AppNotice v-if="assist.error.value" tone="error" dense class="q-mb-sm">
           {{ assist.error.value }}
         </AppNotice>
@@ -66,7 +73,21 @@
       </q-card-section>
 
       <q-card-section v-else class="q-gutter-y-md">
-        <template v-if="fillShown">
+        <AppNotice
+          v-if="unsaved && (fillShown || translateShown)"
+          tone="warning"
+          dense
+          :data-testid="`${testid}-unsaved`"
+          >{{ $t('ai.assist.save_changes_first') }}</AppNotice
+        >
+        <AppNotice
+          v-else-if="fillShown && otherDraft"
+          tone="warning"
+          dense
+          :data-testid="`${testid}-other-draft`"
+          >{{ $t('ai.assist.other_draft_pending') }}</AppNotice
+        >
+        <template v-else-if="fillShown">
           <AiAssistPanel
             :assist="assist"
             :entity-id="entityId"
@@ -94,7 +115,7 @@
           :testid="`${testid}-advise`"
           @apply="emit('apply', $event)"
         />
-        <div v-if="translateShown" class="row items-center q-gutter-sm">
+        <div v-if="translateShown && !unsaved" class="row items-center q-gutter-sm">
           <q-btn
             outline
             no-caps
@@ -125,9 +146,13 @@
  *
  * An accepted draft is saved by the server through the form's own save:
  * `accepted` gives the kept texts (and their language) so the form shows
- * them without reloading. An advice never saves: `apply` puts proposed
- * texts into the form, `suggest` a correction. Errors come from the shared
- * catalogue (`useAiAssist`, `useAiTranslation`), never from the server.
+ * them without reloading. While the form around (`useAiForm`) holds
+ * unsaved edits, no draft is asked for, reviewed or accepted: « save
+ * first ». A field's own button reviews only a draft of its own field; one
+ * waiting on other fields is reviewed from the form's button. An advice
+ * never saves: `apply` puts proposed texts into the form, `suggest` a
+ * correction. Errors come from the shared catalogue (`useAiAssist`,
+ * `useAiTranslation`), never from the server.
  */
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -138,10 +163,11 @@ import AiDraftCompare from '@/components/AiDraftCompare.vue';
 import AiAssistButton from '@/components/ai/AiAssistButton.vue';
 import AiAssistPanel from '@/components/ai/AiAssistPanel.vue';
 import { useAiAssist, type AiFields } from '@/composables/useAiAssist';
+import { useAiForm } from '@/composables/useAiForm';
 import { useAiTranslation } from '@/composables/useAiTranslation';
 import { useAiContentTypesStore } from '@/stores/aiContentTypes';
 import { useShopConfigStore } from '@/stores/shopConfig';
-import { keptTexts } from '@/utils/aiAssist';
+import { draftWithin, keptTexts } from '@/utils/aiAssist';
 
 defineOptions({ inheritAttrs: false });
 
@@ -199,6 +225,11 @@ const assist = useAiAssist(props.entityType);
 const adviceAi = useAiAssist(props.entityType);
 const translationAi = useAiTranslation(props.entityType);
 const open = ref(false);
+const form = useAiForm();
+/** The form holds unsaved edits: « save first » (an advice stays open). */
+const unsaved = computed(() => open.value && !!form?.isDirty());
+/** A field's own button found a draft waiting on other fields. */
+const otherDraft = ref(false);
 
 const descriptor = computed(() => contentTypes.descriptor(props.entityType));
 const allows = (mode: string) => !descriptor.value || descriptor.value.modes.includes(mode);
@@ -234,8 +265,21 @@ onMounted(() => {
 function openDialog() {
   if (!props.entityId) return;
   open.value = true;
-  if (fillShown.value) void assist.loadOpen(props.entityId);
+  otherDraft.value = false;
+  if (fillShown.value) void loadOpen(props.entityId);
   if (translateShown.value) void translationAi.loadOpen(props.entityId);
+}
+
+async function loadOpen(entityId: string) {
+  const found = await assist.loadOpen(entityId);
+  if (draftWithin(found, props.fields)) return;
+  assist.draft.value = null;
+  otherDraft.value = true;
+}
+
+/** The accepted texts are now the stored ones: the form is saved again. */
+function formSaved() {
+  form?.take();
 }
 
 function onHide() {
@@ -244,7 +288,7 @@ function onHide() {
 }
 
 async function onRegenerate(instructions?: string) {
-  if (!props.entityId) return;
+  if (!props.entityId || unsaved.value) return;
   await assist.generate(props.entityId, {
     instructions: instructions ?? assist.inputs.instructions,
     humanFacts: assist.inputs.humanFacts,
@@ -254,9 +298,11 @@ async function onRegenerate(instructions?: string) {
 }
 
 async function onAccept(fields: AiFields, force: boolean, translate: boolean) {
+  if (unsaved.value) return;
   const lang = assist.draft.value?.lang ?? '';
   if (!(await assist.accept(fields, force, translate))) return;
   emit('accepted', { mode: 'write', lang, fields: keptTexts(fields) });
+  formSaved();
   $q.notify({ type: 'positive', message: t('ai.assist.accepted') });
   if (assist.translationQueued.value) {
     $q.notify({ type: 'info', message: t('ai.translation.queued') });
@@ -272,14 +318,16 @@ async function onReject() {
 }
 
 async function onTranslate(instructions?: string) {
-  if (!props.entityId) return;
+  if (!props.entityId || unsaved.value) return;
   await translationAi.generate(props.entityId, { instructions: instructions ?? '' });
 }
 
 async function onTranslationAccept(fields: AiFields) {
+  if (unsaved.value) return;
   const lang = translationAi.draft.value?.lang ?? '';
   if (!(await translationAi.accept(fields))) return;
   emit('accepted', { mode: 'translate', lang, fields: keptTexts(fields) });
+  formSaved();
   $q.notify({ type: 'positive', message: t('ai.translation.accepted') });
   open.value = false;
 }

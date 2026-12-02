@@ -914,6 +914,7 @@ import AiTextAssist from '@/components/ai/AiTextAssist.vue';
 import type { AiFieldTarget } from '@/utils/aiAssist';
 import { imageFormatLabelKey } from '@/utils/imageFormats';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
+import { provideAiForm } from '@/composables/useAiForm';
 import { useDialogGuard, useFormSnapshot } from '@/composables/useUnsavedGuard';
 import { useConfirm } from '@/composables/useConfirm';
 import {
@@ -1339,6 +1340,8 @@ function onBlockAccepted(payload: {
 }
 // Unsaved edits are not lost on Escape, backdrop or navigation (R9 / T5).
 const snapshot = useFormSnapshot(() => form);
+// The AI help asks to save first while the form holds unsaved edits.
+provideAiForm(snapshot);
 const guard = useDialogGuard({
   isOpen: () => dialog.value,
   close: () => (dialog.value = false),

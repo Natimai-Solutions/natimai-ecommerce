@@ -136,6 +136,11 @@ class ContentPageAdapter(TextAdapter):
         if is_legal(entity):
             raise legal_fill_refused(entity.slug)
 
+    def check_translate(self, entity: Any) -> None:
+        """A legal text is never rewritten by the AI, in any language: its
+        « [À COMPLÉTER : …] » markers would not survive a translation."""
+        self.check_fill(entity)
+
     async def sheet(
         self, session: AsyncSession, entity: Any, *, human_facts: str | None = None
     ) -> FactSheet:

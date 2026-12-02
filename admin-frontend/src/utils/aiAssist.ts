@@ -226,6 +226,33 @@ export function fieldAiTarget(
   return target;
 }
 
+/**
+ * Whether an open draft is one a field's own button may review (lot 6):
+ * every field it holds is among `fields`. A draft holding other fields is
+ * reviewed from the form's own button, which shows them all; reviewed from
+ * one field, the others would be saved by the server and left stale in the
+ * form. No `fields` (the form's button): every draft.
+ */
+export function draftWithin(
+  draft: { fields: Record<string, unknown> } | null | undefined,
+  fields: readonly string[] | null | undefined,
+): boolean {
+  if (!draft) return true;
+  if (!fields?.length) return true;
+  return Object.keys(draft.fields).every((name) => fields.includes(name));
+}
+
+/** Whether one of the open drafts holds a field outside `fields`: a new
+ * request limited to `fields` would replace it unreviewed (one open draft
+ * per entity, language and kind), so the server refuses it
+ * (`ai.draft.other_pending`) and the button says why first. */
+export function otherDraftWaiting(
+  drafts: readonly ({ fields: Record<string, unknown> } | null | undefined)[],
+  fields: readonly string[],
+): boolean {
+  return drafts.some((draft) => !!draft && !draftWithin(draft, fields));
+}
+
 /** The texts an accept kept (ignored fields, `null`, dropped; lists joined
  * one per line). */
 export function keptTexts(

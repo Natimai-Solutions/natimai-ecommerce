@@ -885,3 +885,217 @@ async def test_a_spec_label_is_translated_only(
     assert stored.label_fr == "Mémoire vive"
     assert stored.translations["en"]["label_fr"] == "Memory"
     assert "_source" in stored.translations["en"]
+
+
+# --------------------------------------------------------------------------
+# Review fixes of lot 6
+
+
+async def test_a_legal_page_is_never_translated_by_the_ai(
+    db_session: AsyncSession, fake: FakeAnthropic, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.api.routes import admin_ai
+
+    admin = await _admin(db_session)
+    body = f"<p>Société au capital de 1 000 F, {MARKER}.</p>"
+    legal = await _page(db_session, "cgv", body, admin)
+
+    with pytest.raises(AppError) as refused:
+        await translate.request_translation(db_session, "content_page", legal.id, admin)
+    assert (refused.value.code, refused.value.status_code) == (
+        "ai.legal_fill_refused",
+        422,
+    )
+    with pytest.raises(AppError) as through_assist:
+        await request_generation(
+            db_session,
+            GenerationCreate(
+                entity_type="content_page", entity_id=legal.id, task="translate"
+            ),
+            admin,
+        )
+    assert through_assist.value.code == "ai.legal_fill_refused"
+    with pytest.raises(AppError) as at_preview:
+        await admin_ai.preview(
+            db_session,
+            admin,
+            GenerationCreate(
+                entity_type="content_page", entity_id=legal.id, task="translate"
+            ),
+        )
+    assert at_preview.value.code == "ai.legal_fill_refused"
+    assert fake.calls == []
+
+    # A translation that got through (made before the page became legal),
+    # with its marker translated: refused at accept, the page untouched.
+    with monkeypatch.context() as patched:
+        patched.setattr(
+            ContentPageAdapter, "check_translate", lambda self, entity: None
+        )
+        generation = await translate.request_translation(
+            db_session, "content_page", legal.id, admin
+        )
+    fake.queue(
+        fa.response(
+            TranslationCopy(
+                fields=[
+                    TranslatedField(
+                        field="body_html",
+                        text="<p>Company with a capital of 1,000 F, "
+                        "[TO BE COMPLETED: RCS number].</p>",
+                        items=[],
+                    )
+                ],
+                notes=[],
+            )
+        )
+    )
+    draft = await _draft_of(db_session, await run_generation(db_session, generation))
+    with pytest.raises(AppError) as at_accept:
+        await accept_draft(
+            db_session, draft, dict(draft.fields), force=True, actor=admin
+        )
+    assert at_accept.value.code == "ai.legal_fill_refused"
+    stored = await db_session.get(ContentPage, legal.id)
+    assert stored is not None
+    await db_session.refresh(stored)
+    assert "en" not in (stored.translations or {})
+
+
+async def test_a_field_button_never_replaces_a_draft_waiting_on_other_fields(
+    db_session: AsyncSession, fake: FakeAnthropic
+) -> None:
+    admin = await _admin(db_session)
+    seed = await _pack_seed(db_session)
+    pack = await _create_pack(db_session, _pack_body(seed))
+    whole = await _fill(
+        db_session,
+        fake,
+        admin,
+        "pack",
+        pack.id,
+        _copy("pack", name="NAS pour PME", summary="Un NAS QNAP et deux disques."),
+    )
+    with pytest.raises(AppError) as pending:
+        await request_generation(
+            db_session,
+            GenerationCreate(entity_type="pack", entity_id=pack.id, fields=["name"]),
+            admin,
+        )
+    assert (pending.value.code, pending.value.status_code) == (
+        "ai.draft.other_pending",
+        409,
+    )
+    assert pending.value.details == {"draft_id": str(whole.id)}
+    await db_session.refresh(whole)
+    assert whole.status == "proposed"
+
+    # The whole form asks again: it replaces the draft (a regeneration).
+    again = await _fill(
+        db_session,
+        fake,
+        admin,
+        "pack",
+        pack.id,
+        _copy("pack", name="NAS pour petites entreprises"),
+    )
+    await db_session.refresh(whole)
+    assert whole.status == "superseded"
+    # A draft of the same field is regenerated from the field's button.
+    await db_session.refresh(again)
+    assert set(again.fields) == {"name"}
+    name_only = await _fill(
+        db_session,
+        fake,
+        admin,
+        "pack",
+        pack.id,
+        _copy("pack", name="NAS PME"),
+        fields=["name"],
+    )
+    await db_session.refresh(again)
+    assert (again.status, name_only.status) == ("superseded", "proposed")
+
+
+async def _advice(session: AsyncSession, admin: User, page_id: uuid.UUID) -> Any:
+    return await request_generation(
+        session,
+        GenerationCreate(
+            entity_type="content_page",
+            entity_id=page_id,
+            mode="advise",
+            advice_kind="proofread",
+            texts={"body_html": "<p>Brouillon non enregistré du formulaire.</p>"},
+        ),
+        admin,
+    )
+
+
+def _texts_dropped(generation: AiGeneration) -> None:
+    options = generation.options or {}
+    kept = options["texts"]["body_html"]
+    assert set(kept) == {"sha256", "length"}, kept
+    assert "Brouillon" not in str(options)
+    assert options.get("texts_dropped_at")
+
+
+async def test_the_form_texts_never_stay_in_clear_whatever_the_outcome(
+    db_session: AsyncSession, fake: FakeAnthropic, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin = await _admin(db_session)
+    page = await _page(db_session, "livraison-x", "<p>Nous livrons.</p>", admin)
+    page_id = page.id
+
+    # The page went before the run: failed, texts dropped.
+    gone_id = (await _advice(db_session, admin, page_id)).id
+    row = await db_session.get(ContentPage, page_id)
+    assert row is not None
+    row.is_active = False
+    db_session.add(row)
+    await db_session.commit()
+    failed = await run_generation(
+        db_session, await _reload_generation(db_session, gone_id)
+    )
+    assert failed.status == "failed"
+    _texts_dropped(await _reload_generation(db_session, failed.id))
+    row = await db_session.get(ContentPage, page_id)
+    assert row is not None
+    row.is_active = True
+    db_session.add(row)
+    await db_session.commit()
+
+    # The module turned off before the run: cancelled, texts dropped.
+    off_id = (await _advice(db_session, admin, page_id)).id
+    await set_module(db_session, "ai_writing", False)
+    await db_session.commit()
+    cancelled = await run_generation(
+        db_session, await _reload_generation(db_session, off_id)
+    )
+    assert (cancelled.status, cancelled.error_code) == ("canceled", "module.disabled")
+    _texts_dropped(await _reload_generation(db_session, cancelled.id))
+    await set_module(db_session, "ai_writing", True)
+    await db_session.commit()
+
+    # The queue is down: not queued, texts dropped.
+    async def down() -> Any:
+        raise ConnectionError("redis down")
+
+    monkeypatch.setattr("app.core.arq_worker.get_redis_pool", down)
+    with pytest.raises(AppError) as not_queued:
+        await _advice(db_session, admin, page_id)
+    assert not_queued.value.code == "ai.queue_failed"
+    lost = await _reload_generation(
+        db_session, uuid.UUID(not_queued.value.details["generation_id"])
+    )
+    assert lost.status == "failed"
+    _texts_dropped(lost)
+    assert fake.calls == []
+
+
+async def _reload_generation(
+    session: AsyncSession, generation_id: uuid.UUID
+) -> AiGeneration:
+    session.expire_all()
+    row = await session.get(AiGeneration, generation_id)
+    assert row is not None
+    return row
