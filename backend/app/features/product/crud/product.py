@@ -32,6 +32,8 @@ from app.features.product.models.product import (
 )
 from app.features.product.models.product_spec import ProductSpec
 from app.features.product.services.brand_names import (
+    brand_key,
+    brand_key_sql,
     listed_brand_conditions,
     listed_brand_for_name,
 )
@@ -810,9 +812,7 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
             name = manufacturer.strip()
             manufacturer_brand = await listed_brand_for_name(session, name)
             if manufacturer_brand is not None:
-                conditions.append(
-                    self._brand_filter_condition(manufacturer_brand, name)
-                )
+                conditions.append(self._brand_filter_condition(manufacturer_brand))
             else:
                 pattern = (
                     name.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -888,29 +888,75 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
         return result
 
     @staticmethod
-    def _brand_filter_condition(brand: Brand, name: str) -> Any:
+    def _shown_name_keys() -> Any:
+        """SQL subquery: each key of a shown sheet's name, with the sheet that
+        takes the supplier spellings of that key (the first by name, as
+        ``listed_brand_for_name`` picks it)."""
+        name_key = brand_key_sql(col(Brand.name))
+        return (
+            select(
+                name_key.label("key"),
+                col(Brand.id).label("brand_id"),
+                col(Brand.name).label("brand_name"),
+            )
+            .where(*listed_brand_conditions(), name_key != "")
+            .distinct(name_key)
+            .order_by(name_key, col(Brand.name), col(Brand.id))
+            .subquery("shown_name_keys")
+        )
+
+    @classmethod
+    def _brand_filter_condition(cls, brand: Brand) -> Any:
         """SQL: the products a manufacturer filter resolved to the shown
-        sheet ``brand`` lists: what the facet counts under its name.
+        sheet ``brand`` lists: exactly what the facet counts under its name
+        (``_search_facets``; review of PR 204: the facet said 5, the list 3).
 
         Its products (``brand_id``, kept by supplier imports and merges), and
-        those not (yet) under a shown sheet that the supplier named by one of
-        its spellings: an alias, its name, or the filtered name itself (the
-        link to the sheet runs in the background; review of PR 204: the facet
-        said 5, the list 3). The filtered name keeps what it matched before
-        (« HP Inc. » supplied so, not linked yet); the facet shows that one
-        under its own text until the link. A name another shown sheet holds
-        as an alias stays with that sheet, as the link gives it there.
+        those not (yet) under a shown sheet whose supplier spelling has the
+        key the link to a sheet will follow (it runs in the background): one
+        of the sheet's alias keys, or its name's key when no alias holds it
+        and no shown sheet before it by name has it. « HP Inc » supplied so
+        and not linked yet counts under « HP », in the facet and the filter;
+        « Toshiba », Dynabook's alias, goes to Dynabook. A spelling whose
+        alias belongs to a sheet not shown stays under its own text, which
+        the facet still counts under this sheet when it is its name.
         """
-        maker = func.lower(func.trim(col(Product.manufacturer)))
-        alias_spelling = func.lower(func.trim(col(BrandAlias.alias)))
+        maker_key = brand_key_sql(col(Product.manufacturer))
+        name_key = brand_key(brand.name)
         shown_brands = select(col(Brand.id)).where(*listed_brand_conditions())
-        own_aliases = select(alias_spelling).where(col(BrandAlias.brand_id) == brand.id)
-        held_elsewhere = (
-            select(alias_spelling)
-            .join(Brand, col(Brand.id) == col(BrandAlias.brand_id))
-            .where(col(BrandAlias.brand_id) != brand.id, *listed_brand_conditions())
+        own_alias_keys = select(col(BrandAlias.key)).where(
+            col(BrandAlias.brand_id) == brand.id
         )
-        spellings = sorted({brand.name.strip().lower(), name.strip().lower()})
+        name_alias_owner = (
+            select(col(BrandAlias.brand_id))
+            .where(col(BrandAlias.key) == name_key)
+            .scalar_subquery()
+        )
+        name_keys = cls._shown_name_keys()
+        name_key_holder = (
+            select(name_keys.c.brand_id)
+            .where(name_keys.c.key == name_key)
+            .scalar_subquery()
+        )
+        unlinked_by_name = and_(
+            maker_key == name_key,
+            or_(
+                # No alias holds the name's key: the first sheet by name.
+                and_(
+                    ~select(BrandAlias.id)
+                    .where(col(BrandAlias.key) == name_key)
+                    .exists(),
+                    name_key_holder == brand.id,
+                ),
+                # An alias of a sheet not shown holds it: the product shows
+                # under its own text, merged with the sheet's name.
+                and_(
+                    name_alias_owner.not_in(shown_brands),
+                    func.lower(func.trim(col(Product.manufacturer)))
+                    == brand.name.strip().lower(),
+                ),
+            ),
+        )
         return or_(
             col(Product.brand_id) == brand.id,
             and_(
@@ -918,10 +964,9 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
                     col(Product.brand_id).is_(None),
                     col(Product.brand_id).not_in(shown_brands),
                 ),
-                or_(
-                    maker.in_(own_aliases),
-                    and_(maker.in_(spellings), maker.not_in(held_elsewhere)),
-                ),
+                or_(maker_key.in_(own_alias_keys), unlinked_by_name)
+                if name_key
+                else maker_key.in_(own_alias_keys),
             ),
         )
 
@@ -1051,28 +1096,36 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
         """Facets of the (grouped) result set, three aggregate queries."""
         # A validated brand gathers its spellings (« HP Inc. », « hp ») under
         # its name (lot BR); a brand still to validate shows as supplied.
-        # A product not (yet) under a shown sheet but named by one of its
-        # aliases counts under the sheet too, as the filter finds it there.
+        # A product not (yet) under a shown sheet counts under the sheet its
+        # spelling's key leads to (an alias key, else a shown sheet's name
+        # key), as the link will put it and the filter finds it there
+        # (``_brand_filter_condition``).
         validated_name = case(
             (and_(*listed_brand_conditions()), col(Brand.name)),
             else_=null(),
         )
+        maker_text_key = brand_key_sql(col(Product.manufacturer))
         alias_owner = aliased(Brand)
-        alias_names = (
-            select(
-                func.lower(func.trim(col(BrandAlias.alias))).label("spelling"),
-                col(alias_owner.name).label("brand_name"),
-            )
-            .join(alias_owner, col(alias_owner.id) == col(BrandAlias.brand_id))
-            .where(
-                col(alias_owner.is_validated).is_(True),
-                col(alias_owner.is_active).is_(True),
-            )
-            .subquery("alias_names")
+        name_keys = ProductCrud._shown_name_keys()
+        text_sheet_name = case(
+            (
+                col(BrandAlias.id).is_not(None),
+                case(
+                    (
+                        and_(
+                            col(alias_owner.is_validated).is_(True),
+                            col(alias_owner.is_active).is_(True),
+                        ),
+                        col(alias_owner.name),
+                    ),
+                    else_=null(),
+                ),
+            ),
+            else_=name_keys.c.brand_name,
         )
         clean_maker = func.coalesce(
             validated_name,
-            alias_names.c.brand_name,
+            text_sheet_name,
             func.nullif(func.trim(col(Product.manufacturer)), ""),
         )
         maker_key = func.lower(func.coalesce(clean_maker, "unknown"))
@@ -1082,10 +1135,14 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
                 .select_from(Product)
                 .join(representatives, representatives.c.id == col(Product.id))
                 .outerjoin(Brand, col(Brand.id) == col(Product.brand_id))
+                .outerjoin(BrandAlias, col(BrandAlias.key) == maker_text_key)
+                .outerjoin(alias_owner, col(alias_owner.id) == col(BrandAlias.brand_id))
                 .outerjoin(
-                    alias_names,
-                    alias_names.c.spelling
-                    == func.lower(func.trim(col(Product.manufacturer))),
+                    name_keys,
+                    and_(
+                        col(BrandAlias.id).is_(None),
+                        name_keys.c.key == maker_text_key,
+                    ),
                 )
                 .group_by(maker_key)
             )

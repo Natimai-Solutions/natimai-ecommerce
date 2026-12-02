@@ -12,7 +12,7 @@ import re
 import unicodedata
 from typing import Any
 
-from sqlalchemy import func
+from sqlalchemy import func, literal_column
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -52,6 +52,24 @@ def brand_key(name: str | None) -> str:
     while len(words) > 1 and words[-1] in _SUFFIXES:
         words.pop()
     return " ".join(words)[:100]
+
+
+def brand_key_sql(text: Any) -> Any:
+    """SQL: ``brand_key`` of a text column, word for word (the facet and the
+    manufacturer filter group the supplier's spellings by it, as the link to
+    the sheet does): NFKD, non-ASCII dropped, lower case, non-alphanumerics
+    as one space, trailing company forms dropped but the first word."""
+    ascii_text = func.regexp_replace(
+        func.normalize(func.coalesce(text, ""), literal_column("NFKD")),
+        "[^\\x01-\\x7f]",
+        "",
+        "g",
+    )
+    words = func.btrim(
+        func.regexp_replace(func.lower(ascii_text), "[^a-z0-9]+", " ", "g")
+    )
+    suffixes = "|".join(_SUFFIXES)
+    return func.left(func.regexp_replace(words, f"( ({suffixes}))+$", ""), 100)
 
 
 def listed_brand_conditions() -> tuple[Any, ...]:
@@ -117,6 +135,7 @@ async def listed_brand_for_name(
 
 __all__ = [
     "brand_key",
+    "brand_key_sql",
     "listed_brand_conditions",
     "listed_brand_for_name",
 ]

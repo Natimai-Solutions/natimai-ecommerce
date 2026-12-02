@@ -10,7 +10,8 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, literal
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.routes.product_catalog import search_products as search_route
@@ -22,6 +23,7 @@ from app.features.product.models.product import (
     ProductSearchRequest,
 )
 from app.features.product.services import brands
+from app.features.product.services.brand_names import brand_key, brand_key_sql
 from app.tasks.pricing_tasks import refresh_sale_prices
 
 pytestmark = pytest.mark.asyncio
@@ -65,12 +67,17 @@ async def _catalogue(session: AsyncSession) -> None:
             # Imported, not linked to a sheet yet (the background link).
             _product("Station", "Hewlett-Packard"),
             _product("Clavier", "hp"),
+            # Spellings of HP's keys, neither its name nor an alias text:
+            # the link will put them under HP, the facet counts them there.
+            _product("Traceur", "HP Inc"),
+            _product("Scanner", "HEWLETT PACKARD"),
             # Hidden from the shop: never listed, whatever the filter.
             _product("Secret", "HP", hp, shown=False),
             _product("Secret bis", "Hewlett-Packard", shown=False),
             _product("Serveur", "HPE", hpe),
             _product("Tablette", "Toshiba", toshiba),
             _product("Ultrabook", "Toshiba"),
+            _product("Ultrabook bis", "Toshiba Corp."),
             _product("Inconnu", "Inconnue Corp", pending),
             _product("Inconnu Europe", "Inconnue Corp Europe", pending),
             _product("Caché", "Cachée", hidden),
@@ -88,7 +95,16 @@ async def _names(session: AsyncSession, manufacturer: str) -> set[str]:
     return {p.name for p in found["data"]}
 
 
-HP_PRODUCTS = {"Portable", "Imprimante", "Écran", "Station", "Clavier"}
+HP_PRODUCTS = {
+    "Portable",
+    "Imprimante",
+    "Écran",
+    "Station",
+    "Clavier",
+    "Traceur",
+    "Scanner",
+}
+DYNABOOK_PRODUCTS = {"Ultrabook", "Ultrabook bis"}
 
 
 async def test_every_spelling_of_a_shown_sheet_lists_its_products(
@@ -102,18 +118,72 @@ async def test_every_spelling_of_a_shown_sheet_lists_its_products(
     assert await _names(db_session, "HPE") == {"Serveur"}
 
 
-async def test_a_product_not_linked_yet_is_found_by_the_filtered_spelling(
+async def test_a_product_not_linked_yet_counts_under_the_sheet_of_its_key(
     db_session: AsyncSession,
 ) -> None:
     """A product imported under a spelling of the brand that is neither its
-    name nor an alias (« HP Inc. ») is still found when that spelling is the
-    filter, as it was by text before (the link to the sheet comes later)."""
+    name nor an alias text (« HP Inc », « HEWLETT PACKARD ») counts under the
+    sheet in the facet and is listed by every spelling of it: no facet row of
+    its own that the filter would read as the whole brand (review of the
+    manufacturer filter: the facet said 1, the list 41)."""
     await _catalogue(db_session)
-    db_session.add(_product("Traceur", "HP Inc."))
+    for spelling in ("HP", "HP Inc", "HP Inc.", "HEWLETT PACKARD"):
+        found: dict[str, Any] = await crud_product.search_products(
+            db_session, manufacturer=spelling, group_offers=False
+        )
+        assert {p.name for p in found["data"]} == HP_PRODUCTS, spelling
+        assert found["facets"]["manufacturers"] == {"HP": len(HP_PRODUCTS)}
+    makers = (await crud_product.search_products(db_session, group_offers=False))[
+        "facets"
+    ]["manufacturers"]
+    assert "HP Inc" not in makers and "HEWLETT PACKARD" not in makers
+
+
+async def test_a_spelling_whose_alias_sheet_is_not_shown_keeps_its_text(
+    db_session: AsyncSession,
+) -> None:
+    """An alias of a sheet to validate holds the key: the product supplied
+    under that spelling shows under its own text, never under the shown
+    sheet of the same name key, in the facet as in the filter."""
+    await _catalogue(db_session)
+    pending = (
+        await db_session.exec(select(Brand).where(col(Brand.slug) == "inconnue-corp"))
+    ).one()
+    await brands.set_aliases(db_session, pending, ["Canon Inc."])
+    db_session.add(Brand(name="Canon", slug="canon"))
+    db_session.add(_product("Appareil", "Canon Ltd"))
     await db_session.commit()
     await refresh_sale_prices(db_session)
-    assert await _names(db_session, "HP Inc.") == HP_PRODUCTS | {"Traceur"}
-    assert await _names(db_session, "HP") == HP_PRODUCTS
+    makers = (await crud_product.search_products(db_session, group_offers=False))[
+        "facets"
+    ]["manufacturers"]
+    assert makers["Canon Ltd"] == 1 and "Canon" not in makers
+    assert await _names(db_session, "Canon") == set()
+    assert await _names(db_session, "Canon Ltd") == {"Appareil"}
+
+
+async def test_the_sql_key_is_the_python_key(db_session: AsyncSession) -> None:
+    """The facet and the filter compute ``brand_key`` in SQL: word for word
+    the key the link and the aliases store."""
+    names = [
+        "HP Inc.",
+        "  Hewlett-Packard  Co. ",
+        "Straße GmbH",
+        "Café Ltd",
+        "ﬁne Corp",
+        "Co Inc",
+        "SA",
+        "Inc",
+        "Société Générale S.A.",
+        "Ünïcödé — 東芝",
+        "!!!",
+        "",
+        "a" * 120 + " inc",
+        "Dell  Technologies, Inc",
+    ]
+    for name in names:
+        sql_key = (await db_session.exec(select(brand_key_sql(literal(name))))).one()
+        assert sql_key == brand_key(name), name
 
 
 async def test_a_spelling_another_sheet_holds_stays_with_it(
@@ -124,7 +194,7 @@ async def test_a_spelling_another_sheet_holds_stays_with_it(
     alias holder), in the filter as in the facet."""
     await _catalogue(db_session)
     assert await _names(db_session, "Toshiba") == {"Tablette"}
-    assert await _names(db_session, "Dynabook") == {"Ultrabook"}
+    assert await _names(db_session, "Dynabook") == DYNABOOK_PRODUCTS
 
 
 async def test_other_names_keep_the_text_match(db_session: AsyncSession) -> None:
@@ -149,7 +219,7 @@ async def test_facet_counts_match_the_filtered_results(
     makers: dict[str, int] = everything["facets"]["manufacturers"]
     assert makers["HP"] == len(HP_PRODUCTS)
     assert "Hewlett-Packard" not in makers and "hp" not in makers
-    assert makers["Toshiba"] == 1 and makers["Dynabook"] == 1
+    assert makers["Toshiba"] == 1 and makers["Dynabook"] == len(DYNABOOK_PRODUCTS)
     # Each facet value the storefront sends back finds what it counted (but
     # a free-text name, matched as a part of the text as before: « Inconnue
     # Corp » also finds « Inconnue Corp Europe »).
