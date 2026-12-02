@@ -145,11 +145,24 @@ class ProductBase(Base):
         default=None,
         description="Long description of the product",
     )
+    seo_title: str | None = Field(
+        default=None,
+        max_length=70,
+        description="Title of the product page for search engines (blank: the name)",
+    )
+    seo_description: str | None = Field(
+        default=None,
+        max_length=160,
+        description=(
+            "Meta description of the product page (blank: the short "
+            "description, else the long one cut to a sentence)"
+        ),
+    )
     translations: dict[str, dict[str, Any]] = Field(
         default_factory=dict,
         sa_column=Column(JSONB, nullable=False, server_default="{}"),
         description=(
-            "Translated name / description / long_description per language "
+            "Translated name / description / long_description / SEO texts per language "
             '(R9 / T3): {"en": {"name": "…", "_source": "<digest>"}}'
         ),
     )

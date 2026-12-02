@@ -11,6 +11,7 @@ from app.core.logging_config import configure_logging
 from app.core.sentry import init_sentry
 from app.core.task_runs import install_abandoned_job_journal, journaled
 from app.core.worker_watchdog import start_watchdog, stop_watchdog
+from app.features.ai_writing.run import ai_generate_task
 from app.features.system.audit import get_audit_cron_jobs, purge_audit_log_task
 from app.outbox.consumer import OUTBOX_HANDLER_MAX_TRIES, execute_outbox_handler
 from app.tasks.blog_tasks import check_blog_posts_task, get_blog_cron_jobs
@@ -194,6 +195,8 @@ class WorkerSettings:
         link_product_brands_task,
         # Blog « Conseils » : contrôle quotidien des articles publiés
         check_blog_posts_task,
+        # AI writing: one queued draft (no automatic retry: a call is paid)
+        func(ai_generate_task, name="ai_generate_task", max_tries=1),  # type: ignore[arg-type]
         # ... tes autres handlers
     ]
 

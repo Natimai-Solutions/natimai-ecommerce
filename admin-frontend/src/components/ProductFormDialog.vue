@@ -95,8 +95,116 @@
                 :label="$t('product_form.long')"
                 media-kind="product"
               />
+              <q-input
+                v-if="content.isSource.value"
+                v-model="featuresText"
+                type="textarea"
+                autogrow
+                :label="$t('product_form.features')"
+                :hint="$t('product_form.features_hint')"
+                outlined
+                dense
+                data-testid="product-features"
+              />
+              <q-input
+                v-model="texts.seo_title"
+                :label="$t('product_form.seo_title')"
+                :hint="$t('product_form.seo_hint')"
+                outlined
+                dense
+                counter
+                maxlength="70"
+                data-testid="product-seo-title"
+              />
+              <q-input
+                v-model="texts.seo_description"
+                :label="$t('product_form.seo_description')"
+                type="textarea"
+                autogrow
+                outlined
+                dense
+                counter
+                maxlength="160"
+                data-testid="product-seo-description"
+              />
+              <div v-if="aiOn" class="product-form__ai" data-testid="product-ai">
+                <div class="product-form__ai-bar">
+                  <q-btn
+                    outline
+                    no-caps
+                    color="primary"
+                    icon="ph:sparkle"
+                    :label="$t('ai.propose')"
+                    :disable="aiBusy"
+                    data-testid="product-ai-open"
+                    @click="aiPanel = !aiPanel"
+                  />
+                  <template v-if="aiDraft">
+                    <StatusTag tone="warn" icon="ph:sparkle" :label="$t('ai.pending_badge')" />
+                    <q-btn flat dense no-caps :label="$t('ai.review')" @click="aiDialog = true" />
+                  </template>
+                </div>
+                <div v-if="aiPanel" class="product-form__ai-panel">
+                  <p class="admin-hint q-mb-none">{{ $t('ai.propose_hint') }}</p>
+                  <q-input
+                    v-model="aiInstructions"
+                    :label="$t('ai.instructions')"
+                    outlined
+                    dense
+                    maxlength="1000"
+                  />
+                  <q-input
+                    v-model="aiFacts"
+                    type="textarea"
+                    autogrow
+                    :label="$t('ai.human_facts')"
+                    outlined
+                    dense
+                    maxlength="2000"
+                  />
+                  <q-checkbox v-if="aiInsufficient" v-model="aiForce" :label="$t('ai.force')" />
+                  <p v-if="aiEstimateText" class="admin-hint q-mb-none">{{ aiEstimateText }}</p>
+                  <div class="product-form__ai-bar">
+                    <q-btn
+                      unelevated
+                      no-caps
+                      color="primary"
+                      :label="$t('ai.generate')"
+                      :loading="aiBusy"
+                      data-testid="product-ai-generate"
+                      @click="onAiGenerate()"
+                    />
+                    <span v-if="aiBusy" class="admin-hint">{{ $t('ai.generating') }}</span>
+                  </div>
+                </div>
+                <AppNotice v-if="aiError && !aiDialog" tone="error" dense>{{ aiError }}</AppNotice>
+              </div>
             </div>
           </section>
+
+          <q-dialog v-model="aiDialog">
+            <q-card class="product-form__ai-dialog">
+              <q-card-section class="row items-center">
+                <div class="text-h6 col">{{ $t('ai.compare_title') }}</div>
+                <q-btn v-close-popup flat round dense icon="ph:x" :aria-label="$t('ai.close')" />
+              </q-card-section>
+              <q-card-section>
+                <AppNotice v-if="aiError" tone="error" dense class="q-mb-sm">{{
+                  aiError
+                }}</AppNotice>
+                <AiDraftCompare
+                  v-if="aiDraft"
+                  :draft="aiDraft"
+                  :busy="aiBusy || aiAccepting"
+                  :can-force="aiCanForce"
+                  :field-label="fieldLabel"
+                  @accept="onAiAccept"
+                  @reject="onAiReject"
+                  @regenerate="onAiGenerate"
+                />
+              </q-card-section>
+            </q-card>
+          </q-dialog>
 
           <!-- 2. Identification : toujours saisissable, article manuel compris.
                La référence (SKU) est dans « Approvisionnement » quand les
@@ -1009,7 +1117,21 @@ import {
   listSuppliers,
   type Supplier,
 } from '@/api/suppliers';
-import { extractApiError } from '@/api/errors';
+import { apiErrorCode, extractApiError } from '@/api/errors';
+import {
+  AI_OPEN_STATUSES,
+  acceptAiDraft,
+  findOpenProductDraft,
+  getAiEstimate,
+  getAiGeneration,
+  rejectAiDraft,
+  requestProductDraft,
+  type AiDraft,
+  type AiEstimate,
+  type AiGeneration,
+} from '@/api/ai';
+import AiDraftCompare from '@/components/AiDraftCompare.vue';
+import { currentLocale } from '@/i18n/global';
 import { adjustInventory } from '@/api/inventory';
 import MarginPreviewPanel from '@/components/MarginPreviewPanel.vue';
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
@@ -1021,7 +1143,7 @@ import {
   useContentTranslations,
   type Translations,
 } from '@/composables/useContentTranslations';
-import { intlLocale } from '@app/utils';
+import { apiErrorText, intlLocale } from '@app/utils';
 import { getGroupPrices, setGroupPrices, type MarginPreviewRequest } from '@/api/margin';
 import { getSpecForm, setProductSpecs, type SpecFormRow } from '@/api/productSpecs';
 import { listManufacturers } from '@/api/manufacturers';
@@ -1120,6 +1242,11 @@ interface FormState {
   name: string;
   description: string;
   long_description: string;
+  /** Meta title / description of the storefront page (blank: name / summary). */
+  seo_title: string;
+  seo_description: string;
+  /** Highlights listed on the product page (3 to 6 short lines). */
+  features: string[];
   /** Translated texts per language (R9 / T3); the fields above are the source. */
   translations: Translations;
   supplier_name: string | null;
@@ -1183,6 +1310,9 @@ function emptyForm(): FormState {
     name: '',
     description: '',
     long_description: '',
+    seo_title: '',
+    seo_description: '',
+    features: [],
     translations: {},
     supplier_name: null,
     supplier_sku: '',
@@ -1227,7 +1357,7 @@ function emptyForm(): FormState {
 const form = reactive<FormState>(emptyForm());
 const content = useContentTranslations({
   form,
-  fields: ['name', 'description', 'long_description'],
+  fields: ['name', 'description', 'long_description', 'seo_title', 'seo_description'],
   status: () => props.product?.translation_status,
 });
 const texts = content.texts;
@@ -1588,6 +1718,9 @@ const FIELD_LABELS: Record<string, string> = labels({
   name: 'product_form.f_name',
   description: 'product_form.f_description',
   long_description: 'product_form.f_long_description',
+  features: 'product_form.f_features',
+  seo_title: 'product_form.f_seo_title',
+  seo_description: 'product_form.f_seo_description',
   supplier_name: 'product_form.f_supplier_name',
   supplier_sku: 'product_form.f_supplier_sku',
   manufacturer: 'product_form.f_manufacturer',
@@ -1742,6 +1875,11 @@ function loadFromProduct(p: ProductPublic | null, asCopy = false) {
     base.name = str(rec.name);
     base.description = str(rec.description);
     base.long_description = str(rec.long_description);
+    base.seo_title = str(rec.seo_title);
+    base.seo_description = str(rec.seo_description);
+    base.features = Array.isArray(rec.features)
+      ? (rec.features as unknown[]).map((f) => str(f)).filter(Boolean)
+      : [];
     base.translations = cloneTranslations(rec.translations);
     base.supplier_name = (rec.supplier_name as string | null) ?? null;
     base.supplier_sku = str(rec.supplier_sku);
@@ -1801,7 +1939,7 @@ function loadFromProduct(p: ProductPublic | null, asCopy = false) {
   }
   Object.assign(form, base);
   // Deep copy: the gallery is an array the form mutates in place.
-  original = { ...base, gallery_urls: [...base.gallery_urls] };
+  original = { ...base, gallery_urls: [...base.gallery_urls], features: [...base.features] };
   content.reset();
 }
 
@@ -1813,7 +1951,9 @@ function buildPayload(): Record<string, unknown> {
     if (key === 'local_quantity') continue; // inventory adjustment, not a product field
     const value = form[key];
     if (isEdit.value && JSON.stringify(value) === JSON.stringify(original[key])) continue;
-    if (MONEY_FIELDS.includes(key as (typeof MONEY_FIELDS)[number])) {
+    if (key === 'features') {
+      out[key] = form.features.map((f) => f.trim()).filter(Boolean);
+    } else if (MONEY_FIELDS.includes(key as (typeof MONEY_FIELDS)[number])) {
       out[key] = str(value).trim() || '0.00';
     } else if (QUANTITY_FIELDS.includes(key as (typeof QUANTITY_FIELDS)[number])) {
       out[key] = str(value).trim() || '0';
@@ -1984,6 +2124,186 @@ onMounted(() => {
   void loadLookups();
 });
 
+// --------------------------------------------------------------------------
+// AI writing (module « ai_writing », lot 1): a draft reviewed field by field.
+
+/** Highlights edited as one line each. */
+const featuresText = computed({
+  get: () => form.features.join('\n'),
+  set: (value: string) => {
+    form.features = value.split('\n');
+  },
+});
+
+const aiOn = computed(() => shopConfig.moduleOn('ai_writing') && isEdit.value && !!props.product);
+const aiPanel = ref(false);
+const aiDialog = ref(false);
+const aiBusy = ref(false);
+const aiAccepting = ref(false);
+const aiCanForce = ref(false);
+const aiError = ref<string | null>(null);
+const aiInstructions = ref('');
+const aiFacts = ref('');
+const aiForce = ref(false);
+const aiInsufficient = ref(false);
+const aiDraft = ref<AiDraft | null>(null);
+const aiEstimate = ref<AiEstimate | null>(null);
+/** Bumped when the dialog closes: a running poll stops. */
+let aiRun = 0;
+const AI_POLL_MS = 2000;
+const AI_POLL_MAX = 150; // 5 minutes
+
+const aiEstimateText = computed(() => {
+  const e = aiEstimate.value;
+  if (!e) return '';
+  return t('ai.estimate', {
+    cost: Number(e.estimated_usd).toFixed(2),
+    spent: Number(Number(e.spent_usd) + Number(e.reserved_usd)).toFixed(2),
+    budget: Number(e.budget_usd).toFixed(2),
+  });
+});
+
+watch(aiPanel, async (open) => {
+  if (!open) return;
+  try {
+    aiEstimate.value = await getAiEstimate();
+  } catch {
+    aiEstimate.value = null; // the generation itself reports the problem
+  }
+});
+
+function resetAi() {
+  aiRun += 1;
+  aiPanel.value = false;
+  aiDialog.value = false;
+  aiBusy.value = false;
+  aiError.value = null;
+  aiInstructions.value = '';
+  aiFacts.value = '';
+  aiForce.value = false;
+  aiInsufficient.value = false;
+  aiCanForce.value = false;
+  aiDraft.value = null;
+}
+
+async function loadAiDraft() {
+  resetAi();
+  if (!aiOn.value || !props.product) return;
+  try {
+    aiDraft.value = await findOpenProductDraft(props.product.id);
+  } catch {
+    aiDraft.value = null;
+  }
+}
+
+function generationError(code: string | null): string {
+  return apiErrorText(code, null, currentLocale()) ?? code ?? '';
+}
+
+async function pollGeneration(start: AiGeneration, run: number): Promise<AiGeneration | null> {
+  let generation = start;
+  for (let i = 0; i < AI_POLL_MAX && AI_OPEN_STATUSES.has(generation.status); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, AI_POLL_MS));
+    if (run !== aiRun) return null;
+    generation = await getAiGeneration(generation.id);
+  }
+  return generation;
+}
+
+async function onAiGenerate(instructions?: string) {
+  if (!props.product) return;
+  const run = (aiRun += 1);
+  aiBusy.value = true;
+  aiError.value = null;
+  try {
+    const started = await requestProductDraft({
+      entity_id: props.product.id,
+      instructions: instructions ?? aiInstructions.value,
+      human_facts: aiFacts.value,
+      force: aiForce.value,
+    });
+    const generation = await pollGeneration(started, run);
+    if (!generation || run !== aiRun) return;
+    aiInsufficient.value = generation.status === 'insufficient_data';
+    if (generation.status === 'succeeded' && generation.draft) {
+      aiDraft.value = generation.draft;
+      aiCanForce.value = false;
+      aiPanel.value = false;
+      aiDialog.value = true;
+    } else if (aiInsufficient.value) {
+      aiPanel.value = true;
+      aiDialog.value = false;
+      aiError.value = t('ai.insufficient');
+    } else {
+      aiError.value = generationError(generation.error_code);
+    }
+  } catch (err) {
+    aiError.value = extractApiError(err) ?? t('common.network_error');
+  } finally {
+    if (run === aiRun) aiBusy.value = false;
+  }
+}
+
+/** The accepted values are the product's now: the form starts from them. */
+function applyAccepted(fields: Record<string, string | string[] | null>) {
+  const target = form as unknown as Record<string, unknown>;
+  const base = original as unknown as Record<string, unknown>;
+  for (const [field, value] of Object.entries(fields)) {
+    if (value === null || !(field in target)) continue;
+    target[field] = Array.isArray(value) ? [...value] : value;
+    base[field] = Array.isArray(value) ? [...value] : value;
+    if (!lockedFields.value.includes(field)) lockedFields.value.push(field);
+  }
+}
+
+async function onAiAccept(fields: Record<string, string | string[] | null>, force: boolean) {
+  if (!aiDraft.value) return;
+  aiAccepting.value = true;
+  aiError.value = null;
+  try {
+    await acceptAiDraft(aiDraft.value.id, fields, force);
+    applyAccepted(fields);
+    aiDraft.value = null;
+    aiDialog.value = false;
+    aiCanForce.value = false;
+    $q.notify({ type: 'positive', message: t('ai.accepted') });
+    emit('saved');
+  } catch (err) {
+    aiError.value = extractApiError(err) ?? t('common.network_error');
+    aiCanForce.value = apiErrorCode(err) === 'ai.draft.conflict';
+  } finally {
+    aiAccepting.value = false;
+  }
+}
+
+async function onAiReject() {
+  if (!aiDraft.value) return;
+  aiAccepting.value = true;
+  aiError.value = null;
+  try {
+    await rejectAiDraft(aiDraft.value.id);
+    aiDraft.value = null;
+    aiDialog.value = false;
+    $q.notify({ type: 'info', message: t('ai.rejected') });
+  } catch (err) {
+    aiError.value = extractApiError(err) ?? t('common.network_error');
+  } finally {
+    aiAccepting.value = false;
+  }
+}
+
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (open) void loadAiDraft();
+    else resetAi();
+  },
+);
+
+onBeforeUnmount(() => {
+  aiRun += 1;
+});
+
 onBeforeUnmount(cancelSectionScroll);
 </script>
 
@@ -2008,6 +2328,29 @@ onBeforeUnmount(cancelSectionScroll);
   padding-top: 12px;
 }
 
+.product-form__ai {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.product-form__ai-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.product-form__ai-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--n-tile);
+}
+.product-form__ai-dialog {
+  width: 960px;
+  max-width: 96vw;
+}
 .product-form__locks {
   margin-bottom: 16px;
 }

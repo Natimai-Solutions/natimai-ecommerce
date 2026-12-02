@@ -1,0 +1,377 @@
+"""The checker: compares a draft with its fact sheet, without AI.
+
+Run on every generated field and again on the final text a human accepts.
+A **blocking** issue keeps the field from being accepted as is (it must be
+edited, then it is checked again): a price or a currency, contact details or
+a link, a compatibility no fact or link supports, a length over the column.
+A **warning** is shown and does not block: a number or a reference absent
+from the facts, a watched claim (« le meilleur », « silencieux »…) without a
+fact, an unknown fact id, a text too close to the Icecat source, a value of
+one variant only in a shared text, an unexpected language, HTML removed.
+
+The checker proves agreement with the data, not with reality: an Ingram or
+Icecat error goes through. Hence the human review.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from app.core.html_clean import clean_html
+from app.features.ai_writing.facts import (
+    FactSheet,
+    neutralise,
+    norm_number,
+    norm_reference,
+    numbers_with_units,
+    references,
+)
+from app.features.ai_writing.schemas import (
+    FEATURE_MAX_LENGTH,
+    FEATURES_MAX,
+    FEATURES_MIN,
+    PRODUCT_FIELD_LIMITS,
+)
+
+# --- blocking ---------------------------------------------------------------
+
+_PRICE = [
+    re.compile(r"\bXPF\b", re.IGNORECASE),
+    re.compile(r"\bF\s?CFP\b|\bCFP\b", re.IGNORECASE),
+    re.compile(r"[€$£¥]"),
+    re.compile(r"\b(?:EUR|USD)\b"),
+    # « 12 000 F », « 12.000 F », « 990 F » (not « Wi-Fi », not « °F »)
+    re.compile(r"(?<![°\w])\d{1,3}(?:[   .]\d{3})*\s?F\b(?![-\w])"),
+    re.compile(r"\b(?:prix|tarifs?|price[sd]?|pricing|co[uû]te?s?)\b", re.IGNORECASE),
+    re.compile(r"\bà\s+partir\s+de\s+\d", re.IGNORECASE),
+]
+_CONTACT = [
+    re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),
+    re.compile(r"\bhttps?://|\bwww\.", re.IGNORECASE),
+    re.compile(
+        r"\b[\w-]{2,}\.(?:com|fr|pf|net|org|io|shop|eu|info|biz)\b(?!-)",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\+\d{2,3}[\s.]?\d{2}"),
+    re.compile(r"(?<![\w.,])(?:\d{2}[ .]){3,4}\d{2}(?![\w.,])"),
+    re.compile(r"<a\b", re.IGNORECASE),
+]
+_COMPAT = re.compile(
+    r"\b(?:compatibles?\s+avec|fonctionne\s+avec|compatible\s+with|works\s+with)"
+    r"\s+([^.;:\n]{2,80})",
+    re.IGNORECASE,
+)
+_STOP = {
+    "les",
+    "des",
+    "tous",
+    "toutes",
+    "la",
+    "le",
+    "et",
+    "ou",
+    "de",
+    "du",
+    "un",
+    "une",
+    "the",
+    "and",
+    "with",
+    "vos",
+    "votre",
+    "nos",
+    "notre",
+    "sur",
+    "pour",
+    "plupart",
+    "nombreux",
+    "nombreuses",
+    "appareils",
+    "modèles",
+    "systèmes",
+}
+
+# --- warnings ---------------------------------------------------------------
+
+#: Claims that need a fact (lower case; matched on word boundaries).
+WATCHED_CLAIMS: tuple[str, ...] = (
+    "le plus",
+    "la plus",
+    "les plus",
+    "meilleur",
+    "meilleure",
+    "idéal pour",
+    "idéale pour",
+    "parfait pour",
+    "parfaite pour",
+    "silencieux",
+    "silencieuse",
+    "garantie",
+    "garanti",
+    "en stock",
+    "disponible",
+    "livraison",
+    "livré",
+    "promotion",
+    "leader",
+    "révolutionnaire",
+    "incomparable",
+    "inégalé",
+    "ultra-rapide",
+    "n°1",
+    "numéro un",
+    "best",
+)
+KNOWN_BRANDS: tuple[str, ...] = (
+    "hp",
+    "hpe",
+    "dell",
+    "lenovo",
+    "asus",
+    "acer",
+    "apple",
+    "samsung",
+    "microsoft",
+    "logitech",
+    "cisco",
+    "ubiquiti",
+    "tp-link",
+    "netgear",
+    "intel",
+    "amd",
+    "nvidia",
+    "epson",
+    "canon",
+    "brother",
+    "kingston",
+    "seagate",
+    "western digital",
+    "sony",
+    "lg",
+    "philips",
+    "benq",
+    "msi",
+    "synology",
+    "qnap",
+    "apc",
+    "eaton",
+    "zebra",
+    "jabra",
+    "poly",
+    "fortinet",
+    "xerox",
+    "lexmark",
+    "toshiba",
+    "huawei",
+    "xiaomi",
+    "d-link",
+    "aruba",
+    "crucial",
+    "sandisk",
+    "corsair",
+    "razer",
+    "steelseries",
+    "viewsonic",
+)
+_EN_WORDS = re.compile(
+    r"\b(the|and|with|for|your|this|that|is|are|of|to|in|on|from)\b", re.IGNORECASE
+)
+_FR_WORDS = re.compile(
+    r"\b(le|la|les|et|avec|pour|votre|vous|ce|cette|est|sont|de|des|du|un|une|dans)\b",
+    re.IGNORECASE,
+)
+_UNIT_ONLY = re.compile(
+    r"^\d+(?:[.,]\d+)?(?:go|gb|to|tb|mo|mb|ghz|mhz|hz|w|wh|mah|v|mm|cm|kg|g|"
+    r"ms|dpi|ppm|k|p|mp|nits|rpm|gbps|mbps|bit|bits)$",
+    re.IGNORECASE,
+)
+_ALLOWED_TAGS = re.compile(
+    r"<(?!/?(?:p|h2|h3|ul|ol|li|strong|em|br)\b)[a-z][^>]*>", re.IGNORECASE
+)
+
+#: Overlap of 5-word shingles with an Icecat text beyond which the text is
+#: duplicate content.
+SOURCE_OVERLAP_MAX = 0.5
+
+
+@dataclass(frozen=True)
+class Issue:
+    field: str
+    code: str
+    blocking: bool
+    detail: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def _plain(value: str) -> str:
+    return neutralise(value)
+
+
+def _shingles(text: str, n: int = 5) -> set[tuple[str, ...]]:
+    words = re.findall(r"\w+", text.lower())
+    return {tuple(words[i : i + n]) for i in range(max(0, len(words) - n + 1))}
+
+
+def source_overlap(text: str, sources: list[str]) -> float:
+    """Share of the 5-word shingles of ``text`` found in one source text."""
+    mine = _shingles(text)
+    if not mine:
+        return 0.0
+    return max(
+        (len(mine & _shingles(source)) / len(mine) for source in sources), default=0.0
+    )
+
+
+def _in_facts(phrase: str, sheet: FactSheet) -> bool:
+    return phrase.lower() in sheet.index.text
+
+
+def _compat_supported(target: str, sheet: FactSheet) -> bool:
+    words = [
+        w
+        for w in re.findall(r"[\w+-]+", target.lower())
+        if len(w) >= 2 and w not in _STOP
+    ]
+    if not words:
+        return True
+    haystack = sheet.index.text + " " + " ".join(sheet.linked).lower()
+    return all(word in haystack for word in words)
+
+
+def _check_text(field: str, raw: str, sheet: FactSheet, *, lang: str) -> list[Issue]:
+    issues: list[Issue] = []
+    text = _plain(raw)
+
+    for pattern in _PRICE:
+        match = pattern.search(text)
+        if match:
+            issues.append(Issue(field, "price", True, match.group(0)))
+            break
+    for pattern in _CONTACT:
+        match = pattern.search(raw if pattern.pattern.startswith("<a") else text)
+        if match:
+            issues.append(Issue(field, "contact", True, match.group(0)))
+            break
+    for match in _COMPAT.finditer(text):
+        target = match.group(1).strip()
+        if not _compat_supported(target, sheet):
+            issues.append(Issue(field, "unsupported_compatibility", True, target[:80]))
+
+    seen: set[str] = set()
+    for number, _unit, written in numbers_with_units(text):
+        if number not in sheet.index.numbers and written not in seen:
+            seen.add(written)
+            issues.append(Issue(field, "number_not_in_facts", False, written))
+    for ref in references(text):
+        if _UNIT_ONLY.match(ref) or ref in seen:
+            continue
+        norm = norm_reference(ref)
+        if norm in sheet.index.references or norm_number(ref) in sheet.index.numbers:
+            continue
+        if norm.lower() in re.sub(r"[^a-z0-9]", "", sheet.index.text):
+            continue
+        seen.add(ref)
+        issues.append(Issue(field, "reference_not_in_facts", False, ref))
+    lowered = text.lower()
+    for brand in KNOWN_BRANDS:
+        if re.search(
+            rf"(?<![\w-]){re.escape(brand)}(?![\w-])", lowered
+        ) and not re.search(
+            rf"(?<![\w-]){re.escape(brand)}(?![\w-])", sheet.index.text
+        ):
+            issues.append(Issue(field, "brand_not_in_facts", False, brand))
+    for claim in WATCHED_CLAIMS:
+        if re.search(rf"(?<!\w){re.escape(claim)}(?!\w)", lowered) and not _in_facts(
+            claim, sheet
+        ):
+            issues.append(Issue(field, "unsupported_claim", False, claim))
+    for value in sheet.variant_values:
+        if len(value) >= 2 and re.search(
+            rf"(?<!\w){re.escape(value.lower())}(?!\w)", lowered
+        ):
+            issues.append(Issue(field, "variant_specific", False, value))
+    if field in {"description", "long_description"} and sheet.source_texts:
+        overlap = source_overlap(text, sheet.source_texts)
+        if overlap > SOURCE_OVERLAP_MAX:
+            issues.append(Issue(field, "source_overlap", False, f"{overlap:.0%}"))
+    if len(text) >= 80:
+        en, fr = len(_EN_WORDS.findall(text)), len(_FR_WORDS.findall(text))
+        if (lang == "fr" and en > fr) or (lang == "en" and fr > en):
+            issues.append(Issue(field, "language", False, lang))
+    return issues
+
+
+def check_field(
+    field: str, value: Any, sheet: FactSheet, *, lang: str = "fr"
+) -> list[Issue]:
+    """The issues of one proposed (or accepted) field."""
+    issues: list[Issue] = []
+    if field == "features":
+        items = [str(v) for v in (value or [])]
+        if len(items) > FEATURES_MAX:
+            issues.append(Issue(field, "too_many_items", True, str(len(items))))
+        elif len(items) < FEATURES_MIN:
+            issues.append(Issue(field, "too_few_items", False, str(len(items))))
+        for item in items:
+            if len(item) > FEATURE_MAX_LENGTH:
+                issues.append(Issue(field, "too_long", True, str(FEATURE_MAX_LENGTH)))
+            issues.extend(_check_text(field, item, sheet, lang=lang))
+        return _dedupe(issues)
+    text = str(value or "")
+    limit = PRODUCT_FIELD_LIMITS.get(field)
+    if limit is not None and len(text) > limit:
+        issues.append(Issue(field, "too_long", True, str(limit)))
+    if field == "long_description":
+        if _ALLOWED_TAGS.search(text) or (clean_html(text) or "") != text:
+            issues.append(Issue(field, "html_removed", False, None))
+        if re.search(r"<h1\b", text, re.IGNORECASE):
+            issues.append(Issue(field, "html_removed", False, "h1"))
+    issues.extend(_check_text(field, text, sheet, lang=lang))
+    return _dedupe(issues)
+
+
+def _dedupe(issues: list[Issue]) -> list[Issue]:
+    out: list[Issue] = []
+    for issue in issues:
+        if issue not in out:
+            out.append(issue)
+    return out
+
+
+def check_draft(
+    fields: dict[str, Any],
+    facts_used: dict[str, list[str]],
+    sheet: FactSheet,
+    *,
+    lang: str = "fr",
+) -> list[Issue]:
+    """Every issue of a draft: its fields, its citations, its sources."""
+    issues: list[Issue] = []
+    known = set(sheet.by_id())
+    for field, value in fields.items():
+        issues.extend(check_field(field, value, sheet, lang=lang))
+        unknown = [i for i in facts_used.get(field, []) if i not in known]
+        if unknown:
+            issues.append(Issue(field, "unknown_fact", False, ", ".join(unknown[:5])))
+    if sheet.suspicious:
+        issues.append(Issue("_sheet", "source_suspicious", False, None))
+    return issues
+
+
+def blocking(issues: list[Issue], field: str | None = None) -> list[Issue]:
+    return [i for i in issues if i.blocking and (field is None or i.field == field)]
+
+
+__all__ = [
+    "KNOWN_BRANDS",
+    "WATCHED_CLAIMS",
+    "Issue",
+    "blocking",
+    "check_draft",
+    "check_field",
+    "source_overlap",
+]

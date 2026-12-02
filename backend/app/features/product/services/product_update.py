@@ -1,0 +1,246 @@
+"""Saving an admin edit of a product, the one path every manual write takes.
+
+The ``PUT /admin/products/{id}`` route and the acceptance of an AI draft
+(:mod:`app.features.ai_writing.apply`) both go through
+:func:`apply_product_update`: every content field written is locked against
+the supplier sync and Icecat (``merge_locks``), the long description is
+cleaned (``clean_html``, the same allow-list as the brands and the blog), the
+translations are stamped, a variant's derived price and its parent's roll-up
+follow.
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from app.core.content_i18n import (
+    PRODUCT_FIELDS,
+    InvalidTranslations,
+    clean_translations,
+)
+from app.core.errors import AppError
+from app.core.html_clean import clean_html
+from app.features.base.crud import RecordNotFoundError
+from app.features.integrations.models.supplier import Supplier
+from app.features.product.crud.product import crud_product
+from app.features.product.models.product import (
+    PricingMode,
+    Product,
+    ProductUpdate,
+)
+from app.features.product.services.overrides import clean_gallery_urls, merge_locks
+from app.features.product.services.pricing import PricingContext
+from app.features.product.services.variants import (
+    apply_price_extras,
+    list_variants,
+    refresh_parent_from_variants,
+    supplemented_price,
+)
+from app.features.user.models.user import User
+from app.services.suppliers import load_supplier
+
+
+async def read_product(session: AsyncSession, product_id: uuid.UUID) -> Product:
+    """The product, or the API's 404 ``product.not_found``."""
+    try:
+        return await crud_product.read(session=session, id=product_id)
+    except RecordNotFoundError as exc:
+        raise AppError(
+            code="product.not_found",
+            status_code=404,
+            message="Product not found.",
+            details={"product_id": str(product_id)},
+        ) from exc
+
+
+async def resolve_supplier(session: AsyncSession, code: str | None) -> Supplier | None:
+    """Load the supplier a payload points at (404 when the code is unknown)."""
+    if not code:
+        return None
+    supplier = await load_supplier(session, code, include_inactive=True)
+    if supplier is None:
+        raise AppError(
+            code="supplier.not_found",
+            status_code=404,
+            message="Unknown supplier.",
+            details={"supplier_name": code},
+        )
+    return supplier
+
+
+def apply_supplier_defaults(data: dict[str, Any], supplier: Supplier | None) -> None:
+    """Fill origin and pricing mode from the supplier when the payload is silent."""
+    if supplier is None:
+        return
+    if "supplier_place_id" not in data and supplier.origin_place_id is not None:
+        data["supplier_place_id"] = supplier.origin_place_id
+    if "pricing_mode" not in data:
+        data["pricing_mode"] = (
+            PricingMode.DOMESTIC if supplier.is_domestic else PricingMode.IMPORT
+        )
+
+
+def product_translations(
+    data: dict[str, Any], *, previous: dict[str, Any] | None, source: dict[str, Any]
+) -> dict[str, Any]:
+    """Validated, stamped translations of the texts (R9 / T3)."""
+    try:
+        return clean_translations(
+            data.get("translations"),
+            previous=previous,
+            source_values=source,
+            fields=PRODUCT_FIELDS,
+        )
+    except InvalidTranslations as exc:
+        raise AppError(
+            code="product.translations.invalid",
+            status_code=400,
+            message="Invalid translations.",
+            details={"field": "translations"},
+        ) from exc
+
+
+def clean_features(items: list[Any] | None) -> list[str] | None:
+    """The highlights as stored: trimmed, non-empty, deduplicated, at most
+    12 lines of 300 characters (``None`` stays ``None``)."""
+    if items is None:
+        return None
+    out: list[str] = []
+    for raw in items:
+        text = " ".join(str(raw or "").split())[:300]
+        if text and text not in out:
+            out.append(text)
+    return out[:12]
+
+
+async def refresh_parent_of(session: AsyncSession, product: Product) -> None:
+    """A variant changed (price, activity): the parent's « à partir de » follows."""
+    parent_id = getattr(product, "parent_product_id", None)
+    if parent_id is None:
+        return
+    parent = await session.get(Product, parent_id)
+    if parent is None:
+        return
+    await refresh_parent_from_variants(session, parent)
+    await session.commit()
+    # The commit expired the variant: reload it for the response.
+    await session.refresh(product)
+
+
+async def pass_service_to_variants(session: AsyncSession, parent: Product) -> None:
+    """A parent switched to (or from) a service: its variants, the rows
+    actually sold, follow — they are copied the flag only when created, and a
+    variant left physical would be weighed, reserved, put on a departure and
+    on the supplier purchase order."""
+    flag = bool(parent.is_service)
+    variants = [
+        v
+        for v in await list_variants(session, parent.id, include_inactive=True)
+        if bool(v.is_service) != flag
+    ]
+    if not variants:
+        return
+    for variant in variants:
+        variant.is_service = flag
+        session.add(variant)
+    # The flush normalises each variant (fixed price, always orderable, no
+    # weight): price them on what they now are.
+    await session.flush()
+    context = await PricingContext.load(session)
+    await crud_product.refresh_cached_prices(
+        session, variants, context=context, reason="variant_service"
+    )
+    await refresh_parent_from_variants(session, parent)
+    await session.commit()
+    await session.refresh(parent)
+
+
+async def apply_product_update(
+    session: AsyncSession,
+    product: Product,
+    payload: ProductUpdate,
+    actor: User | None,
+) -> Product:
+    """Write an admin edit of ``product`` and lock the edited fields.
+
+    Every content field present in the payload is added to
+    ``overridden_fields`` (the supplier sync and Icecat leave it alone from
+    then on). Commits; returns the refreshed product.
+    """
+    changed = payload.model_dump(exclude_unset=True)
+    if "gallery_urls" in changed:
+        try:
+            changed["gallery_urls"] = clean_gallery_urls(changed["gallery_urls"])
+        except ValueError as exc:
+            raise AppError(
+                code="product.gallery.invalid",
+                status_code=400,
+                message="Invalid gallery.",
+                details={"field": "gallery_urls"},
+            ) from exc
+    if "long_description" in changed:
+        # Stored as typed until 12/2026 (DOMPurify only at display time).
+        changed["long_description"] = clean_html(changed["long_description"])
+    if "features" in changed:
+        changed["features"] = clean_features(changed["features"])
+    for field in ("seo_title", "seo_description"):
+        if field in changed and isinstance(changed[field], str):
+            changed[field] = changed[field].strip() or None
+    if "translations" in changed:
+        source = {f: changed.get(f, getattr(product, f, None)) for f in PRODUCT_FIELDS}
+        changed["translations"] = product_translations(
+            changed, previous=product.translations, source=source
+        )
+    if "supplier_name" in changed and changed["supplier_name"] != product.supplier_name:
+        supplier = await resolve_supplier(session, changed["supplier_name"])
+        # Re-linking a manual product to another supplier moves its origin
+        # and customs regime along, unless the same payload sets them.
+        if not product.is_supplier_managed:
+            apply_supplier_defaults(changed, supplier)
+    merged = merge_locks(product.overridden_fields, changed)
+
+    if product.parent_product_id is not None and (
+        "price_extra" in changed or "base_price" in changed
+    ):
+        # A variant with a supplement (R9 / T6) has a derived price.
+        extra = changed.get("price_extra", product.price_extra)
+        if extra is not None:
+            parent = await session.get(Product, product.parent_product_id)
+            if parent is not None:
+                changed["base_price"] = supplemented_price(parent, extra)
+
+    update_data: dict[str, Any] = {**changed, "overridden_fields": merged}
+    updated = await crud_product.update(
+        session=session,
+        id=product.id,
+        data=update_data,
+        user=actor,
+        record=product,
+    )
+    if updated.has_variants and "base_price" in changed:
+        # The parent's price moved: the supplements follow (R9 / T6).
+        await apply_price_extras(session, updated)
+        # Its « à partir de » is the roll-up of the variants at their new
+        # prices: the roll-up run by the update saw the old ones.
+        await refresh_parent_from_variants(session, updated)
+        await session.commit()
+        await session.refresh(updated)
+    if "is_service" in changed and updated.has_variants:
+        await pass_service_to_variants(session, updated)
+    await refresh_parent_of(session, updated)
+    return updated
+
+
+__all__ = [
+    "apply_product_update",
+    "apply_supplier_defaults",
+    "clean_features",
+    "pass_service_to_variants",
+    "product_translations",
+    "read_product",
+    "refresh_parent_of",
+    "resolve_supplier",
+]

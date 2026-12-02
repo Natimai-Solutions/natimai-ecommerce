@@ -265,6 +265,34 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "quote.phone": ("Phone", "Téléphone"),
     "quote.address": ("Delivery address", "Adresse de livraison"),
     "quote.notes": ("Notes", "Notes"),
+    # --- AI writing -------------------------------------------------------
+    "ai.budget_threshold": (
+        "AI writing: {spent} USD spent this month, {pct} % of the {budget} USD "
+        "budget (Admin → Settings → AI).",
+        "Rédaction IA : {spent} USD dépensés ce mois-ci, {pct} % du plafond de "
+        "{budget} USD (Admin → Réglages → IA).",
+    ),
+    "ai.budget_reached": (
+        "AI writing: the monthly budget of {budget} USD is reached ({spent} USD "
+        "spent); new drafts are refused until next month or a higher budget.",
+        "Rédaction IA : plafond mensuel de {budget} USD atteint ({spent} USD "
+        "dépensés) ; les nouveaux brouillons sont refusés jusqu'au mois "
+        "prochain ou jusqu'à un plafond plus élevé.",
+    ),
+    "ai.auth_failed": (
+        "AI writing: Anthropic refused the API key (authentication or "
+        "permission). Check ANTHROPIC_API_KEY in the server's environment.",
+        "Rédaction IA : Anthropic refuse la clé d'API (authentification ou "
+        "permission). Vérifiez ANTHROPIC_API_KEY dans l'environnement du "
+        "serveur.",
+    ),
+    "ai.price_unknown": (
+        "AI writing: the model {model} has no price in the cost table; it was "
+        "counted at the highest price. Update app/features/ai_writing/costs.py.",
+        "Rédaction IA : le modèle {model} n'a pas de tarif dans la table des "
+        "coûts ; il a été compté au tarif le plus cher. Mettez à jour "
+        "app/features/ai_writing/costs.py.",
+    ),
     "notify.subject": (
         "[Payments] {label} — order {order}",
         "[Paiements] {label} — commande {order}",

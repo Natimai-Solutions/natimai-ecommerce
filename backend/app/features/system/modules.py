@@ -45,6 +45,10 @@ def _icecat_env_allows() -> bool:
     return bool(settings.ICECAT_ENABLED)
 
 
+def _anthropic_key_present() -> bool:
+    return bool((settings.ANTHROPIC_API_KEY or "").strip())
+
+
 @dataclass(frozen=True)
 class ModuleSpec:
     """One switchable module."""
@@ -223,6 +227,22 @@ MODULES: tuple[ModuleSpec, ...] = (
         ),
         group="Vitrine",
         full_default=False,
+    ),
+    ModuleSpec(
+        key="ai_writing",
+        label="Rédaction IA",
+        description=(
+            "Brouillons de fiches produit proposés par Claude à partir des "
+            "seules données de la base (fournisseur, Icecat, "
+            "caractéristiques), relus et acceptés champ par champ : rien "
+            "n'est publié sans un clic. Nécessite la clé ANTHROPIC_API_KEY ; "
+            "chaque appel est payant (plafond mensuel dans Réglages → IA)."
+        ),
+        group="Catalogue",
+        simple_default=False,
+        full_default=False,
+        env_gate=_anthropic_key_present,
+        env_gate_name="ANTHROPIC_API_KEY",
     ),
 )
 

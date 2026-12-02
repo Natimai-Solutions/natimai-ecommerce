@@ -41,7 +41,16 @@ SOURCE_KEY = "_source"
 REFRESH_KEY = "_refresh"
 
 #: Translatable fields per entity (the column names of the default language).
-PRODUCT_FIELDS: tuple[str, ...] = ("name", "description", "long_description")
+#: Appending a field changes every product's source digest: the migration
+#: that adds one re-stamps the translations that were up to date (see
+#: ``c1a9e7f3b5d2_ai_writing``).
+PRODUCT_FIELDS: tuple[str, ...] = (
+    "name",
+    "description",
+    "long_description",
+    "seo_title",
+    "seo_description",
+)
 CATEGORY_FIELDS: tuple[str, ...] = ("display_name", "description")
 #: A brand sheet's translated text (lot BR).
 BRAND_FIELDS: tuple[str, ...] = (

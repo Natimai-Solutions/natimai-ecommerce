@@ -2709,7 +2709,8 @@ export interface paths {
          * Admin Update Product
          * @description Update a product and lock the edited fields against the supplier sync.
          *
-         *     Every content field present in the payload is added to ``overridden_fields``.
+         *     Every content field present in the payload is added to ``overridden_fields``
+         *     (:func:`apply_product_update`, shared with the AI drafts).
          */
         put: operations["admin-product-admin_update_product"];
         post?: never;
@@ -3686,6 +3687,137 @@ export interface paths {
         get: operations["admin-audit-list_audit_entries"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ai Estimate */
+        get: operations["admin-ai-ai_estimate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/generations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Generation
+         * @description Ask for a draft: budget reserved, written in the background.
+         */
+        post: operations["admin-ai-create_generation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/generations/{generation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Generation */
+        get: operations["admin-ai-read_generation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Drafts
+         * @description The review queue (newest first).
+         */
+        get: operations["admin-ai-list_drafts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/drafts/{draft_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Draft
+         * @description A draft with the current texts and the facts it cites.
+         */
+        get: operations["admin-ai-read_draft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/drafts/{draft_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept
+         * @description Write the fields kept (final text, edited or not) to the product.
+         */
+        post: operations["admin-ai-accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/drafts/{draft_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject */
+        post: operations["admin-ai-reject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11579,6 +11711,24 @@ export interface components {
             message: string;
         };
         /**
+         * AiEstimate
+         * @description What one more draft would cost, and where the month stands (USD).
+         */
+        AiEstimate: {
+            /** Model */
+            model: string;
+            /** Effort */
+            effort: string;
+            /** Estimated Usd */
+            estimated_usd: string;
+            /** Spent Usd */
+            spent_usd: string;
+            /** Reserved Usd */
+            reserved_usd: string;
+            /** Budget Usd */
+            budget_usd: string;
+        };
+        /**
          * AllowlistEntry
          * @description One listed SKU and the product it currently matches, if any.
          */
@@ -14913,6 +15063,106 @@ export interface components {
             av_scan: string;
         };
         /**
+         * DraftAccept
+         * @description The final text of each field kept (edited or not); ``null`` or absent
+         *     = ignored.
+         */
+        DraftAccept: {
+            /** Fields */
+            fields: {
+                [key: string]: string | string[] | null;
+            };
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+        };
+        /** DraftPage */
+        DraftPage: {
+            /** Items */
+            items: components["schemas"]["DraftPublic"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+        };
+        /** DraftPublic */
+        DraftPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Generation Id */
+            generation_id: string | null;
+            /** Entity Type */
+            entity_type: string;
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /** Lang */
+            lang: string;
+            /** Kind */
+            kind: string;
+            /** Status */
+            status: string;
+            /** Fields */
+            fields: {
+                [key: string]: unknown;
+            };
+            /** Facts Used */
+            facts_used: {
+                [key: string]: unknown;
+            };
+            /** Missing Facts */
+            missing_facts: string[];
+            /** Warnings */
+            warnings: components["schemas"]["DraftWarning"][];
+            /** Base Values */
+            base_values: {
+                [key: string]: unknown;
+            };
+            /** Field States */
+            field_states: {
+                [key: string]: string;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Reviewed At */
+            reviewed_at?: string | null;
+            /** Current Values */
+            current_values?: {
+                [key: string]: unknown;
+            } | null;
+            /** Facts */
+            facts?: components["schemas"]["FactLine"][] | null;
+            /** Facts Changed */
+            facts_changed?: boolean | null;
+            /** Model Served */
+            model_served?: string | null;
+            /** Cost Usd */
+            cost_usd?: string | null;
+        };
+        /** DraftWarning */
+        DraftWarning: {
+            /** Field */
+            field: string;
+            /** Code */
+            code: string;
+            /** Blocking */
+            blocking: boolean;
+            /** Detail */
+            detail?: string | null;
+        };
+        /**
          * EnrichmentRequest
          * @description Request model for product enrichment
          */
@@ -14949,6 +15199,15 @@ export interface components {
              * @description Operation timestamp
              */
             timestamp: string;
+        };
+        /** FactLine */
+        FactLine: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
         };
         /**
          * FailedEvent
@@ -15158,6 +15417,87 @@ export interface components {
              * Format: email
              */
             email: string;
+        };
+        /**
+         * GenerationCreate
+         * @description Ask for a draft (lot 1: a product sheet in the shop's language).
+         */
+        GenerationCreate: {
+            /**
+             * Task
+             * @default product_sheet
+             * @constant
+             */
+            task: "product_sheet";
+            /**
+             * Entity Type
+             * @default product
+             * @constant
+             */
+            entity_type: "product";
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /** Lang */
+            lang?: string | null;
+            /** Instructions */
+            instructions?: string | null;
+            /** Human Facts */
+            human_facts?: string | null;
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+        };
+        /** GenerationPublic */
+        GenerationPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Task */
+            task: string;
+            /** Entity Type */
+            entity_type: string;
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /** Lang */
+            lang: string;
+            /** Mode */
+            mode: string;
+            /** Status */
+            status: string;
+            /** Error Code */
+            error_code: string | null;
+            /** Stop Reason */
+            stop_reason: string | null;
+            /** Model Requested */
+            model_requested: string;
+            /** Model Served */
+            model_served: string | null;
+            /** Effort */
+            effort: string | null;
+            /** Forced */
+            forced: boolean;
+            /** Estimated Usd */
+            estimated_usd: string;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            draft?: components["schemas"]["DraftPublic"] | null;
         };
         /**
          * GiftCardIssue
@@ -20632,8 +20972,18 @@ export interface components {
              */
             long_description?: string | null;
             /**
+             * Seo Title
+             * @description Title of the product page for search engines (blank: the name)
+             */
+            seo_title?: string | null;
+            /**
+             * Seo Description
+             * @description Meta description of the product page (blank: the short description, else the long one cut to a sentence)
+             */
+            seo_description?: string | null;
+            /**
              * Translations
-             * @description Translated name / description / long_description per language (R9 / T3): {"en": {"name": "…", "_source": "<digest>"}}
+             * @description Translated name / description / long_description / SEO texts per language (R9 / T3): {"en": {"name": "…", "_source": "<digest>"}}
              */
             translations?: {
                 [key: string]: {
@@ -21205,8 +21555,18 @@ export interface components {
              */
             long_description?: string | null;
             /**
+             * Seo Title
+             * @description Title of the product page for search engines (blank: the name)
+             */
+            seo_title?: string | null;
+            /**
+             * Seo Description
+             * @description Meta description of the product page (blank: the short description, else the long one cut to a sentence)
+             */
+            seo_description?: string | null;
+            /**
              * Translations
-             * @description Translated name / description / long_description per language (R9 / T3): {"en": {"name": "…", "_source": "<digest>"}}
+             * @description Translated name / description / long_description / SEO texts per language (R9 / T3): {"en": {"name": "…", "_source": "<digest>"}}
              */
             translations?: {
                 [key: string]: {
@@ -21767,8 +22127,18 @@ export interface components {
              */
             long_description?: string | null;
             /**
+             * Seo Title
+             * @description Title of the product page for search engines (blank: the name)
+             */
+            seo_title?: string | null;
+            /**
+             * Seo Description
+             * @description Meta description of the product page (blank: the short description, else the long one cut to a sentence)
+             */
+            seo_description?: string | null;
+            /**
              * Translations
-             * @description Translated name / description / long_description per language (R9 / T3): {"en": {"name": "…", "_source": "<digest>"}}
+             * @description Translated name / description / long_description / SEO texts per language (R9 / T3): {"en": {"name": "…", "_source": "<digest>"}}
              */
             translations?: {
                 [key: string]: {
@@ -33391,6 +33761,222 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminAuditPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-ai_estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiEstimate"];
+                };
+            };
+        };
+    };
+    "admin-ai-create_generation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-read_generation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                generation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-list_drafts": {
+        parameters: {
+            query?: {
+                entity_type?: string | null;
+                entity_id?: string | null;
+                status?: string | null;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-read_draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftAccept"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftPublic"];
                 };
             };
             /** @description Validation Error */

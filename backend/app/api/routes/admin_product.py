@@ -26,14 +26,9 @@ from sqlmodel import col, select
 
 from app.api.deps import CurrentSuperUser, SessionDep, module_required
 from app.core.config import settings
-from app.core.content_i18n import (
-    PRODUCT_FIELDS,
-    InvalidTranslations,
-    clean_translations,
-)
 from app.core.errors import AppError
+from app.core.html_clean import clean_html
 from app.features.base.crud import RecordNotFoundError
-from app.features.integrations.models.supplier import Supplier
 from app.features.integrations.services.supplier_attachment import (
     attach_now,
     detach,
@@ -68,53 +63,37 @@ from app.features.product.services.manual_specs import (
     apply_manual_specs,
     spec_form_rows,
 )
-from app.features.product.services.overrides import (
-    clean_gallery_urls,
-    merge_locks,
-    release_lock,
-)
+from app.features.product.services.overrides import clean_gallery_urls, release_lock
 from app.features.product.services.pricing import CurrencyRateMissing, PricingContext
+from app.features.product.services.product_update import (
+    apply_product_update,
+    apply_supplier_defaults,
+    clean_features,
+    pass_service_to_variants,
+    product_translations,
+    read_product,
+    refresh_parent_of,
+    resolve_supplier,
+)
 from app.features.product.services.related import replace_product_links
 from app.features.product.services.variants import (
-    apply_price_extras,
     list_variants,
     option_axes,
     refresh_parent_from_variants,
     supplemented_price,
     variant_display_name,
 )
-from app.services.suppliers import load_supplier
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin/products", tags=["admin-product"])
 
 
-async def _resolve_supplier(session: SessionDep, code: str | None) -> Supplier | None:
-    """Load the supplier a payload points at (404 when the code is unknown)."""
-    if not code:
-        return None
-    supplier = await load_supplier(session, code, include_inactive=True)
-    if supplier is None:
-        raise AppError(
-            code="supplier.not_found",
-            status_code=404,
-            message="Unknown supplier.",
-            details={"supplier_name": code},
-        )
-    return supplier
-
-
-def _apply_supplier_defaults(data: dict[str, Any], supplier: Supplier | None) -> None:
-    """Fill origin and pricing mode from the supplier when the payload is silent."""
-    if supplier is None:
-        return
-    if "supplier_place_id" not in data and supplier.origin_place_id is not None:
-        data["supplier_place_id"] = supplier.origin_place_id
-    if "pricing_mode" not in data:
-        data["pricing_mode"] = (
-            PricingMode.DOMESTIC if supplier.is_domestic else PricingMode.IMPORT
-        )
+_resolve_supplier = resolve_supplier
+_apply_supplier_defaults = apply_supplier_defaults
+_product_translations = product_translations
+_refresh_parent_of = refresh_parent_of
+_pass_service_to_variants = pass_service_to_variants
 
 
 class ProductPublishRequest(BaseModel):
@@ -167,26 +146,6 @@ async def admin_publish_products(
     return ProductPublishResponse(
         updated=len(rows), missing=[pid for pid in wanted if pid not in found]
     )
-
-
-def _product_translations(
-    data: dict[str, Any], *, previous: dict[str, Any] | None, source: dict[str, Any]
-) -> dict[str, Any]:
-    """Validated, stamped translations of the texts (R9 / T3)."""
-    try:
-        return clean_translations(
-            data.get("translations"),
-            previous=previous,
-            source_values=source,
-            fields=PRODUCT_FIELDS,
-        )
-    except InvalidTranslations as exc:
-        raise AppError(
-            code="product.translations.invalid",
-            status_code=400,
-            message="Invalid translations.",
-            details={"field": "translations"},
-        ) from exc
 
 
 @router.get("/manufacturers", response_model=list[str])
@@ -350,6 +309,10 @@ async def admin_create_product(
     data = payload.model_dump(exclude_unset=True)
     if "gallery_urls" in data:
         data["gallery_urls"] = clean_gallery_urls(data["gallery_urls"])
+    if data.get("long_description"):
+        data["long_description"] = clean_html(data["long_description"])
+    if "features" in data:
+        data["features"] = clean_features(data["features"])
     supplier = await _resolve_supplier(session, data.get("supplier_name"))
     _apply_supplier_defaults(data, supplier)
     if "translations" in data:
@@ -755,100 +718,12 @@ async def admin_update_product(
 ) -> ProductPublic:
     """Update a product and lock the edited fields against the supplier sync.
 
-    Every content field present in the payload is added to ``overridden_fields``.
+    Every content field present in the payload is added to ``overridden_fields``
+    (:func:`apply_product_update`, shared with the AI drafts).
     """
-    try:
-        product = await crud_product.read(session=session, id=product_id)
-    except RecordNotFoundError as exc:
-        raise AppError(
-            code="product.not_found",
-            status_code=404,
-            message="Product not found.",
-            details={"product_id": str(product_id)},
-        ) from exc
-
-    changed = payload.model_dump(exclude_unset=True)
-    if "gallery_urls" in changed:
-        try:
-            changed["gallery_urls"] = clean_gallery_urls(changed["gallery_urls"])
-        except ValueError as exc:
-            raise AppError(
-                code="product.gallery.invalid",
-                status_code=400,
-                message="Invalid gallery.",
-                details={"field": "gallery_urls"},
-            ) from exc
-    if "translations" in changed:
-        source = {f: changed.get(f, getattr(product, f, None)) for f in PRODUCT_FIELDS}
-        changed["translations"] = _product_translations(
-            changed, previous=product.translations, source=source
-        )
-    if "supplier_name" in changed and changed["supplier_name"] != product.supplier_name:
-        supplier = await _resolve_supplier(session, changed["supplier_name"])
-        # Re-linking a manual product to another supplier moves its origin
-        # and customs regime along, unless the same payload sets them.
-        if not product.is_supplier_managed:
-            _apply_supplier_defaults(changed, supplier)
-    merged = merge_locks(product.overridden_fields, changed)
-
-    if product.parent_product_id is not None and (
-        "price_extra" in changed or "base_price" in changed
-    ):
-        # A variant with a supplement (R9 / T6) has a derived price.
-        extra = changed.get("price_extra", product.price_extra)
-        if extra is not None:
-            parent = await session.get(Product, product.parent_product_id)
-            if parent is not None:
-                changed["base_price"] = supplemented_price(parent, extra)
-
-    update_data: dict[str, Any] = {**changed, "overridden_fields": merged}
-    updated = await crud_product.update(
-        session=session,
-        id=product_id,
-        data=update_data,
-        user=current_user,
-        record=product,
-    )
-    if updated.has_variants and "base_price" in changed:
-        # The parent's price moved: the supplements follow (R9 / T6).
-        await apply_price_extras(session, updated)
-        # Its « à partir de » is the roll-up of the variants at their new
-        # prices: the roll-up run by the update saw the old ones.
-        await refresh_parent_from_variants(session, updated)
-        await session.commit()
-        await session.refresh(updated)
-    if "is_service" in changed and updated.has_variants:
-        await _pass_service_to_variants(session, updated)
-    await _refresh_parent_of(session, updated)
+    product = await read_product(session, product_id)
+    updated = await apply_product_update(session, product, payload, current_user)
     return ProductPublic.model_validate(updated)
-
-
-async def _pass_service_to_variants(session: SessionDep, parent: Product) -> None:
-    """A parent switched to (or from) a service: its variants, the rows
-    actually sold, follow — they are copied the flag only when created, and a
-    variant left physical would be weighed, reserved, put on a departure and
-    on the supplier purchase order."""
-    flag = bool(parent.is_service)
-    variants = [
-        v
-        for v in await list_variants(session, parent.id, include_inactive=True)
-        if bool(v.is_service) != flag
-    ]
-    if not variants:
-        return
-    for variant in variants:
-        variant.is_service = flag
-        session.add(variant)
-    # The flush normalises each variant (fixed price, always orderable, no
-    # weight): price them on what they now are.
-    await session.flush()
-    context = await PricingContext.load(session)
-    await crud_product.refresh_cached_prices(
-        session, variants, context=context, reason="variant_service"
-    )
-    await refresh_parent_from_variants(session, parent)
-    await session.commit()
-    await session.refresh(parent)
 
 
 class SupplierAttachRequest(BaseModel):
@@ -928,20 +803,6 @@ async def admin_detach_supplier(
     await _refresh_parent_of(session, refreshed)
     logger.info("Admin %s detached product %s from its supplier", actor_id, product_id)
     return ProductPublic.model_validate(refreshed)
-
-
-async def _refresh_parent_of(session: SessionDep, product: Product) -> None:
-    """A variant changed (price, activity): the parent's « à partir de » follows."""
-    parent_id = getattr(product, "parent_product_id", None)
-    if parent_id is None:
-        return
-    parent = await session.get(Product, parent_id)
-    if parent is None:
-        return
-    await refresh_parent_from_variants(session, parent)
-    await session.commit()
-    # The commit expired the variant: reload it for the response.
-    await session.refresh(product)
 
 
 @router.delete("/{product_id}/overrides/{field}", response_model=ProductPublic)
