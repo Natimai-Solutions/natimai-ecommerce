@@ -67,6 +67,18 @@ takes a tag as its `ref`.
 
 ### Changed
 
+- Catalogue: the manufacturer filter (`?mfr=`) follows the brand sheet like
+  the « See the brand page » link: the sheet's name, an alias or a spelling
+  with the same key (« HP Inc. », « Hewlett-Packard ») lists the brand's
+  products plus the products not linked to a sheet yet whose supplier
+  spelling has one of its keys; the manufacturer facet counts those under the
+  sheet, so a facet row and its results always agree (the key is computed in
+  SQL, `brand_key_sql`, word for word as `brand_key`). A name with no shown
+  sheet (unknown, awaiting validation or hidden) keeps the previous text
+  match. Texts that merely contain an alias (« HP Inc. Printing ») are no
+  longer pulled in. The name is resolved once per search in a fixed number of
+  queries, and the brand-page link reuses it.
+
 - Admin, wide lists (continued): Users, Logistics routes (zones, places,
   routes), Grouped departures, Invoices and Credit notes get the « … » menu
   (with a spinner) and the per-user column chooser. On Users and Logistics the
