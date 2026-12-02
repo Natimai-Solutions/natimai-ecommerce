@@ -63,6 +63,7 @@ takes a tag as its `ref`.
   session): a guest session opened for a visitor's address no longer lists,
   downloads or orders that visitor's quote, and the list of « my quotes »
   never matches another account's request by e-mail.
+- `terser` (build tooling, through Vite) updated to 5.51.4 for GHSA-6jpm-p5cq-9q44.
 - `pnpm audit` ignores GHSA-fc5q-39xc-vjpf (`picomatch` ≤ 4.0.7, ReDoS) until
   a patched version exists: build tooling only, no fix published. To remove
   then (see the work plan, §9).
