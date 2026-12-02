@@ -50,7 +50,6 @@ from app.features.ai_writing.models import (
 from app.features.ai_writing.registry import (
     adapters,
     find_adapter,
-    translatable_types,
 )
 from app.features.ai_writing.run import (
     interactive_model,
@@ -58,6 +57,7 @@ from app.features.ai_writing.run import (
     load_sheet,
     request_ask,
     resolve,
+    wanted_fields,
 )
 from app.features.ai_writing.schemas import (
     AiPreview,
@@ -235,6 +235,8 @@ async def preview(
             session, ask, current_user, model
         )
     else:
+        adapter.check_fill(entity)
+        wanted_fields(adapter, entity, ask.fields)
         try:
             sheet = await adapter.sheet(session, entity, human_facts=ask.human_facts)
         except LookupError as exc:
@@ -821,7 +823,7 @@ async def list_translations(
         total=len(shown),
         page=page,
         size=size,
-        counts={kind: counts[kind] for kind in translatable_types()},
+        counts={kind: counts[kind] for kind in translate.TODO_TYPES},
     )
 
 

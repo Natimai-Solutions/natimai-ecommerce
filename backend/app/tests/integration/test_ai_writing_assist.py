@@ -59,7 +59,7 @@ async def _journal(session: AsyncSession) -> int:
 async def test_content_types_per_user(db_session: AsyncSession) -> None:
     users = await _seed(db_session)
     admin = await admin_ai.content_types(users["admin"])
-    assert [t.entity_type for t in admin] == [
+    assert [t.entity_type for t in admin][:4] == [
         "product",
         "brand",
         "brand_highlight",
@@ -168,7 +168,7 @@ async def test_a_field_button_keeps_only_its_field(
 @pytest.mark.parametrize(
     ("values", "code"),
     [
-        ({"entity_type": "category"}, "ai.unknown_content_type"),
+        ({"entity_type": "spaceship"}, "ai.unknown_content_type"),
         ({"mode": "advise", "advice_kind": "summary"}, "ai.mode_not_allowed"),
         ({"fields": ["cost_amount"]}, "ai.field_not_allowed"),
     ],

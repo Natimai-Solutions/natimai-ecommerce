@@ -213,7 +213,17 @@
     >
       <q-card class="app-dialog">
         <q-card-section class="app-dialog__head">
-          <h2 class="app-dialog__title">{{ editing?.name }}</h2>
+          <div class="row items-center no-wrap q-gutter-sm">
+            <h2 class="app-dialog__title col">{{ editing?.name }}</h2>
+            <AiTextAssist
+              entity-type="category"
+              :entity-id="editing?.id"
+              :field-label="categoryFieldLabel"
+              translate
+              testid="category-ai"
+              @accepted="onCategoryAccepted"
+            />
+          </div>
           <p class="app-dialog__text">{{ $t('categories.sync_safe') }}</p>
         </q-card-section>
         <q-form @submit.prevent="submitEdit">
@@ -227,16 +237,30 @@
               :reviewed="content.reviewed.value"
               @review="content.markReviewed"
             />
-            <q-input
+            <AiField
               v-model="texts.display_name"
+              :ai="{
+                entityType: 'category',
+                entityId: editing?.id,
+                field: 'display_name',
+                lang: content.lang.value,
+              }"
+              :field-label="categoryFieldLabel"
               :label="$t('categories.shop_title')"
               :hint="$t('categories.title_hint', { name: editing?.name ?? '' })"
               outlined
               dense
               clearable
             />
-            <q-input
+            <AiField
               v-model="texts.description"
+              :ai="{
+                entityType: 'category',
+                entityId: editing?.id,
+                field: 'description',
+                lang: content.lang.value,
+              }"
+              :field-label="categoryFieldLabel"
               :label="$t('categories.description')"
               type="textarea"
               autogrow
@@ -477,6 +501,8 @@ import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
+import AiField from '@/components/ai/AiField.vue';
+import AiTextAssist from '@/components/ai/AiTextAssist.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import { getMedia, updateMedia, type MediaAsset } from '@/api/media';
 import { mediaIdFromUrl } from '@/utils/media';
@@ -743,6 +769,24 @@ const content = useContentTranslations({
   status: () => editing.value?.translation_status,
 });
 const texts = content.texts;
+
+/** The AI help (lot 6): the server saved the texts; the form shows them. */
+function categoryFieldLabel(field: string): string {
+  return field === 'display_name' ? t('categories.shop_title') : t('categories.description');
+}
+
+function onCategoryAccepted(payload: {
+  mode: 'write' | 'translate';
+  lang: string;
+  fields: Record<string, string>;
+}) {
+  for (const [field, value] of Object.entries(payload.fields)) {
+    if (field !== 'display_name' && field !== 'description') continue;
+    if (payload.mode === 'write') editForm[field] = value;
+    else (editForm.translations[payload.lang] ??= {})[field] = value;
+  }
+  void load();
+}
 // Unsaved edits are not lost on Escape, backdrop or navigation (R9 / T5).
 const snapshot = useFormSnapshot(() => editForm);
 const guard = useDialogGuard({

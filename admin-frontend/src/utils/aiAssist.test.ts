@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   adviseBody,
   aiButtonState,
+  fieldAiTarget,
   fillBody,
+  keptTexts,
+  replaceOnce,
   insufficientKey,
   pollGeneration,
   proposedIn,
@@ -148,5 +151,54 @@ describe('the texts', () => {
     ];
     expect(warningsFor(warnings, 1)).toHaveLength(1);
     expect(warningsFor(warnings, 'title')[0]!.code).toBe('placeholder');
+  });
+});
+
+describe("a field's own AI button (RichTextEditor `ai`, AiField)", () => {
+  const target = { entityType: 'content_page', entityId: 'p1', field: 'body_html' };
+
+  it("shows on the text in the shop's language only", () => {
+    expect(fieldAiTarget(target, 'fr')).toEqual(target);
+    expect(fieldAiTarget({ ...target, lang: 'fr' }, 'fr')).toEqual({ ...target, lang: 'fr' });
+    expect(fieldAiTarget({ ...target, lang: 'en' }, 'fr')).toBeNull();
+  });
+
+  it('shows nothing without a target (a legal page, no prop)', () => {
+    expect(fieldAiTarget(null, 'fr')).toBeNull();
+    expect(fieldAiTarget(undefined, 'fr')).toBeNull();
+    expect(fieldAiTarget({ ...target, field: '' }, 'fr')).toBeNull();
+  });
+
+  it('keeps an unsaved entity (the button is then disabled, not hidden)', () => {
+    expect(fieldAiTarget({ ...target, entityId: null }, 'fr')?.field).toBe('body_html');
+    expect(
+      aiButtonState(
+        { entity_type: 'content_page', modes: ['fill', 'advise'], can_request: true },
+        { moduleOn: true, entityId: null },
+      ),
+    ).toBe('disabled');
+  });
+
+  it('asks for that field only', () => {
+    expect(fillBody('pack_item', 'i1', { fields: ['note'] })).toMatchObject({
+      entity_type: 'pack_item',
+      fields: ['note'],
+    });
+  });
+});
+
+describe('accepted texts and proofreading suggestions', () => {
+  it('keeps the accepted texts only', () => {
+    expect(keptTexts({ title: 'Livraison', body_html: null, features: ['a', 'b'] })).toEqual({
+      title: 'Livraison',
+      features: 'a\nb',
+    });
+  });
+
+  it('replaces the first occurrence, or says the passage went', () => {
+    expect(replaceOnce('<p>Nous livront.</p>', 'livront', 'livrons')).toBe('<p>Nous livrons.</p>');
+    expect(replaceOnce('a a', 'a', 'b')).toBe('b a');
+    expect(replaceOnce('texte', 'absent', 'x')).toBeNull();
+    expect(replaceOnce('texte', '', 'x')).toBeNull();
   });
 });

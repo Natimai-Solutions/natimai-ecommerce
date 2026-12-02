@@ -190,3 +190,49 @@ export function proposedIn(
 ): string[] {
   return order.filter((field) => !!fields?.[field]?.trim());
 }
+
+/** The AI help of one field (a rich text or a plain input): the entity it
+ * belongs to, the field, the language the field is in. */
+export interface AiFieldTarget {
+  entityType: string;
+  entityId: string | null | undefined;
+  field: string;
+  /** The field's language; absent: the shop's own. */
+  lang?: string | null;
+}
+
+/**
+ * Whether a field shows its own AI button: only on the text in the shop's
+ * language (`sourceLang`): the AI writes the source text, a translation is
+ * asked for from the form's own button.
+ */
+export function fieldAiTarget(
+  target: AiFieldTarget | null | undefined,
+  sourceLang: string,
+): AiFieldTarget | null {
+  if (!target || !target.entityType || !target.field) return null;
+  if (target.lang && target.lang !== sourceLang) return null;
+  return target;
+}
+
+/** The texts an accept kept (ignored fields, `null`, dropped; lists joined
+ * one per line). */
+export function keptTexts(
+  fields: Record<string, string | readonly string[] | null>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(fields)) {
+    if (value === null || value === undefined) continue;
+    out[name] = typeof value === 'string' ? value : value.join('\n');
+  }
+  return out;
+}
+
+/** `text` with the first `original` replaced (a proofreading suggestion);
+ * `null` when the passage is no longer there. */
+export function replaceOnce(text: string, original: string, replacement: string): string | null {
+  if (!original) return null;
+  const at = text.indexOf(original);
+  if (at < 0) return null;
+  return text.slice(0, at) + replacement + text.slice(at + original.length);
+}

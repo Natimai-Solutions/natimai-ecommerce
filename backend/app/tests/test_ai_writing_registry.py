@@ -31,6 +31,7 @@ from app.features.ai_writing.schemas import (
     ProductCopy,
 )
 from app.features.ai_writing.validate import check_blog_field, check_field
+from app.features.content.models import HOMEPAGE_SEO_FIELDS
 
 ADAPTERS = adapters()
 CATALOGUE = Path(__file__).resolve().parents[3] / "shared/utils/src/apiErrors"
@@ -39,22 +40,20 @@ I18N_TUPLES = {
     for name, value in vars(content_i18n).items()
     if name.endswith("_FIELDS") and isinstance(value, tuple)
 }
+# The homepage SEO's tuple lives with its model.
+I18N_TUPLES["HOMEPAGE_SEO_FIELDS"] = HOMEPAGE_SEO_FIELDS
+LOTS_1_TO_5 = ("product", "brand", "brand_highlight", "blog_post")
 SUPERUSER = SimpleNamespace(id=uuid.uuid4(), is_superuser=True, staff_role=None)
 WRITER = SimpleNamespace(id=uuid.uuid4(), is_superuser=False, staff_role="writer")
 EDITOR = SimpleNamespace(id=uuid.uuid4(), is_superuser=False, staff_role="editor")
 NOBODY = SimpleNamespace(id=uuid.uuid4(), is_superuser=False, staff_role=None)
 
 
-def test_the_four_types_of_lots_1_to_5_are_registered_in_order() -> None:
-    assert [a.entity_type for a in ADAPTERS] == [
-        "product",
-        "brand",
-        "brand_highlight",
-        "blog_post",
-    ]
-    assert translatable_types() == ("product", "brand", "brand_highlight", "blog_post")
+def test_the_four_types_of_lots_1_to_5_are_registered_first() -> None:
+    assert [a.entity_type for a in ADAPTERS][:4] == list(LOTS_1_TO_5)
+    assert translatable_types()[:4] == LOTS_1_TO_5
     # The journal's task names are kept.
-    assert [a.task_for(a.modes[0]) for a in ADAPTERS] == [
+    assert [a.task_for(a.modes[0]) for a in ADAPTERS[:4]] == [
         "product_sheet",
         "brand_sheet",
         "brand_highlight",
@@ -64,7 +63,8 @@ def test_the_four_types_of_lots_1_to_5_are_registered_in_order() -> None:
 
 @pytest.mark.parametrize("adapter", ADAPTERS, ids=lambda a: a.entity_type)
 def test_adapter_contract(adapter: BaseAdapter) -> None:
-    assert adapter.fields, "a type without fields"
+    # Only a translate-only type has no field of its own.
+    assert adapter.fields or not adapter.modes, "a type without fields"
     for spec in adapter.fields:
         # Every plain-text field has a limit; HTML may be long.
         assert spec.html or spec.limit is not None, spec.name
@@ -94,6 +94,8 @@ def test_roles(adapter: BaseAdapter) -> None:
     for user in (WRITER, EDITOR):
         assert adapter.can_request(user, "advise") is editorial
         assert adapter.describe(user)["can_request"] is editorial
+    if adapter.translation_fields:
+        assert adapter.can_request(SUPERUSER, "translate")
 
 
 def test_descriptors_for_a_writer_and_a_superuser() -> None:

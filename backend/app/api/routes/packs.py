@@ -32,13 +32,9 @@ from app.core.config import reference_currency
 from app.core.content_i18n import (
     PACK_FIELDS,
     PACK_ITEM_FIELDS,
-    InvalidTranslations,
-    clean_translations,
     translated_values,
 )
-from app.core.datetimes import utcnow
 from app.core.errors import AppError
-from app.core.html_clean import clean_html, clean_html_translations
 from app.core.i18n import request_locale
 from app.core.rate_limit import rate_limited
 from app.features.cart.models.cart import CheckoutPackDiscount
@@ -49,6 +45,17 @@ from app.features.product.models.pack import Pack, PackItem
 from app.features.product.models.product import Product, ProductPublic
 from app.features.product.services import brands as brand_service
 from app.features.product.services.pack_discounts import cart_pack_discounts
+
+# ``PackWrite`` and ``PackItemWrite`` are re-exported: the tests build payloads.
+from app.features.product.services.pack_update import (
+    PackItemWrite as PackItemWrite,
+)
+from app.features.product.services.pack_update import (
+    PackWrite as PackWrite,
+)
+from app.features.product.services.pack_update import (
+    save_pack,
+)
 from app.features.product.services.packs import (
     component_shown_condition,
     needs_variant,
@@ -149,6 +156,8 @@ PackItemIssue = Literal["hidden", "on_quote", "no_price", "variants"]
 
 
 class AdminPackItem(BaseModel):
+    #: The component's row (an AI draft on its note refers to it).
+    id: uuid.UUID | None = None
     product_id: uuid.UUID
     product_name: str
     supplier_sku: str | None = None
@@ -198,29 +207,6 @@ class PackProductChoice(BaseModel):
     parent_id: uuid.UUID | None = None
     parent_name: str | None = None
     variant_options: dict[str, str] | None = None
-
-
-class PackItemWrite(BaseModel):
-    product_id: uuid.UUID
-    quantity: int = Field(default=1, ge=1, le=999)
-    is_optional: bool = False
-    note: str | None = Field(default=None, max_length=160)
-    translations: dict[str, dict[str, Any]] = Field(default_factory=dict)
-
-
-class PackWrite(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    slug: str | None = Field(default=None, max_length=120)
-    summary: str | None = Field(default=None, max_length=300)
-    description: str | None = Field(default=None, max_length=20000)
-    media_id: uuid.UUID | None = None
-    brand_id: uuid.UUID | None = None
-    is_published: bool = False
-    position: int = Field(default=0, ge=0, le=9999)
-    #: D2: taken off the required components when the cart holds them all.
-    discount_pct: Decimal = Field(default=Decimal("0"), ge=0, le=50, decimal_places=2)
-    translations: dict[str, dict[str, Any]] = Field(default_factory=dict)
-    items: list[PackItemWrite] = Field(default_factory=list, max_length=40)
 
 
 # --------------------------------------------------------------- helpers
@@ -499,6 +485,7 @@ async def _admin_view(session: SessionDep, pack: Pack, base_url: str) -> AdminPa
     issues = await _issues(session, list(products.values()), visible)
     rows = [
         AdminPackItem(
+            id=item.id,
             product_id=item.product_id,
             product_name=products[item.product_id].name,
             supplier_sku=products[item.product_id].supplier_sku,
@@ -746,73 +733,11 @@ async def _check(
     return slug
 
 
-def _clean(
-    incoming: dict[str, dict[str, Any]],
-    previous: dict[str, dict[str, Any]] | None,
-    source: dict[str, Any],
-    fields: tuple[str, ...],
-) -> dict[str, dict[str, Any]]:
-    try:
-        return clean_translations(
-            incoming, previous=previous, source_values=source, fields=fields
-        )
-    except InvalidTranslations as exc:
-        raise AppError(
-            code="pack.translations",
-            status_code=400,
-            message="Invalid translations.",
-            details={"field": "translations", "problem": str(exc)},
-        ) from exc
-
-
 async def _save(
     session: SessionDep, pack: Pack, body: PackWrite, slug: str, base_url: str
 ) -> AdminPack:
-    pack.name = body.name.strip()
-    pack.slug = slug
-    pack.summary = (body.summary or "").strip() or None
-    pack.description = clean_html((body.description or "").strip()) or None
-    pack.media_id = body.media_id
-    pack.brand_id = body.brand_id
-    pack.is_published = body.is_published
-    pack.position = body.position
-    pack.discount_pct = body.discount_pct
-    pack.modify_at = utcnow()
-    pack.translations = _clean(
-        clean_html_translations(body.translations, ("description",)),
-        # Cleaned too: cleaning a legacy text alone is not an edit, so it never
-        # marks a stale translation as up to date.
-        clean_html_translations(pack.translations, ("description",)),
-        {"name": pack.name, "summary": pack.summary, "description": pack.description},
-        PACK_FIELDS,
-    )
-    session.add(pack)
-    await session.flush()
-    previous = {i.product_id: i for i in await pack_items(session, pack.id)}
-    for row in previous.values():
-        await session.delete(row)
-    await session.flush()
-    for position, item in enumerate(body.items):
-        note = (item.note or "").strip() or None
-        before = previous.get(item.product_id)
-        session.add(
-            PackItem(
-                pack_id=pack.id,
-                product_id=item.product_id,
-                quantity=item.quantity,
-                position=position,
-                is_optional=item.is_optional,
-                note=note,
-                translations=_clean(
-                    item.translations,
-                    before.translations if before else None,
-                    {"note": note},
-                    PACK_ITEM_FIELDS,
-                ),
-            )
-        )
-    pack_id = pack.id
-    await session.commit()
+    # The same save as an accepted AI draft (``pack_update.save_pack``).
+    pack_id = await save_pack(session, pack, body, slug)
     saved = await session.get(Pack, pack_id)
     assert saved is not None
     return await _admin_view(session, saved, base_url)

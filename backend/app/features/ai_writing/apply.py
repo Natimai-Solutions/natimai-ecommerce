@@ -115,6 +115,8 @@ async def accept_draft(
             details={"draft_id": str(draft.id)},
         )
     entity = await adapter.load_for_save(session, draft.entity_id)
+    # A legal page is never written by a draft (its slug may have changed).
+    adapter.check_fill(entity)
     # The facts the human typed for the generation still support the text
     # (a warranty on a brand page, a compatibility…).
     human_facts = None
@@ -140,6 +142,15 @@ async def accept_draft(
                 status_code=422,
                 message="The field “{field}” must be edited before it is accepted.",
                 details={"field": field},
+            )
+    for issue in adapter.extra_checks(kept, sheet):
+        if issue.blocking:
+            # A legal marker removed from a page, whatever the field says.
+            raise AppError(
+                code="ai.draft.field_blocked",
+                status_code=422,
+                message="The field “{field}” must be edited before it is accepted.",
+                details={"field": issue.field},
             )
     if not force:
         for field in kept:

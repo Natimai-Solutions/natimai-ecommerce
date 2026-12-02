@@ -472,10 +472,57 @@ def _refs(text: str) -> set[str]:
 
 
 def translation_limit(entity_type: str, field: str) -> int | None:
-    """The column limit of a translated field (``None``: no limit)."""
+    """The column limit of a translated field (``None``: no limit): lots
+    1-5 by name, the others from the content type's field specs (lot 6)."""
     if field.startswith(PRODUCT_LABEL_PREFIX):
         return BLOG_PRODUCT_LABEL_MAX
-    return TRANSLATION_LIMITS.get(entity_type, {}).get(field)
+    if entity_type in TRANSLATION_LIMITS:
+        return TRANSLATION_LIMITS[entity_type].get(field)
+    from app.features.ai_writing.registry import find_adapter
+
+    adapter = find_adapter(entity_type)
+    spec = adapter.field(field) if adapter is not None else None
+    if spec is not None:
+        return spec.limit
+    return TRANSLATION_SPEC_LIMITS.get(entity_type, {}).get(field)
+
+
+#: Translated columns that are no draft field of their type (lot 6: a
+#: characteristic's label is translated only).
+TRANSLATION_SPEC_LIMITS: dict[str, dict[str, int]] = {
+    "spec_definition": {"label_fr": 200},
+}
+
+
+def translation_html(entity_type: str) -> frozenset[str]:
+    """The HTML fields of a translation of ``entity_type`` (the content
+    type's; lots 1-5: ``long_description`` and ``body_html``)."""
+    from app.features.ai_writing.registry import find_adapter
+
+    adapter = find_adapter(entity_type)
+    if adapter is None or entity_type in TRANSLATION_LIMITS:
+        return TRANSLATION_HTML_FIELDS
+    return frozenset(adapter.translation_html)
+
+
+#: A marker of a value the shop must fill in itself (a legal page's
+#: « [À COMPLÉTER : raison sociale] »): kept verbatim by any AI text.
+_LEGAL_MARKER = re.compile(r"\[\s*À\s+COMPLÉTER[^\]]*\]?")
+
+
+def legal_markers(text: str | None) -> list[str]:
+    """The « [À COMPLÉTER : …] » markers of a text, in order."""
+    return [m.group(0) for m in _LEGAL_MARKER.finditer(text or "")]
+
+
+def markers_kept(before: str | None, after: str | None) -> bool:
+    """Every marker of ``before`` is in ``after``, exactly as it was."""
+    remaining = after or ""
+    for marker in legal_markers(before):
+        if marker not in remaining:
+            return False
+        remaining = remaining.replace(marker, "", 1)
+    return True
 
 
 def _check_translated_text(
@@ -567,7 +614,7 @@ def check_translation(
     limit = translation_limit(entity_type, field)
     if limit is not None and len(text) > limit:
         issues.append(Issue(field, "too_long", True, str(limit)))
-    if field in TRANSLATION_HTML_FIELDS and text:
+    if field in translation_html(entity_type) and text:
         if _ALLOWED_TAGS.search(text) or (clean_html(text) or "") != text:
             issues.append(Issue(field, "html_removed", False, None))
     issues.extend(_check_translated_text(field, text, origin, glossary, lang=lang))
@@ -640,6 +687,9 @@ def blocking(issues: list[Issue], field: str | None = None) -> list[Issue]:
 
 
 __all__ = [
+    "legal_markers",
+    "markers_kept",
+    "translation_html",
     "check_blog_field",
     "check_blog_fields",
     "PRODUCT_LABEL_PREFIX",

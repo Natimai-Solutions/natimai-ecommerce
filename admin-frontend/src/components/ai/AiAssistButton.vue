@@ -2,15 +2,20 @@
   <q-btn
     v-if="state !== 'hidden'"
     v-bind="$attrs"
-    outline
+    :outline="!compact"
+    :flat="compact"
+    :round="compact"
+    :dense="compact"
     no-caps
     color="primary"
     icon="ph:sparkle"
-    :label="label ?? $t('ai.propose')"
+    :label="compact ? undefined : (label ?? $t('ai.propose'))"
+    :aria-label="label ?? $t('ai.propose')"
     :disable="busy || state === 'disabled'"
     @click="emit('click')"
   >
     <q-tooltip v-if="state === 'disabled'">{{ $t('ai.assist.save_first') }}</q-tooltip>
+    <q-tooltip v-else-if="compact">{{ label ?? $t('ai.propose') }}</q-tooltip>
   </q-btn>
 </template>
 
@@ -19,6 +24,7 @@
  * The « Aide IA » button of any form (lot 6): shown only when the module is
  * on and the server offers `mode` on `entityType` to the current user;
  * disabled until the entity is saved (the help reads the saved record).
+ * `compact`: a small round icon, for one field (its label in a tooltip).
  */
 import { computed, onMounted } from 'vue';
 
@@ -33,10 +39,11 @@ const props = withDefaults(
     entityType: string;
     entityId: string | null | undefined;
     mode?: AiMode;
-    label?: string;
+    label?: string | undefined;
     busy?: boolean;
+    compact?: boolean;
   }>(),
-  { mode: 'fill', busy: false },
+  { mode: 'fill', busy: false, compact: false },
 );
 const emit = defineEmits<{ click: [] }>();
 

@@ -148,6 +148,8 @@ const props = withDefaults(
     showEstimate?: boolean;
     /** Offer « what will be sent » (the preview of the facts). */
     showFacts?: boolean;
+    /** Ask for these fields only (a field's own button); all when absent. */
+    fillFields?: readonly string[] | null;
     // -- advise --
     kinds?: readonly string[];
     /** i18n prefixes of a kind's label and hint (`<prefix>.<kind>`). */
@@ -161,7 +163,7 @@ const props = withDefaults(
     tooLongKey?: string;
     fields?: readonly string[];
     fieldLabel?: (field: string) => string;
-    suggest?: (field: string, original: string, replacement: string) => boolean;
+    suggest?: ((field: string, original: string, replacement: string) => boolean) | undefined;
   }>(),
   {
     mode: 'fill',
@@ -224,6 +226,7 @@ function refreshPreview() {
     instructions: props.assist.inputs.instructions,
     humanFacts: props.assist.inputs.humanFacts,
     force: props.assist.inputs.force,
+    fields: props.fillFields ?? null,
   });
 }
 
@@ -233,6 +236,7 @@ async function onGenerate() {
     instructions: props.assist.inputs.instructions,
     humanFacts: props.assist.inputs.humanFacts,
     force: props.assist.inputs.force,
+    fields: props.fillFields ?? null,
   });
   if (draft) emit('drafted', draft);
 }

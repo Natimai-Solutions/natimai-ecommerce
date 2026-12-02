@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.features.ai_writing import prompts_texts as _texts
+
 PROMPT_VERSION = "product-2026-12-02.1"
 #: Versions of the lot 2 prompts (brand sheet, « Notre sélection » hook).
 BRAND_PROMPT_VERSION = "brand-2026-12-02.1"
@@ -481,6 +483,10 @@ VERSION_BY_TASK: dict[str, str] = {
     "translate": TRANSLATE_PROMPT_VERSION,
     "blog_assist": BLOG_ASSIST_PROMPT_VERSION,
 }
+
+# Lot 6, step 2: the shop's other texts (``prompts_texts``).
+SYSTEM_BY_TASK.update(_texts.SYSTEM_BY_TASK)
+VERSION_BY_TASK.update(_texts.VERSION_BY_TASK)
 
 STYLE_NOTES_PREFIX = (
     "# House style of the shop (from its settings; it refines the style "

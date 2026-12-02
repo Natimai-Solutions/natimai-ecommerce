@@ -226,6 +226,16 @@ class BaseAdapter:
         del sheet, min_facts
         return False
 
+    def entity_fields(self, entity: Any) -> tuple[str, ...]:
+        """The fields this very entity has (a homepage section of one kind
+        has no button, no free text…): all of the type's by default."""
+        del entity
+        return self.field_names
+
+    def check_fill(self, entity: Any) -> None:
+        """Raise when this very entity may not be filled (a legal page)."""
+        del entity
+
     def missing(self, sheet: FactSheet, min_facts: int) -> list[str]:
         """Why the data is thin (codes the admin translates)."""
         return ["thin_data"] if self.thin_data(sheet, min_facts) else []
@@ -236,7 +246,10 @@ class BaseAdapter:
         *,
         instructions: str | None = None,
         forced: bool = False,
+        fields: Sequence[str] | None = None,
     ) -> str | list[dict[str, Any]]:
+        """The user turn of a fill (``fields``: the fields wanted, all of
+        the entity's when ``None``)."""
         raise NotImplementedError(self.entity_type)
 
     def estimate_input(self, sheet: FactSheet | None = None) -> tuple[int, int]:

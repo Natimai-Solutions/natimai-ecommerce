@@ -18,9 +18,11 @@ published.
 
 Covered: products (with ``features`` and the SEO texts), brand sheets,
 « Notre sélection » lines, blog articles and the labels of the products they
-cite (``product_label:<product id>`` fields). Categories, configurations,
-pages, homepage blocks, characteristic labels and ``technical_specifications``
-are not (later; Icecat in English for the last one).
+cite (``product_label:<product id>`` fields); lot 6: configurations and
+their components' notes, categories, pages, homepage sections and SEO,
+characteristic labels (asked from their own form; the « Traductions » tab
+lists the first four types). ``technical_specifications`` is not (Icecat in
+English).
 """
 
 from __future__ import annotations
@@ -498,6 +500,11 @@ async def queue_after_accept(
 # What is left to translate (the « Traductions » tab)
 
 
+#: The types the « Traductions » tab lists (lots 1-5). The texts of lot 6
+#: (configurations, pages…) are translated from their own form.
+TODO_TYPES: tuple[str, ...] = ("product", "brand", "brand_highlight", "blog_post")
+
+
 @dataclass
 class Todo:
     entity_type: str
@@ -528,7 +535,7 @@ async def translation_todos(
     from app.features.ai_writing.selection import BatchSelection, selection_conditions
 
     todos: list[Todo] = []
-    types = [entity_type] if entity_type else list(translatable_types())
+    types = [entity_type] if entity_type else list(TODO_TYPES)
 
     def add(kind: str, entity: Any, fields: tuple[str, ...], label: str) -> None:
         state = _status(entity, fields, lang)
@@ -595,6 +602,7 @@ __all__ = [
     "html_fields",
     "own_texts",
     "TRANSLATE_EFFORT",
+    "TODO_TYPES",
     "Todo",
     "TranslationSource",
     "load_source",

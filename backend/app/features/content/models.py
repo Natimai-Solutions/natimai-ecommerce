@@ -429,6 +429,8 @@ class HomepageSeoWrite(SQLModel):
 
 
 class HomepageSeoPublic(SQLModel):
+    #: The stored row (``None`` until first saved): the AI help's entity.
+    id: uuid.UUID | None = None
     title: str = ""
     description: str = ""
     #: Back-office only.

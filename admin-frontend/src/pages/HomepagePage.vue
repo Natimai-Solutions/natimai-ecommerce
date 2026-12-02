@@ -183,6 +183,14 @@
           <h2 class="app-dialog__title col">
             {{ editingId ? $t('homepage.edit_title') : $t('homepage.new_title') }}
           </h2>
+          <AiTextAssist
+            entity-type="homepage_block"
+            :entity-id="editingId"
+            :field-label="blockFieldLabel"
+            translate
+            testid="homepage-ai"
+            @accepted="onBlockAccepted"
+          />
           <q-btn
             :aria-label="$t('common.close')"
             flat
@@ -216,8 +224,10 @@
               :reviewed="content.reviewed.value"
               @review="content.markReviewed"
             />
-            <q-input
+            <AiField
               v-model="texts.title"
+              :ai="blockAi('title')"
+              :field-label="blockFieldLabel"
               :label="
                 form.kind === 'announcement'
                   ? $t('homepage.announcement_text')
@@ -242,9 +252,11 @@
               "
               data-testid="homepage-title"
             />
-            <q-input
+            <AiField
               v-if="hasSubtitle"
               v-model="texts.subtitle"
+              :ai="blockAi('subtitle')"
+              :field-label="blockFieldLabel"
               :label="$t('homepage.text')"
               type="textarea"
               autogrow
@@ -253,15 +265,12 @@
               maxlength="500"
             />
             <template v-if="form.kind === 'rich_text'">
-              <q-editor
+              <RichTextEditor
                 v-model="texts.body_html"
                 min-height="10rem"
-                :toolbar="[
-                  ['bold', 'italic', 'underline'],
-                  ['unordered', 'ordered', 'link'],
-                  [{ label: $t('homepage.heading'), list: 'no-icons', options: ['p', 'h2', 'h3'] }],
-                  ['removeFormat'],
-                ]"
+                media-kind="homepage"
+                :ai="blockAi('body_html')"
+                :ai-field-label="blockFieldLabel"
                 data-testid="homepage-body"
               />
               <q-option-group
@@ -689,8 +698,10 @@
               data-testid="homepage-layout"
             />
             <div v-if="hasCta" class="row q-col-gutter-sm">
-              <q-input
+              <AiField
                 v-model="texts.cta_label"
+                :ai="blockAi('cta_label')"
+                :field-label="blockFieldLabel"
                 class="col-12 col-sm-4"
                 :label="$t('homepage.cta')"
                 :hint="$t('homepage.cta_hint')"
@@ -753,8 +764,10 @@
                 dense
                 maxlength="500"
               />
-              <q-input
+              <AiField
                 v-model="texts.alt"
+                :ai="blockAi('alt')"
+                :field-label="blockFieldLabel"
                 :label="$t('homepage.alt')"
                 :hint="$t('homepage.alt_hint')"
                 outlined
@@ -880,6 +893,10 @@ import MediaPicker from '@/components/MediaPicker.vue';
 import HomepageCalendar from '@/components/homepage/HomepageCalendar.vue';
 import HomepagePreviewDialog from '@/components/homepage/HomepagePreviewDialog.vue';
 import HomepageSeoCard from '@/components/homepage/HomepageSeoCard.vue';
+import RichTextEditor from '@/components/RichTextEditor.vue';
+import AiField from '@/components/ai/AiField.vue';
+import AiTextAssist from '@/components/ai/AiTextAssist.vue';
+import type { AiFieldTarget } from '@/utils/aiAssist';
 import { imageFormatLabelKey } from '@/utils/imageFormats';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
 import { useDialogGuard, useFormSnapshot } from '@/composables/useUnsavedGuard';
@@ -1265,6 +1282,46 @@ const content = useContentTranslations({
   status: () => blocks.value.find((b) => b.id === editingId.value)?.translation_status,
 });
 const texts = content.texts;
+
+// AI help (lot 6): a field's own button, on the stored section only; the
+// server saved the accepted texts, the form shows them.
+const BLOCK_AI_FIELDS = ['title', 'subtitle', 'cta_label', 'alt', 'body_html'] as const;
+type BlockAiField = (typeof BLOCK_AI_FIELDS)[number];
+const isBlockField = (field: string): field is BlockAiField =>
+  (BLOCK_AI_FIELDS as readonly string[]).includes(field);
+
+function blockAi(field: BlockAiField): AiFieldTarget {
+  return {
+    entityType: 'homepage_block',
+    entityId: editingId.value,
+    field,
+    lang: content.lang.value,
+  };
+}
+
+function blockFieldLabel(field: string): string {
+  const keys: Record<string, string> = {
+    title: 'homepage.block_title',
+    subtitle: 'homepage.text',
+    cta_label: 'homepage.cta',
+    alt: 'homepage.alt',
+    body_html: 'homepage.body',
+  };
+  return t(keys[field] ?? field);
+}
+
+function onBlockAccepted(payload: {
+  mode: 'write' | 'translate';
+  lang: string;
+  fields: Record<string, string>;
+}) {
+  for (const [field, value] of Object.entries(payload.fields)) {
+    if (!isBlockField(field)) continue;
+    if (payload.mode === 'write') form[field] = value;
+    else (form.translations[payload.lang] ??= {})[field] = value;
+  }
+  void load();
+}
 // Unsaved edits are not lost on Escape, backdrop or navigation (R9 / T5).
 const snapshot = useFormSnapshot(() => form);
 const guard = useDialogGuard({

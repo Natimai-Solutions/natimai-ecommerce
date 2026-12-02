@@ -66,7 +66,11 @@ class BrandAdapter(BaseAdapter):
         *,
         instructions: str | None = None,
         forced: bool = False,
+        fields: Sequence[str] | None = None,
     ) -> str:
+        # The draft keeps the fields asked for (``FIELDS_OPTION``); the
+        # request is the same whatever they are (lots 1-2, byte for byte).
+        del fields
         return prompts.brand_user_turn(
             sheet.render(),
             human_facts=sheet.render_human(),

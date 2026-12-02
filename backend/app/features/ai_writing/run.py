@@ -187,13 +187,30 @@ def resolve(payload: GenerationCreate) -> AssistAsk:
         raise _mode_not_allowed(adapter.entity_type, ask.mode, ask.advice_kind)
     for name in ask.fields:
         if adapter.field(name) is None:
-            raise AppError(
-                code="ai.field_not_allowed",
-                status_code=400,
-                message="The field “{field}” has no AI help on this content.",
-                details={"field": name[:64], "entity_type": adapter.entity_type},
-            )
+            raise field_not_allowed(adapter.entity_type, name)
     return ask
+
+
+def field_not_allowed(entity_type: str, name: str) -> AppError:
+    return AppError(
+        code="ai.field_not_allowed",
+        status_code=400,
+        message="The field “{field}” has no AI help on this content.",
+        details={"field": name[:64], "entity_type": entity_type},
+    )
+
+
+def wanted_fields(adapter: BaseAdapter, entity: Any, asked: list[str]) -> list[str]:
+    """The fields a fill writes: those asked (a field's own button), each
+    one the entity has (400 ``ai.field_not_allowed``), else every field the
+    entity has; ``[]`` means all of the type's."""
+    own = adapter.entity_fields(entity)
+    for name in asked:
+        if name not in own:
+            raise field_not_allowed(adapter.entity_type, name)
+    if asked:
+        return list(asked)
+    return [] if tuple(own) == adapter.field_names else list(own)
 
 
 async def request_generation(
@@ -233,6 +250,8 @@ async def request_ask(
     entity = await adapter.load(session, ask.entity_id)
     if entity is None:
         raise adapter.not_found(ask.entity_id)
+    adapter.check_fill(entity)
+    fields = wanted_fields(adapter, entity, ask.fields)
     sheet = await adapter.sheet(session, entity, human_facts=ask.human_facts)
     model, effort = await interactive_model(session)
     generation = AiGeneration(
@@ -249,7 +268,7 @@ async def request_ask(
         human_facts=(ask.human_facts or "").strip() or None,
         forced=ask.force,
         # A field's own button: only these fields are kept.
-        options={FIELDS_OPTION: ask.fields} if ask.fields else None,
+        options={FIELDS_OPTION: fields} if fields else None,
         requested_by_id=actor.id,
     )
     min_facts = int(await _setting("ai_min_facts", session) or 0)
@@ -440,6 +459,11 @@ async def record_result(
     return draft
 
 
+def _option_fields(generation: AiGeneration) -> list[str] | None:
+    wanted = (generation.options or {}).get(FIELDS_OPTION)
+    return [str(f) for f in wanted] if isinstance(wanted, list) and wanted else None
+
+
 async def close(session: AsyncSession, generation: AiGeneration) -> AiGeneration:
     """Commit the generation and hand back fresh values."""
     session.add(generation)
@@ -536,7 +560,10 @@ async def run_generation(
     result = await client.call_structured(
         system=prompts.system_blocks(style, task=adapter.system_task),
         user=adapter.user_turn(
-            sheet, instructions=generation.instructions, forced=generation.forced
+            sheet,
+            instructions=generation.instructions,
+            forced=generation.forced,
+            fields=_option_fields(generation),
         ),
         schema=adapter.output_schema,
         model=generation.model_requested,
@@ -595,6 +622,8 @@ __all__ = [
     "AssistAsk",
     "FIELDS_OPTION",
     "close",
+    "field_not_allowed",
+    "wanted_fields",
     "finish_run",
     "request_ask",
     "resolve",

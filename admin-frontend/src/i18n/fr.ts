@@ -1150,6 +1150,7 @@ const fr = {
     announcement_hint:
       "Affichée au-dessus de l'en-tête de toutes les pages (sauf la commande), fermable par le visiteur. Une seule à la fois.",
     heading: 'Titre',
+    body: 'Texte libre',
     image_right: 'Image à droite',
     image_left: 'Image à gauche',
     reassurance_hint: 'De 2 à 4 engagements courts, chacun avec son pictogramme.',
@@ -2232,6 +2233,7 @@ const fr = {
     no_template: 'Aucun modèle disponible.',
     none: 'Aucune page.',
     page_title: 'Titre *',
+    body: 'Texte de la page',
     published: 'Publiée',
     saved: 'Page enregistrée.',
     slug: 'Adresse (slug) *',
@@ -3394,6 +3396,12 @@ const fr = {
         'Données insuffisantes : ajoutez des faits ou demandez seulement un titre et un résumé.',
       brand:
         'Rien de cette marque n’est en vente : ajoutez des faits ou demandez seulement un résumé.',
+      pack: 'Cette configuration n’a aucun produit : ajoutez-en ou donnez des faits.',
+      pack_item: 'Ce produit n’a pas assez de données : ajoutez des faits.',
+      category: 'Aucun produit en vente dans cette catégorie : ajoutez des faits.',
+      content_page: 'La page est vide : écrivez une première version ou donnez des faits.',
+      homepage_block: 'Rien ne décrit cette section : indiquez son lien ou des faits.',
+      homepage_seo: 'Le catalogue est vide : ajoutez des faits.',
     },
     /** The AI help of any content type (lot 6). */
     assist: {
@@ -3401,6 +3409,19 @@ const fr = {
       save_first: "Enregistrez d'abord : l'aide lit la fiche enregistrée.",
       facts_sent: 'Ce qui sera envoyé',
       no_facts: 'Aucun fait à envoyer.',
+      field_button: 'Proposer ce texte (IA)',
+      advice_title: 'Conseils sur les textes (IA)',
+      accepted: 'Texte enregistré.',
+      legal_fill_refused:
+        'Page légale : l’IA ne la rédige pas. Demandez une relecture ; les mentions « [À COMPLÉTER] » restent à remplir par vous.',
+      kind: {
+        proofread: 'Relire (orthographe, clarté)',
+        missing_info: 'Ce qui manque',
+      },
+      kind_hint: {
+        proofread: 'Des corrections à reprendre une par une dans le formulaire.',
+        missing_info: 'Les informations qu’un client chercherait sur cette page.',
+      },
     },
     warning: {
       placeholder: 'Texte à compléter avant de publier : {detail}',
@@ -3427,6 +3448,8 @@ const fr = {
       glossary_term_missing: 'Terme à garder tel quel absent : {detail}',
       item_count_mismatch: 'Nombre de points différent du français ({detail})',
       not_translated: 'Champ non traduit',
+      legal_marker_changed:
+        'Supprime ou modifie une mention « [À COMPLÉTER] » : à garder telle quelle',
     },
     field: {
       title: 'Titre',

@@ -1143,6 +1143,7 @@ const en: MessageSchema = {
     announcement_hint:
       'Shown above the header of every page (except the checkout), closable by the visitor. One at a time.',
     heading: 'Heading',
+    body: 'Free text',
     image_right: 'Image on the right',
     image_left: 'Image on the left',
     reassurance_hint: 'From 2 to 4 short commitments, each with its pictogram.',
@@ -2214,6 +2215,7 @@ const en: MessageSchema = {
     no_template: 'No template available.',
     none: 'No pages.',
     page_title: 'Title *',
+    body: 'Page text',
     published: 'Published',
     saved: 'Page saved.',
     slug: 'Address (slug) *',
@@ -3363,6 +3365,12 @@ const en: MessageSchema = {
     insufficient: {
       default: 'Not enough data: add facts or ask for a title and a summary only.',
       brand: 'Nothing of this brand is on sale: add facts or ask for a summary only.',
+      pack: 'This configuration has no product: add some or give facts.',
+      pack_item: 'This product has too little data: add facts.',
+      category: 'No product on sale in this category: add facts.',
+      content_page: 'The page is empty: write a first version or give facts.',
+      homepage_block: 'Nothing describes this section: set its link or give facts.',
+      homepage_seo: 'The catalogue is empty: add facts.',
     },
     /** The AI help of any content type (lot 6). */
     assist: {
@@ -3370,6 +3378,19 @@ const en: MessageSchema = {
       save_first: 'Save first: the help reads the saved record.',
       facts_sent: 'What will be sent',
       no_facts: 'No fact to send.',
+      field_button: 'Propose this text (AI)',
+      advice_title: 'Advice on the texts (AI)',
+      accepted: 'Text saved.',
+      legal_fill_refused:
+        'Legal page: the AI does not write it. Ask for a proofreading; the « [À COMPLÉTER] » markers are yours to fill.',
+      kind: {
+        proofread: 'Proofread (spelling, clarity)',
+        missing_info: 'What is missing',
+      },
+      kind_hint: {
+        proofread: 'Corrections to take one by one into the form.',
+        missing_info: 'What a customer would look for on this page.',
+      },
     },
     warning: {
       placeholder: 'Text to complete before publishing: {detail}',
@@ -3397,6 +3418,7 @@ const en: MessageSchema = {
       glossary_term_missing: 'A term to keep as is is missing: {detail}',
       item_count_mismatch: 'Not as many points as the source ({detail})',
       not_translated: 'Field not translated',
+      legal_marker_changed: 'Removes or changes a « [À COMPLÉTER] » marker: keep it as it is',
     },
     field: {
       title: 'Title',

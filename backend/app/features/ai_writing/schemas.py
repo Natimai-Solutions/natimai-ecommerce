@@ -14,7 +14,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, create_model, model_validator
 
 from app.features.ai_writing.registry import FieldSpec
 from app.features.ai_writing.selection import BatchSelection
@@ -406,6 +406,126 @@ class BlogProofreadCopy(BaseModel):
         description=(
             "General remarks on clarity or structure (short French sentences); "
             "empty when there is nothing to say."
+        )
+    )
+
+
+# --------------------------------------------------------------------------
+# The shop's other texts (lot 6, step 2): configurations, categories, pages,
+# homepage sections and SEO. One copy model per content type, built from its
+# field specs (:func:`text_copy_model`).
+
+
+class TextCopy(BaseModel):
+    """The base of a lot 6 draft: one string per field of the type, the
+    facts each relies on, what is missing."""
+
+    missing_facts: list[str] = Field(
+        description=(
+            "Facts the texts would need that the sheet lacks (short French "
+            "phrases, e.g. « usage visé », « garantie »)."
+        )
+    )
+
+    @classmethod
+    def text_fields(cls) -> tuple[str, ...]:
+        return tuple(
+            name
+            for name in cls.model_fields
+            if name not in {"missing_facts", "facts_used"}
+        )
+
+    def draft_fields(self) -> dict[str, Any]:
+        """The proposal keyed by column (empty values dropped)."""
+        raw = {
+            name: str(getattr(self, name) or "").strip() for name in self.text_fields()
+        }
+        return {k: v for k, v in raw.items() if v}
+
+    def facts_by_field(self) -> dict[str, list[str]]:
+        used = getattr(self, "facts_used", None)
+        if used is None:
+            return {}
+        return {field: _ids(ids) for field, ids in used.model_dump().items()}
+
+
+def _field_description(spec: FieldSpec, hint: str) -> str:
+    parts = [hint]
+    if spec.html:
+        parts.append("HTML with only p, h2, h3, ul, li, strong, em (no link, no h1).")
+    elif spec.single_line:
+        parts.append("Plain text on one line.")
+    else:
+        parts.append("Plain text.")
+    if spec.limit:
+        parts.append(f"At most {spec.limit} characters.")
+    parts.append("Empty string when not asked.")
+    return " ".join(parts)
+
+
+def text_copy_model(
+    name: str, specs: tuple[FieldSpec, ...], hints: dict[str, str]
+) -> type[TextCopy]:
+    """The output model of a lot 6 type: a string per field (described with
+    its limit: the model carries no length constraint, :mod:`.validate`
+    checks it), ``facts_used`` per field, ``missing_facts``."""
+    used: Any = create_model(  # type: ignore[call-overload]
+        f"{name}FactsUsed",
+        **{
+            spec.name: (
+                list[str],
+                Field(description=f"Fact ids used by `{spec.name}`."),
+            )
+            for spec in specs
+        },
+    )
+    model: type[TextCopy] = create_model(  # type: ignore[call-overload]
+        name,
+        __base__=TextCopy,
+        **{
+            spec.name: (
+                str,
+                Field(description=_field_description(spec, hints.get(spec.name, ""))),
+            )
+            for spec in specs
+        },
+        facts_used=(used, Field(description="For each field, the fact ids it uses.")),
+    )
+    return model
+
+
+class TextSuggestionOut(BaseModel):
+    """One suggestion of an advice on the shop's texts."""
+
+    field: str = Field(
+        description="The id of the field it applies to, exactly as given in <champ id=…>."
+    )
+    original: str = Field(
+        description=(
+            "Proofreading: the exact passage to replace, copied character for "
+            "character from the field (HTML included), short. Missing "
+            "information: empty."
+        )
+    )
+    replacement: str = Field(
+        description=(
+            "Proofreading: the corrected passage. Missing information: what to "
+            "add, a short French sentence."
+        )
+    )
+    reason: str = Field(description="Why, in a few French words.")
+
+
+class TextAdviceCopy(BaseModel):
+    """An advice on the shop's texts: suggestions and general remarks."""
+
+    suggestions: list[TextSuggestionOut] = Field(
+        description="The suggestions, in reading order; at most 40."
+    )
+    notes: list[str] = Field(
+        description=(
+            "General remarks (short French sentences); empty when there is "
+            "nothing to say."
         )
     )
 
@@ -899,6 +1019,10 @@ class AiUsage(BaseModel):
 __all__ = [
     "AdviceResult",
     "AdviceSuggestion",
+    "TextAdviceCopy",
+    "TextCopy",
+    "TextSuggestionOut",
+    "text_copy_model",
     "AiPreview",
     "AssistMode",
     "BLOG_FIELD_SPECS",

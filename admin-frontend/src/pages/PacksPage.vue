@@ -89,12 +89,28 @@
           <h2 class="app-dialog__title">
             {{ editingId ? $t('packs.edit_title') : $t('packs.new') }}
           </h2>
+          <AiTextAssist
+            entity-type="pack"
+            :entity-id="editingId"
+            :field-label="packFieldLabel"
+            :advice-kinds="['proofread']"
+            :advice-texts="packTexts"
+            :advice-fields="PACK_AI_FIELDS"
+            :suggest="suggestPack"
+            translate
+            testid="pack-ai"
+            class="q-ml-auto"
+            @accepted="onPackAccepted"
+            @apply="onPackApply"
+          />
         </q-card-section>
         <q-form @submit.prevent="submit">
           <q-card-section class="q-gutter-sm">
             <AppNotice v-if="dialogError" tone="error" dense>{{ dialogError }}</AppNotice>
-            <q-input
+            <AiField
               v-model="form.name"
+              :ai="{ entityType: 'pack', entityId: editingId, field: 'name' }"
+              :field-label="packFieldLabel"
               outlined
               dense
               maxlength="120"
@@ -111,8 +127,10 @@
               :label="$t('packs.slug')"
               :hint="$t('packs.slug_hint')"
             />
-            <q-input
+            <AiField
               v-model="form.summary"
+              :ai="{ entityType: 'pack', entityId: editingId, field: 'summary' }"
+              :field-label="packFieldLabel"
               type="textarea"
               autogrow
               outlined
@@ -120,8 +138,12 @@
               counter
               :label="$t('packs.summary')"
             />
-            <div class="text-caption text-subtle">{{ $t('packs.description') }}</div>
-            <RichTextEditor v-model="form.description" />
+            <RichTextEditor
+              v-model="form.description"
+              :label="$t('packs.description')"
+              :ai="{ entityType: 'pack', entityId: editingId, field: 'description' }"
+              :ai-field-label="packFieldLabel"
+            />
             <template v-for="lang in otherLocales" :key="lang">
               <q-input
                 v-model="form.texts[lang]!.name"
@@ -243,13 +265,16 @@
                     @click="form.items.splice(index, 1)"
                   />
                 </div>
-                <q-input
+                <AiField
                   v-model="item.note"
+                  :ai="{ entityType: 'pack_item', entityId: item.id, field: 'note' }"
+                  :field-label="packFieldLabel"
                   outlined
                   dense
                   maxlength="160"
                   :label="$t('packs.note')"
                   :hint="$t('packs.note_hint')"
+                  @accepted="void load()"
                 />
                 <q-input
                   v-for="lang in otherLocales"
@@ -336,6 +361,8 @@ import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
+import AiField from '@/components/ai/AiField.vue';
+import AiTextAssist from '@/components/ai/AiTextAssist.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
@@ -353,6 +380,7 @@ import {
 import type { MediaAsset } from '@/api/media';
 import { useShopConfigStore } from '@/stores/shopConfig';
 import { packProductLabel, type PackProductNaming } from '@/utils/packs';
+import { replaceOnce } from '@/utils/aiAssist';
 
 const { t } = useI18n();
 const shop = useShopConfigStore();
@@ -374,6 +402,8 @@ const pickerOpen = ref(false);
 const formImage = ref<string | null>(null);
 
 interface ItemForm {
+  /** The stored component (its AI help); `null` until saved. */
+  id: string | null;
   product_id: string;
   product_name: string;
   supplier_sku: string | null;
@@ -473,6 +503,7 @@ function openEdit(pack: AdminPack | null) {
     }),
   );
   form.items = (pack?.items ?? []).map((item) => ({
+    id: item.id ?? null,
     product_id: item.product_id,
     product_name: item.product_name,
     supplier_sku: item.supplier_sku ?? null,
@@ -555,6 +586,7 @@ function filterProducts(term: string, update: (fn: () => void) => void) {
 function addItem(choice: Choice | null) {
   if (!choice) return;
   form.items.push({
+    id: null,
     product_id: choice.product.id,
     product_name: choice.product.name,
     supplier_sku: choice.product.supplier_sku ?? null,
@@ -567,6 +599,54 @@ function addItem(choice: Choice | null) {
     note: '',
     notes: Object.fromEntries(otherLocales.value.map((lang) => [lang, ''])),
   });
+}
+
+// -- AI help (lot 6): drafts saved by the server, advice into the form ----
+
+const PACK_AI_FIELDS = ['name', 'summary', 'description'] as const;
+type PackAiField = (typeof PACK_AI_FIELDS)[number];
+const isPackField = (field: string): field is PackAiField =>
+  (PACK_AI_FIELDS as readonly string[]).includes(field);
+
+function packFieldLabel(field: string): string {
+  return field === 'note' ? t('packs.note') : t(`packs.${field}`);
+}
+
+function packTexts(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const field of PACK_AI_FIELDS) {
+    const value = field === 'description' && blankHtml(form[field]) ? '' : form[field].trim();
+    if (value) out[field] = value;
+  }
+  return out;
+}
+
+function suggestPack(field: string, original: string, replacement: string): boolean {
+  if (!isPackField(field)) return false;
+  const next = replaceOnce(form[field], original, replacement);
+  if (next === null) return false;
+  form[field] = next;
+  return true;
+}
+
+function onPackApply(payload: { fields: Record<string, string> }) {
+  for (const [field, value] of Object.entries(payload.fields)) {
+    if (isPackField(field)) form[field] = value;
+  }
+}
+
+/** The server saved the texts: show them, refresh the list. */
+function onPackAccepted(payload: {
+  mode: 'write' | 'translate';
+  lang: string;
+  fields: Record<string, string>;
+}) {
+  for (const [field, value] of Object.entries(payload.fields)) {
+    if (!isPackField(field)) continue;
+    if (payload.mode === 'write') form[field] = value;
+    else if (form.texts[payload.lang]) form.texts[payload.lang]![field] = value;
+  }
+  void load();
 }
 
 function blankHtml(html: string): boolean {

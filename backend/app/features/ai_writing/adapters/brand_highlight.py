@@ -58,7 +58,11 @@ class BrandHighlightAdapter(BaseAdapter):
         *,
         instructions: str | None = None,
         forced: bool = False,
+        fields: Sequence[str] | None = None,
     ) -> str:
+        # The draft keeps the fields asked for (``FIELDS_OPTION``); the
+        # request is the same whatever they are (lots 1-2, byte for byte).
+        del fields
         # A selected product always has its own facts: never thin.
         return prompts.highlight_user_turn(
             sheet.render(),

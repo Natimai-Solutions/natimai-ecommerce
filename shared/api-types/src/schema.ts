@@ -11534,6 +11534,8 @@ export interface components {
         };
         /** AdminPackItem */
         AdminPackItem: {
+            /** Id */
+            id?: string | null;
             /**
              * Product Id
              * Format: uuid
@@ -17627,6 +17629,8 @@ export interface components {
         };
         /** HomepageSeoPublic */
         HomepageSeoPublic: {
+            /** Id */
+            id?: string | null;
             /**
              * Title
              * @default
