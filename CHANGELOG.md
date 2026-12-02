@@ -63,6 +63,9 @@ takes a tag as its `ref`.
   session): a guest session opened for a visitor's address no longer lists,
   downloads or orders that visitor's quote, and the list of « my quotes »
   never matches another account's request by e-mail.
+- The image secret scan (Trivy) reads `trivy-secret.yaml`: the Anthropic SDK's
+  docstrings, which quote `{"type": "service_account"}`, are not taken for a
+  Google key (allowed by path, only for that package).
 - `pnpm audit` ignores GHSA-fc5q-39xc-vjpf (`picomatch` ≤ 4.0.7, ReDoS) until
   a patched version exists: build tooling only, no fix published. To remove
   then (see the work plan, §9).

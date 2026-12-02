@@ -225,6 +225,8 @@ jobs:
           exit-code: "1"
         env:
           TRIVY_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-db,ghcr.io/aquasecurity/trivy-db
+          # False positives of the secret scan, each scoped to a path.
+          TRIVY_SECRET_CONFIG: trivy-secret.yaml
       - name: Trivy — vulnérabilités sans correctif (indicatif)
         if: always()
         continue-on-error: true
@@ -238,3 +240,5 @@ jobs:
           skip-setup-trivy: true
         env:
           TRIVY_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-db,ghcr.io/aquasecurity/trivy-db
+          # False positives of the secret scan, each scoped to a path.
+          TRIVY_SECRET_CONFIG: trivy-secret.yaml
