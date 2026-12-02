@@ -93,3 +93,7 @@ dump.rdb
 # Déploiement : version en service et dumps d’avant migration (serveur)
 /.deployed_tag
 /backups/
+
+# Internal documents (work plan, audits, chantiers): private repository
+# Natimai-Solutions/internal-docs, cloned here locally.
+/docs/internal/
