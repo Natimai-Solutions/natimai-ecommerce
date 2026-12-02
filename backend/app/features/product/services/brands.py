@@ -18,7 +18,6 @@ text): the brand is a layer above it.
 from __future__ import annotations
 
 import re
-import unicodedata
 import uuid
 from typing import Any
 
@@ -29,41 +28,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.features.product.crud.product import crud_product
 from app.features.product.models.brand import Brand, BrandAlias, BrandHighlight
 from app.features.product.models.product import Product
-
-#: Company forms that do not tell brands apart.
-_SUFFIXES = (
-    "incorporated",
-    "corporation",
-    "company",
-    "limited",
-    "gmbh",
-    "inc",
-    "corp",
-    "ltd",
-    "llc",
-    "co",
-    "sa",
-    "sas",
-    "sarl",
-    "ag",
-    "bv",
-    "plc",
-    "srl",
-    "spa",
+from app.features.product.services.brand_names import (
+    brand_key,
+    listed_brand_for_name,
 )
-
-
-def brand_key(name: str | None) -> str:
-    """The comparable form of a brand name ('' for nothing usable)."""
-    text = (
-        unicodedata.normalize("NFKD", (name or "").strip())
-        .encode("ascii", "ignore")
-        .decode()
-    )
-    words = re.sub(r"[^a-z0-9]+", " ", text.lower()).split()
-    while len(words) > 1 and words[-1] in _SUFFIXES:
-        words.pop()
-    return " ".join(words)[:100]
 
 
 def slugify(name: str) -> str:
@@ -98,49 +66,9 @@ async def find_brand(session: AsyncSession, name: str | None) -> Brand | None:
     return None
 
 
-async def brand_page_for_name(session: AsyncSession, name: str | None) -> Brand | None:
-    """The brand page a catalogue manufacturer filter (``?mfr=``) leads to.
-
-    The facet's own name first (the validated brand the filter shows, as the
-    product filter matches it), then any other spelling of the sheet: an
-    alias (« HP Inc. », « Hewlett-Packard ») or the same key. Only a page
-    the storefront lists: validated, shown, with an address and products on
-    sale; a brand to validate or hidden has none (None).
-
-    Public and anonymous (every catalogue search with a manufacturer): an
-    unknown name never reads the whole brand table as ``find_brand`` does,
-    only the alias key and the listed sheets (the sheets « to validate »
-    that supplier imports keep adding are left out).
-    """
-    clean = (name or "").strip()
-    key = brand_key(clean)
-    if not clean or not key:
-        return None
-    listed = (
-        col(Brand.is_validated).is_(True),
-        col(Brand.is_active).is_(True),
-        col(Brand.slug).is_not(None),
-    )
-    brand = (
-        await session.exec(
-            select(Brand).where(*listed, func.lower(col(Brand.name)) == clean.lower())
-        )
-    ).first()
-    if brand is None:
-        alias = (
-            await session.exec(select(BrandAlias).where(col(BrandAlias.key) == key))
-        ).first()
-        if alias is not None:
-            brand = await session.get(Brand, alias.brand_id)
-        else:
-            brand = next(
-                (
-                    b
-                    for b in (await session.exec(select(Brand).where(*listed))).all()
-                    if brand_key(b.name) == key
-                ),
-                None,
-            )
+async def brand_page_of(session: AsyncSession, brand: Brand | None) -> Brand | None:
+    """``brand`` when the storefront lists its page: validated, shown, with
+    an address and products on sale (None otherwise)."""
     if brand is None or not (brand.is_validated and brand.is_active and brand.slug):
         return None
     on_sale = await session.exec(
@@ -152,6 +80,17 @@ async def brand_page_for_name(session: AsyncSession, name: str | None) -> Brand 
         )
     )
     return brand if on_sale.one() else None
+
+
+async def brand_page_for_name(session: AsyncSession, name: str | None) -> Brand | None:
+    """The brand page a catalogue manufacturer filter (``?mfr=``) leads to:
+    the shown sheet the name stands for (``listed_brand_for_name``: its name,
+    an alias, the same key), when its page is listed (``brand_page_of``).
+
+    Public and anonymous: never reads the whole brand table as
+    ``find_brand`` does, only the alias key and the shown sheets.
+    """
+    return await brand_page_of(session, await listed_brand_for_name(session, name))
 
 
 async def resolve_brand(session: AsyncSession, name: str | None) -> Brand | None:
@@ -476,8 +415,11 @@ async def _move_homepage_tiles(
 __all__ = [
     "keep_old_name",
     "brand_key",
+    "brand_page_for_name",
+    "brand_page_of",
     "find_brand",
     "link_unbranded_products",
+    "listed_brand_for_name",
     "merge_brands",
     "resolve_brand",
     "set_aliases",

@@ -39,7 +39,7 @@ from app.features.product.models.product_spec import (
     SpecFacet,
     SpecFacetValue,
 )
-from app.features.product.services.brands import brand_page_for_name
+from app.features.product.services.brands import brand_page_of
 from app.features.product.services.category_tree import (
     product_in_category_condition,
 )
@@ -655,8 +655,9 @@ async def search_products(
     for public in products:
         public.offers_count = offers_counts.get(str(public.id), 1)
 
-    # « Voir la page HP » under the filter, for every spelling of the brand.
-    brand = await brand_page_for_name(session, payload.manufacturer)
+    # « Voir la page HP » under the filter, for every spelling of the brand:
+    # the sheet the filter followed (resolved once, by the search).
+    brand = await brand_page_of(session, search_result.get("manufacturer_brand"))
     return ProductSearchResponse(
         data=products,
         count=search_result.get("count", 0),

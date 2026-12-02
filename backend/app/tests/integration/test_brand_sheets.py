@@ -18,7 +18,7 @@ from app.core.errors import AppError
 from app.features.product.crud.product import crud_product
 from app.features.product.models.brand import Brand
 from app.features.product.models.product import PricingMode, Product
-from app.features.product.services import brands
+from app.features.product.services import brand_names, brands
 from app.tasks.pricing_tasks import refresh_sale_prices
 
 pytestmark = pytest.mark.asyncio
@@ -582,12 +582,12 @@ async def test_an_unknown_manufacturer_filter_reads_only_the_listed_sheets(
     await db_session.commit()
 
     keyed: list[str] = []
-    real_key = brands.brand_key
+    real_key = brand_names.brand_key
 
     def counting_key(name: str | None) -> str:
         keyed.append(name or "")
         return real_key(name)
 
-    monkeypatch.setattr(brands, "brand_key", counting_key)
+    monkeypatch.setattr(brand_names, "brand_key", counting_key)
     assert await brands.brand_page_for_name(db_session, "Marque inexistante") is None
     assert not any(n.startswith("Fournisseur") for n in keyed)
