@@ -3359,8 +3359,18 @@ const en: MessageSchema = {
     blocked: 'Fix or ignore before accepting',
     accepted: 'Text saved; the kept fields are locked against the sync.',
     rejected: 'Suggestion rejected.',
-    insufficient: 'Not enough data: add facts or ask for a title and a summary only.',
-    insufficient_brand: 'Nothing of this brand is on sale: add facts or ask for a summary only.',
+    /** Thin data, by content type (`default` for the others). */
+    insufficient: {
+      default: 'Not enough data: add facts or ask for a title and a summary only.',
+      brand: 'Nothing of this brand is on sale: add facts or ask for a summary only.',
+    },
+    /** The AI help of any content type (lot 6). */
+    assist: {
+      title: 'AI help',
+      save_first: 'Save first: the help reads the saved record.',
+      facts_sent: 'What will be sent',
+      no_facts: 'No fact to send.',
+    },
     warning: {
       placeholder: 'Text to complete before publishing: {detail}',
       service_claim_without_fact:

@@ -177,11 +177,14 @@ def estimate(
     batch: bool = False,
     input_tokens: int | None = None,
     output_tokens: int | None = None,
+    image_tokens: int = 0,
 ) -> Decimal:
-    """A generous upper estimate of one call, reserved against the budget."""
+    """A generous upper estimate of one call, reserved against the budget
+    (``image_tokens``: the images sent, counted as input; lot 6)."""
     return tokens_cost(
         Tokens(
-            input=input_tokens if input_tokens is not None else ESTIMATE_INPUT_TOKENS,
+            input=(input_tokens if input_tokens is not None else ESTIMATE_INPUT_TOKENS)
+            + max(0, image_tokens),
             output=(
                 output_tokens if output_tokens is not None else ESTIMATE_OUTPUT_TOKENS
             ),

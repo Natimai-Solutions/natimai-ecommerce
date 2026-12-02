@@ -526,15 +526,54 @@
               </div>
 
               <aside class="col-12 col-md-4 q-gutter-y-md">
-                <BlogAiPanel
+                <AiAssistPanel
                   v-if="aiOn && !readonly"
-                  :post-id="current?.id ?? null"
-                  :texts="aiTexts"
-                  :kind="form.kind"
+                  :assist="blogAi"
+                  :entity-id="current?.id ?? null"
+                  mode="advise"
+                  testid="blog-ai"
+                  :title="$t('blog_ai.title')"
+                  :hint="$t('blog_ai.hint')"
+                  :save-first="$t('blog_ai.save_first')"
+                  :generate-label="$t('blog_ai.generate')"
+                  :kinds="BLOG_AI_MODES"
+                  kind-label-key="blog_ai.mode"
+                  kind-hint-key="blog_ai.mode_hint"
+                  :can-ask="aiCanAsk"
+                  :advise-options="aiAdviseOptions"
+                  too-long-key="blog_ai.too_long"
+                  :fields="BLOG_AI_FIELDS"
+                  :field-label="aiAnyFieldLabel"
                   :disabled="busy !== null"
-                  :suggest="applyAiSuggestion"
+                  :suggest="aiSuggest"
                   @apply="applyAi"
-                />
+                >
+                  <template #facts-extra="{ kind: aiKind, busy: asking }">
+                    <template v-if="aiKind === 'outline'">
+                      <q-input
+                        v-model="aiBrief"
+                        type="textarea"
+                        autogrow
+                        outlined
+                        dense
+                        counter
+                        :maxlength="BLOG_BRIEF_MAX"
+                        :label="$t('blog_ai.brief')"
+                        :hint="$t('blog_ai.brief_hint')"
+                        :disable="asking || busy !== null"
+                        data-testid="blog-ai-brief"
+                      />
+                      <q-input
+                        v-model="aiAudience"
+                        outlined
+                        dense
+                        maxlength="200"
+                        :label="$t('blog_ai.audience')"
+                        :disable="asking || busy !== null"
+                      />
+                    </template>
+                  </template>
+                </AiAssistPanel>
                 <q-card flat bordered>
                   <q-card-section class="q-gutter-y-sm">
                     <h3 class="blog-form__heading">{{ $t('blog.publication') }}</h3>
@@ -861,7 +900,8 @@ import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import StorefrontAddress from '@/components/StorefrontAddress.vue';
-import BlogAiPanel from '@/components/BlogAiPanel.vue';
+import AiAssistPanel from '@/components/ai/AiAssistPanel.vue';
+import { useAiAssist } from '@/composables/useAiAssist';
 import {
   cloneTranslations,
   useContentTranslations,
@@ -912,7 +952,18 @@ import {
   type BlogKind,
   type BlogTag,
 } from '@/utils/blog';
-import { applySuggestion, markKey, markedFields, type BlogAiField } from '@/utils/blogAi';
+import {
+  BLOG_AI_FIELDS,
+  BLOG_AI_MODES,
+  BLOG_BRIEF_MAX,
+  applySuggestion,
+  canAsk,
+  isBlogAiField,
+  markKey,
+  markedFields,
+  type BlogAiField,
+  type BlogAiMode,
+} from '@/utils/blogAi';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -1154,7 +1205,7 @@ const content = useContentTranslations({
 });
 const texts = content.texts;
 
-// --- AI assist (lot 5): the answer fills the form, never the article ---
+// --- AI assist (lots 5-6): the answer fills the form, never the article ---
 /** Shown when the AI writing module is on (an editorial role on an
  *  article they may edit; the server checks the same). */
 const aiOn = computed(() => shop.moduleOn('ai_writing'));
@@ -1189,11 +1240,10 @@ function markAi(lang: string, field: BlogAiField) {
 }
 
 /** Proposed texts into the form, in their language (the tab follows). */
-function applyAi(payload: { lang: string; fields: Partial<Record<BlogAiField, string>> }) {
+function applyAi(payload: { lang: string; fields: Record<string, string> }) {
   const source = content.source.value;
-  for (const [key, value] of Object.entries(payload.fields)) {
-    const field = key as BlogAiField;
-    if (typeof value !== 'string') continue;
+  for (const [field, value] of Object.entries(payload.fields)) {
+    if (!isBlogAiField(field) || typeof value !== 'string') continue;
     if (payload.lang === source) {
       form[field] = value;
     } else {
@@ -1206,6 +1256,45 @@ function applyAi(payload: { lang: string; fields: Partial<Record<BlogAiField, st
   }
   if (content.lang.value !== payload.lang) content.lang.value = payload.lang;
 }
+
+/** The assist of the article (lot 6: the shared AI help, in `advise`). */
+const blogAi = useAiAssist('blog_post');
+/** The brief and the audience of an outline. */
+const aiBrief = ref('');
+const aiAudience = ref('');
+
+function aiCanAsk(kind: string): boolean {
+  return canAsk(kind as BlogAiMode, aiTexts.value, aiBrief.value);
+}
+
+/** What the form sends with an advice: its texts as they stand, the brief
+ * and the audience of an outline, the article's kind. */
+function aiAdviseOptions(kind: string) {
+  const outline = kind === 'outline';
+  return {
+    instructions: outline ? aiBrief.value : null,
+    context: { audience: outline ? aiAudience.value : null, kind: form.kind },
+    texts: { ...aiTexts.value },
+  };
+}
+
+function aiAnyFieldLabel(field: string): string {
+  return isBlogAiField(field) ? aiFieldLabel(field) : field;
+}
+
+function aiSuggest(field: string, original: string, replacement: string): boolean {
+  return isBlogAiField(field) && applyAiSuggestion(field, original, replacement);
+}
+
+// Another article: the assist starts afresh.
+watch(
+  () => current.value?.id,
+  () => {
+    blogAi.reset();
+    aiBrief.value = '';
+    aiAudience.value = '';
+  },
+);
 
 /** One proofreading correction into the shop's-language text. */
 function applyAiSuggestion(field: BlogAiField, original: string, replacement: string): boolean {

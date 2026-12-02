@@ -58,14 +58,13 @@ from app.features.ai_writing.models import (
     DraftStatus,
     GenerationStatus,
 )
+from app.features.ai_writing.registry import BaseAdapter, get_adapter
 from app.features.ai_writing.run import (
     BASE_VALUES_OPTION,
-    TASKS,
     finish_generation,
     load_entity,
     not_found,
     record_result,
-    thin_data,
 )
 from app.features.ai_writing.schemas import PRODUCT_DRAFT_FIELDS, TranslationCopy
 from app.features.ai_writing.selection import BatchSelection, selection_conditions
@@ -244,7 +243,7 @@ async def plan_batch(
             skipped["locked"] += 1
             continue
         sheet = await load_product_facts(session, product)
-        if thin_data(sheet, min_facts):
+        if get_adapter("product").thin_data(sheet, min_facts):
             skipped["insufficient_data"] += 1
             continue
         if product.id in pending and pending[product.id] == sheet.digest:
@@ -573,14 +572,23 @@ def _batch_user_turn(task: str, sheet: Any) -> str:
         from app.features.ai_writing import translate
 
         return translate.user_turn(sheet)
-    spec = TASKS[task]
-    return spec.user_turn(sheet.render(), human_facts=sheet.render_human())
+    user = _task_adapter(task).user_turn(sheet)
+    assert isinstance(user, str)  # a batch sends no image
+    return user
+
+
+def _task_adapter(task: str) -> BaseAdapter:
+    """The content type a batch writes for (product sheets only, lot 3)."""
+    adapter = get_adapter("product")
+    if task != adapter.task:
+        raise ValueError(f"no batch for {task}")
+    return adapter
 
 
 def _batch_schema(task: str) -> type[BaseModel]:
     if task == AiTask.TRANSLATE.value:
         return TranslationCopy
-    return TASKS[task].schema
+    return _task_adapter(task).output_schema
 
 
 async def ai_batch_submit_task(_ctx: dict[str, Any], batch_id: str) -> dict[str, Any]:
@@ -651,9 +659,9 @@ async def _process_item(
     if kind == "succeeded" and generation.task == AiTask.TRANSLATE.value:
         return await _process_translation(session, generation, outcome)
     if kind == "succeeded":
-        spec = TASKS[generation.task]
+        adapter = _task_adapter(generation.task)
         result = client.batch_message_result(
-            getattr(outcome, "message", None), spec.schema
+            getattr(outcome, "message", None), adapter.output_schema
         )
         entity = await load_entity(
             session, generation.entity_type, generation.entity_id
@@ -668,7 +676,7 @@ async def _process_item(
             )
             return result
         sheet = await load_product_facts(session, entity)
-        await record_result(session, generation, spec, result, sheet)
+        await record_result(session, generation, adapter, result, sheet)
         return result
     if kind == "expired":
         finish_generation(

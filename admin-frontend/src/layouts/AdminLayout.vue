@@ -169,6 +169,7 @@ import { useRouter } from 'vue-router';
 import { getMe, type Me } from '@/api/me';
 import { useAuthStore } from '@/stores/auth';
 import { useAccessStore } from '@/stores/access';
+import { useAiContentTypesStore } from '@/stores/aiContentTypes';
 import { useAiPendingStore } from '@/stores/aiPending';
 import { useMessagingStore } from '@/stores/messaging';
 import { canOpen } from '@/utils/staffAccess';
@@ -311,6 +312,12 @@ watch(
   { immediate: true },
 );
 onBeforeUnmount(() => aiPending.stop());
+// What the AI help offers depends on who is signed in: read again for another.
+const aiContentTypes = useAiContentTypesStore();
+watch(
+  () => access.me?.id,
+  () => aiContentTypes.clear(),
+);
 
 const shopName = computed(() => shopConfig.config?.shop_name || 'Natimai');
 

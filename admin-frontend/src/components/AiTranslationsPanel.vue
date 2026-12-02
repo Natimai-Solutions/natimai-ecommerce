@@ -226,7 +226,7 @@ async function propose(row: AiTranslationTodo) {
   busy.value = row.entity_id;
   error.value = null;
   try {
-    await requestAiTranslation(row.entity_type as AiTranslatableType, row.entity_id, {
+    await requestAiTranslation(row.entity_type, row.entity_id, {
       lang: row.lang,
     });
     row.in_progress = true;

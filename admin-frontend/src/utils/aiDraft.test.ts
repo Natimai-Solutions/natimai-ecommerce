@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AI_LIMITS,
+  DEFAULT_DESCRIPTORS,
   acceptPayload,
   asText,
   canAccept,
+  fieldOf,
   initialReviews,
   isBlocked,
+  isHtmlField,
   isSingleLine,
   limitOf,
   overLimit,
+  setDescriptors,
   textToFeatures,
 } from './aiDraft';
 
@@ -141,5 +146,59 @@ describe('AI draft review', () => {
     const written = initialReviews({ features: ['x'.repeat(121)] }, null);
     expect(written[0]!.source).toBeUndefined();
     expect(overLimit(written[0]!)).toBe(1);
+  });
+});
+
+describe('AI field descriptors (lot 6)', () => {
+  it('derives the lots 1-5 views from the descriptors', () => {
+    expect(AI_LIMITS).toEqual({
+      name: 100,
+      description: 500,
+      features: 120,
+      seo_title: 70,
+      seo_description: 160,
+      quote_title: 120,
+      quote_text: 300,
+      label: 60,
+      pitch: 240,
+    });
+    // The lots 1-5 tables, now derived from the descriptors.
+    const translate = Object.fromEntries(
+      ['features', 'title', 'excerpt', 'name', 'seo_description', 'pitch'].map((f) => [
+        f,
+        limitOf(f as 'name', 'translate'),
+      ]),
+    );
+    expect(translate).toEqual({
+      features: 300,
+      title: 200,
+      excerpt: 300,
+      name: 100,
+      seo_description: 160,
+      pitch: 240,
+    });
+    expect(limitOf('long_description')).toBeUndefined();
+    const single = ['name', 'seo_title', 'quote_title', 'label', 'title'] as const;
+    expect(single.every((f) => isSingleLine(f))).toBe(true);
+    expect(isSingleLine('description')).toBe(false);
+    expect(isHtmlField('long_description') && isHtmlField('body_html')).toBe(true);
+    expect(isHtmlField('description')).toBe(false);
+  });
+
+  it('reads a field of a type, with the server descriptors first', () => {
+    expect(fieldOf('brand', 'quote_title')?.limit).toBe(120);
+    expect(fieldOf('product', 'quote_title')).toBeUndefined();
+    setDescriptors([
+      { entity_type: 'category', fields: [{ name: 'description', limit: 800, html: false }] },
+    ]);
+    try {
+      expect(limitOf('description', 'write', 'category')).toBe(800);
+      // Unknown to the server's list: the defaults stay.
+      expect(limitOf('description', 'write', 'brand')).toBe(500);
+      expect(isSingleLine('description', 'category')).toBe(false);
+      expect(isHtmlField('long_description', 'product')).toBe(true);
+    } finally {
+      setDescriptors(DEFAULT_DESCRIPTORS);
+    }
   });
 });

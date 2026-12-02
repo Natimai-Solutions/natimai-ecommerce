@@ -413,7 +413,6 @@ import {
   type AiBatchDetail,
   type AiBatchSelection,
   type AiDraft,
-  type AiEntityType,
   type AiTask,
   type AiUsage,
 } from '@/api/ai';
@@ -708,7 +707,7 @@ async function onRegenerate(instructions: string) {
   reviewError.value = null;
   try {
     if (task === 'translate' || detail.value.kind === 'translate') {
-      await requestAiTranslation(detail.value.entity_type as AiEntityType, detail.value.entity_id, {
+      await requestAiTranslation(detail.value.entity_type, detail.value.entity_id, {
         lang: detail.value.lang,
         instructions,
       });

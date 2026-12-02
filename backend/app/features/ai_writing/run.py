@@ -13,13 +13,11 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel
 from sqlalchemy import update as sa_update
 from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -29,12 +27,7 @@ from app.core.errors import AppError
 from app.core.i18n import default_locale
 from app.core.operator_messages import alert
 from app.features.ai_writing import budget, client, costs, prompts
-from app.features.ai_writing.facts import (
-    FactSheet,
-    brand_sheet,
-    highlight_sheet,
-    load_product_facts,
-)
+from app.features.ai_writing.facts import FactSheet
 from app.features.ai_writing.models import (
     AiDraft,
     AiGeneration,
@@ -43,19 +36,9 @@ from app.features.ai_writing.models import (
     FieldState,
     GenerationStatus,
 )
-from app.features.ai_writing.schemas import (
-    BRAND_FORCED_FIELDS,
-    FORCED_FIELDS,
-    TASK_ENTITY,
-    BrandCopy,
-    GenerationCreate,
-    HighlightCopy,
-    ProductCopy,
-)
+from app.features.ai_writing.registry import BaseAdapter, find_adapter, get_adapter
+from app.features.ai_writing.schemas import GenerationCreate
 from app.features.ai_writing.validate import check_draft
-from app.features.blog.models import BlogPost
-from app.features.product.models.brand import Brand, BrandHighlight
-from app.features.product.models.product import Product
 from app.features.system import audit
 from app.features.system.modules import module_enabled
 from app.features.user.models.user import User
@@ -77,89 +60,23 @@ async def interactive_model(session: AsyncSession) -> tuple[str, str]:
 
 
 def thin_data(sheet: FactSheet, min_facts: int) -> bool:
-    """Too little to write from, so nothing is sent unless forced.
-
-    A product: no Icecat and fewer content facts (the human's included) than
-    ``ai_min_facts``. A brand: nothing of it on sale and no fact typed by a
-    person (the catalogue is all the model would know). A « Notre sélection »
-    line always has its product's facts.
-    """
-    if sheet.kind == "brand":
-        return not sheet.catalogue_size and not sheet.human
-    if sheet.kind == "brand_highlight":
-        return False
-    return not sheet.has_icecat and sheet.content_count + len(sheet.human) < min_facts
-
-
-@dataclass(frozen=True)
-class TaskSpec:
-    """What differs from one kind of draft to the next."""
-
-    task: AiTask
-    entity_type: str
-    schema: type[BaseModel]
-    user_turn: Callable[..., str]
-    #: The fields a forced call (thin data) may propose.
-    forced_fields: tuple[str, ...]
-
-
-TASKS: dict[str, TaskSpec] = {
-    AiTask.PRODUCT_SHEET.value: TaskSpec(
-        AiTask.PRODUCT_SHEET,
-        "product",
-        ProductCopy,
-        prompts.product_user_turn,
-        FORCED_FIELDS,
-    ),
-    AiTask.BRAND_SHEET.value: TaskSpec(
-        AiTask.BRAND_SHEET,
-        "brand",
-        BrandCopy,
-        prompts.brand_user_turn,
-        BRAND_FORCED_FIELDS,
-    ),
-    AiTask.BRAND_HIGHLIGHT.value: TaskSpec(
-        AiTask.BRAND_HIGHLIGHT,
-        "brand_highlight",
-        HighlightCopy,
-        prompts.highlight_user_turn,
-        (),
-    ),
-}
-
-_NOT_FOUND: dict[str, tuple[str, str]] = {
-    "blog_post": ("blog.post.not_found", "Article not found."),
-    "product": ("product.not_found", "Product not found."),
-    "brand": ("brand.not_found", "Brand not found."),
-    "brand_highlight": (
-        "brand.highlight_not_found",
-        "This line of the selection no longer exists.",
-    ),
-}
-_MODELS: dict[str, Any] = {
-    "blog_post": BlogPost,
-    "product": Product,
-    "brand": Brand,
-    "brand_highlight": BrandHighlight,
-}
+    """Too little to write from, so nothing is sent unless forced (the rule
+    of the sheet's content type: :meth:`BaseAdapter.thin_data`)."""
+    adapter = find_adapter(sheet.kind)
+    return adapter.thin_data(sheet, min_facts) if adapter is not None else False
 
 
 async def load_entity(
     session: AsyncSession, entity_type: str, entity_id: uuid.UUID
 ) -> Any | None:
-    """The product, brand or « Notre sélection » line a draft is about."""
-    model = _MODELS.get(entity_type)
-    return await session.get(model, entity_id) if model is not None else None
+    """The entity a draft is about (``None``: gone, or an unknown type)."""
+    adapter = find_adapter(entity_type)
+    return await adapter.load(session, entity_id) if adapter is not None else None
 
 
 def not_found(entity_type: str, entity_id: uuid.UUID) -> AppError:
-    code, message = _NOT_FOUND.get(entity_type, _NOT_FOUND["product"])
-    return AppError(
-        code=code,
-        status_code=404,
-        message=message,
-        details={"entity_id": str(entity_id)},
-    )
+    adapter = find_adapter(entity_type) or get_adapter("product")
+    return adapter.not_found(entity_id)
 
 
 async def load_sheet(
@@ -171,11 +88,9 @@ async def load_sheet(
 ) -> FactSheet:
     """The fact sheet of an entity (the ``H`` lines typed for one request
     included)."""
-    if entity_type == "brand":
-        return await brand_sheet(session, entity, human_facts=human_facts)
-    if entity_type == "brand_highlight":
-        return await highlight_sheet(session, entity, human_facts=human_facts)
-    return await load_product_facts(session, entity, human_facts=human_facts)
+    return await get_adapter(entity_type).sheet(
+        session, entity, human_facts=human_facts
+    )
 
 
 def _unsupported(task: str, lang: str) -> AppError:
@@ -187,60 +102,158 @@ def _unsupported(task: str, lang: str) -> AppError:
     )
 
 
+@dataclass
+class AssistAsk:
+    """One request, whatever its payload (the lots 1-5 ``task`` one, the
+    blog assist's ``blog`` one, or the generic one of lot 6)."""
+
+    adapter: BaseAdapter
+    entity_id: uuid.UUID
+    #: ``fill``, ``advise`` or ``translate``.
+    mode: str
+    task: str
+    lang: str | None = None
+    advice_kind: str | None = None
+    texts: dict[str, str] = field(default_factory=dict)
+    context: dict[str, str] = field(default_factory=dict)
+    fields: list[str] = field(default_factory=list)
+    image_ids: list[uuid.UUID] = field(default_factory=list)
+    instructions: str | None = None
+    human_facts: str | None = None
+    force: bool = False
+
+    @property
+    def entity_type(self) -> str:
+        return self.adapter.entity_type
+
+
+def _mode_not_allowed(entity_type: str, mode: str, kind: str | None) -> AppError:
+    return AppError(
+        code="ai.mode_not_allowed",
+        status_code=400,
+        message="This kind of help is not available for this content.",
+        details={"entity_type": entity_type, "mode": mode, "advice_kind": kind or ""},
+    )
+
+
+def resolve(payload: GenerationCreate) -> AssistAsk:
+    """Read a payload against the registry: the content type (422
+    ``ai.unknown_content_type``), the mode and advice kind (400
+    ``ai.mode_not_allowed``), the fields (400 ``ai.field_not_allowed``), a
+    legacy ``task`` that does not match the type (400 ``ai.task.unsupported``).
+    The legacy ``blog`` payload becomes ``advice_kind`` + ``texts``."""
+    adapter = get_adapter(payload.entity_type)
+    lang = (payload.lang or "").lower() or None
+    ask = AssistAsk(
+        adapter=adapter,
+        entity_id=payload.entity_id,
+        mode=payload.mode,
+        task=adapter.task_for(payload.mode),
+        lang=lang,
+        advice_kind=payload.advice_kind,
+        texts={k: str(v) for k, v in (payload.texts or {}).items()},
+        context={k: str(v) for k, v in (payload.context or {}).items()},
+        fields=list(dict.fromkeys(payload.fields or [])),
+        image_ids=list(payload.image_ids),
+        instructions=payload.instructions,
+        human_facts=payload.human_facts,
+        force=payload.force,
+    )
+    task = payload.task
+    if task == AiTask.TRANSLATE.value:
+        if not adapter.translatable:
+            raise _unsupported(task, adapter.entity_type)
+        ask.mode, ask.task = "translate", task
+        return ask
+    if task is not None:
+        if adapter.advise_task and task == adapter.advise_task:
+            if payload.blog is None and payload.advice_kind is None:
+                raise _unsupported(task, lang or "")
+            ask.mode, ask.task = "advise", task
+        elif task != adapter.task or payload.mode != "fill":
+            raise _unsupported(task, lang or "")
+    if payload.blog is not None:
+        blog = payload.blog
+        ask.mode, ask.task = "advise", adapter.task_for("advise")
+        ask.advice_kind = blog.mode
+        ask.texts = blog.texts.model_dump()
+        ask.instructions = blog.brief
+        ask.context = {
+            k: v for k, v in {"audience": blog.audience, "kind": blog.kind}.items() if v
+        }
+    if ask.mode not in adapter.modes or not ask.task:
+        raise _mode_not_allowed(adapter.entity_type, ask.mode, ask.advice_kind)
+    if ask.mode == "advise" and ask.advice_kind not in adapter.advice_kinds:
+        raise _mode_not_allowed(adapter.entity_type, ask.mode, ask.advice_kind)
+    for name in ask.fields:
+        if adapter.field(name) is None:
+            raise AppError(
+                code="ai.field_not_allowed",
+                status_code=400,
+                message="The field “{field}” has no AI help on this content.",
+                details={"field": name[:64], "entity_type": adapter.entity_type},
+            )
+    return ask
+
+
 async def request_generation(
     session: AsyncSession, payload: GenerationCreate, actor: User
 ) -> AiGeneration:
     """Reserve the budget, record the generation and queue it.
 
-    On thin data (no Icecat, fewer facts than ``ai_min_facts``) and without
-    ``force``, nothing is called: the generation is recorded as
-    ``insufficient_data`` at no cost.
+    On thin data (the content type's rule) and without ``force``, nothing
+    is called: the generation is recorded as ``insufficient_data`` at no
+    cost.
     """
-    if payload.task == AiTask.BLOG_ASSIST.value:
-        from app.features.ai_writing.blog_assist import request_blog_assist
+    return await request_ask(session, resolve(payload), actor)
 
-        return await request_blog_assist(session, payload, actor)
-    if payload.task == AiTask.TRANSLATE.value:
+
+async def request_ask(
+    session: AsyncSession, ask: AssistAsk, actor: User
+) -> AiGeneration:
+    adapter = ask.adapter
+    if ask.mode == "translate":
         from app.features.ai_writing.translate import request_translation
 
         return await request_translation(
             session,
-            payload.entity_type,
-            payload.entity_id,
+            adapter.entity_type,
+            ask.entity_id,
             actor,
-            lang=payload.lang,
-            instructions=payload.instructions,
+            lang=ask.lang,
+            instructions=ask.instructions,
         )
-    lang = (payload.lang or default_locale()).lower()
-    if lang != default_locale() or TASK_ENTITY.get(payload.task) != payload.entity_type:
-        # Drafts are written in the shop's language; translations come with
-        # lot 4. A task writes for one kind of entity only.
-        raise _unsupported(payload.task, lang)
-    spec = TASKS[payload.task]
-    entity = await load_entity(session, spec.entity_type, payload.entity_id)
+    if ask.mode == "advise":
+        return await adapter.request_advice(session, ask, actor)
+    lang = ask.lang or default_locale()
+    if lang != default_locale():
+        # Drafts are written in the shop's language; translations come from
+        # the accepted French (``task=translate``).
+        raise _unsupported(ask.task, lang)
+    entity = await adapter.load(session, ask.entity_id)
     if entity is None:
-        raise not_found(spec.entity_type, payload.entity_id)
-    sheet = await load_sheet(
-        session, spec.entity_type, entity, human_facts=payload.human_facts
-    )
+        raise adapter.not_found(ask.entity_id)
+    sheet = await adapter.sheet(session, entity, human_facts=ask.human_facts)
     model, effort = await interactive_model(session)
     generation = AiGeneration(
-        task=spec.task.value,
-        entity_type=spec.entity_type,
-        entity_id=payload.entity_id,
+        task=adapter.task,
+        entity_type=adapter.entity_type,
+        entity_id=ask.entity_id,
         lang=lang,
         mode="interactive",
         model_requested=model,
         effort=effort,
-        prompt_version=prompts.VERSION_BY_TASK[spec.task.value],
+        prompt_version=adapter.prompt_version,
         facts_digest=sheet.digest,
-        instructions=(payload.instructions or "").strip() or None,
-        human_facts=(payload.human_facts or "").strip() or None,
-        forced=payload.force,
+        instructions=(ask.instructions or "").strip() or None,
+        human_facts=(ask.human_facts or "").strip() or None,
+        forced=ask.force,
+        # A field's own button: only these fields are kept.
+        options={FIELDS_OPTION: ask.fields} if ask.fields else None,
         requested_by_id=actor.id,
     )
     min_facts = int(await _setting("ai_min_facts", session) or 0)
-    if thin_data(sheet, min_facts) and not payload.force:
+    if adapter.thin_data(sheet, min_facts) and not ask.force:
         generation.status = GenerationStatus.INSUFFICIENT_DATA.value
         generation.error_code = "ai.insufficient_data"
         generation.cost_usd = Decimal(0)
@@ -250,7 +263,10 @@ async def request_generation(
         await session.refresh(generation)
         return generation
 
-    generation.estimated_usd = costs.estimate(model)
+    read, written = adapter.estimate_input(sheet)
+    generation.estimated_usd = costs.estimate(
+        model, input_tokens=read, output_tokens=written
+    )
     return await reserve_and_enqueue(session, generation)
 
 
@@ -295,6 +311,9 @@ async def reserve_and_enqueue(
 #: ``AiGeneration.options`` key of a batch item: the entity's texts when the
 #: batch was sent (the draft's ``base_values``).
 BASE_VALUES_OPTION = "base_values"
+#: ``AiGeneration.options`` key of a fill asked from one field's button: the
+#: fields kept (lot 6).
+FIELDS_OPTION = "fields"
 
 
 async def supersede(session: AsyncSession, generation: AiGeneration, kind: str) -> None:
@@ -346,26 +365,29 @@ def finish_generation(
 async def record_result(
     session: AsyncSession,
     generation: AiGeneration,
-    spec: TaskSpec,
+    adapter: BaseAdapter,
     result: client.CallResult,
     sheet: FactSheet,
 ) -> AiDraft | None:
     """Close ``generation`` with ``result`` and, on success, add its draft
     (the previous active one becomes ``superseded``). Shared by the
     one-by-one task and the batch poller; the caller commits."""
-    output = result.output
+    output: Any = result.output
     if result.status == "refused":
         finish_generation(generation, GenerationStatus.REFUSED, result=result)
         return None
-    if result.status != "succeeded" or not isinstance(
-        output, ProductCopy | BrandCopy | HighlightCopy
-    ):
+    if result.status != "succeeded" or not isinstance(output, adapter.output_schema):
         finish_generation(generation, GenerationStatus.FAILED, result=result)
         return None
-    fields = output.draft_fields()
-    if generation.forced and spec.forced_fields:
-        fields = {k: v for k, v in fields.items() if k in spec.forced_fields}
-    facts_used = {k: v for k, v in output.facts_by_field().items() if k in fields}
+    # A copy model of the type (``draft_fields``, ``facts_by_field``…).
+    copy: Any = output
+    fields: dict[str, Any] = copy.draft_fields()
+    if generation.forced and adapter.forced_fields:
+        fields = {k: v for k, v in fields.items() if k in adapter.forced_fields}
+    wanted = (generation.options or {}).get(FIELDS_OPTION)
+    if isinstance(wanted, list) and wanted:
+        fields = {k: v for k, v in fields.items() if k in wanted}
+    facts_used = {k: v for k, v in copy.facts_by_field().items() if k in fields}
     # Nothing usable (the model said the facts were too thin, or wrote
     # nothing): recorded as such, nothing to review.
     insufficient = not fields
@@ -376,6 +398,15 @@ async def record_result(
     if not insufficient:
         # Only a reviewable draft replaces the one awaiting review.
         await supersede(session, generation, "write")
+    issues = check_draft(
+        fields,
+        facts_used,
+        sheet,
+        lang=generation.lang,
+        specs={f.name: f for f in adapter.fields},
+        service_claims=adapter.service_claims,
+    )
+    issues.extend(adapter.extra_checks(fields, sheet))
     draft = AiDraft(
         generation_id=generation.id,
         entity_type=generation.entity_type,
@@ -384,11 +415,8 @@ async def record_result(
         kind="write",
         fields=fields,
         facts_used=facts_used,
-        missing_facts=[m.strip() for m in output.missing_facts if m.strip()][:20],
-        warnings=[
-            i.as_dict()
-            for i in check_draft(fields, facts_used, sheet, lang=generation.lang)
-        ],
+        missing_facts=[m.strip() for m in copy.missing_facts if m.strip()][:20],
+        warnings=[i.as_dict() for i in issues],
         # The facts the model was given (a batch item may be read hours
         # later: a different digest now shows « data changed »).
         facts_digest=generation.facts_digest or sheet.digest,
@@ -412,85 +440,25 @@ async def record_result(
     return draft
 
 
-async def run_generation(
-    session: AsyncSession, generation: AiGeneration
+async def close(session: AsyncSession, generation: AiGeneration) -> AiGeneration:
+    """Commit the generation and hand back fresh values."""
+    session.add(generation)
+    await session.commit()
+    await session.refresh(generation)
+    return generation
+
+
+async def finish_run(
+    session: AsyncSession,
+    generation: AiGeneration,
+    result: client.CallResult,
+    *,
+    extra: dict[str, Any] | None = None,
 ) -> AiGeneration:
-    """Build, call, check and write. Commits; returns the generation."""
-    if not await module_enabled(session, "ai_writing"):
-        finish_generation(
-            generation, GenerationStatus.CANCELED, error_code="module.disabled"
-        )
-        session.add(generation)
-        await session.commit()
-        await session.refresh(generation)
-        return generation
-    if generation.task == AiTask.TRANSLATE.value:
-        from app.features.ai_writing.translate import run_translation
-
-        return await run_translation(session, generation)
-    if generation.task == AiTask.BLOG_ASSIST.value:
-        from app.features.ai_writing.blog_assist import run_blog_assist
-
-        return await run_blog_assist(session, generation)
-    spec = TASKS.get(generation.task)
-    entity = (
-        await load_entity(session, generation.entity_type, generation.entity_id)
-        if spec is not None
-        else None
-    )
-    if spec is None or entity is None:
-        code = (
-            _NOT_FOUND.get(generation.entity_type, _NOT_FOUND["product"])[0]
-            if spec is not None
-            else "ai.task.unsupported"
-        )
-        finish_generation(generation, GenerationStatus.FAILED, error_code=code)
-        session.add(generation)
-        await session.commit()
-        await session.refresh(generation)
-        return generation
-
-    generation.status = GenerationStatus.RUNNING.value
-    session.add(generation)
-    await session.commit()
-    await session.refresh(generation)
-    await session.refresh(entity)
-
-    try:
-        sheet = await load_sheet(
-            session, spec.entity_type, entity, human_facts=generation.human_facts
-        )
-    except LookupError:
-        # A « Notre sélection » line whose brand or product went meanwhile.
-        finish_generation(
-            generation,
-            GenerationStatus.FAILED,
-            error_code=_NOT_FOUND[spec.entity_type][0],
-        )
-        session.add(generation)
-        await session.commit()
-        await session.refresh(generation)
-        return generation
-    style = str(await _setting("ai_style_notes", session) or "")
-    result = await client.call_structured(
-        system=prompts.system_blocks(style, task=spec.task.value),
-        user=spec.user_turn(
-            sheet.render(),
-            human_facts=sheet.render_human(),
-            instructions=generation.instructions,
-            forced=generation.forced,
-        ),
-        schema=spec.schema,
-        model=generation.model_requested,
-        effort=generation.effort or "medium",
-    )
-    generation.facts_digest = sheet.digest
-
-    await record_result(session, generation, spec, result, sheet)
-    session.add(generation)
-    await session.commit()
-    await session.refresh(generation)
-
+    """The end of every one-by-one call, once its outcome is committed: the
+    operator alerts (``ai.auth_failed``, ``ai.price_unknown``), the audit
+    entry ``ai.generated`` (``extra``: the task, mode, language…) and the
+    budget alerts."""
     if result.error_code == "ai.auth_failed":
         await alert("ai.auth_failed", source="ai_writing")
     if result.cost is not None:
@@ -503,6 +471,7 @@ async def run_generation(
         details={
             "generation": str(generation.id),
             "entity": f"{generation.entity_type}:{generation.entity_id}",
+            **(extra or {}),
             "status": generation.status,
             "model": generation.model_served or generation.model_requested,
             "cost_usd": str(generation.cost_usd),
@@ -512,6 +481,72 @@ async def run_generation(
     # The audit and the alert markers committed: hand back fresh values.
     await session.refresh(generation)
     return generation
+
+
+async def run_generation(
+    session: AsyncSession, generation: AiGeneration
+) -> AiGeneration:
+    """Build, call, check and write. Commits; returns the generation."""
+    if not await module_enabled(session, "ai_writing"):
+        finish_generation(
+            generation, GenerationStatus.CANCELED, error_code="module.disabled"
+        )
+        return await close(session, generation)
+    if generation.task == AiTask.TRANSLATE.value:
+        from app.features.ai_writing.translate import run_translation
+
+        return await run_translation(session, generation)
+    adapter = find_adapter(generation.entity_type)
+    if (
+        adapter is not None
+        and adapter.advise_task
+        and generation.task == adapter.advise_task
+    ):
+        return await adapter.run_advice(session, generation)
+    known = (
+        adapter is not None and bool(adapter.task) and generation.task == adapter.task
+    )
+    entity = (
+        await adapter.load(session, generation.entity_id)
+        if adapter is not None and known
+        else None
+    )
+    if adapter is None or entity is None:
+        code = (
+            adapter.not_found_code
+            if adapter is not None and known
+            else "ai.task.unsupported"
+        )
+        finish_generation(generation, GenerationStatus.FAILED, error_code=code)
+        return await close(session, generation)
+
+    generation.status = GenerationStatus.RUNNING.value
+    generation = await close(session, generation)
+    await session.refresh(entity)
+
+    try:
+        sheet = await adapter.sheet(session, entity, human_facts=generation.human_facts)
+    except LookupError:
+        # A « Notre sélection » line whose brand or product went meanwhile.
+        finish_generation(
+            generation, GenerationStatus.FAILED, error_code=adapter.not_found_code
+        )
+        return await close(session, generation)
+    style = str(await _setting("ai_style_notes", session) or "")
+    result = await client.call_structured(
+        system=prompts.system_blocks(style, task=adapter.system_task),
+        user=adapter.user_turn(
+            sheet, instructions=generation.instructions, forced=generation.forced
+        ),
+        schema=adapter.output_schema,
+        model=generation.model_requested,
+        effort=generation.effort or "medium",
+    )
+    generation.facts_digest = sheet.digest
+
+    await record_result(session, generation, adapter, result, sheet)
+    generation = await close(session, generation)
+    return await finish_run(session, generation, result)
 
 
 async def ai_generate_task(_ctx: dict[str, Any], generation_id: str) -> dict[str, Any]:
@@ -553,12 +588,16 @@ async def ai_generate_task(_ctx: dict[str, Any], generation_id: str) -> dict[str
 
 
 __all__ = [
-    "TASKS",
     "finish_generation",
     "record_result",
     "supersede",
     "BASE_VALUES_OPTION",
-    "TaskSpec",
+    "AssistAsk",
+    "FIELDS_OPTION",
+    "close",
+    "finish_run",
+    "request_ask",
+    "resolve",
     "load_entity",
     "load_sheet",
     "not_found",

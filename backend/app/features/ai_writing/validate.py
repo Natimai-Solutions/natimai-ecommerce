@@ -29,8 +29,9 @@ from app.features.ai_writing.facts import (
     numbers_with_units,
     references,
 )
+from app.features.ai_writing.registry import FieldSpec
 from app.features.ai_writing.schemas import (
-    BLOG_FIELD_LIMITS,
+    BLOG_FIELD_SPECS,
     BLOG_PRODUCT_LABEL_MAX,
     FEATURE_MAX_LENGTH,
     FEATURES_MAX,
@@ -39,6 +40,8 @@ from app.features.ai_writing.schemas import (
     TRANSLATED_FEATURE_MAX_LENGTH,
     TRANSLATION_LIMITS,
 )
+
+_BLOG_SPECS: dict[str, FieldSpec] = {f.name: f for f in BLOG_FIELD_SPECS}
 
 # --- blocking ---------------------------------------------------------------
 
@@ -268,14 +271,24 @@ def _service_supported(sheet: FactSheet) -> bool:
     return any(_SERVICE_CLAIM.search(h.value) for h in sheet.human)
 
 
-def _check_text(field: str, raw: str, sheet: FactSheet, *, lang: str) -> list[Issue]:
+def _check_text(
+    field: str,
+    raw: str,
+    sheet: FactSheet,
+    *,
+    lang: str,
+    service_claims: bool | None = None,
+) -> list[Issue]:
     issues: list[Issue] = []
     text = _plain(raw)
+    claims = (
+        sheet.kind in SERVICE_CLAIM_KINDS if service_claims is None else service_claims
+    )
 
     placeholder = _PLACEHOLDER.search(text)
     if placeholder:
         issues.append(Issue(field, "placeholder", True, placeholder.group(0)[:80]))
-    if sheet.kind in SERVICE_CLAIM_KINDS and not _service_supported(sheet):
+    if claims and not _service_supported(sheet):
         service = _SERVICE_CLAIM.search(_PLACEHOLDER.sub(" ", text))
         if service:
             issues.append(
@@ -321,7 +334,7 @@ def _check_text(field: str, raw: str, sheet: FactSheet, *, lang: str) -> list[Is
         ):
             issues.append(Issue(field, "brand_not_in_facts", False, brand))
     for claim in WATCHED_CLAIMS:
-        if sheet.kind in SERVICE_CLAIM_KINDS and claim.startswith("garanti"):
+        if claims and claim.startswith("garanti"):
             continue  # the service check above speaks for it
         if re.search(rf"(?<!\w){re.escape(claim)}(?!\w)", lowered) and not _in_facts(
             claim, sheet
@@ -344,31 +357,54 @@ def _check_text(field: str, raw: str, sheet: FactSheet, *, lang: str) -> list[Is
 
 
 def check_field(
-    field: str, value: Any, sheet: FactSheet, *, lang: str = "fr"
+    field: str,
+    value: Any,
+    sheet: FactSheet,
+    *,
+    lang: str = "fr",
+    spec: FieldSpec | None = None,
+    service_claims: bool | None = None,
 ) -> list[Issue]:
-    """The issues of one proposed (or accepted) field."""
+    """The issues of one proposed (or accepted) field.
+
+    ``spec`` (lot 6): the content type's own field (limit, HTML, list);
+    without it, the lots 1-2 view by field name (``FIELD_LIMITS``,
+    ``features`` a list, ``long_description`` HTML). ``service_claims``:
+    a warranty or after-sales claim needs a fact typed by a person (by
+    default, on a brand and a « Notre sélection » line)."""
     issues: list[Issue] = []
-    if field == "features":
+    is_list = spec.list_ if spec is not None else field == "features"
+    if is_list:
+        item_max = spec.limit if spec is not None and spec.limit else FEATURE_MAX_LENGTH
+        most = spec.max_items if spec is not None else FEATURES_MAX
+        least = spec.min_items if spec is not None else FEATURES_MIN
         items = [str(v) for v in (value or [])]
-        if len(items) > FEATURES_MAX:
+        if most is not None and len(items) > most:
             issues.append(Issue(field, "too_many_items", True, str(len(items))))
-        elif len(items) < FEATURES_MIN:
+        elif least is not None and len(items) < least:
             issues.append(Issue(field, "too_few_items", False, str(len(items))))
         for item in items:
-            if len(item) > FEATURE_MAX_LENGTH:
-                issues.append(Issue(field, "too_long", True, str(FEATURE_MAX_LENGTH)))
-            issues.extend(_check_text(field, item, sheet, lang=lang))
+            if len(item) > item_max:
+                issues.append(Issue(field, "too_long", True, str(item_max)))
+            issues.extend(
+                _check_text(
+                    field, item, sheet, lang=lang, service_claims=service_claims
+                )
+            )
         return _dedupe(issues)
     text = str(value or "")
-    limit = FIELD_LIMITS.get(field)
+    limit = spec.limit if spec is not None else FIELD_LIMITS.get(field)
     if limit is not None and len(text) > limit:
         issues.append(Issue(field, "too_long", True, str(limit)))
-    if field == "long_description":
+    is_html = spec.html if spec is not None else field == "long_description"
+    if is_html and text:
         if _ALLOWED_TAGS.search(text) or (clean_html(text) or "") != text:
             issues.append(Issue(field, "html_removed", False, None))
         if re.search(r"<h1\b", text, re.IGNORECASE):
             issues.append(Issue(field, "html_removed", False, "h1"))
-    issues.extend(_check_text(field, text, sheet, lang=lang))
+    issues.extend(
+        _check_text(field, text, sheet, lang=lang, service_claims=service_claims)
+    )
     return _dedupe(issues)
 
 
@@ -386,12 +422,24 @@ def check_draft(
     sheet: FactSheet,
     *,
     lang: str = "fr",
+    specs: dict[str, FieldSpec] | None = None,
+    service_claims: bool | None = None,
 ) -> list[Issue]:
-    """Every issue of a draft: its fields, its citations, its sources."""
+    """Every issue of a draft: its fields, its citations, its sources
+    (``specs``: the content type's fields, lot 6)."""
     issues: list[Issue] = []
     known = set(sheet.by_id())
     for field, value in fields.items():
-        issues.extend(check_field(field, value, sheet, lang=lang))
+        issues.extend(
+            check_field(
+                field,
+                value,
+                sheet,
+                lang=lang,
+                spec=(specs or {}).get(field),
+                service_claims=service_claims,
+            )
+        )
         unknown = [i for i in facts_used.get(field, []) if i not in known]
         if unknown:
             issues.append(Issue(field, "unknown_fact", False, ", ".join(unknown[:5])))
@@ -561,18 +609,8 @@ def check_blog_field(
     references against the cited products' facts and the article's own
     texts). Nothing blocks a save (the writer edits the form): blocking
     issues are shown in red."""
-    issues: list[Issue] = []
-    text = str(value or "")
-    limit = BLOG_FIELD_LIMITS.get(field)
-    if limit is not None and len(text) > limit:
-        issues.append(Issue(field, "too_long", True, str(limit)))
-    if field == "body_html" and text:
-        if _ALLOWED_TAGS.search(text) or (clean_html(text) or "") != text:
-            issues.append(Issue(field, "html_removed", False, None))
-        if re.search(r"<h1\b", text, re.IGNORECASE):
-            issues.append(Issue(field, "html_removed", False, "h1"))
-    issues.extend(_check_text(field, text, sheet, lang=lang))
-    return _dedupe(issues)
+    spec = _BLOG_SPECS.get(field) or FieldSpec(field)
+    return check_field(field, value, sheet, lang=lang, spec=spec)
 
 
 def check_blog_fields(

@@ -17,8 +17,11 @@ export async function getAiEstimate(): Promise<AiEstimate> {
   return data;
 }
 
-export type AiTask = NonNullable<AiGenerationCreate['task']>;
-export type AiEntityType = NonNullable<AiGenerationCreate['entity_type']>;
+/** The journal's task names (lots 1-5; lot 6: plain strings on the API). */
+export type AiTask =
+  'product_sheet' | 'brand_sheet' | 'brand_highlight' | 'translate' | 'blog_assist';
+/** A content type of the AI help (`GET /admin/ai/content-types`). */
+export type AiEntityType = string;
 
 /** The writing tasks (in the shop's language) and the entity each writes
  * for (the server refuses another pairing). A translation (`translate`,
@@ -46,6 +49,7 @@ export async function requestAiDraft(
     task,
     entity_type: AI_TASK_ENTITY[task],
     entity_id: payload.entity_id,
+    mode: 'fill',
     instructions: payload.instructions || null,
     human_facts: payload.human_facts || null,
     force: payload.force ?? false,
@@ -65,6 +69,7 @@ export async function requestAiTranslation(
     task: 'translate',
     entity_type: entityType,
     entity_id: entityId,
+    mode: 'fill',
     lang: options.lang || null,
     instructions: options.instructions || null,
     force: false,
@@ -73,8 +78,31 @@ export async function requestAiTranslation(
   return data;
 }
 
-export function requestProductDraft(payload: AiDraftRequest): Promise<AiGeneration> {
-  return requestAiDraft('product_sheet', payload);
+/* ── Lot 6: the shared base (one button, one panel, every content type) ── */
+
+export type AiContentType = components['schemas']['ContentType'];
+export type AiContentField = components['schemas']['ContentTypeField'];
+export type AiPreview = components['schemas']['AiPreview'];
+export type AiAdvice = components['schemas']['AdviceResult'];
+export type AiAdviceSuggestion = components['schemas']['AdviceSuggestion'];
+export type AiAssistMode = 'fill' | 'advise';
+
+/** What the AI help offers on each content type, for the current user. */
+export async function getAiContentTypes(): Promise<AiContentType[]> {
+  const { data } = await api.get<AiContentType[]>('/admin/ai/content-types');
+  return data;
+}
+
+/** Ask for a fill or an advice (the generic payload of lot 6). */
+export async function requestAiAssist(body: AiGenerationCreate): Promise<AiGeneration> {
+  const { data } = await api.post<AiGeneration>('/admin/ai/generations', body);
+  return data;
+}
+
+/** The facts the model would see and what it would cost: no call, no journal. */
+export async function previewAiAssist(body: AiGenerationCreate): Promise<AiPreview> {
+  const { data } = await api.post<AiPreview>('/admin/ai/preview', body);
+  return data;
 }
 
 export async function getAiGeneration(id: string): Promise<AiGeneration> {
@@ -97,10 +125,6 @@ export async function findOpenDraft(
 }
 
 export type AiDraftKind = 'write' | 'translate';
-
-export function findOpenProductDraft(productId: string): Promise<AiDraft | null> {
-  return findOpenDraft('product', productId);
-}
 
 export async function getAiDraft(id: string): Promise<AiDraft> {
   const { data } = await api.get<AiDraft>(`/admin/ai/drafts/${id}`);
@@ -280,23 +304,3 @@ export type BlogAssistMode = BlogAssistRequest['mode'];
 export type BlogAssistTexts = components['schemas']['BlogAssistTexts'];
 export type BlogAssistResult = components['schemas']['BlogAssistResult'];
 export type BlogSuggestion = components['schemas']['BlogSuggestion'];
-
-/** Ask the blog assist about an article the user may edit: the answer is
- * written in the background (poll the generation) and goes back to the
- * form only — never to the article. `lang`: the target of `translate`. */
-export async function requestBlogAssist(
-  postId: string,
-  blog: BlogAssistRequest,
-  lang: string | null = null,
-): Promise<AiGeneration> {
-  const body: AiGenerationCreate = {
-    task: 'blog_assist',
-    entity_type: 'blog_post',
-    entity_id: postId,
-    lang,
-    force: false,
-    blog,
-  };
-  const { data } = await api.post<AiGeneration>('/admin/ai/generations', body);
-  return data;
-}

@@ -3710,6 +3710,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/ai/content-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Content Types
+         * @description What the AI help offers on each content type, for the current user
+         *     (the admin's button and panel read it; a type this user may ask nothing
+         *     of is left out).
+         */
+        get: operations["admin-ai-content_types"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview
+         * @description What a request would send (the whitelisted facts) and cost, and what
+         *     is left of the month's budget: no call, no journal, no reservation.
+         */
+        post: operations["admin-ai-preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/ai/generations": {
         parameters: {
             query?: never;
@@ -3721,9 +3764,10 @@ export interface paths {
         put?: never;
         /**
          * Create Generation
-         * @description Ask for a draft: budget reserved, written in the background. The
-         *     editorial roles may ask for the blog assist only (on an article they may
-         *     edit); every other task is for the superusers.
+         * @description Ask for a draft or an advice: budget reserved, written in the
+         *     background. Who may ask what is the content type's (``can_request``):
+         *     the editorial roles get the blog advice (on an article they may edit);
+         *     everything else is for the superusers.
          */
         post: operations["admin-ai-create_generation"];
         delete?: never;
@@ -11893,6 +11937,86 @@ export interface components {
             message: string;
         };
         /**
+         * AdviceResult
+         * @description What an advice gives back to the form (lot 6): proposed texts,
+         *     suggestions, the checker's warnings; never written to the entity.
+         */
+        AdviceResult: {
+            /**
+             * Mode
+             * @default advise
+             */
+            mode: string;
+            /** Kind */
+            kind: string;
+            /** Lang */
+            lang: string;
+            /**
+             * Fields
+             * @default {}
+             */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * Suggestions
+             * @default []
+             */
+            suggestions: components["schemas"]["AdviceSuggestion"][];
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: components["schemas"]["DraftWarning"][];
+            /**
+             * Missing Facts
+             * @default []
+             */
+            missing_facts: string[];
+            /**
+             * Notes
+             * @default []
+             */
+            notes: string[];
+        };
+        /**
+         * AdviceSuggestion
+         * @description One suggestion of an advice: read, copied or taken into the form by a
+         *     person, never applied by the server.
+         */
+        AdviceSuggestion: {
+            /** Text */
+            text: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Field */
+            field?: string | null;
+            /** Original */
+            original?: string | null;
+            /** Where */
+            where?: string | null;
+            /** Image Id */
+            image_id?: string | null;
+            /**
+             * Severity
+             * @default info
+             */
+            severity: string;
+            /**
+             * Facts
+             * @default []
+             */
+            facts: string[];
+            /**
+             * Found
+             * @default true
+             */
+            found: boolean;
+        };
+        /**
          * AiEstimate
          * @description What one more draft would cost, and where the month stands (USD).
          */
@@ -11909,6 +12033,56 @@ export interface components {
             reserved_usd: string;
             /** Budget Usd */
             budget_usd: string;
+        };
+        /**
+         * AiPreview
+         * @description What a request would send and cost, without calling nor journaling
+         *     (lot 6). Amounts are ``None`` for the editorial roles.
+         */
+        AiPreview: {
+            /** Entity Type */
+            entity_type: string;
+            /** Mode */
+            mode: string;
+            /** Advice Kind */
+            advice_kind?: string | null;
+            /** Task */
+            task: string;
+            /** Facts */
+            facts: components["schemas"]["FactLine"][];
+            /**
+             * Human Facts
+             * @default []
+             */
+            human_facts: components["schemas"]["FactLine"][];
+            /**
+             * Missing
+             * @default []
+             */
+            missing: string[];
+            /**
+             * Insufficient Data
+             * @default false
+             */
+            insufficient_data: boolean;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Image Tokens
+             * @default 0
+             */
+            image_tokens: number;
+            /** Estimated Usd */
+            estimated_usd?: string | null;
+            /** Budget Left Usd */
+            budget_left_usd?: string | null;
+            /**
+             * Budget Reached
+             * @default false
+             */
+            budget_reached: boolean;
         };
         /**
          * AiUsage
@@ -14481,6 +14655,77 @@ export interface components {
                 };
             };
         };
+        /**
+         * ContentType
+         * @description What the AI help offers on one type, for the current user (lot 6).
+         */
+        ContentType: {
+            /** Entity Type */
+            entity_type: string;
+            /** Task */
+            task?: string | null;
+            /** Advise Task */
+            advise_task?: string | null;
+            /** Modes */
+            modes: string[];
+            /**
+             * Advice Kinds
+             * @default []
+             */
+            advice_kinds: string[];
+            /** Fields */
+            fields: components["schemas"]["ContentTypeField"][];
+            /**
+             * Translatable
+             * @default false
+             */
+            translatable: boolean;
+            /**
+             * Images
+             * @default false
+             */
+            images: boolean;
+            /** Can Request */
+            can_request: boolean;
+            /** Can Accept */
+            can_accept: boolean;
+        };
+        /** ContentTypeField */
+        ContentTypeField: {
+            /** Name */
+            name: string;
+            /** Limit */
+            limit?: number | null;
+            /**
+             * Html
+             * @default false
+             */
+            html: boolean;
+            /**
+             * List
+             * @default false
+             */
+            list: boolean;
+            /**
+             * Single Line
+             * @default false
+             */
+            single_line: boolean;
+            /**
+             * Forced
+             * @default false
+             */
+            forced: boolean;
+            /**
+             * Translatable
+             * @default true
+             */
+            translatable: boolean;
+            /** Min Items */
+            min_items?: number | null;
+            /** Max Items */
+            max_items?: number | null;
+        };
         /** ContinueInfo */
         ContinueInfo: {
             /** Number */
@@ -16063,18 +16308,13 @@ export interface components {
          *     the first offered language after the shop's).
          */
         GenerationCreate: {
-            /**
-             * Task
-             * @default product_sheet
-             * @enum {string}
-             */
-            task: "product_sheet" | "brand_sheet" | "brand_highlight" | "translate" | "blog_assist";
+            /** Task */
+            task?: string | null;
             /**
              * Entity Type
              * @default product
-             * @enum {string}
              */
-            entity_type: "product" | "brand" | "brand_highlight" | "blog_post";
+            entity_type: string;
             /**
              * Entity Id
              * Format: uuid
@@ -16091,6 +16331,26 @@ export interface components {
              * @default false
              */
             force: boolean;
+            /**
+             * Mode
+             * @default fill
+             * @enum {string}
+             */
+            mode: "fill" | "advise";
+            /** Advice Kind */
+            advice_kind?: string | null;
+            /** Texts */
+            texts?: {
+                [key: string]: string;
+            } | null;
+            /** Context */
+            context?: {
+                [key: string]: string;
+            } | null;
+            /** Fields */
+            fields?: string[] | null;
+            /** Image Ids */
+            image_ids?: string[];
             blog?: components["schemas"]["BlogAssistRequest"] | null;
         };
         /** GenerationPublic */
@@ -16140,6 +16400,7 @@ export interface components {
             finished_at: string | null;
             draft?: components["schemas"]["DraftPublic"] | null;
             assist?: components["schemas"]["BlogAssistResult"] | null;
+            advice?: components["schemas"]["AdviceResult"] | null;
         };
         /**
          * GiftCardIssue
@@ -34483,6 +34744,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiEstimate"];
+                };
+            };
+        };
+    };
+    "admin-ai-content_types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentType"][];
+                };
+            };
+        };
+    };
+    "admin-ai-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

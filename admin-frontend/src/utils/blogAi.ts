@@ -1,12 +1,14 @@
 /**
  * The blog « Conseils » assist (AI writing, lot 5): the pure logic behind
- * `BlogAiPanel.vue` and the article form (tested without mounting; no `@/`
- * import here, the root vitest maps `@` to the storefront).
+ * the article form and its `AiAssistPanel` (lot 6), tested without
+ * mounting (no `@/` import here, the root vitest maps `@` to the storefront).
  *
  * The assist's answer goes into the form only: the writer reviews it, saves
  * and submits as usual. A field filled from it is marked « généré, à
  * relire » until the next save.
  */
+
+import { proposedIn } from './aiAssist';
 
 /** The article's texts the assist reads and proposes (BLOG_POST_FIELDS). */
 export const BLOG_AI_FIELDS = [
@@ -28,26 +30,8 @@ export function isBlogAiField(field: string): field is BlogAiField {
   return (BLOG_AI_FIELDS as readonly string[]).includes(field);
 }
 
-export interface BlogAiWarning {
-  field: string;
-  code: string;
-  blocking: boolean;
-  detail?: string | null;
-}
-
-/** The warnings of a proposed field, or of suggestion `n` (`suggestion:n`). */
-export function warningsFor(
-  warnings: readonly BlogAiWarning[],
-  field: string | number,
-): BlogAiWarning[] {
-  const key = typeof field === 'number' ? `suggestion:${field}` : field;
-  return warnings.filter((w) => w.field === key);
-}
-
-/** Chip tone of a warning: red when blocking, orange otherwise. */
-export function warningTone(warning: BlogAiWarning): 'danger' | 'warn' {
-  return warning.blocking ? 'danger' : 'warn';
-}
+export { warningTone, warningsFor } from './aiAssist';
+export type { AdviceWarning as BlogAiWarning } from './aiAssist';
 
 /**
  * Whether a mode can run with what the form holds (the server says the
@@ -98,5 +82,5 @@ export function markedFields(marks: ReadonlySet<string>, lang: string): BlogAiFi
 
 /** The proposed fields of an answer, in form order (unknown keys dropped). */
 export function proposedFields(fields: Record<string, string> | null | undefined): BlogAiField[] {
-  return BLOG_AI_FIELDS.filter((field) => !!fields?.[field]?.trim());
+  return proposedIn(BLOG_AI_FIELDS, fields) as BlogAiField[];
 }

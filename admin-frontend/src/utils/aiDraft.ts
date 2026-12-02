@@ -35,52 +35,149 @@ export function isProductLabel(field: string): field is `product_label:${string}
   return field.startsWith(PRODUCT_LABEL_PREFIX);
 }
 
+/** One field of a content type, as `GET /admin/ai/content-types` describes
+ * it (lot 6). */
+export interface FieldDescriptor {
+  name: string;
+  limit?: number | null;
+  html?: boolean;
+  list?: boolean;
+  single_line?: boolean;
+  min_items?: number | null;
+  max_items?: number | null;
+}
+export interface ContentDescriptor {
+  entity_type: string;
+  fields: FieldDescriptor[];
+}
+
+/** The content types of lots 1-5 as the server describes them: used until
+ * its descriptors are loaded (`setDescriptors`), and by the tests. */
+export const DEFAULT_DESCRIPTORS: readonly ContentDescriptor[] = [
+  {
+    entity_type: 'product',
+    fields: [
+      { name: 'name', limit: 100, single_line: true },
+      { name: 'description', limit: 500 },
+      { name: 'long_description', limit: 20000, html: true },
+      { name: 'features', limit: 120, list: true, min_items: 3, max_items: 6 },
+      { name: 'seo_title', limit: 70, single_line: true },
+      { name: 'seo_description', limit: 160 },
+    ],
+  },
+  {
+    entity_type: 'brand',
+    fields: [
+      { name: 'description', limit: 500 },
+      { name: 'long_description', limit: 20000, html: true },
+      { name: 'quote_title', limit: 120, single_line: true },
+      { name: 'quote_text', limit: 300 },
+    ],
+  },
+  {
+    entity_type: 'brand_highlight',
+    fields: [
+      { name: 'label', limit: 60, single_line: true },
+      { name: 'pitch', limit: 240 },
+    ],
+  },
+  {
+    entity_type: 'blog_post',
+    fields: [
+      { name: 'title', limit: 200, single_line: true },
+      { name: 'excerpt', limit: 300 },
+      { name: 'body_html', html: true },
+      { name: 'seo_title', limit: 70, single_line: true },
+      { name: 'seo_description', limit: 160 },
+    ],
+  },
+];
+
+let descriptors: readonly ContentDescriptor[] = DEFAULT_DESCRIPTORS;
+
+/** Use the server's descriptors (the `aiContentTypes` store, once loaded). */
+export function setDescriptors(list: readonly ContentDescriptor[]): void {
+  const known = new Set(list.map((d) => d.entity_type));
+  descriptors = [...list, ...DEFAULT_DESCRIPTORS.filter((d) => !known.has(d.entity_type))];
+}
+
+/** The descriptor of a field of `entityType`, if any. */
+export function fieldOf(entityType: string, field: string): FieldDescriptor | undefined {
+  return descriptors
+    .find((d) => d.entity_type === entityType)
+    ?.fields.find((f) => f.name === field);
+}
+
+/** By name, first type wins (the lots 1-2 view): `types` in order. */
+function byName(
+  types: readonly string[],
+  pick: (field: FieldDescriptor) => boolean,
+): FieldDescriptor[] {
+  const out = new Map<string, FieldDescriptor>();
+  for (const type of types) {
+    for (const field of DEFAULT_DESCRIPTORS.find((d) => d.entity_type === type)?.fields ?? []) {
+      if (pick(field) && !out.has(field.name)) out.set(field.name, field);
+    }
+  }
+  return [...out.values()];
+}
+
+const WRITE_TYPES = ['product', 'brand', 'brand_highlight'];
+
 /** Character limits of a writing draft (features: per line), as the server
- * checks them. */
-export const AI_LIMITS: Partial<Record<KnownField, number>> = {
-  name: 100,
-  description: 500,
-  seo_title: 70,
-  seo_description: 160,
-  features: 120,
-  quote_title: 120,
-  quote_text: 300,
-  label: 60,
-  pitch: 240,
-};
+ * checks them (derived from the descriptors; HTML fields are not counted
+ * here). */
+export const AI_LIMITS: Partial<Record<KnownField, number>> = Object.fromEntries(
+  byName(WRITE_TYPES, (f) => !f.html && !!f.limit).map((f) => [f.name, f.limit]),
+);
 
 /** Limits of a translation: the target columns' (a translated highlight
  * line may be longer than a written one; no count of lines). */
 const TRANSLATION_LIMITS: Partial<Record<KnownField, number>> = {
-  ...AI_LIMITS,
+  ...Object.fromEntries(
+    byName([...WRITE_TYPES, 'blog_post'], (f) => !f.html && !!f.limit).map((f) => [
+      f.name,
+      f.limit,
+    ]),
+  ),
   features: 300,
-  title: 200,
-  excerpt: 300,
 };
 const PRODUCT_LABEL_MAX = 80;
 
-/** The limit of `field` (features: per line), `undefined` when none. */
-export function limitOf(field: AiDraftField, kind: AiDraftKind = 'write'): number | undefined {
+/** The limit of `field` (features: per line), `undefined` when none; of
+ * the field of `entityType` when given (lot 6: the server's descriptor). */
+export function limitOf(
+  field: AiDraftField,
+  kind: AiDraftKind = 'write',
+  entityType?: string,
+): number | undefined {
   if (isProductLabel(field)) return PRODUCT_LABEL_MAX;
+  if (kind === 'write' && entityType) {
+    const spec = fieldOf(entityType, field);
+    if (spec) return !spec.html && spec.limit ? spec.limit : undefined;
+  }
   return (kind === 'translate' ? TRANSLATION_LIMITS : AI_LIMITS)[field];
 }
 
 /** Fields edited on one line (the others in a text area). */
-const SINGLE_LINE: ReadonlySet<string> = new Set([
-  'name',
-  'seo_title',
-  'quote_title',
-  'label',
-  'title',
-]);
+const SINGLE_LINE: ReadonlySet<string> = new Set(
+  byName([...WRITE_TYPES, 'blog_post'], (f) => !!f.single_line).map((f) => f.name),
+);
 
-export function isSingleLine(field: AiDraftField): boolean {
-  return SINGLE_LINE.has(field) || isProductLabel(field);
+export function isSingleLine(field: AiDraftField, entityType?: string): boolean {
+  if (isProductLabel(field)) return true;
+  const spec = entityType ? fieldOf(entityType, field) : undefined;
+  return spec ? !!spec.single_line : SINGLE_LINE.has(field);
 }
 
+const HTML_FIELDS: ReadonlySet<string> = new Set(
+  byName([...WRITE_TYPES, 'blog_post'], (f) => !!f.html).map((f) => f.name),
+);
+
 /** HTML fields (shown as text in the review). */
-export function isHtmlField(field: AiDraftField): boolean {
-  return field === 'long_description' || field === 'body_html';
+export function isHtmlField(field: AiDraftField, entityType?: string): boolean {
+  const spec = entityType ? fieldOf(entityType, field) : undefined;
+  return spec ? !!spec.html : HTML_FIELDS.has(field);
 }
 export const FEATURES_MIN = 3;
 export const FEATURES_MAX = 6;
@@ -128,7 +225,11 @@ export function textToFeatures(text: string): string[] {
 export function initialReviews(
   fields: Record<string, unknown>,
   current: Record<string, unknown> | null | undefined,
-  options: { kind?: AiDraftKind; source?: Record<string, unknown> | null } = {},
+  options: {
+    kind?: AiDraftKind;
+    source?: Record<string, unknown> | null;
+    entityType?: string;
+  } = {},
 ): FieldReview[] {
   const kind = options.kind ?? 'write';
   const known: AiDraftField[] = AI_DRAFT_FIELDS.filter((field) => field in fields);
@@ -142,7 +243,7 @@ export function initialReviews(
       proposed,
       current: asText(current?.[field]),
     };
-    const limit = limitOf(field, kind);
+    const limit = limitOf(field, kind, options.entityType);
     if (limit !== undefined) review.limit = limit;
     if (options.source) review.source = asText(options.source[field]);
     return review;

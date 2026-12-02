@@ -8,7 +8,8 @@ unless the human accepts anyway (``force``). The product is written through
 locked against the supplier sync and Icecat, the long description cleaned.
 A brand sheet and a « Notre sélection » line are written field by field
 (:mod:`app.features.product.services.brand_update`): only the fields kept,
-the others and the translations untouched.
+the others and the translations untouched. Lot 6: each content type's
+adapter says which fields a draft may carry and saves them (``save``).
 """
 
 from __future__ import annotations
@@ -21,25 +22,15 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.errors import AppError
 from app.core.i18n import default_locale
-from app.features.ai_writing.facts import FactSheet
 from app.features.ai_writing.models import (
     AiDraft,
     AiGeneration,
     DraftStatus,
     FieldState,
 )
-from app.features.ai_writing.run import load_entity, load_sheet, not_found
-from app.features.ai_writing.schemas import DRAFT_FIELDS
+from app.features.ai_writing.registry import find_adapter
+from app.features.ai_writing.run import load_entity, not_found
 from app.features.ai_writing.validate import blocking, check_field
-from app.features.product.models.product import ProductUpdate
-from app.features.product.services.brand_update import (
-    update_brand_texts,
-    update_highlight_texts,
-)
-from app.features.product.services.product_update import (
-    apply_product_update,
-    read_product,
-)
 from app.features.system import audit
 from app.features.user.models.user import User
 
@@ -67,8 +58,8 @@ def _require_open(draft: AiDraft) -> None:
         )
 
 
-def _normalise(field: str, value: Any) -> Any:
-    if field == "features":
+def _normalise(field: str, value: Any, *, is_list: bool | None = None) -> Any:
+    if is_list if is_list is not None else field == "features":
         items = value if isinstance(value, list) else str(value or "").splitlines()
         return [str(v).strip() for v in items if str(v).strip()]
     return str(value or "").strip()
@@ -101,18 +92,19 @@ async def accept_draft(
     actor_id, actor_email = actor.id, actor.email
     draft_id = draft.id
     proposed = dict(draft.fields)
-    allowed = DRAFT_FIELDS.get(draft.entity_type)
-    if allowed is None or draft.lang != default_locale():
+    adapter = find_adapter(draft.entity_type)
+    if adapter is None or not adapter.task or draft.lang != default_locale():
         raise AppError(
             code="ai.task.unsupported",
             status_code=400,
             message="This kind of draft is not available yet.",
             details={"task": draft.entity_type, "lang": draft.lang},
         )
+    specs = {f.name: f for f in adapter.fields}
     kept = {
-        field: _normalise(field, value)
+        field: _normalise(field, value, is_list=specs[field].list_)
         for field, value in values.items()
-        if field in draft.fields and field in allowed and value is not None
+        if field in draft.fields and field in specs and value is not None
     }
     kept = {f: v for f, v in kept.items() if v}
     if not kept:
@@ -122,21 +114,27 @@ async def accept_draft(
             message="Keep at least one field, or reject the draft.",
             details={"draft_id": str(draft.id)},
         )
-    if draft.entity_type == "product":
-        entity: Any = await read_product(session, draft.entity_id)
-    else:
-        entity = await load_entity(session, draft.entity_type, draft.entity_id)
-        if entity is None:
-            raise not_found(draft.entity_type, draft.entity_id)
+    entity = await adapter.load_for_save(session, draft.entity_id)
     # The facts the human typed for the generation still support the text
     # (a warranty on a brand page, a compatibility…).
     human_facts = None
     if draft.generation_id is not None:
         generation = await session.get(AiGeneration, draft.generation_id)
         human_facts = generation.human_facts if generation is not None else None
-    sheet = await _sheet(session, draft.entity_type, entity, human_facts)
+    try:
+        sheet = await adapter.sheet(session, entity, human_facts=human_facts)
+    except LookupError as exc:  # a selection line whose product went
+        raise adapter.not_found(entity.id) from exc
     for field, value in kept.items():
-        if blocking(check_field(field, value, sheet, lang=draft.lang)):
+        issues = check_field(
+            field,
+            value,
+            sheet,
+            lang=draft.lang,
+            spec=adapter.field(field),
+            service_claims=adapter.service_claims,
+        )
+        if blocking(issues):
             raise AppError(
                 code="ai.draft.field_blocked",
                 status_code=422,
@@ -153,12 +151,8 @@ async def accept_draft(
                     details={"field": field},
                 )
 
-    if draft.entity_type == "product":
-        await apply_product_update(session, entity, ProductUpdate(**kept), actor)
-    elif draft.entity_type == "brand":
-        await update_brand_texts(session, entity, kept)
-    else:
-        await update_highlight_texts(session, entity, kept)
+    # The same service as a manual edit (the adapter's ``save``).
+    await adapter.save(session, entity, kept, actor)
 
     return await _close_accepted(
         session,
@@ -315,15 +309,6 @@ async def accept_translation(
         actor_email=actor_email,
         force=force,
     )
-
-
-async def _sheet(
-    session: AsyncSession, entity_type: str, entity: Any, human_facts: str | None
-) -> FactSheet:
-    try:
-        return await load_sheet(session, entity_type, entity, human_facts=human_facts)
-    except LookupError as exc:  # a selection line whose product went
-        raise not_found(entity_type, entity.id) from exc
 
 
 async def reject_draft(

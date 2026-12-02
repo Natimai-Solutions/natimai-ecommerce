@@ -47,16 +47,12 @@ from app.core.content_i18n import (
     REFRESH_KEY,
     SOURCE_KEY,
     InvalidTranslations,
-    clean_translations,
     list_items,
-    translated_values,
     translation_status,
 )
 from app.core.errors import AppError
-from app.core.html_clean import clean_html_translations
 from app.core.i18n import default_locale, offered_locales
-from app.core.operator_messages import alert
-from app.features.ai_writing import budget, client, costs, prompts
+from app.features.ai_writing import client, costs, prompts
 from app.features.ai_writing.facts import references
 from app.features.ai_writing.models import (
     AiDraft,
@@ -66,15 +62,17 @@ from app.features.ai_writing.models import (
     FieldState,
     GenerationStatus,
 )
+from app.features.ai_writing.registry import find_adapter, translatable_types
 from app.features.ai_writing.run import (
     finish_generation,
+    finish_run,
     interactive_model,
     load_entity,
     not_found,
     reserve_and_enqueue,
     supersede,
 )
-from app.features.ai_writing.schemas import TRANSLATABLE_TYPES, TranslationCopy
+from app.features.ai_writing.schemas import TranslationCopy
 from app.features.ai_writing.validate import (
     PRODUCT_LABEL_PREFIX,
     check_translation_draft,
@@ -82,16 +80,7 @@ from app.features.ai_writing.validate import (
 )
 from app.features.blog.models import BlogPost, BlogPostProduct
 from app.features.product.models.brand import Brand, BrandHighlight
-from app.features.product.models.product import Product, ProductUpdate
-from app.features.product.services.brand_update import (
-    highlight_translations,
-    set_brand_translations,
-)
-from app.features.product.services.product_update import (
-    apply_product_update,
-    clean_features,
-)
-from app.features.system import audit
+from app.features.product.models.product import Product
 from app.features.user.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -101,19 +90,18 @@ TRANSLATE_EFFORT = "low"
 #: Terms of the glossary sent with one request.
 GLOSSARY_MAX = 60
 
-#: The translated fields of each entity (the source columns).
-ENTITY_FIELDS: dict[str, tuple[str, ...]] = {
-    "product": PRODUCT_FIELDS,
-    "brand": BRAND_FIELDS,
-    "brand_highlight": BRAND_HIGHLIGHT_FIELDS,
-    "blog_post": BLOG_POST_FIELDS,
-}
-#: The HTML fields of each entity (cleaned on accept).
-HTML_FIELDS: dict[str, tuple[str, ...]] = {
-    "product": ("long_description",),
-    "brand": ("long_description",),
-    "blog_post": ("body_html",),
-}
+
+def entity_fields(entity_type: str) -> tuple[str, ...]:
+    """The translated fields of a content type (its source columns; the
+    adapter's ``translation_fields``)."""
+    adapter = find_adapter(entity_type)
+    return adapter.translation_fields if adapter is not None else ()
+
+
+def html_fields(entity_type: str) -> tuple[str, ...]:
+    """The HTML fields of a translation (cleaned on accept)."""
+    adapter = find_adapter(entity_type)
+    return adapter.translation_html if adapter is not None else ()
 
 
 @dataclass
@@ -215,97 +203,13 @@ async def _brand_name(session: AsyncSession, brand_id: Any) -> str | None:
 async def load_source(
     session: AsyncSession, entity_type: str, entity: Any, lang: str
 ) -> TranslationSource:
-    """The French texts of ``entity`` and its glossary. Raises
-    ``LookupError`` for a « Notre sélection » line whose product went."""
-    if entity_type == "product":
-        texts = _texts_of(entity, PRODUCT_FIELDS)
-        return TranslationSource(
-            entity_type=entity_type,
-            entity=entity,
-            lang=lang,
-            texts=texts,
-            glossary=_glossary(
-                entity.manufacturer,
-                await _brand_name(session, getattr(entity, "brand_id", None)),
-                entity.vendor_part_number,
-                texts=texts,
-            ),
-            current=translated_values(entity.translations, PRODUCT_FIELDS, lang),
-            label=entity.name,
-        )
-    if entity_type == "brand":
-        texts = _texts_of(entity, BRAND_FIELDS)
-        return TranslationSource(
-            entity_type=entity_type,
-            entity=entity,
-            lang=lang,
-            texts=texts,
-            glossary=_glossary(entity.name, texts=texts),
-            current=translated_values(entity.translations, BRAND_FIELDS, lang),
-            label=entity.name,
-        )
-    if entity_type == "brand_highlight":
-        product = await session.get(Product, entity.product_id)
-        if product is None:
-            raise LookupError("highlight product gone")
-        texts = _texts_of(entity, BRAND_HIGHLIGHT_FIELDS)
-        return TranslationSource(
-            entity_type=entity_type,
-            entity=entity,
-            lang=lang,
-            texts=texts,
-            glossary=_glossary(
-                await _brand_name(session, entity.brand_id),
-                product.manufacturer,
-                product.vendor_part_number,
-                texts=texts,
-            ),
-            current=translated_values(
-                entity.translations, BRAND_HIGHLIGHT_FIELDS, lang
-            ),
-            label=product.name,
-        )
-    if entity_type == "blog_post":
-        texts = _texts_of(entity, BLOG_POST_FIELDS)
-        current = translated_values(entity.translations, BLOG_POST_FIELDS, lang)
-        rows = (
-            await session.exec(
-                select(BlogPostProduct)
-                .where(col(BlogPostProduct.post_id) == entity.id)
-                .order_by(col(BlogPostProduct.position))
-            )
-        ).all()
-        names: list[str | None] = [await _brand_name(session, entity.brand_id)]
-        product_rows: dict[uuid.UUID, BlogPostProduct] = {}
-        for row in rows:
-            product_rows[row.product_id] = row
-            label = (row.label or "").strip()
-            if not label:
-                continue
-            key = f"{PRODUCT_LABEL_PREFIX}{row.product_id}"
-            texts[key] = label
-            done = translated_values(row.translations, BLOG_POST_PRODUCT_FIELDS, lang)
-            if done.get("label"):
-                current[key] = done["label"]
-        if product_rows:
-            products = (
-                await session.exec(
-                    select(Product).where(col(Product.id).in_(list(product_rows)))
-                )
-            ).all()
-            for product in products:
-                names.extend([product.manufacturer, product.vendor_part_number])
-        return TranslationSource(
-            entity_type=entity_type,
-            entity=entity,
-            lang=lang,
-            texts=texts,
-            glossary=_glossary(*names, texts=texts),
-            current=current,
-            label=entity.title,
-            product_rows=product_rows,
-        )
-    raise ValueError(f"not translatable: {entity_type}")
+    """The French texts of ``entity`` and its glossary (the adapter's
+    ``load_source``). Raises ``LookupError`` for a « Notre sélection » line
+    whose product went."""
+    adapter = find_adapter(entity_type)
+    if adapter is None or not adapter.translatable:
+        raise ValueError(f"not translatable: {entity_type}")
+    return await adapter.load_source(session, entity, lang)
 
 
 def _empty(entity_type: str, entity_id: uuid.UUID) -> AppError:
@@ -318,7 +222,8 @@ def _empty(entity_type: str, entity_id: uuid.UUID) -> AppError:
 
 
 def _check_type(entity_type: str) -> None:
-    if entity_type not in TRANSLATABLE_TYPES:
+    adapter = find_adapter(entity_type)
+    if adapter is None or not adapter.translatable:
         raise AppError(
             code="ai.task.unsupported",
             status_code=400,
@@ -491,29 +396,12 @@ async def run_translation(
     session.add(generation)
     await session.commit()
     await session.refresh(generation)
-
-    if result.error_code == "ai.auth_failed":
-        await alert("ai.auth_failed", source="ai_writing")
-    if result.cost is not None:
-        for model in result.cost.unknown_models:
-            await alert("ai.price_unknown", source="ai_writing", model=model)
-    await audit.record(
-        session=session,
-        event="ai.generated",
-        actor_id=generation.requested_by_id,
-        details={
-            "generation": str(generation.id),
-            "entity": f"{generation.entity_type}:{generation.entity_id}",
-            "task": generation.task,
-            "lang": generation.lang,
-            "status": generation.status,
-            "model": generation.model_served or generation.model_requested,
-            "cost_usd": str(generation.cost_usd),
-        },
+    return await finish_run(
+        session,
+        generation,
+        result,
+        extra={"task": generation.task, "lang": generation.lang},
     )
-    await budget.check_alerts(session)
-    await session.refresh(generation)
-    return generation
 
 
 # --------------------------------------------------------------------------
@@ -553,6 +441,20 @@ def _invalid(exc: InvalidTranslations) -> AppError:
     )
 
 
+def own_texts(
+    source: TranslationSource, kept: dict[str, Any]
+) -> tuple[dict[str, Any], bool]:
+    """The kept texts of the entity itself (a blog article's cited-product
+    labels aside), and whether they cover every French text: fresh only
+    then — a field left out keeps its old English, which may translate an
+    older French."""
+    own = {k: v for k, v in kept.items() if not k.startswith(PRODUCT_LABEL_PREFIX)}
+    complete = all(
+        k in own for k in source.texts if not k.startswith(PRODUCT_LABEL_PREFIX)
+    )
+    return own, complete
+
+
 async def write_translation(
     session: AsyncSession,
     source: TranslationSource,
@@ -560,67 +462,15 @@ async def write_translation(
     actor: User,
 ) -> None:
     """Write the kept translated texts into ``translations[lang]`` of the
-    entity, through its own save rules (fresh ``_source``). Commits."""
-    entity, lang = source.entity, source.lang
-    own = {k: v for k, v in kept.items() if not k.startswith(PRODUCT_LABEL_PREFIX)}
-    # Fresh only when every French text of the entity was reviewed: a field
-    # left out keeps its old English, which may translate an older French.
-    complete = all(
-        k in own for k in source.texts if not k.startswith(PRODUCT_LABEL_PREFIX)
-    )
-    html = HTML_FIELDS.get(source.entity_type, ())
+    entity, through its own save rules (fresh ``_source``; the adapter's
+    ``write_translation``). Commits."""
+    adapter = find_adapter(source.entity_type)
+    if adapter is None or not adapter.translatable:
+        raise ValueError(f"not translatable: {source.entity_type}")
     try:
-        if source.entity_type == "product":
-            if "features" in own:
-                own["features"] = clean_features(own["features"]) or []
-            incoming = clean_html_translations(
-                _merged_entry(entity.translations, lang, own, complete=complete), html
-            )
-            await apply_product_update(
-                session, entity, ProductUpdate(translations=incoming), actor
-            )
-            return
-        if source.entity_type == "brand":
-            set_brand_translations(
-                entity, _merged_entry(entity.translations, lang, own, complete=complete)
-            )
-        elif source.entity_type == "brand_highlight":
-            entity.translations = highlight_translations(
-                _merged_entry(entity.translations, lang, own, complete=complete),
-                previous=entity.translations,
-                label=entity.label,
-                pitch=entity.pitch,
-            )
-        else:  # blog_post
-            entity.translations = clean_translations(
-                clean_html_translations(
-                    _merged_entry(entity.translations, lang, own, complete=complete),
-                    html,
-                ),
-                previous=entity.translations,
-                source_values={f: getattr(entity, f) for f in BLOG_POST_FIELDS},
-                fields=BLOG_POST_FIELDS,
-            )
-            entity.modify_by_id = actor.id
-            for key, text in kept.items():
-                if not key.startswith(PRODUCT_LABEL_PREFIX):
-                    continue
-                row = source.product_rows.get(
-                    uuid.UUID(key.removeprefix(PRODUCT_LABEL_PREFIX))
-                )
-                if row is None:
-                    continue
-                row.translations = clean_translations(
-                    _merged_entry(row.translations, lang, {"label": text}),
-                    previous=row.translations,
-                    source_values={"label": row.label},
-                    fields=BLOG_POST_PRODUCT_FIELDS,
-                )
-                session.add(row)
+        await adapter.write_translation(session, source, kept, actor)
     except InvalidTranslations as exc:
         raise _invalid(exc) from exc
-    session.add(entity)
-    await session.commit()
 
 
 # --------------------------------------------------------------------------
@@ -633,7 +483,7 @@ async def queue_after_accept(
     """Queue the translation of the entity whose French text was just
     accepted (« proposer aussi l'anglais »). Never raises: returns
     ``(generation id, None)`` or ``(None, error code)``."""
-    if draft.kind != "write" or draft.entity_type not in TRANSLATABLE_TYPES:
+    if draft.kind != "write" or draft.entity_type not in translatable_types():
         return None, None
     entity_type, entity_id = draft.entity_type, draft.entity_id
     try:
@@ -678,7 +528,7 @@ async def translation_todos(
     from app.features.ai_writing.selection import BatchSelection, selection_conditions
 
     todos: list[Todo] = []
-    types = [entity_type] if entity_type else list(TRANSLATABLE_TYPES)
+    types = [entity_type] if entity_type else list(translatable_types())
 
     def add(kind: str, entity: Any, fields: tuple[str, ...], label: str) -> None:
         state = _status(entity, fields, lang)
@@ -741,8 +591,9 @@ async def translation_todos(
 
 
 __all__ = [
-    "ENTITY_FIELDS",
-    "HTML_FIELDS",
+    "entity_fields",
+    "html_fields",
+    "own_texts",
     "TRANSLATE_EFFORT",
     "Todo",
     "TranslationSource",

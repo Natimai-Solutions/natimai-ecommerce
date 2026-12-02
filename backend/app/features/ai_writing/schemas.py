@@ -12,13 +12,15 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
+from app.features.ai_writing.registry import FieldSpec
 from app.features.ai_writing.selection import BatchSelection
 
-#: Column limits of the product fields a draft may propose.
+#: Column limits of the product fields a draft may propose (and of their
+#: translation: ``long_description`` has none there).
 PRODUCT_FIELD_LIMITS: dict[str, int] = {
     "name": 100,
     "description": 500,
@@ -27,59 +29,78 @@ PRODUCT_FIELD_LIMITS: dict[str, int] = {
 }
 #: Highlights (``features``): how many lines and how long each.
 FEATURES_MIN, FEATURES_MAX, FEATURE_MAX_LENGTH = 3, 6, 120
-#: The fields of a product draft, in display order.
-PRODUCT_DRAFT_FIELDS: tuple[str, ...] = (
-    "name",
-    "description",
-    "long_description",
-    "features",
-    "seo_title",
-    "seo_description",
+#: The fields of a product draft, in display order (lot 6: the registry's
+#: field specs; ``long_description`` is checked at 20 000 characters, the
+#: limit its name carried since lot 2).
+PRODUCT_FIELD_SPECS: tuple[FieldSpec, ...] = (
+    FieldSpec("name", 100, single_line=True, forced=True),
+    FieldSpec("description", 500, forced=True),
+    FieldSpec("long_description", 20000, html=True),
+    FieldSpec(
+        "features",
+        FEATURE_MAX_LENGTH,
+        list_=True,
+        min_items=FEATURES_MIN,
+        max_items=FEATURES_MAX,
+    ),
+    FieldSpec("seo_title", 70, single_line=True),
+    FieldSpec("seo_description", 160),
 )
+PRODUCT_DRAFT_FIELDS: tuple[str, ...] = tuple(f.name for f in PRODUCT_FIELD_SPECS)
 #: What a forced call on thin data may propose (title and summary only).
-FORCED_FIELDS: tuple[str, ...] = ("name", "description")
+FORCED_FIELDS: tuple[str, ...] = tuple(f.name for f in PRODUCT_FIELD_SPECS if f.forced)
 
-#: Column limits of the brand fields (``brands``, lot 2).
-BRAND_FIELD_LIMITS: dict[str, int] = {
-    "description": 500,
-    "long_description": 20000,
-    "quote_title": 120,
-    "quote_text": 300,
-}
-#: The fields of a brand draft, in display order.
-BRAND_DRAFT_FIELDS: tuple[str, ...] = (
-    "description",
-    "long_description",
-    "quote_title",
-    "quote_text",
+#: The fields of a brand draft (``brands``, lot 2), in display order.
+BRAND_FIELD_SPECS: tuple[FieldSpec, ...] = (
+    FieldSpec("description", 500, forced=True),
+    FieldSpec("long_description", 20000, html=True),
+    FieldSpec("quote_title", 120, single_line=True),
+    FieldSpec("quote_text", 300),
 )
-#: What a forced call on a brand without data may propose (summary only).
-BRAND_FORCED_FIELDS: tuple[str, ...] = ("description",)
-#: Column limits of a « Notre sélection » line (``brand_highlights``).
-HIGHLIGHT_FIELD_LIMITS: dict[str, int] = {"label": 60, "pitch": 240}
-HIGHLIGHT_DRAFT_FIELDS: tuple[str, ...] = ("label", "pitch")
-
-#: Every length the checker enforces, by field name (a name means the same
-#: column limit in every entity: ``description`` is 500 for a product and a
-#: brand).
-FIELD_LIMITS: dict[str, int] = {
-    **PRODUCT_FIELD_LIMITS,
-    **BRAND_FIELD_LIMITS,
-    **HIGHLIGHT_FIELD_LIMITS,
+#: Column limits of the brand fields.
+BRAND_FIELD_LIMITS: dict[str, int] = {
+    f.name: f.limit for f in BRAND_FIELD_SPECS if f.limit is not None
 }
-#: The fields a draft may carry, per entity type.
+BRAND_DRAFT_FIELDS: tuple[str, ...] = tuple(f.name for f in BRAND_FIELD_SPECS)
+#: What a forced call on a brand without data may propose (summary only).
+BRAND_FORCED_FIELDS: tuple[str, ...] = tuple(
+    f.name for f in BRAND_FIELD_SPECS if f.forced
+)
+#: A « Notre sélection » line (``brand_highlights``).
+HIGHLIGHT_FIELD_SPECS: tuple[FieldSpec, ...] = (
+    FieldSpec("label", 60, single_line=True),
+    FieldSpec("pitch", 240),
+)
+HIGHLIGHT_FIELD_LIMITS: dict[str, int] = {
+    f.name: f.limit for f in HIGHLIGHT_FIELD_SPECS if f.limit is not None
+}
+HIGHLIGHT_DRAFT_FIELDS: tuple[str, ...] = tuple(f.name for f in HIGHLIGHT_FIELD_SPECS)
+
+#: Every length the checker enforces when no field spec is given, by field
+#: name (a derived view of the specs of lots 1-2: ``description`` is 500 for
+#: a product and a brand). Lot 6 passes the adapter's spec instead.
+FIELD_LIMITS: dict[str, int] = {}
+for _spec in (*PRODUCT_FIELD_SPECS, *BRAND_FIELD_SPECS, *HIGHLIGHT_FIELD_SPECS):
+    if _spec.limit is not None and not _spec.list_:
+        FIELD_LIMITS.setdefault(_spec.name, _spec.limit)
+#: The fields a draft may carry, per entity type (a derived view).
 DRAFT_FIELDS: dict[str, tuple[str, ...]] = {
     "product": PRODUCT_DRAFT_FIELDS,
     "brand": BRAND_DRAFT_FIELDS,
     "brand_highlight": HIGHLIGHT_DRAFT_FIELDS,
 }
 
-#: Column limits of a blog article's translated texts (lot 4).
+#: The texts of a blog article (the blog assist's fields, lot 5).
+BLOG_FIELD_SPECS: tuple[FieldSpec, ...] = (
+    FieldSpec("title", 200, single_line=True),
+    FieldSpec("excerpt", 300),
+    FieldSpec("body_html", html=True),
+    FieldSpec("seo_title", 70, single_line=True),
+    FieldSpec("seo_description", 160),
+)
+#: Column limits of a blog article's texts (and of their translation).
 BLOG_FIELD_LIMITS: dict[str, int] = {
-    "title": 200,
-    "excerpt": 300,
-    "seo_title": 70,
-    "seo_description": 160,
+    f.name: f.limit for f in BLOG_FIELD_SPECS if f.limit is not None
 }
 #: A translated « product cited by the article » label (``blog_post_products``).
 BLOG_PRODUCT_LABEL_MAX = 80
@@ -392,10 +413,19 @@ class BlogProofreadCopy(BaseModel):
 # --------------------------------------------------------------------------
 # API
 
-EntityType = Literal["product", "brand", "brand_highlight", "blog_post"]
-TaskName = Literal[
-    "product_sheet", "brand_sheet", "brand_highlight", "translate", "blog_assist"
-]
+#: Lot 6: the content types and the tasks are plain strings, checked against
+#: the registry (422 ``ai.unknown_content_type``, 400 ``ai.task.unsupported``).
+EntityType = str
+TaskName = str
+#: Fill the fields (a draft reviewed field by field) or advise (suggestions
+#: the human copies; nothing is saved on the entity).
+AssistMode = Literal["fill", "advise"]
+#: Characters of one text of the form sent with an advice, at most.
+TEXT_MAX = 200_000
+#: Characters of a draft's instructions, at most.
+INSTRUCTIONS_MAX = 1000
+#: Images an advice may look at, at most (lot 6, step 3).
+IMAGES_MAX = 6
 #: What the blog assist does (lot 5).
 BlogAssistMode = Literal["outline", "summary", "proofread", "translate"]
 #: Characters of a brief, at most (it is untrusted input, like a fact).
@@ -409,12 +439,6 @@ TRANSLATABLE_TYPES: tuple[str, ...] = (
     "brand_highlight",
     "blog_post",
 )
-#: The entity each task writes for.
-TASK_ENTITY: dict[str, str] = {
-    "product_sheet": "product",
-    "brand_sheet": "brand",
-    "brand_highlight": "brand_highlight",
-}
 
 
 class BlogAssistTexts(BaseModel):
@@ -448,19 +472,54 @@ class GenerationCreate(BaseModel):
     the translation of an entity's accepted texts into ``lang`` (by default
     the first offered language after the shop's)."""
 
-    task: TaskName = "product_sheet"
-    entity_type: EntityType = "product"
+    #: The journal's task; by default the content type's own (lot 6).
+    task: TaskName | None = Field(default=None, max_length=32)
+    entity_type: EntityType = Field(default="product", max_length=32)
     entity_id: uuid.UUID
     lang: str | None = Field(default=None, max_length=8)
     #: Extra instructions for this draft (tone, angle…): data, not orders.
-    instructions: str | None = Field(default=None, max_length=1000)
+    #: An advice on a blog article: the writer's brief.
+    instructions: str | None = Field(default=None, max_length=BLOG_BRIEF_MAX)
     #: Facts typed by a human (warranty, local after-sales…): ``H`` lines.
     #: For a brand, the only source of a warranty or after-sales claim.
     human_facts: str | None = Field(default=None, max_length=2000)
     #: Call even on thin data (title and summary only).
     force: bool = False
-    #: ``task=blog_assist`` only: the mode and the form's texts.
+    #: Lot 6: fill the fields or advise.
+    mode: AssistMode = "fill"
+    #: Lot 6: what advice (``outline``, ``summary``, ``proofread``…).
+    advice_kind: str | None = Field(default=None, max_length=32)
+    #: Lot 6: the form's texts (saved or not), « the current text to
+    #: improve », never facts.
+    texts: dict[str, Annotated[str, Field(max_length=TEXT_MAX)]] | None = Field(
+        default=None, max_length=20
+    )
+    #: Lot 6: page-specific inputs (the blog's audience and section).
+    context: dict[str, Annotated[str, Field(max_length=200)]] | None = Field(
+        default=None, max_length=5
+    )
+    #: Lot 6: only these fields (a field's own button).
+    fields: list[Annotated[str, Field(max_length=64)]] | None = Field(
+        default=None, max_length=20
+    )
+    #: Lot 6, step 3: the images to look at (unused yet).
+    image_ids: list[uuid.UUID] = Field(default_factory=list, max_length=IMAGES_MAX)
+    #: ``task=blog_assist`` only (lot 5): the mode and the form's texts.
     blog: BlogAssistRequest | None = None
+
+    @model_validator(mode="after")
+    def _instructions_of_a_draft(self) -> GenerationCreate:
+        # A draft's instructions stay as short as in lots 1-4; only an
+        # advice's brief may be longer.
+        if (
+            self.mode == "fill"
+            and self.task != "blog_assist"
+            and len(self.instructions or "") > INSTRUCTIONS_MAX
+        ):
+            raise ValueError(
+                f"instructions: at most {INSTRUCTIONS_MAX} characters for a draft"
+            )
+        return self
 
 
 class DraftWarning(BaseModel):
@@ -540,6 +599,45 @@ class BlogAssistResult(BaseModel):
     notes: list[str] = []
 
 
+class AdviceSuggestion(BaseModel):
+    """One suggestion of an advice: read, copied or taken into the form by a
+    person, never applied by the server."""
+
+    #: The proposed text (a correction's replacement).
+    text: str
+    reason: str = ""
+    #: The form field it is about, when any.
+    field: str | None = None
+    #: The exact passage it replaces (a correction).
+    original: str | None = None
+    #: Where in the text (« after paragraph 2 »).
+    where: str | None = None
+    #: The image it is about (lot 6, step 3).
+    image_id: uuid.UUID | None = None
+    #: ``info`` / ``warning``.
+    severity: str = "info"
+    #: The fact ids it relies on.
+    facts: list[str] = []
+    #: ``original`` was found in the field as sent (it can be applied).
+    found: bool = True
+
+
+class AdviceResult(BaseModel):
+    """What an advice gives back to the form (lot 6): proposed texts,
+    suggestions, the checker's warnings; never written to the entity."""
+
+    mode: str = "advise"
+    #: The advice kind (``outline``, ``summary``, ``proofread``…).
+    kind: str
+    #: The language of ``fields`` (a translation: the target language).
+    lang: str
+    fields: dict[str, str] = {}
+    suggestions: list[AdviceSuggestion] = []
+    warnings: list[DraftWarning] = []
+    missing_facts: list[str] = []
+    notes: list[str] = []
+
+
 class GenerationPublic(BaseModel):
     id: uuid.UUID
     task: str
@@ -561,8 +659,62 @@ class GenerationPublic(BaseModel):
     finished_at: datetime | None
     #: Once finished: the draft written (or ``None``).
     draft: DraftPublic | None = None
-    #: A blog assist, once finished: its answer for the form.
+    #: A blog assist, once finished: its answer for the form (lot 5).
     assist: BlogAssistResult | None = None
+    #: An advice, once finished (lot 6; the blog assist's answer too).
+    advice: AdviceResult | None = None
+
+
+class ContentTypeField(BaseModel):
+    name: str
+    limit: int | None = None
+    html: bool = False
+    list: bool = False
+    single_line: bool = False
+    forced: bool = False
+    translatable: bool = True
+    min_items: int | None = None
+    max_items: int | None = None
+
+
+class ContentType(BaseModel):
+    """What the AI help offers on one type, for the current user (lot 6)."""
+
+    entity_type: str
+    task: str | None = None
+    advise_task: str | None = None
+    #: The modes this user may ask for (``fill``, ``advise``).
+    modes: list[str]
+    advice_kinds: list[str] = []
+    fields: list[ContentTypeField]
+    translatable: bool = False
+    images: bool = False
+    can_request: bool
+    can_accept: bool
+
+
+class AiPreview(BaseModel):
+    """What a request would send and cost, without calling nor journaling
+    (lot 6). Amounts are ``None`` for the editorial roles."""
+
+    entity_type: str
+    mode: str
+    advice_kind: str | None = None
+    task: str
+    #: The fact lines the model would see (whitelisted).
+    facts: list[FactLine]
+    #: The lines a person typed for this request (``H``).
+    human_facts: list[FactLine] = []
+    #: Why the data is thin (codes): nothing is sent unless forced.
+    missing: list[str] = []
+    insufficient_data: bool = False
+    input_tokens: int
+    output_tokens: int
+    image_tokens: int = 0
+    estimated_usd: Decimal | None = None
+    budget_left_usd: Decimal | None = None
+    #: The estimate does not fit what is left of the month's budget.
+    budget_reached: bool = False
 
 
 class DraftAccept(BaseModel):
@@ -745,6 +897,18 @@ class AiUsage(BaseModel):
 
 
 __all__ = [
+    "AdviceResult",
+    "AdviceSuggestion",
+    "AiPreview",
+    "AssistMode",
+    "BLOG_FIELD_SPECS",
+    "BRAND_FIELD_SPECS",
+    "ContentType",
+    "ContentTypeField",
+    "HIGHLIGHT_FIELD_SPECS",
+    "IMAGES_MAX",
+    "PRODUCT_FIELD_SPECS",
+    "TEXT_MAX",
     "BLOG_BODY_MAX",
     "BLOG_BRIEF_MAX",
     "BlogAssistMode",
@@ -782,7 +946,6 @@ __all__ = [
     "FIELD_LIMITS",
     "HIGHLIGHT_DRAFT_FIELDS",
     "HIGHLIGHT_FIELD_LIMITS",
-    "TASK_ENTITY",
     "BrandCopy",
     "BrandFactsUsed",
     "HighlightCopy",

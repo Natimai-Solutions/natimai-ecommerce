@@ -3388,10 +3388,20 @@ const fr = {
     blocked: 'À corriger ou ignorer avant d’accepter',
     accepted: 'Texte enregistré ; les champs gardés sont verrouillés contre la synchronisation.',
     rejected: 'Proposition rejetée.',
-    insufficient:
-      'Données insuffisantes : ajoutez des faits ou demandez seulement un titre et un résumé.',
-    insufficient_brand:
-      'Rien de cette marque n’est en vente : ajoutez des faits ou demandez seulement un résumé.',
+    /** Thin data, by content type (`default` for the others). */
+    insufficient: {
+      default:
+        'Données insuffisantes : ajoutez des faits ou demandez seulement un titre et un résumé.',
+      brand:
+        'Rien de cette marque n’est en vente : ajoutez des faits ou demandez seulement un résumé.',
+    },
+    /** The AI help of any content type (lot 6). */
+    assist: {
+      title: 'Aide IA',
+      save_first: "Enregistrez d'abord : l'aide lit la fiche enregistrée.",
+      facts_sent: 'Ce qui sera envoyé',
+      no_facts: 'Aucun fait à envoyer.',
+    },
     warning: {
       placeholder: 'Texte à compléter avant de publier : {detail}',
       service_claim_without_fact: 'Garantie ou SAV sans fait fourni : « {detail} »',

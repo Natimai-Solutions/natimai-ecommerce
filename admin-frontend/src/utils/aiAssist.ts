@@ -1,0 +1,192 @@
+/**
+ * The AI help of any content type (lot 6): the pure logic behind
+ * `useAiAssist`, `AiAssistButton.vue` and `AiAssistPanel.vue` (tested
+ * without mounting; no `@/` import here, the root vitest maps `@` to the
+ * storefront).
+ *
+ * A content type is described by the server (`GET /admin/ai/content-types`):
+ * the modes the current user may ask for (`fill`: a draft reviewed field by
+ * field; `advise`: suggestions that only go back to the form), its fields,
+ * whether its translation can be asked for.
+ */
+
+/** Wait between two reads of a running generation, and how many reads. */
+export const AI_POLL_MS = 2000;
+export const AI_POLL_MAX = 150; // 5 minutes
+
+/** A generation still being written. */
+export const AI_RUNNING = new Set(['queued', 'running']);
+
+export type AiMode = 'fill' | 'advise';
+
+/** What the button and the panel read of a content type's descriptor. */
+export interface AssistDescriptor {
+  entity_type: string;
+  modes: readonly string[];
+  advice_kinds?: readonly string[];
+  translatable?: boolean;
+  can_request: boolean;
+  can_accept?: boolean;
+}
+
+export interface GenerationLike {
+  id: string;
+  status: string;
+}
+
+/**
+ * Read a generation until it is no longer running (at most `max` reads,
+ * `ms` apart). `null` when `stale()` says the request was superseded
+ * (another request, a reset, the component gone).
+ */
+export async function pollGeneration<G extends GenerationLike>(
+  start: G,
+  read: (id: string) => Promise<G>,
+  stale: () => boolean,
+  options: { ms?: number; max?: number; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<G | null> {
+  const ms = options.ms ?? AI_POLL_MS;
+  const max = options.max ?? AI_POLL_MAX;
+  const sleep = options.sleep ?? ((wait: number) => new Promise<void>((r) => setTimeout(r, wait)));
+  let generation = start;
+  for (let i = 0; i < max && AI_RUNNING.has(generation.status); i += 1) {
+    await sleep(ms);
+    if (stale()) return null;
+    generation = await read(generation.id);
+  }
+  return generation;
+}
+
+/**
+ * The i18n key of « too little to write from » for a content type: its own
+ * (`ai.insufficient.<type>`) when the file has one, else the default.
+ */
+export function insufficientKey(entityType: string, has: (key: string) => boolean): string {
+  const own = `ai.insufficient.${entityType}`;
+  return has(own) ? own : 'ai.insufficient.default';
+}
+
+export type ButtonState = 'hidden' | 'disabled' | 'ready';
+
+/**
+ * Whether the AI button of a form shows: hidden when the module is off,
+ * the type unknown to the server (`null`) or nothing is allowed to this
+ * user for `mode`; disabled while the entity is not saved yet (the help
+ * reads the saved record). `undefined`: the descriptors are not loaded
+ * (yet, or the call failed): the button shows as before lot 6 and the
+ * server answers for the rights.
+ */
+export function aiButtonState(
+  descriptor: AssistDescriptor | null | undefined,
+  options: { moduleOn: boolean; entityId?: string | null | undefined; mode?: AiMode },
+): ButtonState {
+  if (!options.moduleOn || descriptor === null) return 'hidden';
+  const mode = options.mode ?? 'fill';
+  if (descriptor) {
+    if (!descriptor.can_request || !descriptor.modes.includes(mode)) return 'hidden';
+    if (mode === 'advise' && !descriptor.advice_kinds?.length) return 'hidden';
+  }
+  return options.entityId ? 'ready' : 'disabled';
+}
+
+/** A trimmed text, or `null` when empty (the server reads `null` as none). */
+export function textOrNull(value: string | null | undefined): string | null {
+  const text = (value ?? '').trim();
+  return text ? text : null;
+}
+
+export interface FillOptions {
+  instructions?: string | null;
+  humanFacts?: string | null;
+  force?: boolean;
+  /** Ask for these fields only (all of the type's when absent). */
+  fields?: readonly string[] | null;
+}
+
+export interface AdviseOptions {
+  kind: string;
+  /** The brief (an outline) or any instruction. */
+  instructions?: string | null;
+  /** Short labelled context (`audience`, `kind`…); empty values dropped. */
+  context?: Record<string, string | null | undefined>;
+  /** The texts as the form holds them (not saved yet). */
+  texts?: Record<string, string>;
+  lang?: string | null;
+}
+
+/** The body of `POST /admin/ai/generations` for a fill (lot 6 payload; the
+ * server reads it as the type's own task). */
+export function fillBody(entityType: string, entityId: string, options: FillOptions = {}) {
+  return {
+    entity_type: entityType,
+    entity_id: entityId,
+    mode: 'fill' as const,
+    instructions: options.instructions || null,
+    human_facts: options.humanFacts || null,
+    force: options.force ?? false,
+    ...(options.fields?.length ? { fields: [...options.fields] } : {}),
+  };
+}
+
+/** The body of `POST /admin/ai/generations` for an advice. */
+export function adviseBody(entityType: string, entityId: string, options: AdviseOptions) {
+  const context: Record<string, string> = {};
+  for (const [key, value] of Object.entries(options.context ?? {})) {
+    const text = textOrNull(value);
+    if (text) context[key] = text;
+  }
+  return {
+    entity_type: entityType,
+    entity_id: entityId,
+    mode: 'advise' as const,
+    advice_kind: options.kind,
+    instructions: textOrNull(options.instructions),
+    context,
+    texts: { ...(options.texts ?? {}) },
+    lang: options.lang ?? null,
+    force: false,
+  };
+}
+
+/** The fact lines of a preview, grouped as the panel lists them. */
+export interface FactLineLike {
+  id: string;
+  label: string;
+  value: string;
+}
+
+export function factText(line: FactLineLike): string {
+  return line.label ? `${line.label} : ${line.value}` : line.value;
+}
+
+/** A warning of the checker on an advice: on a proposed field, or on
+ * suggestion `n` (`suggestion:n`), or on the whole sheet (`_sheet`). */
+export interface AdviceWarning {
+  field: string;
+  code: string;
+  blocking: boolean;
+  detail?: string | null;
+}
+
+/** The warnings of a proposed field, or of suggestion `n` (`suggestion:n`). */
+export function warningsFor(
+  warnings: readonly AdviceWarning[],
+  field: string | number,
+): AdviceWarning[] {
+  const key = typeof field === 'number' ? `suggestion:${field}` : field;
+  return warnings.filter((w) => w.field === key);
+}
+
+/** Chip tone of a warning: red when blocking, orange otherwise. */
+export function warningTone(warning: AdviceWarning): 'danger' | 'warn' {
+  return warning.blocking ? 'danger' : 'warn';
+}
+
+/** The proposed fields of an advice, in the type's order (unknown keys and
+ * empty texts dropped). */
+export function proposedIn(
+  order: readonly string[],
+  fields: Record<string, string> | null | undefined,
+): string[] {
+  return order.filter((field) => !!fields?.[field]?.trim());
+}

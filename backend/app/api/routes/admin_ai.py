@@ -47,14 +47,20 @@ from app.features.ai_writing.models import (
     DraftStatus,
     FieldState,
 )
+from app.features.ai_writing.registry import (
+    adapters,
+    find_adapter,
+    translatable_types,
+)
 from app.features.ai_writing.run import (
     interactive_model,
     load_entity,
     load_sheet,
-    request_generation,
+    request_ask,
+    resolve,
 )
 from app.features.ai_writing.schemas import (
-    TRANSLATABLE_TYPES,
+    AiPreview,
     AiUsage,
     BatchCreate,
     BatchCreated,
@@ -65,6 +71,7 @@ from app.features.ai_writing.schemas import (
     BatchPublic,
     BatchSkipped,
     BlogAssistResult,
+    ContentType,
     DraftAccept,
     DraftPage,
     DraftPublic,
@@ -75,8 +82,7 @@ from app.features.ai_writing.schemas import (
     TranslationTodoPage,
     UsageLine,
 )
-from app.features.blog.models import BlogPost
-from app.features.product.models.brand import Brand, BrandHighlight
+from app.features.product.models.brand import BrandHighlight
 from app.features.product.models.product import Product
 from app.features.product.services.category_tree import (
     product_in_category_condition,
@@ -182,6 +188,87 @@ async def ai_estimate(session: SessionDep, _user: CurrentSuperUser) -> AiEstimat
     )
 
 
+@router.get("/content-types", response_model=list[ContentType])
+async def content_types(current_user: CurrentAiRequester) -> list[ContentType]:
+    """What the AI help offers on each content type, for the current user
+    (the admin's button and panel read it; a type this user may ask nothing
+    of is left out)."""
+    out: list[ContentType] = []
+    for adapter in adapters():
+        described = ContentType.model_validate(adapter.describe(current_user))
+        if described.can_request or described.translatable:
+            out.append(described)
+    return out
+
+
+@router.post("/preview", response_model=AiPreview)
+async def preview(
+    session: SessionDep, current_user: CurrentAiRequester, payload: GenerationCreate
+) -> AiPreview:
+    """What a request would send (the whitelisted facts) and cost, and what
+    is left of the month's budget: no call, no journal, no reservation."""
+    superuser = bool(current_user.is_superuser)
+    ask = resolve(payload)
+    adapter = ask.adapter
+    if not adapter.can_request(current_user, ask.mode):
+        raise _superuser_required(current_user)
+    model, _effort = await interactive_model(session)
+    entity = await adapter.load(session, ask.entity_id)
+    if entity is None:
+        raise adapter.not_found(ask.entity_id)
+    sheet = None
+    missing: list[str] = []
+    insufficient = False
+    if ask.mode == "translate":
+        try:
+            source = await translate.load_source(
+                session, adapter.entity_type, entity, translate.target_lang(ask.lang)
+            )
+        except LookupError as exc:
+            raise adapter.not_found(ask.entity_id) from exc
+        if not source.texts:
+            missing = ["nothing_to_translate"]
+        read, written = costs.TRANSLATION_INPUT_TOKENS, costs.TRANSLATION_OUTPUT_TOKENS
+        estimated = costs.translation_estimate(model, batch=False)
+    elif ask.mode == "advise":
+        sheet, estimated, (read, written) = await adapter.preview_advice(
+            session, ask, current_user, model
+        )
+    else:
+        try:
+            sheet = await adapter.sheet(session, entity, human_facts=ask.human_facts)
+        except LookupError as exc:
+            raise adapter.not_found(ask.entity_id) from exc
+        min_facts = int(await runtime_settings.get("ai_min_facts", session) or 0)
+        missing = adapter.missing(sheet, min_facts)
+        insufficient = adapter.thin_data(sheet, min_facts) and not ask.force
+        read, written = adapter.estimate_input(sheet)
+        estimated = costs.estimate(model, input_tokens=read, output_tokens=written)
+    current = await budget.state(session)
+    left = max(Decimal(0), current.budget - current.committed)
+    return AiPreview(
+        entity_type=adapter.entity_type,
+        mode=ask.mode,
+        advice_kind=ask.advice_kind,
+        task=ask.task,
+        facts=[
+            FactLine(id=f.id, label=f.label, value=f.value)
+            for f in (sheet.facts if sheet else [])
+        ],
+        human_facts=[
+            FactLine(id=f.id, label=f.label, value=f.value)
+            for f in (sheet.human if sheet else [])
+        ],
+        missing=missing,
+        insufficient_data=insufficient,
+        input_tokens=read,
+        output_tokens=written,
+        estimated_usd=estimated if superuser else None,
+        budget_left_usd=left if superuser else None,
+        budget_reached=not insufficient and estimated > left,
+    )
+
+
 def _superuser_required(user: Any) -> AppError:
     return AppError(
         code="auth.superuser.required",
@@ -194,31 +281,45 @@ def _superuser_required(user: Any) -> AppError:
 def _generation_public(
     generation: AiGeneration, *, superuser: bool
 ) -> GenerationPublic:
-    """A generation as the API shows it: the blog assist's answer included;
-    no amount for the editorial roles (they only learn « budget reached »)."""
+    """A generation as the API shows it: an advice's answer included (the
+    blog assist's in both shapes); no amount for the editorial roles (they
+    only learn « budget reached »)."""
     public = GenerationPublic.model_validate(generation, from_attributes=True)
-    if generation.result is not None and generation.task == AiTask.BLOG_ASSIST.value:
-        public.assist = BlogAssistResult.model_validate(generation.result)
+    adapter = find_adapter(generation.entity_type)
+    if (
+        generation.result is not None
+        and adapter is not None
+        and adapter.mode_of(generation.task) == "advise"
+    ):
+        public.advice = adapter.advice_result(generation.result)
+        if generation.task == AiTask.BLOG_ASSIST.value:
+            public.assist = BlogAssistResult.model_validate(generation.result)
     if not superuser:
         public.estimated_usd = None
         public.cost_usd = None
     return public
 
 
+def _check_rate(user_id: uuid.UUID) -> Any:
+    return hit_rate_limit(
+        f"ai:generate:{user_id}", limit=REQUESTS_PER_HOUR, window_seconds=3600
+    )
+
+
 @router.post("/generations", response_model=GenerationPublic, status_code=202)
 async def create_generation(
     session: SessionDep, current_user: CurrentAiRequester, payload: GenerationCreate
 ) -> GenerationPublic:
-    """Ask for a draft: budget reserved, written in the background. The
-    editorial roles may ask for the blog assist only (on an article they may
-    edit); every other task is for the superusers."""
+    """Ask for a draft or an advice: budget reserved, written in the
+    background. Who may ask what is the content type's (``can_request``):
+    the editorial roles get the blog advice (on an article they may edit);
+    everything else is for the superusers."""
     # Read before any commit (the user row expires with it).
     superuser = bool(current_user.is_superuser)
-    if payload.task != AiTask.BLOG_ASSIST.value and not superuser:
+    ask = resolve(payload)
+    if not ask.adapter.can_request(current_user, ask.mode):
         raise _superuser_required(current_user)
-    if await hit_rate_limit(
-        f"ai:generate:{current_user.id}", limit=REQUESTS_PER_HOUR, window_seconds=3600
-    ):
+    if await _check_rate(current_user.id):
         raise AppError(
             code="ai.rate_limited",
             status_code=429,
@@ -226,7 +327,7 @@ async def create_generation(
             details={"window_seconds": 3600},
         )
     try:
-        generation = await request_generation(session, payload, current_user)
+        generation = await request_ask(session, ask, current_user)
     except AppError as exc:
         if exc.code == "ai.budget_exceeded" and not superuser:
             # The editorial roles never see an amount: the code alone.
@@ -244,9 +345,11 @@ async def read_generation(
     superuser = bool(current_user.is_superuser)
     generation = await session.get(AiGeneration, generation_id)
     if generation is not None and not superuser:
+        adapter = find_adapter(generation.entity_type)
         if (
-            generation.task != AiTask.BLOG_ASSIST.value
+            adapter is None
             or generation.requested_by_id != current_user.id
+            or not adapter.can_request(current_user, adapter.mode_of(generation.task))
         ):
             generation = None
     if generation is None:
@@ -273,45 +376,15 @@ async def _entity_labels(
     session: SessionDep, pairs: Sequence[tuple[str, uuid.UUID]]
 ) -> dict[uuid.UUID, str]:
     """The names shown in the review queue and a batch's items (one query
-    per kind)."""
+    per content type: the adapter's ``labels``)."""
     by_type: dict[str, set[uuid.UUID]] = {}
     for entity_type, entity_id in pairs:
         by_type.setdefault(entity_type, set()).add(entity_id)
     labels: dict[uuid.UUID, str] = {}
-    if ids := by_type.get("product"):
-        rows = (
-            await session.exec(
-                select(col(Product.id), col(Product.name)).where(
-                    col(Product.id).in_(ids)
-                )
-            )
-        ).all()
-        labels.update(dict(rows))
-    if ids := by_type.get("brand"):
-        rows = (
-            await session.exec(
-                select(col(Brand.id), col(Brand.name)).where(col(Brand.id).in_(ids))
-            )
-        ).all()
-        labels.update(dict(rows))
-    if ids := by_type.get("brand_highlight"):
-        rows = (
-            await session.exec(
-                select(col(BrandHighlight.id), col(Product.name))
-                .join(Product, col(Product.id) == col(BrandHighlight.product_id))
-                .where(col(BrandHighlight.id).in_(ids))
-            )
-        ).all()
-        labels.update(dict(rows))
-    if ids := by_type.get("blog_post"):
-        rows = (
-            await session.exec(
-                select(col(BlogPost.id), col(BlogPost.title)).where(
-                    col(BlogPost.id).in_(ids)
-                )
-            )
-        ).all()
-        labels.update(dict(rows))
+    for entity_type, ids in by_type.items():
+        adapter = find_adapter(entity_type)
+        if adapter is not None:
+            labels.update(await adapter.labels(session, list(ids)))
     return labels
 
 
@@ -748,7 +821,7 @@ async def list_translations(
         total=len(shown),
         page=page,
         size=size,
-        counts={kind: counts[kind] for kind in TRANSLATABLE_TYPES},
+        counts={kind: counts[kind] for kind in translatable_types()},
     )
 
 

@@ -64,7 +64,7 @@
           <q-input
             v-if="editing[review.field]"
             v-model="review.text"
-            :type="isSingleLine(review.field) ? 'text' : 'textarea'"
+            :type="isSingleLine(review.field, draft.entity_type) ? 'text' : 'textarea'"
             autogrow
             outlined
             dense
@@ -229,6 +229,7 @@ watch(
     reviews.value = initialReviews(props.draft.fields, props.draft.current_values, {
       kind,
       source: kind === 'translate' ? (props.draft.source_values ?? props.draft.base_values) : null,
+      entityType: props.draft.entity_type,
     });
     alsoTranslate.value = true;
     for (const key of Object.keys(editing)) delete editing[key];
@@ -268,7 +269,7 @@ function warningText(w: AiDraftWarning): string {
  * inert: no script runs, no image loads.
  */
 function shown(field: AiDraftField, value: string): string {
-  if (!isHtmlField(field) || !value) return value;
+  if (!isHtmlField(field, props.draft.entity_type) || !value) return value;
   const blocks = value.replace(/<\/(p|h2|h3|li)>|<br\s*\/?>/gi, '\n');
   const text = new DOMParser().parseFromString(blocks, 'text/html').body.textContent ?? '';
   return text.replace(/\n{3,}/g, '\n\n').trim();

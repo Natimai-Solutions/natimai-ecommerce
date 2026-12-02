@@ -38,6 +38,10 @@ from app.features.ai_writing.costs import NO_FALLBACK_MODELS, Cost, cost_of
 logger = logging.getLogger(__name__)
 
 MAX_TOKENS = 16_000
+#: The user turn: a string (lots 1-5: sent as is, byte for byte) or a list
+#: of content blocks (lot 6: images then text, ``ImageBlockParam`` /
+#: ``TextBlockParam`` shapes).
+UserContent = str | list[dict[str, Any]]
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 #: Seconds per attempt; with one retry a call stays under the ARQ job
 #: timeout (600 s).
@@ -104,7 +108,7 @@ class CallResult:
 def request_kwargs(
     *,
     system: list[dict[str, Any]],
-    user: str,
+    user: UserContent,
     schema: type[BaseModel],
     model: str,
     effort: str,
@@ -126,7 +130,7 @@ def request_kwargs(
 async def call_structured(
     *,
     system: list[dict[str, Any]],
-    user: str,
+    user: UserContent,
     schema: type[BaseModel],
     model: str,
     effort: str,
@@ -210,7 +214,7 @@ def batch_request(
     *,
     custom_id: str,
     system: list[dict[str, Any]],
-    user: str,
+    user: UserContent,
     schema: type[BaseModel],
     model: str,
     effort: str,
@@ -305,6 +309,7 @@ __all__ = [
     "output_format",
     "FALLBACK_BETA",
     "MAX_TOKENS",
+    "UserContent",
     "AiNotConfigured",
     "CallResult",
     "api_key_present",

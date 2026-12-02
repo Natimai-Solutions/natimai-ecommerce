@@ -8,7 +8,11 @@ import json
 from pathlib import Path
 
 from app.features.ai_writing import prompts
-from app.features.ai_writing.blog_assist import clean_brief, outcome, source_texts
+from app.features.ai_writing.adapters.blog_post import (
+    clean_brief,
+    outcome,
+    source_texts,
+)
 from app.features.ai_writing.facts import Fact, FactSheet
 from app.features.ai_writing.schemas import (
     BLOG_BRIEF_MAX,

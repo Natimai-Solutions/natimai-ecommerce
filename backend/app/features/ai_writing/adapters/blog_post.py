@@ -1,6 +1,9 @@
-"""The blog « Conseils » assist (lot 5): help for the editorial team.
+"""Blog articles: the « Conseils » assist (lot 5), as the ``blog_post``
+adapter of the registry (lot 6, mode ``advise``).
 
-Four modes, asked from the article's form (``task=blog_assist``):
+Four advice kinds, asked from the article's form (journal task
+``blog_assist``; the lot 5 payload ``task=blog_assist`` + ``blog`` still
+works):
 
 - ``outline``: a working title and an outline from the writer's brief;
 - ``summary``: the standfirst, the SEO title and the SEO description from
@@ -28,6 +31,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Any
 
@@ -35,11 +39,17 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import runtime_settings
-from app.core.content_i18n import BLOG_POST_FIELDS, LIST_FIELDS
+from app.core.content_i18n import (
+    BLOG_POST_FIELDS,
+    BLOG_POST_PRODUCT_FIELDS,
+    LIST_FIELDS,
+    clean_translations,
+    translated_values,
+)
 from app.core.errors import AppError
+from app.core.html_clean import clean_html_translations
 from app.core.i18n import default_locale
-from app.core.operator_messages import alert
-from app.features.ai_writing import budget, client, costs, prompts
+from app.features.ai_writing import client, costs, prompts
 from app.features.ai_writing.facts import (
     Fact,
     FactSheet,
@@ -48,24 +58,39 @@ from app.features.ai_writing.facts import (
     neutralise,
 )
 from app.features.ai_writing.models import AiGeneration, AiTask, GenerationStatus
+from app.features.ai_writing.registry import BaseAdapter, superuser
 from app.features.ai_writing.run import (
+    AssistAsk,
+    close,
     finish_generation,
+    finish_run,
     interactive_model,
     reserve_and_enqueue,
 )
 from app.features.ai_writing.schemas import (
     BLOG_BODY_MAX,
     BLOG_BRIEF_MAX,
-    BlogAssistRequest,
+    BLOG_FIELD_SPECS,
+    AdviceResult,
+    AdviceSuggestion,
     BlogOutlineCopy,
     BlogProofreadCopy,
     BlogSummaryCopy,
-    GenerationCreate,
+    DraftWarning,
     TranslationCopy,
 )
-from app.features.ai_writing.translate import TRANSLATE_EFFORT, target_lang
+from app.features.ai_writing.translate import (
+    TRANSLATE_EFFORT,
+    TranslationSource,
+    _brand_name,
+    _merged_entry,
+    _texts_of,
+    own_texts,
+    target_lang,
+)
 from app.features.ai_writing.translate import _glossary as glossary_of
 from app.features.ai_writing.validate import (
+    PRODUCT_LABEL_PREFIX,
     Issue,
     check_blog_fields,
     check_translation_draft,
@@ -75,8 +100,8 @@ from app.features.blog import service as blog_service
 from app.features.blog.models import BlogPost, BlogPostProduct
 from app.features.product.models.brand import Brand
 from app.features.product.models.product import Product
-from app.features.system import audit
 from app.features.user.models.user import User
+from app.features.user.staff import EDITORIAL_ROLES
 
 logger = logging.getLogger(__name__)
 
@@ -254,40 +279,33 @@ def _not_found(post_id: uuid.UUID) -> AppError:
     )
 
 
-def _estimate(model: str, mode: str, texts: dict[str, str], brief: str) -> Decimal:
-    """A generous estimate: the fixed one, more for a long article (about
-    three characters a token; a translation or a proofreading writes as
-    much as it reads)."""
+def _tokens(mode: str, texts: dict[str, str], brief: str) -> tuple[int, int]:
+    """``(read, written)``: the fixed estimate, more for a long article
+    (about three characters a token; a translation or a proofreading
+    writes as much as it reads)."""
     size = sum(len(v) for v in texts.values()) + len(brief)
     read = 6_000 + size // 3
     written = 6_000 + (size // 3 if mode in {"translate", "proofread"} else 0)
+    return read, written
+
+
+def _estimate(model: str, mode: str, texts: dict[str, str], brief: str) -> Decimal:
+    """A generous estimate (never below the fixed one)."""
+    read, written = _tokens(mode, texts, brief)
     return max(
         costs.estimate(model),
         costs.estimate(model, input_tokens=read, output_tokens=written),
     )
 
 
-async def request_blog_assist(
-    session: AsyncSession, payload: GenerationCreate, actor: User
-) -> AiGeneration:
-    """Check the article and the role, reserve the budget, record the
-    generation (with the form's texts) and queue it."""
-    if payload.entity_type != "blog_post" or payload.blog is None:
-        raise AppError(
-            code="ai.task.unsupported",
-            status_code=400,
-            message="This kind of draft is not available yet.",
-            details={"task": AiTask.BLOG_ASSIST.value, "lang": payload.lang or ""},
-        )
-    ask: BlogAssistRequest = payload.blog
-    post = await session.get(BlogPost, payload.entity_id)
-    if post is None:
-        raise _not_found(payload.entity_id)
-    if not blog_service.can_edit(actor, post):
-        raise _forbidden()
-    texts = source_texts(ask.texts.model_dump())
-    brief = clean_brief(ask.brief, ask.audience)
-    mode = ask.mode
+def _texts_and_brief(ask: AssistAsk) -> tuple[dict[str, str], str, str]:
+    """The article's texts, the brief and the advice kind of a request."""
+    texts = source_texts(ask.texts)
+    brief = clean_brief(ask.instructions, ask.context.get("audience"))
+    return texts, brief, str(ask.advice_kind or "")
+
+
+def _check_inputs(post: BlogPost, mode: str, texts: dict[str, str], brief: str) -> None:
     if mode == "outline" and not (brief or texts.get("title")):
         raise _empty()
     if mode in {"summary", "proofread"} and not texts.get("body_html"):
@@ -299,8 +317,27 @@ async def request_blog_assist(
             message="Nothing to translate: the text in the shop's language is empty.",
             details={"entity_type": "blog_post", "entity_id": str(post.id)},
         )
-    lang = target_lang(payload.lang) if mode == "translate" else default_locale()
-    kind = (ask.kind or post.kind or "").strip() or post.kind
+
+
+async def _load_checked(session: AsyncSession, ask: AssistAsk, actor: User) -> BlogPost:
+    post = await session.get(BlogPost, ask.entity_id)
+    if post is None:
+        raise _not_found(ask.entity_id)
+    if not blog_service.can_edit(actor, post):
+        raise _forbidden()
+    return post
+
+
+async def request_blog_assist(
+    session: AsyncSession, ask: AssistAsk, actor: User
+) -> AiGeneration:
+    """Check the article and the role, reserve the budget, record the
+    generation (with the form's texts) and queue it."""
+    post = await _load_checked(session, ask, actor)
+    texts, brief, mode = _texts_and_brief(ask)
+    _check_inputs(post, mode, texts, brief)
+    lang = target_lang(ask.lang) if mode == "translate" else default_locale()
+    kind = (ask.context.get("kind") or post.kind or "").strip() or post.kind
     sheet = await blog_sheet(session, post, kind=kind)
     model, effort = await interactive_model(session)
     generation = AiGeneration(
@@ -468,13 +505,6 @@ def _user_turn(
     return prompts.blog_user_turn(mode, facts=sheet.render(), brief=brief, texts=shown)
 
 
-async def _close(session: AsyncSession, generation: AiGeneration) -> AiGeneration:
-    session.add(generation)
-    await session.commit()
-    await session.refresh(generation)
-    return generation
-
-
 async def run_blog_assist(
     session: AsyncSession, generation: AiGeneration
 ) -> AiGeneration:
@@ -491,12 +521,12 @@ async def run_blog_assist(
             GenerationStatus.FAILED,
             error_code="blog.post.not_found" if schema else "ai.task.unsupported",
         )
-        return await _close(session, generation)
+        return await close(session, generation)
     texts = {k: str(v) for k, v in dict(options.get("texts") or {}).items()}
     brief = str(options.get("brief") or "")
 
     generation.status = GenerationStatus.RUNNING.value
-    generation = await _close(session, generation)
+    generation = await close(session, generation)
     post = await session.get(BlogPost, generation.entity_id)
     assert post is not None
 
@@ -550,34 +580,195 @@ async def run_blog_assist(
             # A proofreading without a suggestion is an answer: all is well.
             generation.result = answer
             finish_generation(generation, GenerationStatus.SUCCEEDED, result=result)
-    generation = await _close(session, generation)
-
-    if result.error_code == "ai.auth_failed":
-        await alert("ai.auth_failed", source="ai_writing")
-    if result.cost is not None:
-        for model in result.cost.unknown_models:
-            await alert("ai.price_unknown", source="ai_writing", model=model)
-    await audit.record(
-        session=session,
-        event="ai.generated",
-        actor_id=generation.requested_by_id,
-        details={
-            "generation": str(generation.id),
-            "entity": f"blog_post:{generation.entity_id}",
-            "task": generation.task,
-            "mode": mode,
-            "lang": generation.lang,
-            "status": generation.status,
-            "model": generation.model_served or generation.model_requested,
-            "cost_usd": str(generation.cost_usd),
-        },
+    generation = await close(session, generation)
+    return await finish_run(
+        session,
+        generation,
+        result,
+        extra={"task": generation.task, "mode": mode, "lang": generation.lang},
     )
-    await budget.check_alerts(session)
-    await session.refresh(generation)
-    return generation
+
+
+def advice_result(result: dict[str, Any]) -> AdviceResult:
+    """A blog assist's answer as the generic advice (lot 6): a correction
+    becomes a suggestion whose ``text`` is the replacement."""
+    return AdviceResult(
+        mode="advise",
+        kind=str(result.get("mode") or ""),
+        lang=str(result.get("lang") or default_locale()),
+        fields=dict(result.get("fields") or {}),
+        suggestions=[
+            AdviceSuggestion(
+                text=str(item.get("replacement") or ""),
+                reason=str(item.get("reason") or ""),
+                field=item.get("field"),
+                original=item.get("original"),
+                found=bool(item.get("found", True)),
+            )
+            for item in result.get("suggestions") or []
+        ],
+        warnings=[DraftWarning.model_validate(w) for w in result.get("warnings") or []],
+        missing_facts=list(result.get("missing_facts") or []),
+        notes=list(result.get("notes") or []),
+    )
+
+
+# --------------------------------------------------------------------------
+# The adapter
+
+
+class BlogPostAdapter(BaseAdapter):
+    """Advice only: the answer goes back to the form, never to the article.
+    The editorial roles may ask for it on an article they may edit."""
+
+    entity_type = "blog_post"
+    task = ""
+    advise_task = AiTask.BLOG_ASSIST.value
+    modes = ("advise",)
+    advice_kinds = ("outline", "summary", "proofread", "translate")
+    fields = BLOG_FIELD_SPECS
+    translation_fields = BLOG_POST_FIELDS
+    translation_html = ("body_html",)
+    not_found_code = "blog.post.not_found"
+    not_found_message = "Article not found."
+    model = BlogPost
+
+    def can_request(self, user: Any, mode: str = "fill") -> bool:
+        if superuser(user):
+            return True
+        return mode == "advise" and getattr(user, "staff_role", None) in (
+            EDITORIAL_ROLES
+        )
+
+    def check_entity_access(self, user: Any, entity: Any) -> None:
+        if not blog_service.can_edit(user, entity):
+            raise _forbidden()
+
+    async def labels(
+        self, session: AsyncSession, ids: Sequence[uuid.UUID]
+    ) -> dict[uuid.UUID, str]:
+        rows = (
+            await session.exec(
+                select(col(BlogPost.id), col(BlogPost.title)).where(
+                    col(BlogPost.id).in_(ids)
+                )
+            )
+        ).all()
+        return dict(rows)
+
+    async def sheet(
+        self, session: AsyncSession, entity: Any, *, human_facts: str | None = None
+    ) -> FactSheet:
+        del human_facts
+        return await blog_sheet(session, entity)
+
+    async def request_advice(
+        self, session: AsyncSession, ask: Any, actor: User
+    ) -> AiGeneration:
+        return await request_blog_assist(session, ask, actor)
+
+    async def run_advice(
+        self, session: AsyncSession, generation: AiGeneration
+    ) -> AiGeneration:
+        return await run_blog_assist(session, generation)
+
+    def advice_result(self, result: dict[str, Any]) -> AdviceResult:
+        return advice_result(result)
+
+    async def preview_advice(
+        self, session: AsyncSession, ask: Any, actor: User, model: str
+    ) -> tuple[FactSheet, Decimal, tuple[int, int]]:
+        """The sheet and the estimate of an advice, without journaling."""
+        post = await _load_checked(session, ask, actor)
+        texts, brief, mode = _texts_and_brief(ask)
+        kind = (ask.context.get("kind") or post.kind or "").strip() or post.kind
+        sheet = await blog_sheet(session, post, kind=kind)
+        return sheet, _estimate(model, mode, texts, brief), _tokens(mode, texts, brief)
+
+    async def load_source(
+        self, session: AsyncSession, entity: Any, lang: str
+    ) -> TranslationSource:
+        texts = _texts_of(entity, BLOG_POST_FIELDS)
+        current = translated_values(entity.translations, BLOG_POST_FIELDS, lang)
+        rows = (
+            await session.exec(
+                select(BlogPostProduct)
+                .where(col(BlogPostProduct.post_id) == entity.id)
+                .order_by(col(BlogPostProduct.position))
+            )
+        ).all()
+        names: list[str | None] = [await _brand_name(session, entity.brand_id)]
+        product_rows: dict[uuid.UUID, BlogPostProduct] = {}
+        for row in rows:
+            product_rows[row.product_id] = row
+            label = (row.label or "").strip()
+            if not label:
+                continue
+            key = f"{PRODUCT_LABEL_PREFIX}{row.product_id}"
+            texts[key] = label
+            done = translated_values(row.translations, BLOG_POST_PRODUCT_FIELDS, lang)
+            if done.get("label"):
+                current[key] = done["label"]
+        if product_rows:
+            products = (
+                await session.exec(
+                    select(Product).where(col(Product.id).in_(list(product_rows)))
+                )
+            ).all()
+            for product in products:
+                names.extend([product.manufacturer, product.vendor_part_number])
+        return TranslationSource(
+            entity_type=self.entity_type,
+            entity=entity,
+            lang=lang,
+            texts=texts,
+            glossary=glossary_of(*names, texts=texts),
+            current=current,
+            label=entity.title,
+            product_rows=product_rows,
+        )
+
+    async def write_translation(
+        self,
+        session: AsyncSession,
+        source: TranslationSource,
+        kept: dict[str, Any],
+        actor: User,
+    ) -> None:
+        entity, lang = source.entity, source.lang
+        own, complete = own_texts(source, kept)
+        entity.translations = clean_translations(
+            clean_html_translations(
+                _merged_entry(entity.translations, lang, own, complete=complete),
+                self.translation_html,
+            ),
+            previous=entity.translations,
+            source_values={f: getattr(entity, f) for f in BLOG_POST_FIELDS},
+            fields=BLOG_POST_FIELDS,
+        )
+        entity.modify_by_id = actor.id
+        for key, text in kept.items():
+            if not key.startswith(PRODUCT_LABEL_PREFIX):
+                continue
+            row = source.product_rows.get(
+                uuid.UUID(key.removeprefix(PRODUCT_LABEL_PREFIX))
+            )
+            if row is None:
+                continue
+            row.translations = clean_translations(
+                _merged_entry(row.translations, lang, {"label": text}),
+                previous=row.translations,
+                source_values={"label": row.label},
+                fields=BLOG_POST_PRODUCT_FIELDS,
+            )
+            session.add(row)
+        session.add(entity)
+        await session.commit()
 
 
 __all__ = [
+    "BlogPostAdapter",
+    "advice_result",
     "KIND_LABELS",
     "PRODUCT_FACTS_MAX",
     "SCHEMAS",
