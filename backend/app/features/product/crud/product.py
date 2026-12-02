@@ -1104,7 +1104,12 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
             (and_(*listed_brand_conditions()), col(Brand.name)),
             else_=null(),
         )
-        maker_text_key = brand_key_sql(col(Product.manufacturer))
+        # The key (normalize + regexps, ~7 ms per 1,000 rows) is computed only
+        # for products not already under a shown sheet: those take its name.
+        maker_text_key = case(
+            (validated_name.is_(None), brand_key_sql(col(Product.manufacturer))),
+            else_=null(),
+        )
         alias_owner = aliased(Brand)
         name_keys = ProductCrud._shown_name_keys()
         text_sheet_name = case(
