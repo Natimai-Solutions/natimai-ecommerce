@@ -123,6 +123,9 @@ async def _product(
     row.warranty_months = spec.get("warranty_months")
     row.availability_mode = AvailabilityMode(spec.get("availability_mode", "stock"))
     row.has_variants = bool(spec.get("has_variants"))
+    # Explicit: the model's default (a base product orderable as is) would
+    # turn a demo parent that is only a shop entry into a product of its own.
+    row.variants_optional = bool(spec.get("variants_optional", False))
     row.is_featured = bool(spec.get("is_featured"))
     row.is_enriched = True
     row.is_draft = False

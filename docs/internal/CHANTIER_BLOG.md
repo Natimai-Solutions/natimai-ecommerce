@@ -2,8 +2,10 @@
 
 Document de travail du 01/12/2026, écrit après lecture du code (quatre
 relectures de l'existant, trois conceptions indépendantes comparées).
-**Rien n'est livré** : ce document sert à décider puis à découper. Les
-décisions attendues sont au §10.
+**Livré le 01/12/2026 : lots 0 à 3**, relus puis corrigés (voir CHANGELOG). Restent les points hors code du §12. Décisions prises le 01/12/2026 (§10) : les
+recommandations sont retenues, avec deux changements — les rôles de
+rédaction arrivent dès le lot 1 (§8), et la newsletter devient un chantier à
+prévoir, inscrit au plan de travail.
 
 ## Pourquoi
 
@@ -70,8 +72,11 @@ descente vérifiées), `pnpm gen:types`.
   `seo_description` (160) facultatifs ;
 - `cover_media_id` (médiathèque, sans cascade : la suppression d'une image
   utilisée est bloquée) ;
-- `is_published` et `published_at` : visible quand publié **et** date
+- `status` : `draft` (brouillon), `in_review` (soumis à relecture),
+  `published` ; et `published_at` : visible quand publié **et** date
   atteinte ; une date future vaut programmation, sans tâche planifiée ;
+- `author_id` (qui a écrit) et `reviewed_by_id` (qui a publié), pour le
+  suivi interne ; l'auteur affiché reste « L'équipe <boutique> » ;
 - `brand_id`, `category_id` facultatifs (lien vers la marque et le catalogue
   filtré) ;
 - `quote_cta` (bloc devis en fin d'article, oui par défaut) ;
@@ -83,8 +88,7 @@ descente vérifiées), `pnpm gen:types`.
 configuration, ordre.
 
 L'article ne porte jamais de prix : les cartes produits affichent le prix du
-jour et du client. Auteur affiché : « L'équipe <boutique> » (`created_by_id`
-garde la trace interne).
+jour et du client.
 
 Reportés : tags, versions, redirections d'anciens slugs, compteurs.
 
@@ -98,15 +102,20 @@ Publiques (module `blog` requis, textes dans la langue du visiteur) :
   proches ;
 - `GET /blog/sitemap`.
 
-Admin (superuser) : liste paginée (recherche, rubrique, état brouillon /
-programmé / publié, traduction manquante ou à revoir, à relire), création,
-modification par id, suppression ; aperçu d'un brouillon par jeton (lot 2) ;
-statistiques (lot 3).
+Admin (rôles du §8) : liste paginée (recherche, rubrique, état brouillon /
+à relire / programmé / publié, auteur, traduction manquante ou à revoir, à
+relire), création, modification par id, suppression ; transitions
+`POST /admin/blog/posts/{id}/submit` (brouillon → à relire),
+`/publish` (→ publié ou programmé), `/return-to-draft` (avec un commentaire
+à l'auteur) ; aperçu d'un brouillon par jeton (lot 1, nécessaire à la
+relecture) ; statistiques (lot 3).
 
 Codes d'erreur dans les deux catalogues : `blog.post.not_found`,
 `blog.post.slug.invalid`, `blog.post.slug.taken`,
 `blog.post.publish.missing_fields`, `blog.post.product.not_found`,
-`blog.post.pack.not_found`, `blog.post.too_many_products`.
+`blog.post.pack.not_found`, `blog.post.too_many_products`,
+`blog.post.transition.forbidden` (un rédacteur qui tente de publier, ou de
+modifier un article publié).
 
 HTML nettoyé **à l'enregistrement** par nh3 (nouvelle dépendance, liste
 blanche : titres, paragraphes, listes, liens, images, citation, tableau ;
@@ -156,11 +165,32 @@ pas d'iframe au départ), en plus de DOMPurify à l'affichage.
   ce produit » sur la fiche produit, bloc d'accueil « Derniers conseils »
   (automatique, avec un âge maximal pour ne pas afficher un blog abandonné).
 
-## 8. Module et rôles
+## 8. Module et rôles (décidé le 01/12/2026 : dès le lot 1)
 
-Module `blog` (« Conseils »), éteint par défaut. Rédaction réservée au
-superuser aux lots 1 à 3 ; un rôle « rédacteur » plus tard (il faut ouvrir
-la médiathèque et la recherche de produits, aujourd'hui superuser seul).
+Module `blog` (« Conseils »), éteint par défaut.
+
+Deux nouveaux rôles d'équipe, à côté des rôles existants (service client,
+service commercial, préparateur, comptable — `features/user/staff.py`,
+`admin-frontend/src/utils/staffAccess.ts`) :
+
+| Rôle | Peut | Ne peut pas |
+|---|---|---|
+| **Rédacteur** (`writer`) | créer des articles, modifier ses brouillons et ceux renvoyés en brouillon, lier des produits et configurations, téléverser et choisir des images, soumettre à relecture, prévisualiser | publier, programmer, modifier ou supprimer un article publié, supprimer une image |
+| **Responsable éditorial** (`editor`) | tout ce que fait le rédacteur, sur tous les articles ; relire, renvoyer en brouillon avec un commentaire, publier, programmer, dépublier, supprimer | réglages, prix, produits, utilisateurs |
+
+L'administrateur (superuser) peut tout. Ce qu'il faut ouvrir pour ces
+rôles, aujourd'hui réservé au superuser :
+- la médiathèque en lecture et en téléversement (pas en suppression),
+  limitée aux images des articles et des pages ;
+- la recherche de produits et de configurations de l'admin, en lecture.
+
+Chaque transition est enregistrée au journal d'audit. Le responsable reçoit
+une notification dans l'admin quand un article est soumis, l'auteur quand
+il est renvoyé en brouillon ou publié (notifications d'équipe existantes).
+
+Limite actuelle : un compte n'a qu'un rôle. Un commercial qui veut aussi
+écrire doit avoir un second compte, ou il faudra passer à plusieurs rôles
+par compte (à décider si le cas se présente).
 
 ## 9. Découpage
 
@@ -169,22 +199,27 @@ Tailles : S ≤ 1 j, M 2 à 5 j, L > 5 j.
 | Lot | Contenu | Taille |
 |---|---|---|
 | 0 | Prérequis : nettoyage nh3 à l'enregistrement (profite aussi aux pages, marques, configurations) ; vrai 404 en rendu serveur (déjà au plan §7, en parallèle du lot 1, obligatoire avant de dépublier en nombre) | S + M |
-| 1 | Publier : modèle et migration, API, codes d'erreur, module, médiathèque, admin *Conseils*, pages vitrine, produits et configurations liés, navigation, SEO et plan du site, tests sur base réelle | M (≈ 5 j) |
-| 2 | Vendre : devis depuis un article, aperçu des brouillons, devis issus d'un article dans l'admin | S + M (≈ 3 j) |
+| 1 | Publier : modèle et migration, API, codes d'erreur, module, médiathèque, admin *Conseils*, pages vitrine, produits et configurations liés, navigation, SEO et plan du site ; rôles Rédacteur et Responsable éditorial, relecture (soumettre, renvoyer, publier), aperçu des brouillons, ouverture de la médiathèque et de la recherche produits, notifications ; tests sur base réelle | L (≈ 7 à 8 j) |
+| 2 | Vendre : devis depuis un article, devis issus d'un article dans l'admin | S + M (≈ 2 j) |
 | 3 | Faire vivre : blocs marque, produit et accueil, RSS, vues par article, contrôle quotidien (produits masqués, articles à relire, traductions en retard) avec une alerte hebdomadaire | M (≈ 4 à 5 j) |
 
-Plus tard, à la demande : rôle rédacteur et relecture (M), produit inséré
-dans le texte (M), recherche dans les articles (M), vidéos YouTube (S),
-redirection des anciens slugs (S), newsletter (L, chantier à part :
-consentement, désinscription).
+Plus tard, à la demande : produit inséré dans le texte (M), recherche dans
+les articles (M), vidéos YouTube (S), redirection des anciens slugs (S).
+La newsletter est un chantier à part, inscrit au plan de travail.
 
-## 10. Décisions attendues (avec recommandation)
+## 10. Décisions (prises le 01/12/2026)
+
+Toutes les recommandations ci-dessous sont retenues, sauf la 3 (les rôles
+de rédaction arrivent dès le lot 1, §8) ; la 10 devient un chantier à
+prévoir.
+
 
 1. **Nom et adresse** : « Conseils », `/conseils` (parle à des pros) ;
    les actualités sont une rubrique, pas un flux à part.
 2. **Rubriques** : guide, comparatif, actualité, cas client ; pas de tags
    au départ.
-3. **Qui écrit** : vous seul au départ ; rôle rédacteur plus tard.
+3. **Qui écrit** : ~~vous seul au départ~~ → rôles Rédacteur et
+   Responsable éditorial dès le lot 1 (§8).
 4. **Anglais** : facultatif par article, avec l'avis « français
    seulement » ; pas d'adresse par langue.
 5. **Auteur et dates** : « L'équipe <boutique> » ; date visible sur les
@@ -194,7 +229,8 @@ consentement, désinscription).
 7. **Produits liés** : choisis à la main, 12 au plus.
 8. **Vidéos** : pas au lot 1.
 9. **Bloc d'accueil** : seulement à partir d'au moins un article par mois.
-10. **Newsletter** : hors de ce chantier.
+10. **Newsletter** : hors de ce chantier ; chantier à prévoir (plan de
+    travail).
 11. **Historique des versions** : non, le journal d'audit suffit.
 
 ## 11. Risques
@@ -211,6 +247,11 @@ consentement, désinscription).
 - Anglais non indexé, traductions en retard : avis « français seulement »,
   filtre « à revoir ».
 - Plan du site : une erreur de l'API vide la liste sans alerte (existant).
+- Médiathèque ouverte aux rédacteurs : téléversement seulement (pas de
+  suppression), types et poids limités comme aujourd'hui ; une image
+  téléversée par erreur reste à nettoyer par l'administrateur.
+- Rédacteur qui modifie un article publié : refusé par le serveur (il doit
+  passer par le responsable), pas seulement masqué dans l'écran.
 
 ## 12. Hors code
 

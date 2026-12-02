@@ -126,7 +126,8 @@ async def admin_audit_middleware(
 
     Only POST / PUT / PATCH / DELETE under the API carrying a bearer token
     are looked at; the author is resolved after the response, and only a
-    superuser's request is written (no body: see ``AdminAuditEntry``). The
+    back-office user's request is written (a superuser or a team member;
+    no body: see ``AdminAuditEntry``). The
     sign-in itself is journaled by the login route.
     """
     method = request.method.upper()

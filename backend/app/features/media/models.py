@@ -24,9 +24,13 @@ MEDIA_KINDS: tuple[str, ...] = (
     "product",
     "category",
     "page",
+    "blog",
     "branding",
     "other",
 )
+
+#: The kinds the editorial roles (blog « Conseils ») read and upload.
+EDITORIAL_MEDIA_KINDS: tuple[str, ...] = ("blog", "page")
 
 
 class MediaAssetBase(Base):

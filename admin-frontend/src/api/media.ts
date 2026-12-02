@@ -5,13 +5,18 @@ import type { components } from '@app/api-types';
 export type MediaAsset = components['schemas']['MediaAssetPublic'];
 
 /** Usage d'une image : filtre la médiathèque selon l'écran qui l'ouvre. */
-export type MediaKind = 'homepage' | 'product' | 'category' | 'page' | 'branding' | 'other';
+export type MediaKind =
+  'homepage' | 'product' | 'category' | 'page' | 'blog' | 'branding' | 'other';
+
+/** The kinds the blog's editorial roles reach (`EDITORIAL_MEDIA_KINDS` of the API). */
+export const EDITORIAL_MEDIA_KINDS: readonly MediaKind[] = ['blog', 'page'];
 
 export const MEDIA_KIND_LABELS: Record<MediaKind, string> = labels({
   homepage: 'api.media_kind.homepage',
   product: 'api.media_kind.product',
   category: 'api.media_kind.category',
   page: 'api.media_kind.page',
+  blog: 'api.media_kind.blog',
   branding: 'api.media_kind.branding',
   other: 'api.media_kind.other',
 });
@@ -29,6 +34,7 @@ export async function uploadMedia(
   file: File,
   kind: MediaKind,
   alt?: string | null,
+  onProgress?: (loaded: number, total: number | undefined) => void,
 ): Promise<MediaAsset> {
   const form = new FormData();
   form.append('file', file);
@@ -36,6 +42,7 @@ export async function uploadMedia(
   if (alt) form.append('alt', alt);
   const { data } = await api.post<MediaAsset>('/admin/media', form, {
     headers: { 'Content-Type': 'multipart/form-data' },
+    ...(onProgress ? { onUploadProgress: (e) => onProgress(e.loaded, e.total) } : {}),
   });
   return data;
 }

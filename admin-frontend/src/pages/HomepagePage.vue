@@ -273,6 +273,44 @@
                 inline
               />
             </template>
+            <template v-if="form.kind === 'latest_articles'">
+              <p class="admin-hint q-mb-none">{{ $t('homepage.latest_articles_hint') }}</p>
+              <div class="row q-col-gutter-sm">
+                <q-select
+                  v-model="form.articles_kind"
+                  class="col-12 col-sm-4"
+                  :options="articleKindOptions"
+                  emit-value
+                  map-options
+                  outlined
+                  dense
+                  :label="$t('homepage.articles_kind')"
+                  data-testid="homepage-articles-kind"
+                />
+                <q-input
+                  v-model.number="form.limit"
+                  class="col-12 col-sm-4"
+                  type="number"
+                  :min="1"
+                  :max="12"
+                  :label="$t('homepage.limit_articles')"
+                  outlined
+                  dense
+                />
+                <q-input
+                  v-model.number="form.max_age_days"
+                  class="col-12 col-sm-4"
+                  type="number"
+                  :min="7"
+                  :max="365"
+                  :label="$t('homepage.max_age_days')"
+                  outlined
+                  dense
+                  data-testid="homepage-max-age"
+                />
+              </div>
+              <p class="admin-hint">{{ $t('homepage.max_age_hint') }}</p>
+            </template>
             <template v-if="form.kind === 'personal'">
               <q-select
                 v-model="form.personal_source"
@@ -421,11 +459,47 @@
               v-if="form.kind === 'categories' || form.kind === 'brand_strip'"
               v-model="form.mode"
               :options="[
-                { label: $t('homepage.mode_auto'), value: 'auto' },
+                {
+                  label:
+                    form.kind === 'brand_strip'
+                      ? $t('homepage.mode_auto_brands')
+                      : $t('homepage.mode_auto'),
+                  value: 'auto',
+                },
                 { label: $t('homepage.mode_manual'), value: 'manual' },
               ]"
               inline
             />
+            <template v-if="form.kind === 'brand_strip' && form.mode === 'auto' && brandStatus">
+              <AppNotice
+                v-if="!brandStatus.shown"
+                tone="warning"
+                dense
+                data-testid="homepage-brands-empty"
+              >
+                {{
+                  $t('homepage.brands_auto_empty', {
+                    to_validate: brandStatus.to_validate,
+                    hidden: brandStatus.hidden,
+                  })
+                }}
+                <template #action>
+                  <q-btn flat dense no-caps :label="$t('homepage.brands_open')" to="/brands" />
+                </template>
+              </AppNotice>
+              <p v-else class="admin-hint q-ma-none" data-testid="homepage-brands-auto">
+                {{
+                  $t('homepage.brands_auto_shown', {
+                    shown: brandStatus.shown,
+                    with_logo: brandStatus.with_logo,
+                    by_name: brandStatus.shown - brandStatus.with_logo,
+                  })
+                }}
+                <template v-if="brandStatus.to_validate">
+                  {{ $t('homepage.brands_auto_pending', { n: brandStatus.to_validate }) }}
+                </template>
+              </p>
+            </template>
             <div v-if="listsItems" class="homepage-items">
               <q-select
                 v-if="form.kind === 'collection'"
@@ -498,35 +572,41 @@
                     </div>
                   </q-item-section>
                   <q-item-section v-if="form.kind === 'categories'" side>
-                    <div class="row items-center no-wrap q-gutter-xs">
-                      <img
-                        v-if="entry.image_url"
-                        :src="entry.image_url"
-                        alt=""
-                        class="homepage-item-image"
-                      />
-                      <q-btn
-                        flat
-                        dense
-                        no-caps
-                        icon="ph:image"
-                        :label="
-                          entry.media_id
-                            ? $t('homepage.item_image_change')
-                            : $t('homepage.item_image')
-                        "
-                        @click="pickItemImage(index)"
-                      />
-                      <q-btn
-                        v-if="entry.media_id"
-                        flat
-                        round
-                        dense
-                        icon="ph:x"
-                        :aria-label="$t('homepage.remove_image')"
-                        @click="((entry.media_id = null), (entry.image_url = null))"
-                      />
-                    </div>
+                    <ImageDropTarget
+                      kind="homepage"
+                      :label="`${$t('homepage.item_image')} — ${entry.name}`"
+                      @uploaded="(uploaded) => onItemImageDropped(entry.id, uploaded)"
+                    >
+                      <div class="row items-center no-wrap q-gutter-xs">
+                        <img
+                          v-if="entry.image_url"
+                          :src="entry.image_url"
+                          alt=""
+                          class="homepage-item-image"
+                        />
+                        <q-btn
+                          flat
+                          dense
+                          no-caps
+                          icon="ph:image"
+                          :label="
+                            entry.media_id
+                              ? $t('homepage.item_image_change')
+                              : $t('homepage.item_image')
+                          "
+                          @click="pickItemImage(index)"
+                        />
+                        <q-btn
+                          v-if="entry.media_id"
+                          flat
+                          round
+                          dense
+                          icon="ph:x"
+                          :aria-label="$t('homepage.remove_image')"
+                          @click="((entry.media_id = null), (entry.image_url = null))"
+                        />
+                      </div>
+                    </ImageDropTarget>
                   </q-item-section>
                   <q-item-section side>
                     <div class="row no-wrap">
@@ -562,7 +642,10 @@
               </q-list>
               <p v-else class="admin-hint q-mt-sm">{{ $t('homepage.items_empty') }}</p>
             </div>
-            <div v-if="isBuiltin || form.kind === 'brand_strip'" class="row q-col-gutter-sm">
+            <div
+              v-if="(isBuiltin && form.kind !== 'latest_articles') || form.kind === 'brand_strip'"
+              class="row q-col-gutter-sm"
+            >
               <q-input
                 v-model.number="form.limit"
                 class="col-12 col-sm-4"
@@ -632,30 +715,36 @@
                 <strong>{{ $t('media.recommended') }}</strong>
                 {{ $t(imageFormatLabelKey(form.kind === 'hero' ? 'hero' : 'banner')) }}
               </p>
-              <div class="row items-center q-gutter-md">
-                <img v-if="previewSrc" :src="previewSrc" alt="" class="homepage-preview" />
-                <div v-else class="homepage-preview homepage-thumb--empty">
-                  <q-icon name="ph:image" size="32px" class="text-subtle" />
+              <ImageDropTarget
+                kind="homepage"
+                :label="$t('homepage.image')"
+                @uploaded="onImageDropped"
+              >
+                <div class="row items-center q-gutter-md">
+                  <img v-if="previewSrc" :src="previewSrc" alt="" class="homepage-preview" />
+                  <div v-else class="homepage-preview homepage-thumb--empty">
+                    <q-icon name="ph:image" size="32px" class="text-subtle" />
+                  </div>
+                  <div class="column q-gutter-sm">
+                    <q-btn
+                      outline
+                      no-caps
+                      icon="ph:images"
+                      :label="$t('homepage.pick')"
+                      data-testid="homepage-pick-image"
+                      @click="((itemPickerIndex = null), (pickerOpen = true))"
+                    />
+                    <q-btn
+                      v-if="form.media_id || form.image_url"
+                      flat
+                      dense
+                      no-caps
+                      :label="$t('homepage.remove_image')"
+                      @click="clearImage"
+                    />
+                  </div>
                 </div>
-                <div class="column q-gutter-sm">
-                  <q-btn
-                    outline
-                    no-caps
-                    icon="ph:images"
-                    :label="$t('homepage.pick')"
-                    data-testid="homepage-pick-image"
-                    @click="((itemPickerIndex = null), (pickerOpen = true))"
-                  />
-                  <q-btn
-                    v-if="form.media_id || form.image_url"
-                    flat
-                    dense
-                    no-caps
-                    :label="$t('homepage.remove_image')"
-                    @click="clearImage"
-                  />
-                </div>
-              </div>
+              </ImageDropTarget>
               <q-input
                 v-if="!form.media_id"
                 v-model="form.image_url"
@@ -786,6 +875,7 @@ import StatusTag from '@app/ui/StatusTag.vue';
 import type { StatusTone } from '@app/ui/statusTone';
 import { formatDateTime, fromShopDateTimeInput, toShopDateTimeInput } from '@app/utils';
 import PageHeader from '@/components/PageHeader.vue';
+import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import HomepageCalendar from '@/components/homepage/HomepageCalendar.vue';
 import HomepagePreviewDialog from '@/components/homepage/HomepagePreviewDialog.vue';
@@ -814,7 +904,12 @@ import { listCategories, type Category } from '@/api/categories';
 import { searchProducts } from '@/api/discounts';
 import { useShopConfigStore } from '@/stores/shopConfig';
 import type { MediaAsset } from '@/api/media';
-import { listBrands, type AdminBrand } from '@/api/brands';
+import {
+  getBrandShowcaseStatus,
+  listBrands,
+  type AdminBrand,
+  type BrandShowcaseStatus,
+} from '@/api/brands';
 
 const { t } = useI18n();
 const { confirmDelete } = useConfirm();
@@ -830,10 +925,14 @@ type Kind =
   | 'categories'
   | 'featured'
   | 'popular'
-  | 'collection';
+  | 'collection'
+  | 'latest_articles';
 type Scope = 'all' | 'guest' | 'customer';
 type Source = 'manual' | 'category' | 'brand' | 'newest' | 'promotion' | 'popular' | 'best_sellers';
-const BUILTIN: Kind[] = ['categories', 'featured', 'popular', 'collection'];
+const BUILTIN: Kind[] = ['categories', 'featured', 'popular', 'collection', 'latest_articles'];
+/** The sections of the blog (`BlogPostKind` of the API). */
+const ARTICLE_KINDS = ['guide', 'comparatif', 'actualite', 'cas_client'] as const;
+type ArticleKind = (typeof ARTICLE_KINDS)[number];
 /** Lot A3: written in the admin, the title optional. */
 const TITLE_OPTIONAL: Kind[] = [...BUILTIN, 'reassurance', 'brand_strip', 'rich_text', 'personal'];
 type PersonalSource = 'recently_viewed' | 'reorder' | 'wishlist' | 'current_order';
@@ -883,7 +982,7 @@ const error = ref<string | null>(null);
 const notice = ref<string | null>(null);
 const shop = useShopConfigStore();
 
-const kindOptions = computed<{ label: string; value: Kind }[]>(() => [
+const allKindOptions = computed<{ label: string; value: Kind }[]>(() => [
   { label: t('homepage.kind_hero'), value: 'hero' },
   { label: t('homepage.kind_banner'), value: 'banner' },
   { label: t('homepage.kind_announcement'), value: 'announcement' },
@@ -895,6 +994,17 @@ const kindOptions = computed<{ label: string; value: Kind }[]>(() => [
   { label: t('homepage.kind_featured'), value: 'featured' },
   { label: t('homepage.kind_popular'), value: 'popular' },
   { label: t('homepage.kind_collection'), value: 'collection' },
+  { label: t('homepage.kind_latest_articles'), value: 'latest_articles' },
+]);
+/** What can be added: « Derniers conseils » needs the blog module. */
+const kindOptions = computed(() =>
+  allKindOptions.value.filter(
+    (option) => option.value !== 'latest_articles' || shop.moduleOn('blog'),
+  ),
+);
+const articleKindOptions = computed(() => [
+  { label: t('homepage.articles_kind_all'), value: null },
+  ...ARTICLE_KINDS.map((value) => ({ label: t(`blog.kind_${value}`), value })),
 ]);
 
 const sourceOptions = computed(() =>
@@ -953,7 +1063,7 @@ function moveItem(index: number, delta: number) {
 }
 
 function kindLabel(kind: string): string {
-  return kindOptions.value.find((o) => o.value === kind)?.label ?? kind;
+  return allKindOptions.value.find((o) => o.value === kind)?.label ?? kind;
 }
 
 function kindIcon(kind: string): string {
@@ -970,6 +1080,7 @@ function kindIcon(kind: string): string {
       brand_strip: 'ph:tag',
       rich_text: 'ph:text-align-left',
       personal: 'ph:user-circle',
+      latest_articles: 'ph:lightbulb',
     }[kind] ?? 'ph:square'
   );
 }
@@ -984,6 +1095,7 @@ function defaultTitle(kind: string): string {
       collection: t('homepage.default_collection'),
       brand_strip: t('homepage.default_brands'),
       personal: t('homepage.kind_personal'),
+      latest_articles: t('homepage.default_latest_articles'),
     }[kind] ?? ''
   );
 }
@@ -992,6 +1104,12 @@ function configLabel(block: HomepageBlock): string {
   const config = (block.config ?? {}) as Record<string, number>;
   if (block.kind === 'popular') {
     return t('homepage.config_popular', { n: config['limit'] ?? 8, days: config['days'] ?? 30 });
+  }
+  if (block.kind === 'latest_articles') {
+    return t('homepage.config_latest_articles', {
+      n: config['limit'] ?? 3,
+      days: config['max_age_days'] ?? 60,
+    });
   }
   if (block.kind === 'collection') {
     const source = (block.config as { source?: string } | undefined)?.source ?? 'manual';
@@ -1077,6 +1195,8 @@ async function load() {
       listBrands({}).catch(() => null),
     ]);
     brands.value = brandList?.data ?? [];
+    // Only explains the automatic brand strip: the page stands without it.
+    brandStatus.value = await getBrandShowcaseStatus().catch(() => null);
     blocks.value = list;
     priceGroups.value = groups;
     categories.value = cats;
@@ -1128,6 +1248,10 @@ interface BlockForm {
   reassurance: ReassuranceEntry[];
   /** Lot A5: what a personal section shows. */
   personal_source: PersonalSource;
+  /** Blog lot 3, « Derniers conseils »: a section of the blog, the age
+   *  past which the section is hidden. */
+  articles_kind: ArticleKind | null;
+  max_age_days: number;
   /** Who sees it (R8). */
   scope: Scope;
   price_group_ids: string[];
@@ -1177,6 +1301,8 @@ function emptyForm(kind: Kind): BlockForm {
     image_side: 'right',
     reassurance: kind === 'reassurance' ? [emptyReassurance(), emptyReassurance()] : [],
     personal_source: 'recently_viewed',
+    articles_kind: null,
+    max_age_days: 60,
     scope: 'all',
     price_group_ids: [],
     locales: [],
@@ -1204,6 +1330,8 @@ const iconOptions = computed(() =>
   })),
 );
 const brands = ref<AdminBrand[]>([]);
+/** What the automatic brand strip can show (explained when it is empty). */
+const brandStatus = ref<BrandShowcaseStatus | null>(null);
 const brandOptions = computed(() =>
   brands.value
     .filter((b) => b.is_active)
@@ -1235,6 +1363,7 @@ function openCreate(kind: Kind = 'banner') {
   // prepared as a draft first.
   form.is_published = BUILTIN.includes(kind);
   if (kind === 'brand_strip') form.limit = 12;
+  if (kind === 'latest_articles') form.limit = 3;
   pickedPreview.value = null;
   dialogError.value = null;
   content.reset();
@@ -1272,6 +1401,11 @@ function openEdit(block: HomepageBlock) {
     body_html: block.body_html ?? '',
     personal_source: ((block.config as { source?: string } | undefined)?.source ??
       'recently_viewed') as PersonalSource,
+    articles_kind: ((block.config as { kind?: string | null } | undefined)?.kind ??
+      null) as ArticleKind | null,
+    max_age_days: Number(
+      (block.config as Record<string, number> | undefined)?.['max_age_days'] ?? 60,
+    ),
     image_side: ((block.config as { image_side?: string } | undefined)?.image_side ?? 'right') as
       'left' | 'right',
     reassurance: (
@@ -1331,6 +1465,24 @@ function onPick(asset: MediaAsset) {
   if (!form.alt && asset.alt) form.alt = asset.alt;
 }
 
+/** The section's image dropped on its slot, uploaded without the library. */
+function onImageDropped(assets: MediaAsset[]) {
+  const asset = assets[assets.length - 1];
+  if (asset) onPick(asset);
+}
+
+/**
+ * A featured category's image dropped on its line, uploaded without the
+ * library; found again by id, the lines may have moved during the upload.
+ */
+function onItemImageDropped(id: string, uploaded: MediaAsset[]) {
+  const asset = uploaded[uploaded.length - 1];
+  const entry = form.items.find((item) => item.id === id);
+  if (!asset || !entry) return;
+  entry.media_id = asset.id;
+  entry.image_url = asset.variants?.[0]?.url ?? asset.url;
+}
+
 function clearImage() {
   form.media_id = null;
   form.image_url = '';
@@ -1354,6 +1506,9 @@ function configFromForm(): Record<string, unknown> {
     };
   }
   if (form.kind === 'featured') return { limit: form.limit, layout: form.layout };
+  if (form.kind === 'latest_articles') {
+    return { kind: form.articles_kind, limit: form.limit, max_age_days: form.max_age_days };
+  }
   if (BUILTIN.includes(form.kind)) return { limit: form.limit };
   if (form.kind === 'brand_strip') return { mode: form.mode, limit: form.limit };
   if (form.kind === 'rich_text') return { image_side: form.image_side };

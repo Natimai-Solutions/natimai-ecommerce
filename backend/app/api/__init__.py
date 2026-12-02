@@ -41,6 +41,8 @@ from app.api.routes.admin_suppliers import router as admin_suppliers_router
 from app.api.routes.admin_system_status import router as admin_system_status_router
 from app.api.routes.admin_tax_rates import router as admin_tax_rates_router
 from app.api.routes.admin_users import router as admin_users_router
+from app.api.routes.blog import admin_router as admin_blog_router
+from app.api.routes.blog import router as blog_router
 from app.api.routes.brand import router as brand_router
 from app.api.routes.brand_pages import admin_router as admin_brands_router
 from app.api.routes.brand_pages import router as brand_pages_router
@@ -153,6 +155,8 @@ api_router.include_router(brand_pages_router)
 api_router.include_router(admin_brands_router)
 api_router.include_router(packs_router)
 api_router.include_router(admin_packs_router)
+api_router.include_router(blog_router)
+api_router.include_router(admin_blog_router)
 api_router.include_router(admin_messaging_router)
 api_router.include_router(canned_replies_router)
 api_router.include_router(messaging_router)

@@ -17,6 +17,7 @@ export const ROUTE_MODULES: Record<string, string> = {
   '/canned-replies': 'messaging',
   '/group-upgrade-requests': 'price_groups',
   '/abandoned-carts': 'abandoned_carts',
+  '/blog': 'blog',
 };
 
 /** The module a path belongs to (its first segment), if any. */

@@ -27,6 +27,8 @@ const fr = {
     home: 'Accueil',
     menu: 'Menu',
     main_nav: 'Navigation principale',
+    blog: 'Conseils',
+    brands: 'Marques',
     catalogue: 'Catalogue',
     search_label: 'Rechercher dans le catalogue',
     search_placeholder: 'Produit, référence ou EAN',
@@ -161,7 +163,8 @@ const fr = {
   },
   product: {
     request_quote: 'Demander un devis',
-    quote_only_note: 'Cet article se commande sur devis : nous confirmons le prix, la configuration et le délai avant la commande.',
+    quote_only_note:
+      'Cet article se commande sur devis : nous confirmons le prix, la configuration et le délai avant la commande.',
     ask: 'Une question sur ce produit ?',
     contact_us: 'Nous contacter',
     crumbs: "Fil d'Ariane",
@@ -365,7 +368,8 @@ const fr = {
     title: 'Livraison',
   },
   cart: {
-    pack_discount: 'Configuration « {name} » complète | Configuration « {name} » complète | Configuration « {name} » complète × {n}',
+    pack_discount:
+      'Configuration « {name} » complète | Configuration « {name} » complète | Configuration « {name} » complète × {n}',
     import_mode: 'Mode d’import',
     import_mode_hint: 'Le prix des articles importés comprend ce transport.',
     import_mode_mixed: 'Vos articles sont sur des modes différents : choisissez-en un.',
@@ -392,8 +396,10 @@ const fr = {
     product_n: 'Produit {id}',
     complete_setup: 'Complétez votre équipement',
     line_on_quote: 'Sur devis',
-    line_quote_only: 'Cet article se vend désormais sur devis : demandez un devis pour votre panier, ou retirez-le pour commander le reste.',
-    checkout_quote_only: 'Un article de votre panier se vend sur devis : demandez un devis, ou retirez-le pour passer commande.',
+    line_quote_only:
+      'Cet article se vend désormais sur devis : demandez un devis pour votre panier, ou retirez-le pour commander le reste.',
+    checkout_quote_only:
+      'Un article de votre panier se vend sur devis : demandez un devis, ou retirez-le pour passer commande.',
   },
   stores: {
     login_failed: 'Échec de connexion',
@@ -428,12 +434,14 @@ const fr = {
     parts: 'Ce qui est compris',
     option: 'En option',
     add_option: 'Ajouter {name} en option',
-    incomplete: 'Un élément de cette configuration n’est plus au catalogue : nous vous proposons un équivalent dans le devis.',
+    incomplete:
+      'Un élément de cette configuration n’est plus au catalogue : nous vous proposons un équivalent dans le devis.',
     not_found: 'Configuration introuvable',
     load_failed: 'La configuration ne peut pas être affichée pour le moment.',
     breadcrumb: 'Fil d’Ariane',
     meta_title: '{name} — {shop}',
-    meta_description: 'La configuration {name} chez {shop}, livrée en Polynésie : composants, prix et devis.',
+    meta_description:
+      'La configuration {name} chez {shop}, livrée en Polynésie : composants, prix et devis.',
     brand_title: 'Configurations prêtes à l’emploi',
     n_parts: 'Aucun élément | 1 élément | {n} éléments',
     part_of: 'Fait partie de :',
@@ -445,8 +453,66 @@ const fr = {
     lead_short: 'livrée sous {n} jour environ | livrée sous {n} jours environ',
     option_quote: 'Sur devis : cochée, la configuration passe par une demande de devis.',
     quote_for_options: 'Une option cochée est sur devis : demandez un devis pour l’ensemble.',
-    option_quote_contact: 'Sur devis : cochée, la configuration ne se commande pas en ligne, contactez-nous.',
+    option_quote_contact:
+      'Sur devis : cochée, la configuration ne se commande pas en ligne, contactez-nous.',
     quote_for_options_contact: 'Une option cochée est sur devis : contactez-nous pour l’ensemble.',
+  },
+  blog: {
+    title: 'Conseils',
+    lead: 'Guides, comparatifs, actualités et cas clients : l’équipe {shop} vous aide à choisir.',
+    kinds_label: 'Rubriques',
+    all_kinds: 'Tout',
+    kind: {
+      guide: 'Guide',
+      comparatif: 'Comparatif',
+      actualite: 'Actualité',
+      cas_client: 'Cas client',
+    },
+    kind_plural: {
+      guide: 'Guides',
+      comparatif: 'Comparatifs',
+      actualite: 'Actualités',
+      cas_client: 'Cas clients',
+    },
+    state: {
+      draft: 'brouillon',
+      in_review: 'à relire',
+      scheduled: 'programmé',
+      published: 'publié',
+    },
+    not_found: 'Les conseils ne sont pas disponibles.',
+    page_not_found: "Cette page de la liste n'existe pas.",
+    load_failed: 'Les conseils ne peuvent pas être affichés pour le moment.',
+    empty: 'Aucun article pour le moment.',
+    empty_kind: 'Aucun article dans cette rubrique pour le moment.',
+    pagination: 'Pages des articles',
+    meta_title: 'Conseils — {shop}',
+    meta_title_kind: '{kind} — Conseils {shop}',
+    meta_description:
+      'Guides, comparatifs et actualités du matériel professionnel par l’équipe {shop}.',
+    meta_post_title: '{title} — {shop}',
+    post_not_found: 'Article introuvable',
+    post_load_failed: 'L’article ne peut pas être affiché pour le moment.',
+    see_all: 'Voir tous les conseils',
+    author: 'L’équipe {shop}',
+    french_only: 'Cet article n’existe qu’en français.',
+    products_title: 'Produits cités',
+    packs_title: 'Configurations citées',
+    see_brand: 'Tous les produits {name}',
+    see_category: 'Voir la catégorie {name} dans le catalogue',
+    quote_title: 'Une question sur ce sujet ? Demandez un devis',
+    quote_lead: 'Décrivez votre besoin : l’équipe vous répond avec un devis adapté.',
+    quote_lead_products:
+      'Décrivez votre besoin : les produits cités sont déjà joints à la demande, à ajuster.',
+    quote_button: 'Demander un devis',
+    related_title: 'À lire aussi',
+    brand_aside: 'Nos conseils sur {name}',
+    product_aside: 'Guides sur ce produit',
+    rss_title: 'Conseils — {shop}',
+    preview_notice:
+      'Aperçu de l’article ({state}) : il n’est pas visible des visiteurs tel quel. Vous seul voyez cette page.',
+    preview_failed:
+      'Ce lien d’aperçu a expiré : ouvrez de nouveau l’aperçu depuis l’administration.',
   },
   brand: {
     not_found: 'Marque introuvable',
@@ -461,7 +527,17 @@ const fr = {
     picks_title: 'Notre sélection',
     all_products: 'Tous les produits {name}',
   },
+  brand_index: {
+    title: 'Nos marques',
+    lead: 'Les marques vendues chez {shop} : chacune a sa page, avec ses produits en vente et nos modèles recommandés.',
+    letters: 'Marques par initiale',
+    empty: "Aucune marque n'est présentée pour le moment.",
+    load_failed: 'Les marques ne peuvent pas être affichées pour le moment.',
+    meta_title: 'Marques — {shop}',
+    meta_description: 'Toutes les marques disponibles chez {shop}, livrées en Polynésie.',
+  },
   catalogue: {
+    brand_page: 'Voir la page {name}',
     categories: 'Catégories',
     all: 'Tout le catalogue',
     back_to: 'Revenir à {name}',
@@ -737,7 +813,8 @@ const fr = {
     personal_current_order: 'Votre commande en cours',
     order_number: 'Commande {number}',
     order_follow: 'Suivre',
-    preview_notice: "Aperçu de l'accueil au {date}, vu par {audience} : brouillons compris, prix des visiteurs. Cette page n'est visible que par vous.",
+    preview_notice:
+      "Aperçu de l'accueil au {date}, vu par {audience} : brouillons compris, prix des visiteurs. Cette page n'est visible que par vous.",
     preview_now: 'moment présent',
     preview_visitors: 'les visiteurs',
     preview_customers: 'les clients connectés',
@@ -761,6 +838,8 @@ const fr = {
       'Matériel informatique : prix, disponibilité et délai affichés sur chaque fiche. Commande en ligne ou sur devis.',
     meta_title: "Accueil {'|'} {shop}",
     popular: 'Les plus consultés',
+    latest_articles: 'Derniers conseils',
+    latest_articles_all: 'Tous les conseils',
     see_catalogue: 'Voir le catalogue',
   },
   messaging: {
@@ -1095,9 +1174,9 @@ const fr = {
     remove_line: 'Retirer {name}',
     from_page: 'Plusieurs exemplaires, une configuration, une installation ?',
     from_page_link: 'Demander un devis',
-    brand_title: 'Besoin d’un conseil ou d’une configuration complète ?',
+    brand_title: 'Besoin d’un conseil ou d’une quantité particulière ?',
     brand_text:
-      'Dites-nous combien de postes, pour quel usage et pour quand : nous vous proposons le bon modèle et un devis à prix fermes.',
+      'Décrivez votre besoin : nous vous proposons le bon produit et un devis à prix fermes.',
   },
   quote_sent: {
     back: 'Retour au catalogue',

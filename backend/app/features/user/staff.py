@@ -10,7 +10,19 @@ Role                Messaging channels                         Other
 customer_service    customer service, technical support        orders (read)
 sales               sales                                      orders (read),
                                                                quote requests
+preparer            —                                          shipping, stock
+accountant          —                                          payments,
+                                                               invoices
+writer              —                                          blog articles
+                                                               (own drafts)
+editor              —                                          blog articles
+                                                               (review, publish)
 ==================  =========================================  ===========
+
+The two editorial roles (« Rédacteur », « Responsable éditorial », blog
+« Conseils », lot 1) also read the media library and upload to it (blog and
+page images only, never a delete) and search the products and configurations
+an article cites; they never see an order.
 
 No role ever sees costs, supplier prices or margins (only superusers reveal
 the internal fields), refunds, settings or suppliers. A team member signs in
@@ -32,9 +44,22 @@ STAFF_ROLES: dict[str, tuple[str, ...]] = {
     # Rôles fins (§4 of the work plan, grid validated on 19/11/2026).
     "preparer": (),
     "accountant": (),
+    # Blog « Conseils » (chantier blog, §8): « Rédacteur », « Responsable
+    # éditorial ».
+    "writer": (),
+    "editor": (),
 }
 #: The roles that answer customers in the messaging.
 MESSAGING_ROLES: tuple[str, ...] = ("customer_service", "sales")
+#: The roles that read orders (every role but the editorial ones).
+ORDER_READER_ROLES: tuple[str, ...] = (
+    "customer_service",
+    "sales",
+    "preparer",
+    "accountant",
+)
+#: The editorial roles of the blog.
+EDITORIAL_ROLES: tuple[str, ...] = ("writer", "editor")
 
 
 def is_back_office(user: Any) -> bool:
@@ -59,7 +84,9 @@ def has_role(user: Any, *roles: str) -> bool:
 
 
 __all__ = [
+    "EDITORIAL_ROLES",
     "MESSAGING_ROLES",
+    "ORDER_READER_ROLES",
     "STAFF_ROLES",
     "has_role",
     "is_back_office",

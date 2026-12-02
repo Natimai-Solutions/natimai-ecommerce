@@ -42,7 +42,7 @@ test('the admin sets a group discount and a group price on an article', async ({
     // Wait for the filtered list (the search is debounced) before clicking.
     await expect(page.locator('tbody tr')).toHaveCount(1)
     const row = page.locator('tr', { hasText: name })
-    await row.getByRole('button', { name: 'Modifier' }).click()
+    await row.getByTestId('product-open').click()
     await expect(dialog.getByTestId('group-prices')).toBeVisible()
     // Quasar puts the test id on the native input.
     await expect(dialog.getByTestId('group-price-input-Public / Etablissements')).toHaveValue(

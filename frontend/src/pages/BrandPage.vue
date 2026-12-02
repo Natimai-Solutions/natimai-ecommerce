@@ -96,6 +96,12 @@
         </div>
       </section>
 
+      <BlogArticlesAside
+        :brand-id="page.brand.id"
+        :title="$t('blog.brand_aside', { name: page.brand.name })"
+        testid="brand-articles"
+      />
+
       <section
         v-if="shopModules.isOn('quotes')"
         class="brand__quote"
@@ -104,9 +110,11 @@
       >
         <div>
           <h2 id="brand-quote-title" class="brand__quote-title">
-            {{ $t('quote_request.brand_title') }}
+            {{ page.brand.quote_title || $t('quote_request.brand_title') }}
           </h2>
-          <p class="brand__quote-text">{{ $t('quote_request.brand_text') }}</p>
+          <p class="brand__quote-text">
+            {{ page.brand.quote_text || $t('quote_request.brand_text') }}
+          </p>
         </div>
         <q-btn
           unelevated
@@ -166,11 +174,14 @@ export default defineComponent({
     if (!import.meta.env.QUASAR_SERVER) return;
     const slug = currentRoute.params['slug'];
     if (typeof slug !== 'string') return;
-    const [{ useBrandPageStore }, { currentRequestScope }] = await Promise.all([
+    const [{ useBrandPageStore }, { currentRequestScope, markNotFoundIf }] = await Promise.all([
       import('@/stores/brandPage'),
       import('@/ssr/requestScope'),
     ]);
-    await useBrandPageStore(store).load(slug, currentRequestScope()?.locale ?? 'fr');
+    const page = useBrandPageStore(store);
+    await page.load(slug, currentRequestScope()?.locale ?? 'fr');
+    // Missing (or no longer published): the server answers 404, not 200.
+    markNotFoundIf(page.error);
   },
 });
 </script>
@@ -183,6 +194,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import type { components } from '@app/api-types';
 
+import BlogArticlesAside from '@/components/BlogArticlesAside.vue';
 import CartErrorToast from '@/components/CartErrorToast.vue';
 import ProductCard from '@/components/ProductCard.vue';
 import QuoteRequestDialog from '@/components/QuoteRequestDialog.vue';
@@ -260,7 +272,7 @@ useMeta(() => {
   const description = brand.description || t('brand.meta_description', { name: brand.name, shop });
   const url = absoluteUrl(`/marque/${brand.slug}`);
   const breadcrumb = breadcrumbList([
-    { name: t('layout.catalogue'), path: '/catalogue' },
+    { name: t('layout.brands'), path: '/marques' },
     { name: brand.name, path: `/marque/${brand.slug}` },
   ]);
   return {

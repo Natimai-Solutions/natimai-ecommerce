@@ -144,24 +144,31 @@
               <RichTextEditor v-model="form.texts[lang]!.description" />
             </template>
 
-            <div class="row items-center q-gutter-sm">
-              <img v-if="formImage" :src="formImage" alt="" class="packs__image packs__image--lg" />
-              <q-btn
-                outline
-                no-caps
-                icon="ph:image"
-                :label="$t('packs.choose_image')"
-                @click="pickerOpen = true"
-              />
-              <q-btn
-                v-if="form.media_id"
-                flat
-                no-caps
-                color="negative"
-                :label="$t('packs.remove_image')"
-                @click="clearImage"
-              />
-            </div>
+            <ImageDropTarget kind="other" :label="$t('packs.choose_image')" @uploaded="onDropped">
+              <div class="row items-center q-gutter-sm">
+                <img
+                  v-if="formImage"
+                  :src="formImage"
+                  alt=""
+                  class="packs__image packs__image--lg"
+                />
+                <q-btn
+                  outline
+                  no-caps
+                  icon="ph:image"
+                  :label="$t('packs.choose_image')"
+                  @click="pickerOpen = true"
+                />
+                <q-btn
+                  v-if="form.media_id"
+                  flat
+                  no-caps
+                  color="negative"
+                  :label="$t('packs.remove_image')"
+                  @click="clearImage"
+                />
+              </div>
+            </ImageDropTarget>
             <q-select
               v-model="form.brand_id"
               :options="brandOptions"
@@ -190,7 +197,9 @@
                       {{ productLabel(item) }}
                     </div>
                     <div class="text-caption text-subtle">
-                      <span v-if="item.supplier_sku" class="font-mono">{{ item.supplier_sku }}</span>
+                      <span v-if="item.supplier_sku" class="font-mono">{{
+                        item.supplier_sku
+                      }}</span>
                       <span v-if="item.issue" class="text-warning" data-testid="pack-item-issue">
                         — {{ $t(`packs.issue.${item.issue}`) }}</span
                       >
@@ -326,6 +335,7 @@ import { useI18n } from 'vue-i18n';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 
+import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
@@ -487,6 +497,12 @@ function onPick(asset: MediaAsset) {
   form.media_id = asset.id;
   formImage.value = asset.url;
   pickerOpen.value = false;
+}
+
+/** An image dropped on the slot, uploaded without opening the library. */
+function onDropped(assets: MediaAsset[]) {
+  const asset = assets[assets.length - 1];
+  if (asset) onPick(asset);
 }
 
 function clearImage() {

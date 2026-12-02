@@ -55,6 +55,9 @@ class ModuleSpec:
     group: str
     #: Value in ``SHOP_MODE=simple`` (``full`` turns every module on).
     simple_default: bool = False
+    #: Value in ``SHOP_MODE=full`` (a module most shops do not want, such as
+    #: the blog, stays off until switched on).
+    full_default: bool = True
     #: What an **existing** simple shop showed before the switches existed
     #: (the seed keeps it, so an upgrade hides nothing that was in use).
     legacy_simple: bool = False
@@ -70,7 +73,7 @@ class ModuleSpec:
     @property
     def preset(self) -> bool:
         """The value ``SHOP_MODE`` gives a switch that was never stored."""
-        return self.simple_default if settings.is_simple_shop else True
+        return self.simple_default if settings.is_simple_shop else self.full_default
 
     def env_allows(self) -> bool:
         return self.env_gate is None or bool(self.env_gate())
@@ -208,6 +211,18 @@ MODULES: tuple[ModuleSpec, ...] = (
         ),
         group="Logistique",
         legacy_simple=True,
+    ),
+    ModuleSpec(
+        key="blog",
+        label="Conseils",
+        description=(
+            "Articles de conseil (guides, comparatifs, actualités, cas "
+            "clients) à /conseils, qui citent des produits et des "
+            "configurations ; rôles Rédacteur et Responsable éditorial. "
+            "Éteint : pages Conseils et écran d'administration fermés."
+        ),
+        group="Vitrine",
+        full_default=False,
     ),
 )
 

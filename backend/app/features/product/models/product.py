@@ -309,13 +309,13 @@ class ProductBase(Base):
         description="Indicates if the product has variants",
     )
     variants_optional: bool = Field(
-        default=False,
-        sa_column=Column(Boolean, nullable=False, server_default=sa_text("false")),
+        default=True,
+        sa_column=Column(Boolean, nullable=False, server_default=sa_text("true")),
         description=(
             "The variants are options over the base product: the parent stays "
             "sellable as is (its own price and stock), a variant replaces it "
-            "when the customer picks one. False (default): the parent is only "
-            "the storefront entry, a variant must be chosen."
+            "when the customer picks one (default for new products). False: "
+            "the parent is only the storefront entry, a variant must be chosen."
         ),
     )
     price_extra: Decimal | None = Field(
@@ -865,6 +865,13 @@ class ProductSearchFacets(SQLModel):
     conditions: dict[str, int] = Field(default_factory=dict)
 
 
+class ProductSearchBrandPage(SQLModel):
+    """The brand page of the filtered manufacturer (« Voir la page HP »)."""
+
+    name: str
+    slug: str
+
+
 class ProductSearchResponse(SQLModel):
     """Represents product search response."""
 
@@ -873,6 +880,9 @@ class ProductSearchResponse(SQLModel):
     facets: ProductSearchFacets = Field(default_factory=ProductSearchFacets)
     #: No product has the words searched: these names only resemble them.
     approximate: bool = False
+    #: With a manufacturer filter: the page of its brand, under whatever
+    #: spelling or alias the filter names it; None when the shop lists none.
+    brand_page: ProductSearchBrandPage | None = None
 
 
 class ProductSuggestResponse(SQLModel):

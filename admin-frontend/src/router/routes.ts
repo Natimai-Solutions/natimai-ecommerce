@@ -54,6 +54,8 @@ const routes: RouteRecordRaw[] = [
       { path: 'system-status', component: () => import('@/pages/SystemStatusPage.vue') },
       { path: 'pages', component: () => import('@/pages/PagesPage.vue') },
       { path: 'homepage', component: () => import('@/pages/HomepagePage.vue') },
+      // `/blog/<id>` opens an article (the links of the team's notifications).
+      { path: 'blog/:id?', component: () => import('@/pages/BlogPage.vue') },
       {
         path: 'group-upgrade-requests',
         component: () => import('@/pages/GroupUpgradeRequestsPage.vue'),

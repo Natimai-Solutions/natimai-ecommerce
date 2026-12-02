@@ -56,6 +56,13 @@
         style="min-width: 220px"
         @update:model-value="onFilterChange"
       />
+      <q-space />
+      <ColumnChooser
+        :options="columnView.options.value"
+        :hidden="columnView.hidden.value"
+        @toggle="columnView.setHidden"
+        @reset="columnView.reset"
+      />
     </div>
 
     <div v-if="error || notice" class="admin-notices">
@@ -66,17 +73,22 @@
     <q-table
       :rows="rows"
       :columns="columns"
+      :visible-columns="columnView.visibleColumns.value"
       row-key="id"
       :loading="loading"
       flat
       bordered
+      dense
       :rows-per-page-options="[0]"
       hide-pagination
+      @row-click="onRowClick"
     >
       <template #body-cell-identity="props">
         <q-td :props="props">
-          <div class="text-body2">
-            {{ props.row.email }}
+          <div class="text-body2 row no-wrap items-center" style="gap: 4px">
+            <RowLink :title="props.row.email" @open="openEdit(props.row)">
+              {{ props.row.email }}
+            </RowLink>
             <q-icon v-if="props.row.is_superuser" name="ph:shield-check" size="xs">
               <q-tooltip>{{ $t('users.admin') }}</q-tooltip>
             </q-icon>
@@ -113,55 +125,47 @@
         <q-td :props="props">{{ formatDate(props.row.created_at) }}</q-td>
       </template>
       <template #body-cell-actions="props">
-        <q-td :props="props" align="right">
-          <q-btn
-            :aria-label="$t('users.edit')"
-            flat
-            round
-            dense
-            icon="ph:pencil-simple"
-            @click="openEdit(props.row)"
-          >
-            <q-tooltip>{{ $t('users.edit') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            :aria-label="$t('users.resend')"
-            v-if="props.row.invitation_pending && props.row.is_active"
-            flat
-            round
-            dense
-            icon="ph:paper-plane-tilt"
-            :loading="busyIds.has(props.row.id)"
-            @click="onResend(props.row)"
-          >
-            <q-tooltip>{{ $t('users.resend') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            :aria-label="$t('users.reset_2fa')"
-            v-if="props.row.is_superuser && props.row.totp_enabled"
-            flat
-            round
-            dense
-            icon="ph:shield-slash"
-            :loading="busyIds.has(props.row.id)"
-            @click="onResetTwoFactor(props.row)"
-          >
-            <q-tooltip>{{ $t('users.reset_2fa') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            :aria-label="props.row.is_active ? $t('users.disable') : $t('users.enable')"
-            flat
-            round
-            dense
-            :icon="props.row.is_active ? 'ph:user-minus' : 'ph:user-check'"
-            :color="props.row.is_active ? 'negative' : undefined"
-            :loading="busyIds.has(props.row.id)"
-            @click="onToggleActive(props.row)"
-          >
-            <q-tooltip>{{
-              props.row.is_active ? $t('users.disable') : $t('users.enable')
-            }}</q-tooltip>
-          </q-btn>
+        <q-td :props="props" class="table-actions-cell">
+          <RowActionsMenu :loading="busyIds.has(props.row.id)">
+            <RowAction
+              icon="ph:pencil-simple"
+              :label="$t('users.edit')"
+              @click="openEdit(props.row)"
+            />
+            <RowAction
+              v-if="props.row.invitation_pending && props.row.is_active"
+              icon="ph:paper-plane-tilt"
+              :label="$t('users.resend')"
+              :disable="busyIds.has(props.row.id)"
+              data-testid="user-resend"
+              @click="onResend(props.row)"
+            />
+            <RowAction
+              v-if="props.row.is_superuser && props.row.totp_enabled"
+              icon="ph:shield-slash"
+              :label="$t('users.reset_2fa')"
+              :disable="busyIds.has(props.row.id)"
+              data-testid="user-reset-2fa"
+              @click="onResetTwoFactor(props.row)"
+            />
+            <RowAction
+              v-if="props.row.is_active"
+              icon="ph:user-minus"
+              :label="$t('users.disable')"
+              :disable="busyIds.has(props.row.id)"
+              danger
+              data-testid="user-disable"
+              @click="onToggleActive(props.row)"
+            />
+            <RowAction
+              v-else
+              icon="ph:user-check"
+              :label="$t('users.enable')"
+              :disable="busyIds.has(props.row.id)"
+              data-testid="user-enable"
+              @click="onToggleActive(props.row)"
+            />
+          </RowActionsMenu>
         </q-td>
       </template>
       <template #no-data>
@@ -272,7 +276,18 @@
               map-options
               clearable
               data-testid="user-staff-role"
-            />
+            >
+              <template #option="scope">
+                <q-item v-bind="scope.itemProps">
+                  <q-item-section>
+                    <q-item-label>{{ scope.opt.label }}</q-item-label>
+                    <q-item-label v-if="scope.opt.description" caption>
+                      {{ scope.opt.description }}
+                    </q-item-label>
+                  </q-item-section>
+                </q-item>
+              </template>
+            </q-select>
           </q-card-section>
           <q-card-actions align="right" class="app-dialog__actions">
             <q-btn flat no-caps :label="$t('common.cancel')" @click="editGuard.requestClose()" />
@@ -300,6 +315,11 @@ import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import type { StatusTone } from '@app/ui/statusTone';
 import PageHeader from '@/components/PageHeader.vue';
+import ColumnChooser from '@/components/table/ColumnChooser.vue';
+import RowAction from '@/components/table/RowAction.vue';
+import RowActionsMenu from '@/components/table/RowActionsMenu.vue';
+import RowLink from '@/components/table/RowLink.vue';
+import { useColumnChooser, useRowOpen } from '@/composables/useTableView';
 import { createUser, listUsers, resendInvitation, updateUser, type AdminUser } from '@/api/users';
 import { resetUserTwoFactor } from '@/api/security';
 import { listPriceGroups, type PriceGroup } from '@/api/eligibility';
@@ -341,13 +361,24 @@ const totalPages = computed(() => Math.max(1, Math.ceil(count.value / PAGE_SIZE)
 const req = [(v: string | null | undefined) => (!!v && v.length > 0) || t('common.required')];
 
 const columns = computed<QTableColumn[]>(() => [
-  { name: 'identity', label: t('users.col_account'), field: 'email', align: 'left' },
+  {
+    name: 'identity',
+    label: t('users.col_account'),
+    field: 'email',
+    align: 'left',
+    required: true,
+  },
   { name: 'group', label: t('users.col_group'), field: 'price_group_label', align: 'left' },
   { name: 'status', label: t('users.col_status'), field: 'is_active', align: 'left' },
   { name: 'last_login', label: t('users.col_login'), field: 'last_login', align: 'left' },
   { name: 'created_at', label: t('users.col_created'), field: 'created_at', align: 'left' },
-  { name: 'actions', label: '', field: 'id', align: 'right' },
+  { name: 'actions', label: '', field: 'id', align: 'right', required: true },
 ]);
+// Creation date hidden by default (the last login says more); the chooser
+// brings it back.
+const columnView = useColumnChooser('users', columns, { hidden: ['created_at'] });
+/** The whole row opens the edit form; the « … » menu keeps the other actions. */
+const onRowClick = useRowOpen<AdminUser>((row) => openEdit(row));
 
 function formatDate(value: string | null): string {
   if (!value) return '—';
@@ -526,6 +557,9 @@ const roleChoices = computed(() => [
   { label: t('users.role_sales'), value: 'sales' },
   { label: t('users.role_preparer'), value: 'preparer' },
   { label: t('users.role_accountant'), value: 'accountant' },
+  // Blog « Conseils » (chantier blog, §8).
+  { label: t('users.role_writer'), value: 'writer', description: t('users.role_writer_desc') },
+  { label: t('users.role_editor'), value: 'editor', description: t('users.role_editor_desc') },
 ]);
 const editSnapshot = useFormSnapshot(() => editForm);
 const editGuard = useDialogGuard({

@@ -9,6 +9,7 @@ from typing import Any
 
 from sqlalchemy import String, Text, and_, case, cast, func, literal, null, or_
 from sqlalchemy import update as sa_update
+from sqlalchemy.orm import aliased
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -19,7 +20,7 @@ from app.features.inventory.services.availability import (
     local_stock_expression,
     supplier_stock_expression,
 )
-from app.features.product.models.brand import Brand
+from app.features.product.models.brand import Brand, BrandAlias
 from app.features.product.models.price_history import (
     REASON_PRODUCT_WRITE,
     price_change_entry,
@@ -30,6 +31,12 @@ from app.features.product.models.product import (
     ProductUpdate,
 )
 from app.features.product.models.product_spec import ProductSpec
+from app.features.product.services.brand_names import (
+    brand_key,
+    brand_key_sql,
+    listed_brand_conditions,
+    listed_brand_for_name,
+)
 from app.features.product.services.category_tree import (
     product_in_category_condition,
 )
@@ -794,41 +801,25 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
         if category_id is not None:
             # « Réseau » lists WiFi and its access points too.
             conditions.append(product_in_category_condition(category_id))
+        manufacturer_brand: Brand | None = None
         if manufacturer:
-            # The facet shows a validated brand by name: exactly its products,
-            # under every spelling the supplier used (lot BR). Another name
-            # is free text (« HP » no longer finds « HPE »; % and _ are text).
+            # A spelling of a shown sheet (its name as the facet shows it, an
+            # alias, the same key: « HP Inc. », « Hewlett-Packard ») filters on
+            # the brand, like the « See the brand page » link (lot BR).
+            # Another name is free text (« HP » no longer finds « HPE »; %
+            # and _ are text): sheets to validate or hidden show their
+            # products under the supplier's text, in the facet too.
             name = manufacturer.strip()
-            named_brand = select(col(Brand.id)).where(
-                col(Brand.is_validated).is_(True),
-                col(Brand.is_active).is_(True),
-                func.lower(col(Brand.name)) == name.lower(),
-            )
-            pattern = name.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            shown_brands = select(col(Brand.id)).where(
-                col(Brand.is_validated).is_(True), col(Brand.is_active).is_(True)
-            )
-            conditions.append(
-                or_(
-                    col(Product.brand_id).in_(named_brand),
-                    # What the facet counts under that name too: a product
-                    # not (yet) under a shown sheet, supplied with that very
-                    # name (review of PR 204: the facet said 5, the list 3).
-                    and_(
-                        named_brand.exists(),
-                        or_(
-                            col(Product.brand_id).is_(None),
-                            col(Product.brand_id).not_in(shown_brands),
-                        ),
-                        func.lower(func.trim(col(Product.manufacturer)))
-                        == name.lower(),
-                    ),
-                    and_(
-                        ~named_brand.exists(),
-                        col(Product.manufacturer).ilike(f"%{pattern}%", escape="\\"),
-                    ),
+            manufacturer_brand = await listed_brand_for_name(session, name)
+            if manufacturer_brand is not None:
+                conditions.append(self._brand_filter_condition(manufacturer_brand))
+            else:
+                pattern = (
+                    name.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
                 )
-            )
+                conditions.append(
+                    col(Product.manufacturer).ilike(f"%{pattern}%", escape="\\")
+                )
         if brand_id is not None:
             conditions.append(col(Product.brand_id) == brand_id)
         # Sellable stock = warehouse + supplier, as the checkout counts it.
@@ -867,6 +858,8 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
             with_facets=with_facets,
         )
         result["approximate"] = False
+        # The sheet the manufacturer filter followed (the brand page link).
+        result["manufacturer_brand"] = manufacturer_brand
         if words and result["count"] == 0:
             # Nothing has these words: names that look like the query (typos).
             wanted = func.shop_unaccent(func.lower((q or "").strip()))
@@ -890,8 +883,92 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
             )
             if approximate["count"]:
                 approximate["approximate"] = True
+                approximate["manufacturer_brand"] = manufacturer_brand
                 return approximate
         return result
+
+    @staticmethod
+    def _shown_name_keys() -> Any:
+        """SQL subquery: each key of a shown sheet's name, with the sheet that
+        takes the supplier spellings of that key (the first by name, as
+        ``listed_brand_for_name`` picks it)."""
+        name_key = brand_key_sql(col(Brand.name))
+        return (
+            select(
+                name_key.label("key"),
+                col(Brand.id).label("brand_id"),
+                col(Brand.name).label("brand_name"),
+            )
+            .where(*listed_brand_conditions(), name_key != "")
+            .distinct(name_key)
+            .order_by(name_key, col(Brand.name), col(Brand.id))
+            .subquery("shown_name_keys")
+        )
+
+    @classmethod
+    def _brand_filter_condition(cls, brand: Brand) -> Any:
+        """SQL: the products a manufacturer filter resolved to the shown
+        sheet ``brand`` lists: exactly what the facet counts under its name
+        (``_search_facets``; review of PR 204: the facet said 5, the list 3).
+
+        Its products (``brand_id``, kept by supplier imports and merges), and
+        those not (yet) under a shown sheet whose supplier spelling has the
+        key the link to a sheet will follow (it runs in the background): one
+        of the sheet's alias keys, or its name's key when no alias holds it
+        and no shown sheet before it by name has it. « HP Inc » supplied so
+        and not linked yet counts under « HP », in the facet and the filter;
+        « Toshiba », Dynabook's alias, goes to Dynabook. A spelling whose
+        alias belongs to a sheet not shown stays under its own text, which
+        the facet still counts under this sheet when it is its name.
+        """
+        maker_key = brand_key_sql(col(Product.manufacturer))
+        name_key = brand_key(brand.name)
+        shown_brands = select(col(Brand.id)).where(*listed_brand_conditions())
+        own_alias_keys = select(col(BrandAlias.key)).where(
+            col(BrandAlias.brand_id) == brand.id
+        )
+        name_alias_owner = (
+            select(col(BrandAlias.brand_id))
+            .where(col(BrandAlias.key) == name_key)
+            .scalar_subquery()
+        )
+        name_keys = cls._shown_name_keys()
+        name_key_holder = (
+            select(name_keys.c.brand_id)
+            .where(name_keys.c.key == name_key)
+            .scalar_subquery()
+        )
+        unlinked_by_name = and_(
+            maker_key == name_key,
+            or_(
+                # No alias holds the name's key: the first sheet by name.
+                and_(
+                    ~select(BrandAlias.id)
+                    .where(col(BrandAlias.key) == name_key)
+                    .exists(),
+                    name_key_holder == brand.id,
+                ),
+                # An alias of a sheet not shown holds it: the product shows
+                # under its own text, merged with the sheet's name.
+                and_(
+                    name_alias_owner.not_in(shown_brands),
+                    func.lower(func.trim(col(Product.manufacturer)))
+                    == brand.name.strip().lower(),
+                ),
+            ),
+        )
+        return or_(
+            col(Product.brand_id) == brand.id,
+            and_(
+                or_(
+                    col(Product.brand_id).is_(None),
+                    col(Product.brand_id).not_in(shown_brands),
+                ),
+                or_(maker_key.in_(own_alias_keys), unlinked_by_name)
+                if name_key
+                else maker_key.in_(own_alias_keys),
+            ),
+        )
 
     async def _search_page(
         self,
@@ -1019,15 +1096,42 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
         """Facets of the (grouped) result set, three aggregate queries."""
         # A validated brand gathers its spellings (« HP Inc. », « hp ») under
         # its name (lot BR); a brand still to validate shows as supplied.
+        # A product not (yet) under a shown sheet counts under the sheet its
+        # spelling's key leads to (an alias key, else a shown sheet's name
+        # key), as the link will put it and the filter finds it there
+        # (``_brand_filter_condition``).
         validated_name = case(
-            (
-                and_(col(Brand.is_validated).is_(True), col(Brand.is_active).is_(True)),
-                col(Brand.name),
-            ),
+            (and_(*listed_brand_conditions()), col(Brand.name)),
             else_=null(),
         )
+        # The key (normalize + regexps, ~7 ms per 1,000 rows) is computed only
+        # for products not already under a shown sheet: those take its name.
+        maker_text_key = case(
+            (validated_name.is_(None), brand_key_sql(col(Product.manufacturer))),
+            else_=null(),
+        )
+        alias_owner = aliased(Brand)
+        name_keys = ProductCrud._shown_name_keys()
+        text_sheet_name = case(
+            (
+                col(BrandAlias.id).is_not(None),
+                case(
+                    (
+                        and_(
+                            col(alias_owner.is_validated).is_(True),
+                            col(alias_owner.is_active).is_(True),
+                        ),
+                        col(alias_owner.name),
+                    ),
+                    else_=null(),
+                ),
+            ),
+            else_=name_keys.c.brand_name,
+        )
         clean_maker = func.coalesce(
-            validated_name, func.nullif(func.trim(col(Product.manufacturer)), "")
+            validated_name,
+            text_sheet_name,
+            func.nullif(func.trim(col(Product.manufacturer)), ""),
         )
         maker_key = func.lower(func.coalesce(clean_maker, "unknown"))
         maker_rows = (
@@ -1036,6 +1140,15 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
                 .select_from(Product)
                 .join(representatives, representatives.c.id == col(Product.id))
                 .outerjoin(Brand, col(Brand.id) == col(Product.brand_id))
+                .outerjoin(BrandAlias, col(BrandAlias.key) == maker_text_key)
+                .outerjoin(alias_owner, col(alias_owner.id) == col(BrandAlias.brand_id))
+                .outerjoin(
+                    name_keys,
+                    and_(
+                        col(BrandAlias.id).is_(None),
+                        name_keys.c.key == maker_text_key,
+                    ),
+                )
                 .group_by(maker_key)
             )
         ).all()

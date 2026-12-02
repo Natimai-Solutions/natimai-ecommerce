@@ -82,7 +82,9 @@ async def test_the_search_never_reads_a_hidden_price(
     cheap = _product(f"Disque {WORD} 4 To", "20000")
     dear = _product(f"Disque {WORD} 16 To", "90000")
     # A parent sold directly whose only variant hides its price: hidden too.
-    parent = _product(f"Serveur {WORD}", "40000", has_variants=True)
+    parent = _product(
+        f"Serveur {WORD}", "40000", has_variants=True, variants_optional=False
+    )
     db_session.add_all([hidden, indicative, cheap, dear, parent])
     await db_session.flush()
     variant = _product(
@@ -213,7 +215,7 @@ async def test_the_delivery_estimate_never_reads_a_hidden_price(
 async def test_a_parent_never_shows_the_price_of_a_hidden_variant(
     db_session: AsyncSession,
 ) -> None:
-    parent = _product("Rack", "1200000", has_variants=True)
+    parent = _product("Rack", "1200000", has_variants=True, variants_optional=False)
     admin = User(
         email=f"admin+{uuid.uuid4().hex[:8]}@test.local",
         is_superuser=True,
@@ -293,6 +295,7 @@ async def test_a_parent_hiding_its_price_hides_its_variants_own_from(
         "Baie",
         "450000",
         has_variants=True,
+        variants_optional=False,
         sale_mode=SaleMode.QUOTE,
         quote_price_hint=QuotePriceHint.NONE,
     )
@@ -333,7 +336,11 @@ async def test_the_admin_list_filters_by_sale_mode(db_session: AsyncSession) -> 
     )
     direct = _product("Disque en vente directe", "20000")
     quote_parent = _product(
-        "Baie modulaire", "450000", has_variants=True, sale_mode=SaleMode.QUOTE
+        "Baie modulaire",
+        "450000",
+        has_variants=True,
+        variants_optional=False,
+        sale_mode=SaleMode.QUOTE,
     )
     db_session.add_all([admin, on_quote, direct, quote_parent])
     await db_session.flush()
@@ -393,7 +400,7 @@ async def test_a_parent_with_no_priced_visible_variant_drops_the_hidden_price(
 ) -> None:
     """One variant hides its price, the other has none yet: the parent's old
     figure (the hidden price) is not kept as its « à partir de »."""
-    parent = _product("Onduleur", "100000", has_variants=True)
+    parent = _product("Onduleur", "100000", has_variants=True, variants_optional=False)
     db_session.add(parent)
     await db_session.flush()
     hidden = _product(
@@ -434,6 +441,7 @@ async def test_a_parent_never_takes_the_price_of_an_unpriceable_variant(
         "Baie de brassage",
         "0",
         has_variants=True,
+        variants_optional=False,
         sale_mode=SaleMode.QUOTE,
         quote_price_hint=QuotePriceHint.FROM,
     )
@@ -506,7 +514,9 @@ async def test_a_parent_with_supplements_never_shows_a_variant_hidden_at_its_pri
             eta_days=3,
         )
     )
-    parent = _product(f"Station {WORD}", "100000", has_variants=True)
+    parent = _product(
+        f"Station {WORD}", "100000", has_variants=True, variants_optional=False
+    )
     db_session.add(parent)
     await db_session.flush()
     hidden = _product(
@@ -607,7 +617,9 @@ async def test_a_parent_with_supplements_and_no_shown_price_is_on_quote(
 ) -> None:
     """Every priced variant hides its price (the other one has none): the
     parent shows no price at all (« Sur devis »), not its reference."""
-    parent = _product(f"Serveur lame {WORD}", "300000", has_variants=True)
+    parent = _product(
+        f"Serveur lame {WORD}", "300000", has_variants=True, variants_optional=False
+    )
     db_session.add(parent)
     await db_session.flush()
     hidden = _product(
@@ -689,7 +701,7 @@ async def test_a_parent_without_supplements_keeps_its_price_per_mode(
     """Variants priced on their own: the parent's row is the cheapest
     variant's, it hides nothing — each mode keeps its own price."""
     await _two_modes(db_session, monkeypatch)
-    parent = _product(f"Écran {WORD}", "0", has_variants=True)
+    parent = _product(f"Écran {WORD}", "0", has_variants=True, variants_optional=False)
     db_session.add(parent)
     await db_session.flush()
     small = _product(f"Écran {WORD} — 24", "30000", parent_product_id=parent.id)
@@ -719,7 +731,9 @@ async def test_a_parent_with_supplements_keeps_its_promotion_in_every_mode(
     from app.features.discount.models import Discount, DiscountTarget, DiscountType
 
     await _two_modes(db_session, monkeypatch)
-    parent = _product(f"Poste {WORD}", "100000", has_variants=True)
+    parent = _product(
+        f"Poste {WORD}", "100000", has_variants=True, variants_optional=False
+    )
     db_session.add(parent)
     await db_session.flush()
     base = _product(

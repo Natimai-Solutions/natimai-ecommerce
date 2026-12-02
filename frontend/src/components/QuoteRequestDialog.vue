@@ -128,12 +128,12 @@ import { apiErrorMessage } from '@/utils/errors';
  * Signed in: the cart is sent as it is and the quote lands in « Mes devis ».
  * A visitor leaves an e-mail (and passes the captcha); the quote is e-mailed.
  *
- * With a `context` (a brand, product or configuration page) the cart is left
+ * With a `context` (a brand, product, configuration or article page) the cart is left
  * alone: the request carries the need and the articles given in `items`,
  * which the customer may change or remove; the server prices them.
  */
 export interface QuoteContextRef {
-  type: 'brand' | 'product' | 'pack';
+  type: 'brand' | 'product' | 'pack' | 'article';
   id: string;
   name: string;
 }

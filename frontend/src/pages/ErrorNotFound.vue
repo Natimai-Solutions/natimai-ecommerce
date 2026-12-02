@@ -49,7 +49,11 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import { usePageMeta } from '@/composables/usePageMeta';
+import { markNotFound } from '@/ssr/requestScope';
 
 const { t } = useI18n();
+// The catch-all route: the server render answers HTTP 404 (it answered 200,
+// a « soft 404 » search engines index). No effect in the browser.
+markNotFound();
 usePageMeta(() => ({ title: t('not_found.title'), noindex: true }));
 </script>

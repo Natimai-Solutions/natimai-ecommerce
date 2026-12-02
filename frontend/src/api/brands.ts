@@ -17,3 +17,9 @@ export async function getBrandShowcase(limit = 24): Promise<BrandPage[]> {
   const { data } = await api.get<BrandPage[]>('/brands/showcase', { params: { limit } });
   return data;
 }
+
+/** Every brand the shop lists (`/marques`): validated, with products on sale, by name. */
+export async function getBrandDirectory(): Promise<BrandPage[]> {
+  const { data } = await api.get<BrandPage[]>('/brands/directory');
+  return data;
+}

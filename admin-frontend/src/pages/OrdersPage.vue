@@ -106,6 +106,7 @@
       :rows-per-page-options="[25, 50, 100, 200]"
       data-testid="orders-table"
       @request="onRequest"
+      @row-click="onRowClick"
     >
       <template #body-cell-order="props">
         <q-td :props="props">
@@ -171,7 +172,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { computed, onMounted, ref } from 'vue';
 import type { QTableColumn, QTableProps } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
@@ -191,10 +192,17 @@ import {
   type OrderSort,
 } from '@/api/orders';
 import { extractApiError } from '@/api/errors';
+import { useRowOpen } from '@/composables/useTableView';
 import { listDepartures, type Departure } from '@/api/departures';
 
 const { t } = useI18n();
 const route = useRoute();
+const router = useRouter();
+/** The whole row opens the order (the order number is the keyboard path). */
+const onRowClick = useRowOpen<AdminOrderListItem>(
+  (row) => void router.push(`/orders/${row.order_id}`),
+  (row) => router.resolve(`/orders/${row.order_id}`).href,
+);
 
 const rows = ref<AdminOrderListItem[]>([]);
 const count = ref(0);

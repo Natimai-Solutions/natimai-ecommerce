@@ -6,6 +6,7 @@ import {
   createWebHistory,
 } from 'vue-router';
 import routes from './routes';
+import { scrollBehavior } from './scroll';
 
 /*
  * If not building with SSR mode, you can
@@ -24,7 +25,7 @@ export default defineRouter((/* { store, ssrContext } */) => {
       : createWebHashHistory;
 
   const Router = createRouter({
-    scrollBehavior: () => ({ left: 0, top: 0 }),
+    scrollBehavior,
     routes,
 
     // Leave this as is and make changes in quasar.conf.js instead!

@@ -57,17 +57,26 @@ def create_access_token(
 PREVIEW_TOKEN_MINUTES = 15
 
 
-def create_preview_token(subject: str | Any, stamp: str) -> tuple[str, datetime]:
-    """A token that only opens the homepage preview (drafts, simulated date
-    and audience): its own type, refused as an access token and the other
-    way round, tied to the administrator's ``security_stamp``."""
+def create_preview_token(
+    subject: str | Any,
+    stamp: str,
+    *,
+    kind: str = "homepage_preview",
+    target: str | None = None,
+) -> tuple[str, datetime]:
+    """A token that only opens a preview — the homepage's (drafts, simulated
+    date and audience) or a blog draft's (``kind="blog_preview"``, ``target``
+    the article's id): its own type, refused as an access token and the other
+    way round, tied to the back-office user's ``security_stamp``."""
     expire = datetime.now(UTC) + timedelta(minutes=PREVIEW_TOKEN_MINUTES)
-    to_encode = {
+    to_encode: dict[str, Any] = {
         "exp": expire,
         "sub": str(subject),
-        "type": "homepage_preview",
+        "type": kind,
         "stp": stamp,
     }
+    if target is not None:
+        to_encode["tgt"] = target
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=ALGORITHM), expire
 
 

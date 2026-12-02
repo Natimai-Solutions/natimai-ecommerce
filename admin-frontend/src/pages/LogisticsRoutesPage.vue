@@ -43,25 +43,35 @@
       <div class="app-section__head">
         <h2 id="zones-title" class="app-section__title">{{ $t('logistics.zones_title') }}</h2>
         <p class="app-section__hint">{{ $t('logistics.zones_section_hint') }}</p>
-        <q-btn
-          class="app-section__action"
-          color="primary"
-          unelevated
-          no-caps
-          icon="ph:plus"
-          :label="$t('logistics.new_zone')"
-          @click="openPlaceCreate('zone')"
-        />
+        <div class="app-section__action row no-wrap" style="gap: 8px">
+          <ColumnChooser
+            :options="zoneView.options.value"
+            :hidden="zoneView.hidden.value"
+            @toggle="zoneView.setHidden"
+            @reset="zoneView.reset"
+          />
+          <q-btn
+            color="primary"
+            unelevated
+            no-caps
+            icon="ph:plus"
+            :label="$t('logistics.new_zone')"
+            @click="openPlaceCreate('zone')"
+          />
+        </div>
       </div>
       <q-table
         :rows="zoneRows"
         :columns="zoneColumns"
+        :visible-columns="zoneView.visibleColumns.value"
         row-key="id"
         flat
         bordered
+        dense
         :rows-per-page-options="[0]"
         hide-pagination
         :loading="loading"
+        @row-click="onZoneClick"
       >
         <template #body-cell-name="props">
           <q-td :props="props">
@@ -71,7 +81,9 @@
                 name="ph:arrow-elbow-down-right"
                 size="14px"
                 class="text-subtle q-mr-xs"
-              />{{ props.row.name }}
+              /><RowLink :title="props.row.name" @open="openPlaceEdit(props.row)">{{
+                props.row.name
+              }}</RowLink>
             </span>
           </q-td>
         </template>
@@ -82,17 +94,14 @@
           <q-td :props="props" class="font-mono">{{ props.row.code ?? '' }}</q-td>
         </template>
         <template #body-cell-actions="props">
-          <q-td :props="props" align="right">
-            <q-btn
-              :aria-label="$t('common.edit')"
-              flat
-              round
-              dense
-              icon="ph:pencil-simple"
-              @click="openPlaceEdit(props.row)"
-            >
-              <q-tooltip>{{ $t('common.edit') }}</q-tooltip>
-            </q-btn>
+          <q-td :props="props" class="table-actions-cell">
+            <RowActionsMenu>
+              <RowAction
+                icon="ph:pencil-simple"
+                :label="$t('common.edit')"
+                @click="openPlaceEdit(props.row)"
+              />
+            </RowActionsMenu>
           </q-td>
         </template>
         <template #no-data>
@@ -110,29 +119,41 @@
         <p class="app-section__hint">
           {{ $t('logistics.places_hint') }}
         </p>
-        <q-btn
-          class="app-section__action"
-          color="primary"
-          unelevated
-          no-caps
-          icon="ph:plus"
-          :label="$t('logistics.new_place')"
-          @click="openPlaceCreate('node')"
-        />
+        <div class="app-section__action row no-wrap" style="gap: 8px">
+          <ColumnChooser
+            :options="placeView.options.value"
+            :hidden="placeView.hidden.value"
+            @toggle="placeView.setHidden"
+            @reset="placeView.reset"
+          />
+          <q-btn
+            color="primary"
+            unelevated
+            no-caps
+            icon="ph:plus"
+            :label="$t('logistics.new_place')"
+            @click="openPlaceCreate('node')"
+          />
+        </div>
       </div>
       <q-table
         :rows="nodeRows"
         :columns="placeColumns"
+        :visible-columns="placeView.visibleColumns.value"
         row-key="id"
         flat
         bordered
+        dense
         :rows-per-page-options="[0]"
         hide-pagination
         :loading="loading"
+        @row-click="onPlaceClick"
       >
         <template #body-cell-name="props">
           <q-td :props="props">
-            <div class="text-weight-medium">{{ props.row.name }}</div>
+            <RowLink :title="props.row.name" @open="openPlaceEdit(props.row)">
+              {{ props.row.name }}
+            </RowLink>
             <div v-if="props.row.code" class="text-caption text-muted font-mono">
               {{ props.row.code }}
             </div>
@@ -164,30 +185,22 @@
           </q-td>
         </template>
         <template #body-cell-actions="props">
-          <q-td :props="props" align="right">
-            <q-btn
-              :aria-label="$t('logistics.main_tip')"
-              v-if="props.row.is_warehouse && !props.row.is_main_warehouse"
-              flat
-              round
-              dense
-              icon="ph:star"
-              @click="makeMainWarehouse(props.row)"
-            >
-              <q-tooltip max-width="300px">
-                {{ $t('logistics.main_tip') }}
-              </q-tooltip>
-            </q-btn>
-            <q-btn
-              :aria-label="$t('common.edit')"
-              flat
-              round
-              dense
-              icon="ph:pencil-simple"
-              @click="openPlaceEdit(props.row)"
-            >
-              <q-tooltip>{{ $t('common.edit') }}</q-tooltip>
-            </q-btn>
+          <q-td :props="props" class="table-actions-cell">
+            <RowActionsMenu :loading="busyPlaceId === props.row.id">
+              <RowAction
+                icon="ph:pencil-simple"
+                :label="$t('common.edit')"
+                @click="openPlaceEdit(props.row)"
+              />
+              <RowAction
+                v-if="props.row.is_warehouse && !props.row.is_main_warehouse"
+                icon="ph:star"
+                :label="$t('logistics.make_main')"
+                :disable="busyPlaceId === props.row.id"
+                data-testid="place-make-main"
+                @click="makeMainWarehouse(props.row)"
+              />
+            </RowActionsMenu>
           </q-td>
         </template>
         <template #no-data>
@@ -206,6 +219,12 @@
           {{ $t('logistics.routes_hint') }}
         </p>
         <div class="app-section__action row no-wrap" style="gap: 8px">
+          <ColumnChooser
+            :options="routeView.options.value"
+            :hidden="routeView.hidden.value"
+            @toggle="routeView.setHidden"
+            @reset="routeView.reset"
+          />
           <q-btn
             flat
             no-caps
@@ -227,16 +246,21 @@
       <q-table
         :rows="routes"
         :columns="routeColumns"
+        :visible-columns="routeView.visibleColumns.value"
         row-key="id"
         flat
         bordered
+        dense
         :rows-per-page-options="[0]"
         hide-pagination
         :loading="loading"
+        @row-click="onRouteClick"
       >
         <template #body-cell-name="props">
           <q-td :props="props" class="cell-wrap">
-            <div class="text-weight-medium">{{ props.row.name }}</div>
+            <RowLink :title="props.row.name" @open="openRouteEdit(props.row)">
+              {{ props.row.name }}
+            </RowLink>
             <div class="text-caption text-muted">{{ routeTransportSummary(props.row) }}</div>
           </q-td>
         </template>
@@ -272,17 +296,14 @@
           </q-td>
         </template>
         <template #body-cell-actions="props">
-          <q-td :props="props" align="right">
-            <q-btn
-              :aria-label="$t('common.edit')"
-              flat
-              round
-              dense
-              icon="ph:pencil-simple"
-              @click="openRouteEdit(props.row)"
-            >
-              <q-tooltip>{{ $t('common.edit') }}</q-tooltip>
-            </q-btn>
+          <q-td :props="props" class="table-actions-cell">
+            <RowActionsMenu>
+              <RowAction
+                icon="ph:pencil-simple"
+                :label="$t('common.edit')"
+                @click="openRouteEdit(props.row)"
+              />
+            </RowActionsMenu>
           </q-td>
         </template>
         <template #no-data>
@@ -652,6 +673,11 @@ import StatusTag from '@app/ui/StatusTag.vue';
 import { countryOptions, type CountryOption } from '@app/utils';
 import PageHeader from '@/components/PageHeader.vue';
 import HelpPanel, { type HelpItem } from '@/components/HelpPanel.vue';
+import ColumnChooser from '@/components/table/ColumnChooser.vue';
+import RowAction from '@/components/table/RowAction.vue';
+import RowActionsMenu from '@/components/table/RowActionsMenu.vue';
+import RowLink from '@/components/table/RowLink.vue';
+import { useColumnChooser, useRowOpen } from '@/composables/useTableView';
 import DeliveryModeDialog from '@/components/DeliveryModeDialog.vue';
 import WeightBandsEditor from '@/components/WeightBandsEditor.vue';
 import {
@@ -833,23 +859,30 @@ const zoneRows = computed(() =>
 );
 const nodeRows = computed(() => places.value.filter((p) => !isGeoType(p.type)));
 const zoneColumns = computed<QTableColumn[]>(() => [
-  { name: 'name', label: t('logistics.col_name'), field: 'name', align: 'left' },
+  { name: 'name', label: t('logistics.col_name'), field: 'name', align: 'left', required: true },
   { name: 'type', label: t('logistics.col_type'), field: 'type', align: 'left' },
   { name: 'code', label: t('logistics.col_code'), field: 'code', align: 'left' },
   { name: 'country', label: t('logistics.col_country'), field: 'country', align: 'left' },
-  { name: 'actions', label: '', field: 'id', align: 'right' },
+  { name: 'actions', label: '', field: 'id', align: 'right', required: true },
 ]);
+// The country is hidden by default: the tree starts at the country, every
+// zone sits under its own.
+const zoneView = useColumnChooser('logistics-zones', zoneColumns, { hidden: ['country'] });
+/** The whole row opens the edit form (zones and places share it). */
+const onZoneClick = useRowOpen<Place>((row) => openPlaceEdit(row));
 
 // Cinq colonnes : code sous le nom, zone sous la ville, et les rôles du
 // lieu (entrepôt, douane, origine, dropshipping) réunis en étiquettes — le
 // tableau tient sans défilement horizontal.
 const placeColumns = computed<QTableColumn[]>(() => [
-  { name: 'name', label: t('logistics.col_name'), field: 'name', align: 'left' },
+  { name: 'name', label: t('logistics.col_name'), field: 'name', align: 'left', required: true },
   { name: 'type', label: t('logistics.col_type'), field: 'type', align: 'left' },
   { name: 'location', label: t('logistics.col_location'), field: 'city', align: 'left' },
   { name: 'roles', label: t('logistics.col_roles'), field: 'is_warehouse', align: 'left' },
-  { name: 'actions', label: '', field: 'id', align: 'right' },
+  { name: 'actions', label: '', field: 'id', align: 'right', required: true },
 ]);
+const placeView = useColumnChooser('logistics-places', placeColumns);
+const onPlaceClick = useRowOpen<Place>((row) => openPlaceEdit(row));
 
 const customsRegimeOptions = computed(() => [
   { label: t('logistics.r_auto'), value: null },
@@ -888,14 +921,19 @@ function placeTags(p: Place): PlaceTag[] {
   return tags;
 }
 
+const busyPlaceId = ref<string | null>(null);
+
 async function makeMainWarehouse(p: Place) {
   error.value = null;
+  busyPlaceId.value = p.id;
   try {
     await setMainWarehouse(p.id);
     notice.value = t('logistics.main_set', { name: p.name });
     await load();
   } catch (err) {
     error.value = extractApiError(err) ?? t('common.op_failed');
+  } finally {
+    busyPlaceId.value = null;
   }
 }
 // Cinq colonnes : transport, service et délai sous le nom, franco sous le
@@ -903,7 +941,7 @@ async function makeMainWarehouse(p: Place) {
 // le rôle client (mode de livraison ou tronçon final) en étiquette — le
 // tableau tient sans défilement horizontal.
 const routeColumns = computed<QTableColumn[]>(() => [
-  { name: 'name', label: t('logistics.col_name'), field: 'name', align: 'left' },
+  { name: 'name', label: t('logistics.col_name'), field: 'name', align: 'left', required: true },
   { name: 'path', label: t('logistics.col_path'), field: 'from_place_id', align: 'left' },
   { name: 'tariff', label: t('logistics.col_tariff'), field: 'base_price', align: 'left' },
   {
@@ -912,8 +950,11 @@ const routeColumns = computed<QTableColumn[]>(() => [
     field: 'last_leg_delivery_type',
     align: 'left',
   },
-  { name: 'actions', label: '', field: 'id', align: 'right' },
+  { name: 'actions', label: '', field: 'id', align: 'right', required: true },
 ]);
+const routeView = useColumnChooser('logistics-routes', routeColumns);
+/** The whole row opens the route (or the delivery mode it carries). */
+const onRouteClick = useRowOpen<ShippingRoute>((row) => openRouteEdit(row));
 
 async function load() {
   loading.value = true;

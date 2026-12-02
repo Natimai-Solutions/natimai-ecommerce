@@ -1,14 +1,22 @@
 <template>
   <ul class="brand-strip" data-testid="home-brands">
     <li v-for="brand in brands" :key="brand.id">
-      <router-link :to="`/marque/${brand.slug}`" class="brand-strip__item" :title="brand.name">
+      <router-link
+        :to="`/marque/${brand.slug}`"
+        class="brand-strip__item"
+        :class="{ 'brand-strip__item--name': !brand.logo }"
+        :title="brand.name"
+      >
         <img
+          v-if="brand.logo"
           :src="brand.logo"
           :srcset="brand.logo_srcset ?? undefined"
           sizes="120px"
           :alt="brand.name"
           loading="lazy"
         />
+        <!-- No logo yet: the brand by its name (after the logos). -->
+        <span v-else class="brand-strip__name">{{ brand.name }}</span>
       </router-link>
     </li>
   </ul>
@@ -52,6 +60,24 @@ defineProps<{ brands: Brand[] }>();
   &:hover {
     border-color: var(--n-line-2);
   }
+}
+
+// A name follows the theme (the light tile is only for the logos).
+.brand-strip__item--name {
+  background: var(--n-surface);
+}
+
+.brand-strip__name {
+  overflow: hidden;
+  color: var(--n-ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 @media (max-width: 599px) {

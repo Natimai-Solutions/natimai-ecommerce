@@ -289,6 +289,15 @@
           <button type="button" class="text-link" @click="resetFilters">
             {{ $t('catalogue.clear_all') }}
           </button>
+          <router-link
+            v-if="filteredBrand"
+            :to="`/marque/${filteredBrand.slug}`"
+            class="text-link catalogue__brand-link"
+            data-testid="catalogue-brand-page"
+          >
+            {{ $t('catalogue.brand_page', { name: filteredBrand.name }) }}
+            <q-icon name="ph:arrow-right" size="14px" />
+          </router-link>
         </div>
 
         <AppNotice
@@ -873,6 +882,13 @@ watch(
 // Product names and category titles follow the visitor's language (R9 / T3).
 watch(locale, () => void loadCatalogueData());
 
+// A brand filter leads to the brand's page when the shop lists one: the
+// search answers it (any spelling or alias of the brand), in the server
+// render too. Read from the store, as the active filters are, so the
+// hydration shows what the server rendered; hidden as soon as the filter
+// goes or changes to another manufacturer, before the next answer.
+const filteredBrand = computed(() => store.filteredBrandPage);
+
 onServerPrefetch(loadCatalogueData);
 
 onMounted(async () => {
@@ -1193,6 +1209,12 @@ onMounted(async () => {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.catalogue__brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .active-filter {

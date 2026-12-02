@@ -3,7 +3,12 @@
 ``GET /media/{asset_id}/{width}.webp`` is public and cacheable forever (the
 key never changes content: a new upload is a new asset). The admin routes
 upload, list, relabel and delete assets; a delete is refused while a
-homepage block, a product, a category or an editable page still uses it.
+homepage block, a product, a category, an editable page or a blog article
+still uses it.
+
+The blog's editorial roles (« Rédacteur », « Responsable éditorial ») read
+and upload too, only the images of the blog and of the pages; relabelling
+and deleting stay with the administrator.
 """
 
 from __future__ import annotations
@@ -16,12 +21,18 @@ from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile
 from sqlalchemy import Text, cast
 from sqlmodel import col, func, or_, select
 
-from app.api.deps import CurrentSuperUser, SessionDep
+from app.api.deps import CurrentEditorialStaff, CurrentSuperUser, SessionDep
 from app.core.datetimes import utcnow
 from app.core.errors import AppError
 from app.features.attachment.storage.factory import get_file_storage
+from app.features.blog.models import BlogPost
 from app.features.content.models import ContentPage, HomepageBlock, HomepageBlockItem
-from app.features.media.models import MediaAsset, MediaAssetPublic, MediaAssetUpdate
+from app.features.media.models import (
+    EDITORIAL_MEDIA_KINDS,
+    MediaAsset,
+    MediaAssetPublic,
+    MediaAssetUpdate,
+)
 from app.features.media.service import (
     delete_stored_variants,
     ingest_image,
@@ -44,6 +55,13 @@ _IMMUTABLE_CACHE = "public, max-age=31536000, immutable"
 def request_origin(request: Request) -> str:
     """Scheme and host the request came in on (development fallback)."""
     return f"{request.url.scheme}://{request.url.netloc}"
+
+
+def _kinds_for(user: object) -> tuple[str, ...] | None:
+    """The kinds a back-office user reaches (``None``: every kind)."""
+    if getattr(user, "is_superuser", False):
+        return None
+    return EDITORIAL_MEDIA_KINDS
 
 
 def _not_found(asset_id: uuid.UUID) -> AppError:
@@ -88,13 +106,21 @@ async def serve_media(asset_id: uuid.UUID, name: str, session: SessionDep) -> Re
 async def upload_media(
     request: Request,
     session: SessionDep,
-    admin: CurrentSuperUser,
+    admin: CurrentEditorialStaff,
     file: Annotated[UploadFile, File()],
     kind: Annotated[str, Form()] = "other",
     alt: Annotated[str | None, Form()] = None,
 ) -> MediaAssetPublic:
     """Upload an image: scanned, re-encoded to WebP widths, then stored."""
     validate_kind(kind)
+    allowed = _kinds_for(admin)
+    if allowed is not None and kind not in allowed:
+        raise AppError(
+            code="media.kind.forbidden",
+            status_code=403,
+            message="You cannot add an image of this use.",
+            details={"kind": kind, "allowed": list(allowed)},
+        )
     data = await file.read()
     asset_id = uuid.uuid4()
     variants, width, height, size = await ingest_image(data, asset_id=asset_id)
@@ -120,15 +146,19 @@ async def upload_media(
 async def list_media(
     request: Request,
     session: SessionDep,
-    _admin: CurrentSuperUser,
+    admin: CurrentEditorialStaff,
     kind: str | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 60,
     offset: int = 0,
 ) -> list[MediaAssetPublic]:
-    """Latest images first, optionally for one kind."""
+    """Latest images first, optionally for one kind (an editorial role sees
+    the blog and page images only)."""
     statement = select(MediaAsset).where(col(MediaAsset.is_active).is_(True))
     if kind:
         statement = statement.where(col(MediaAsset.kind) == kind)
+    allowed = _kinds_for(admin)
+    if allowed is not None:
+        statement = statement.where(col(MediaAsset.kind).in_(allowed))
     statement = (
         statement.order_by(col(MediaAsset.created_at).desc().nulls_last())
         .offset(max(offset, 0))
@@ -140,11 +170,19 @@ async def list_media(
 
 @router.get("/admin/media/{asset_id}", response_model=MediaAssetPublic)
 async def get_media(
-    asset_id: uuid.UUID, request: Request, session: SessionDep, _admin: CurrentSuperUser
+    asset_id: uuid.UUID,
+    request: Request,
+    session: SessionDep,
+    admin: CurrentEditorialStaff,
 ) -> MediaAssetPublic:
     """One image, by id (the admin forms read the alt text of an image_url)."""
     asset = await session.get(MediaAsset, asset_id)
-    if asset is None or not asset.is_active:
+    allowed = _kinds_for(admin)
+    if (
+        asset is None
+        or not asset.is_active
+        or (allowed is not None and asset.kind not in allowed)
+    ):
         raise _not_found(asset_id)
     return to_public(asset, public_base_url(request_origin(request)))
 
@@ -252,10 +290,29 @@ async def media_usages(session: SessionDep, asset_id: uuid.UUID) -> list[str]:
     usages += [f"Catégorie : {name}" for name in categories]
     pages = (
         await session.exec(
-            select(ContentPage.slug).where(col(ContentPage.body_html).like(pattern))
+            select(ContentPage.slug).where(
+                or_(
+                    col(ContentPage.body_html).like(pattern),
+                    # The text in the other languages (chantier blog, §11).
+                    cast(col(ContentPage.translations), Text).like(pattern),
+                )
+            )
         )
     ).all()
     usages += [f"Page : {slug}" for slug in pages]
+    # A blog article's cover and its text, in every language.
+    posts = (
+        await session.exec(
+            select(BlogPost.title).where(
+                or_(
+                    col(BlogPost.cover_media_id) == asset_id,
+                    col(BlogPost.body_html).like(pattern),
+                    cast(col(BlogPost.translations), Text).like(pattern),
+                )
+            )
+        )
+    ).all()
+    usages += [f"Article : {title}" for title in posts]
     return usages
 
 

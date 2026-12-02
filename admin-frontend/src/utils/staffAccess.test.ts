@@ -46,4 +46,18 @@ describe('back-office screens by role (lot ROLE)', () => {
     expect(canOpen(accountant, '/shipping')).toBe(false);
     expect(canOpen(accountant, '/system-settings')).toBe(false);
   });
+
+  it('opens the blog only to the writer and the editor', () => {
+    for (const role of ['writer', 'editor']) {
+      const member = { is_superuser: false, staff_role: role };
+      expect(homeOf(member)).toBe('/blog');
+      expect(canOpen(member, '/blog/0d1c')).toBe(true);
+      expect(canOpen(member, '/orders')).toBe(false);
+      expect(canOpen(member, '/pages')).toBe(false);
+      expect(canOpen(member, '/messages')).toBe(false);
+      // The blog module off: the security screen, never a loop.
+      expect(homeOf(member, (path) => path !== '/blog')).toBe('/security');
+    }
+    expect(canOpen({ staff_role: 'sales' }, '/blog')).toBe(false);
+  });
 });

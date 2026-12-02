@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from sqlmodel import col, select
 
 from app.api.deps import CurrentSuperUser, CurrentUser, SessionDep
+from app.api.routes.blog import BlogPostCard, latest_cards
 from app.api.routes.brand_pages import brand_logo, showcase
 from app.api.routes.media import request_origin
 from app.core.config import settings
@@ -34,6 +35,7 @@ from app.core.content_i18n import (
 )
 from app.core.datetimes import as_utc, utcnow
 from app.core.errors import AppError
+from app.core.html_clean import clean_html, clean_html_translations
 from app.core.i18n import (
     default_locale,
     normalize_locale,
@@ -91,6 +93,7 @@ from app.features.product.models.price_group import PriceGroup
 from app.features.product.models.product import Product, ProductPublic
 from app.features.product.services.group_pricing import resolve_customer_group
 from app.features.product.services.popularity import popular_products
+from app.features.system.modules import module_enabled
 from app.features.user.models.user import User
 
 router = APIRouter(tags=["homepage"])
@@ -101,6 +104,8 @@ class HomepageSectionPublic(HomepageBlockPublic):
     some (featured, most viewed)."""
 
     products: list[ProductPublic] | None = None
+    #: « Derniers conseils » (blog lot 3): the latest articles.
+    articles: list[BlogPostCard] | None = None
 
 
 class HomepagePublic(BaseModel):
@@ -138,6 +143,8 @@ def _validate(body: HomepageBlockWrite) -> None:
         )
     if body.kind not in HOMEPAGE_TITLE_OPTIONAL_KINDS and not body.title.strip():
         raise _invalid("A title is required.", "homepage.title", "title")
+    if body.kind == "rich_text":
+        body.body_html = clean_html(body.body_html)
     if body.kind == "rich_text" and not (body.body_html or "").strip():
         raise _invalid("The text is required.", "homepage.body", "body_html")
     if body.kind != "rich_text":
@@ -197,10 +204,13 @@ def _with_translations(
 ) -> dict[str, Any]:
     """The payload with its translations validated and stamped (R9 / T3)."""
     data = body.model_dump()
+    data["body_html"] = clean_html(data.get("body_html"))
     try:
         data["translations"] = clean_translations(
-            body.translations,
-            previous=previous,
+            clean_html_translations(body.translations, ("body_html",)),
+            # Cleaned too: cleaning a legacy text alone is not an edit, so it
+            # never marks a stale translation as up to date.
+            previous=clean_html_translations(previous, ("body_html",)),
             source_values=data,
             fields=HOMEPAGE_BLOCK_FIELDS,
         )
@@ -318,8 +328,10 @@ def _reassurance(block: HomepageBlock, *, localized: bool) -> list[HomepageReass
 async def _brand_tiles(
     session: SessionDep, block: HomepageBlock, base_url: str
 ) -> list[HomepageBrandTile]:
-    """The brands of a brand strip: chosen, or the best-stocked with a logo.
-    A brand without a logo, hidden or still to validate is left out."""
+    """The brands of a brand strip: chosen, or automatically the validated
+    ones with products on sale (logos first, best-stocked first, then the
+    brands without a logo, shown by their name). A brand hidden or still to
+    validate is left out."""
     config = stored_config(block.kind, block.config)
     tiles: list[HomepageBrandTile] = []
     if config is None:
@@ -331,16 +343,16 @@ async def _brand_tiles(
             )
             if brand is None or not (brand.is_validated and brand.is_active):
                 continue
-            logo = await brand_logo(session, brand, base_url)
-            if logo is None or not brand.slug:
+            if not brand.slug:
                 continue
+            logo = await brand_logo(session, brand, base_url)
             tiles.append(
                 HomepageBrandTile(
                     id=brand.id,
                     name=brand.name,
                     slug=brand.slug,
-                    logo=logo.src,
-                    logo_srcset=logo.srcset,
+                    logo=logo.src if logo else None,
+                    logo_srcset=logo.srcset if logo else None,
                 )
             )
         return tiles[: config["limit"]]
@@ -350,8 +362,8 @@ async def _brand_tiles(
                 id=brand.id,
                 name=brand.name,
                 slug=brand.slug or "",
-                logo=logo.src,
-                logo_srcset=logo.srcset,
+                logo=logo.src if logo else None,
+                logo_srcset=logo.srcset if logo else None,
             )
         )
     return tiles
@@ -456,6 +468,24 @@ async def _page(
         if config is None:
             # Settings no longer usable (see stored_config): left out rather
             # than the whole page failing.
+            continue
+        if block.kind == "latest_articles":
+            # Automatic: nothing when the blog is off or not written lately.
+            if not await module_enabled(session, "blog"):
+                continue
+            cards = await latest_cards(
+                session,
+                base,
+                kind=config["kind"],
+                limit=config["limit"],
+                max_age_days=config["max_age_days"],
+                now=now,
+            )
+            if not cards:
+                continue
+            section = await _to_public(session, block, base, localized=True)
+            section.articles = cards
+            sections.append(section)
             continue
         section = await _to_public(session, block, base, localized=True)
         products = await _section_products(session, block, customer=customer)

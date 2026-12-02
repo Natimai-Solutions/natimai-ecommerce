@@ -7,6 +7,13 @@ export type BrandWrite = components['schemas']['BrandWrite'];
 export type AdminBrandHighlight = components['schemas']['AdminBrandHighlight'];
 export type BrandHighlightWrite = components['schemas']['BrandHighlightWrite'];
 export type BrandHighlightCandidate = components['schemas']['BrandHighlightCandidate'];
+export type BrandShowcaseStatus = components['schemas']['BrandShowcaseStatus'];
+
+/** How many brands with products on sale the shop shows, and why not the others. */
+export async function getBrandShowcaseStatus(): Promise<BrandShowcaseStatus> {
+  const { data } = await api.get<BrandShowcaseStatus>('/admin/brands/showcase-status');
+  return data;
+}
 
 /** « Notre sélection » of a brand page, in its order (lot A). */
 export async function getBrandHighlights(id: string): Promise<AdminBrandHighlight[]> {

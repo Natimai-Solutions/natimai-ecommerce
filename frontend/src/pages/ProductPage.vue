@@ -458,6 +458,13 @@
 
       <ProductReviews :product-id="product.id" class="product__reviews" />
 
+      <!-- A variant's page shows the guides of its parent (and of its siblings). -->
+      <BlogArticlesAside
+        :product-id="product.parent_product_id ?? product.id"
+        :title="$t('blog.product_aside')"
+        testid="product-articles"
+      />
+
       <section
         v-if="related.accessories.length > 0"
         class="product__related"
@@ -606,11 +613,14 @@ export default defineComponent({
     if (!import.meta.env.QUASAR_SERVER) return;
     const id = currentRoute.params['id'];
     if (typeof id !== 'string') return;
-    const [{ useProductDetailStore }, { currentRequestScope }] = await Promise.all([
+    const [{ useProductDetailStore }, { currentRequestScope, markNotFoundIf }] = await Promise.all([
       import('@/stores/productDetail'),
       import('@/ssr/requestScope'),
     ]);
-    await useProductDetailStore(store).load(id, currentRequestScope()?.locale ?? 'fr');
+    const page = useProductDetailStore(store);
+    await page.load(id, currentRequestScope()?.locale ?? 'fr');
+    // Missing (or no longer published): the server answers 404, not 200.
+    markNotFoundIf(page.error);
   },
 });
 </script>
@@ -627,7 +637,9 @@ import {
   getProductKeySpecs,
   getProductOffers,
   getProductShippingModes,
+  getProductVariantSpecs,
   type ProductKeySpec,
+  type ProductVariantSpecsResponse,
   type ProductOffersResponse,
   type ShippingModePricePublic,
   sellableQuantity,
@@ -638,6 +650,7 @@ import AskButton from '@/components/AskButton.vue';
 import ProductOffers from '@/components/ProductOffers.vue';
 import ShippingEstimate from '@/components/ShippingEstimate.vue';
 import ProductReviews from '@/components/ProductReviews.vue';
+import BlogArticlesAside from '@/components/BlogArticlesAside.vue';
 import { useAuthStore } from '@/stores/auth';
 import { addToMyWishlist, getMyWishlist, removeFromMyWishlist } from '@/api/wishlist';
 import { useCartStore } from '@/stores/cart';
@@ -674,9 +687,9 @@ import {
   VARIANT_QUERY,
   variantOptionsFromQuery,
 } from '@/utils/productRoute';
+import { mergeVariantSpecs, type SpecGroup, type SpecRow } from '@/utils/variantSpecs';
 
 type ProductPublic = components['schemas']['ProductPublic'];
-type Spec = { name: string; value: string; unit: string };
 
 const route = useRoute();
 const router = useRouter();
@@ -735,7 +748,18 @@ const selectedImage = ref<string | null>(null);
 const shippingModes = ref<ShippingModePricePublic[]>([]);
 const selectedModeKey = ref<string | null>(null);
 const offers = ref<ProductOffersResponse | null>(null);
-const keySpecs = ref<ProductKeySpec[]>([]);
+const parentKeySpecs = ref<ProductKeySpec[]>([]);
+// The picked variant's characteristics (tiles and table changes), loaded
+// when a variant is selected; the page shows the parent's otherwise.
+const variantSpecs = ref<ProductVariantSpecsResponse | null>(null);
+const currentVariantSpecs = computed(() =>
+  selectedVariant.value && variantSpecs.value?.variant_id === selectedVariant.value.id
+    ? variantSpecs.value
+    : null,
+);
+const keySpecs = computed<ProductKeySpec[]>(
+  () => currentVariantSpecs.value?.key_specs ?? parentKeySpecs.value,
+);
 
 /** Tuiles affichées seulement à partir de deux : une seule ne résume rien. */
 const showKeySpecs = computed(() => keySpecs.value.length >= 2);
@@ -1066,8 +1090,8 @@ function toStr(v: unknown): string {
   return typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
 }
 
-const specGroups = computed<{ group: string; specs: Spec[] }[]>(() => {
-  const groups = new Map<string, Spec[]>();
+const parentSpecGroups = computed<SpecGroup[]>(() => {
+  const groups = new Map<string, SpecRow[]>();
   for (const raw of product.value?.technical_specifications ?? []) {
     const name = toStr(raw['name']) || toStr(raw['label']) || toStr(raw['feature']);
     const value = toStr(raw['value']) || toStr(raw['presentation_value']);
@@ -1080,6 +1104,12 @@ const specGroups = computed<{ group: string; specs: Spec[] }[]>(() => {
   }
   return [...groups.entries()].map(([group, specs]) => ({ group, specs }));
 });
+
+const specGroups = computed<SpecGroup[]>(() =>
+  currentVariantSpecs.value
+    ? mergeVariantSpecs(parentSpecGroups.value, currentVariantSpecs.value.specs ?? [])
+    : parentSpecGroups.value,
+);
 
 function pickUrl(obj: unknown): string | null {
   if (typeof obj === 'string') return obj;
@@ -1254,7 +1284,8 @@ async function loadProduct() {
   shippingModes.value = [];
   selectedModeKey.value = null;
   offers.value = null;
-  keySpecs.value = [];
+  parentKeySpecs.value = [];
+  variantSpecs.value = null;
 
   const routeId = typeof route.params.id === 'string' ? route.params.id : null;
   if (!routeId) {
@@ -1355,11 +1386,28 @@ watch(
 
 async function loadKeySpecs(productId: string): Promise<void> {
   try {
-    keySpecs.value = (await getProductKeySpecs(productId)).specs;
+    parentKeySpecs.value = (await getProductKeySpecs(productId)).specs;
   } catch {
-    keySpecs.value = [];
+    parentKeySpecs.value = [];
   }
 }
+
+// A picked variant (by hand or through `?variante=`) shows its own
+// characteristics; none picked, the parent's stay.
+watch(
+  () => [product.value?.id ?? null, selectedVariant.value?.id ?? null] as const,
+  async ([productId, variantId]) => {
+    if (typeof window === 'undefined' || !productId || !variantId) return;
+    if (variantSpecs.value?.variant_id === variantId) return;
+    try {
+      const data = await getProductVariantSpecs(productId, variantId);
+      if (selectedVariant.value?.id === variantId) variantSpecs.value = data;
+    } catch {
+      // The parent's characteristics stay shown.
+    }
+  },
+  { immediate: true },
+);
 
 async function loadOffers(productId: string): Promise<void> {
   try {

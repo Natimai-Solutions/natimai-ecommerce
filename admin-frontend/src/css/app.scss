@@ -44,6 +44,13 @@
   }
 }
 
+// Wide lists (decision of 01/12/2026): the « … » menu is a narrow last column.
+.table-actions-cell {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
 // Groupes de notices sous l'en-tête.
 .admin-notices {
   margin-bottom: 16px;
@@ -70,6 +77,25 @@
   font-weight: 600;
   letter-spacing: -0.005em;
   color: var(--n-ink);
+
+  // Quasar's spacing helpers are loaded before this sheet and lost to the
+  // margin above: a `q-mt-md` heading sat glued to the field over it (« Public »
+  // of the homepage sections). Re-applied so the template's spacing holds.
+  &.q-mt-sm {
+    margin-top: 8px;
+  }
+
+  &.q-mt-md {
+    margin-top: 16px;
+  }
+
+  &.q-mb-none {
+    margin-bottom: 0;
+  }
+
+  &.q-mb-sm {
+    margin-bottom: 8px;
+  }
 }
 
 // Valeurs clé / valeur compactes (fiches commande, fournisseur…). Dans un

@@ -2,7 +2,7 @@
 quote chantier).
 
 From a brand page (« a NAS for 10 workstations »), a product page (« 12 of
-them, installed ») or a configuration, a customer — signed in or not — sends
+them, installed »), a configuration or an article of the blog « Conseils », a customer — signed in or not — sends
 a need and zero, one or several articles. The server reads every article's
 name, reference and price itself: nothing priced comes from the browser.
 
@@ -31,6 +31,7 @@ from app.core.config import reference_currency
 from app.core.errors import AppError
 from app.core.operator_messages import operator_text
 from app.core.rate_limit import rate_limited
+from app.features.blog.service import published_post_title
 from app.features.cart.crud.quote_request import crud_quote_request
 from app.features.cart.models.quote_request import (
     QuoteContext,
@@ -51,7 +52,9 @@ router = APIRouter(prefix="/cart", tags=["cart"])
 MAX_DIRECT_ITEMS = 50
 
 #: Contexts a page request may name (the cart has its own endpoints).
-PAGE_CONTEXTS = frozenset({QuoteContext.BRAND, QuoteContext.PRODUCT, QuoteContext.PACK})
+PAGE_CONTEXTS = frozenset(
+    {QuoteContext.BRAND, QuoteContext.PRODUCT, QuoteContext.PACK, QuoteContext.ARTICLE}
+)
 
 
 class DirectQuoteItem(BaseModel):
@@ -95,6 +98,8 @@ async def context_name(
                 name = product.name
         elif context_type == QuoteContext.PACK:
             name = await published_pack_name(session, context_id)
+        elif context_type == QuoteContext.ARTICLE:
+            name = await published_post_title(session, context_id)
     if not name:
         raise AppError(
             code="cart.quote.context_not_found",
@@ -138,7 +143,7 @@ async def create_direct_quote_request(
     session: SessionDep,
     current_user: CurrentUserOptional,
 ) -> QuoteRequestResponse:
-    """Send a quote request from a brand, product or configuration page."""
+    """Send a quote request from a brand, product, configuration or article page."""
     if current_user is None:
         # A visitor's request is a public form: the guest form's limit (5 per
         # address and 10 min), counted with it — not the accounts' 10.
@@ -244,7 +249,13 @@ async def create_direct_quote_request(
         ),
         user=current_user,
     )
-    await open_for_quote(session, quote_request, customer=current_user, about=about)
+    await open_for_quote(
+        session,
+        quote_request,
+        customer=current_user,
+        about=about,
+        article=payload.context_type == QuoteContext.ARTICLE,
+    )
     # Read before the commit: it expires the instance (MissingGreenlet).
     quote_request_id = quote_request.id
     await session.commit()

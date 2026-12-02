@@ -4,6 +4,7 @@ import secrets
 import warnings
 from decimal import Decimal
 from typing import Annotated, Any, Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import (
     AnyUrl,
@@ -79,7 +80,12 @@ class Settings(BaseSettings):
     # 60 minutes * 24 hours * 8 days = 8 days
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
-    FRONTEND_HOST: str = "http://localhost:5173"
+    # Public URL of the storefront: every link the API builds towards it
+    # (e-mails, payment returns, admin previews) and a CORS origin. The
+    # default is the compose storefront (port 3000); the Quasar dev server is
+    # on 9000 (docker-compose.frontend-dev.yml sets it). Outside local a
+    # local address is warned about: the e-mail links would be dead.
+    FRONTEND_HOST: str = "http://localhost:3000"
     # Public URL of the back-office (https://admin.<DOMAIN>). A superuser's
     # refresh token is only exchanged from this origin: an XSS on the
     # storefront (same API, same cookie, CORS allowed) could otherwise mint
@@ -854,12 +860,29 @@ class Settings(BaseSettings):
             stacklevel=1,
         )
 
+    def _check_frontend_host(self) -> None:
+        """A local storefront address outside local: every e-mail link and
+        admin preview points to a machine the reader cannot reach."""
+        if self.ENVIRONMENT == "local":
+            return
+        host = (urlsplit(self.FRONTEND_HOST.strip()).hostname or "").lower()
+        if host in {"localhost", "127.0.0.1", "::1", "0.0.0.0"} or host.endswith(
+            ".localhost"
+        ):
+            warnings.warn(
+                f"FRONTEND_HOST is a local address ({self.FRONTEND_HOST}): the "
+                "links of the e-mails and the admin previews will not open. "
+                "Set it to the public storefront URL.",
+                stacklevel=1,
+            )
+
     @model_validator(mode="after")
     def _enforce_non_default_secrets(self) -> Self:
         """Execute enforce non default secrets."""
         # A typo must stop the start, not answer 500 to every admin request.
         parse_admin_networks(self.ADMIN_ALLOWED_IPS)
         self._check_admin_frontend_host()
+        self._check_frontend_host()
         self._check_redis_password()
         self._check_secret_key()
         self._check_default_secret("SECRET_KEY", self.SECRET_KEY)

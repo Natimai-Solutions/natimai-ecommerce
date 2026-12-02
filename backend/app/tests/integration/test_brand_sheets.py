@@ -18,7 +18,7 @@ from app.core.errors import AppError
 from app.features.product.crud.product import crud_product
 from app.features.product.models.brand import Brand
 from app.features.product.models.product import PricingMode, Product
-from app.features.product.services import brands
+from app.features.product.services import brand_names, brands
 from app.tasks.pricing_tasks import refresh_sale_prices
 
 pytestmark = pytest.mark.asyncio
@@ -418,3 +418,176 @@ async def test_a_brand_selection_follows_a_merge_and_blocks_a_delete(
     assert row is not None
     await db_session.refresh(row)
     assert row.config == {"source": "brand", "brand_id": str(target_id), "limit": 8}
+
+
+async def test_brand_index_strip_status_and_quote_block(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The brand index lists the validated brands with products on sale (logo
+    or not), the automatic strip shows the logos first then the names, the
+    admin learns why a brand is missing, and the quote block of a brand page
+    has its own optional texts, translated (decisions of 01/12/2026)."""
+    from app.api.routes.homepage import _brand_tiles
+    from app.features.content.models import HomepageBlock
+
+    logo = Brand(name="Zebra", slug="zebra", image_url="https://cdn.example/z.png")
+    named = Brand(name="acer", slug="acer")
+    pending = Brand(name="Inconnue", slug="inconnue", is_validated=False)
+    hidden = Brand(name="Cachée", slug="cachee", is_active=False)
+    empty = Brand(name="Vide", slug="vide", image_url="https://cdn.example/v.png")
+    db_session.add_all([logo, named, pending, hidden, empty])
+    await db_session.flush()
+    rows = []
+    for brand, n in ((logo, 1), (named, 2), (pending, 1), (hidden, 1)):
+        for i in range(n):
+            product = _product(f"{brand.name} {i}", brand.name)
+            product.brand_id = brand.id
+            rows.append(product)
+    db_session.add_all(rows)
+    await db_session.commit()
+
+    request: Any = _Request()
+    directory = await brand_pages.brand_directory(request, db_session)
+    # By name, logo or not; nothing to validate, hidden or without products.
+    assert [(b.slug, b.product_count, b.logo is not None) for b in directory] == [
+        ("acer", 2, False),
+        ("zebra", 1, True),
+    ]
+    sitemap = await brand_pages.brand_sitemap(db_session)
+    assert [e.slug for e in sitemap] == ["acer", "zebra"]
+
+    # The automatic strip: the logo first though less stocked, then the name.
+    strip = HomepageBlock(kind="brand_strip", config={"mode": "auto", "limit": 12})
+    tiles = await _brand_tiles(db_session, strip, "http://test")
+    assert [(t.slug, t.logo is not None) for t in tiles] == [
+        ("zebra", True),
+        ("acer", False),
+    ]
+    short = HomepageBlock(kind="brand_strip", config={"mode": "auto", "limit": 3})
+    assert len(await _brand_tiles(db_session, short, "http://test")) == 2
+
+    status = await brand_pages.admin_showcase_status(db_session, None)  # type: ignore[arg-type]
+    assert (status.shown, status.with_logo, status.to_validate, status.hidden) == (
+        2,
+        1,
+        1,
+        1,
+    )
+
+    # Quote block: empty by default (the storefront's generic text)…
+    page = await brand_pages.get_brand_page(
+        "acer", request, Response(), db_session, None
+    )
+    assert (page.quote_title, page.quote_text) == (None, None)
+    # …then its own texts, translated; a missing translation falls back.
+    saved = await brand_pages.admin_update_brand(
+        named.id,
+        brand_pages.BrandWrite(
+            name="acer",
+            quote_title="  Équiper une classe ?  ",
+            quote_text="Dites-nous combien de postes.",
+            translations={"en": {"quote_title": "Equipping a classroom?"}},
+        ),
+        request,
+        db_session,
+        None,  # type: ignore[arg-type]
+    )
+    assert (saved.quote_title, saved.quote_text) == (
+        "Équiper une classe ?",
+        "Dites-nous combien de postes.",
+    )
+    monkeypatch.setattr(brand_pages, "request_locale", lambda: "en")
+    page = await brand_pages.get_brand_page(
+        "acer", request, Response(), db_session, None
+    )
+    assert page.quote_title == "Equipping a classroom?"
+    assert page.quote_text == "Dites-nous combien de postes."
+
+    # Emptied: back to the generic text.
+    cleared = await brand_pages.admin_update_brand(
+        named.id,
+        brand_pages.BrandWrite(name="acer", quote_title=" ", quote_text=None),
+        request,
+        db_session,
+        None,  # type: ignore[arg-type]
+    )
+    assert (cleared.quote_title, cleared.quote_text) == (None, None)
+
+
+async def test_a_manufacturer_filter_leads_to_its_brand_page(
+    db_session: AsyncSession,
+) -> None:
+    """The catalogue filtered on a manufacturer links the brand page under
+    every spelling of the brand (its name, an alias, the same key), and only
+    a page the shop lists (follow-up of the brand index, 01/12/2026)."""
+    from app.api.routes.product_catalog import search_products
+    from app.features.product.models.product import ProductSearchRequest
+
+    hp = Brand(name="HP", slug="hp")
+    pending = Brand(name="Inconnue", slug="inconnue", is_validated=False)
+    hidden = Brand(name="Cachée", slug="cachee", is_active=False)
+    empty = Brand(name="Vide", slug="vide")
+    db_session.add_all([hp, pending, hidden, empty])
+    await db_session.flush()
+    await brands.set_aliases(db_session, hp, ["Hewlett-Packard"])
+    rows = []
+    for brand, maker in (
+        (hp, "HP Inc."),
+        (hp, "Hewlett-Packard"),
+        (pending, "Inconnue"),
+        (hidden, "Cachée"),
+    ):
+        product = _product(f"{maker} article", maker)
+        product.brand_id = brand.id
+        rows.append(product)
+    db_session.add_all(rows)
+    await db_session.commit()
+    await refresh_sale_prices(db_session)
+
+    async def page_of(manufacturer: str | None) -> str | None:
+        found = await search_products(
+            db_session, ProductSearchRequest(manufacturer=manufacturer), None
+        )
+        return found.brand_page.slug if found.brand_page else None
+
+    # The facet's name, another case, an alias, a spelling of the same key.
+    assert await page_of("HP") == "hp"
+    assert await page_of(" hp ") == "hp"
+    assert await page_of("Hewlett-Packard") == "hp"
+    assert await page_of("HP Inc.") == "hp"
+    found = await search_products(
+        db_session, ProductSearchRequest(manufacturer="HP Inc."), None
+    )
+    assert found.brand_page is not None and found.brand_page.name == "HP"
+    # No page: to validate, hidden, nothing on sale, unknown, no filter.
+    assert await page_of("Inconnue") is None
+    assert await page_of("Cachée") is None
+    assert await page_of("Vide") is None
+    assert await page_of("Lenovo") is None
+    assert await page_of(None) is None
+
+
+async def test_an_unknown_manufacturer_filter_reads_only_the_listed_sheets(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The public search never scans the sheets « to validate » that supplier
+    imports pile up to resolve a manufacturer filter (review of 02/12/2026)."""
+    db_session.add_all(
+        [
+            Brand(name=f"Fournisseur {n}", slug=f"fournisseur-{n}", is_validated=False)
+            for n in range(40)
+        ]
+    )
+    db_session.add(Brand(name="HP", slug="hp"))
+    await db_session.commit()
+
+    keyed: list[str] = []
+    real_key = brand_names.brand_key
+
+    def counting_key(name: str | None) -> str:
+        keyed.append(name or "")
+        return real_key(name)
+
+    monkeypatch.setattr(brand_names, "brand_key", counting_key)
+    assert await brands.brand_page_for_name(db_session, "Marque inexistante") is None
+    assert not any(n.startswith("Fournisseur") for n in keyed)

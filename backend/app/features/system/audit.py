@@ -88,14 +88,18 @@ async def record_admin_request(
     ip: str | None,
     user_agent: str | None,
 ) -> None:
-    """Journal a state-changing request, if its author is an administrator."""
+    """Journal a state-changing request, if its author works in the
+    back-office (a superuser or a team member with a role)."""
     from app.core.db import engine
     from app.features.user.models.user import User
+    from app.features.user.staff import is_back_office
 
     try:
         async with AsyncSession(engine) as session:
             user = await session.get(User, user_id)
-            if user is None or not user.is_superuser:
+            # A team member's actions too (a blog writer's submission, an
+            # editor's publication: chantier blog, §8).
+            if user is None or not is_back_office(user):
                 return
             details: dict[str, Any] = {}
             if path_params:

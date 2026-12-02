@@ -2,8 +2,12 @@ import { labels } from '@/i18n/global';
 import { api } from '@/boot/api';
 import type { StatusTone } from '@app/ui/statusTone';
 
-/** Where a request was made from (lot B): the cart, or a page. */
-export type QuoteContext = 'cart' | 'brand' | 'product' | 'pack';
+/** Where a request was made from (lot B): the cart, or a page (an article
+ *  of the blog « Conseils » since blog lot 2). */
+export type QuoteContext = 'cart' | 'brand' | 'product' | 'pack' | 'article';
+
+/** The sources, in the order of the filter. */
+export const QUOTE_CONTEXTS: readonly QuoteContext[] = ['cart', 'brand', 'product', 'pack', 'article'];
 
 /** Cycle de vie d'une demande, aligné sur QuoteRequestStatus côté backend. */
 export type QuoteRequestStatus =
@@ -28,7 +32,7 @@ export interface AdminQuoteRequestListItem {
   context_type: QuoteContext;
   context_id: string | null;
   context_name: string | null;
-  /** The storefront page it was made from (brand, product, configuration). */
+  /** The storefront page it was made from (brand, product, configuration, article). */
   context_url?: string | null;
 }
 

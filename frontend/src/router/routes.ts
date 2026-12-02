@@ -16,6 +16,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/pages/CataloguePage.vue'),
       },
       {
+        // Every brand the shop lists, logo or name, with its product count.
+        path: 'marques',
+        name: 'brands',
+        component: () => import('@/pages/BrandsIndexPage.vue'),
+      },
+      {
         path: 'marque/:slug',
         name: 'brand',
         component: () => import('@/pages/BrandPage.vue'),
@@ -24,6 +30,17 @@ const routes: RouteRecordRaw[] = [
         path: 'configuration/:slug',
         name: 'pack',
         component: () => import('@/pages/PackPage.vue'),
+      },
+      {
+        // Blog « Conseils » (module blog): the list (?type=, ?page=) and the articles.
+        path: 'conseils',
+        name: 'blog',
+        component: () => import('@/pages/BlogIndexPage.vue'),
+      },
+      {
+        path: 'conseils/:slug',
+        name: 'blog-post',
+        component: () => import('@/pages/BlogPostPage.vue'),
       },
       {
         path: 'produit/:id/:slug?',

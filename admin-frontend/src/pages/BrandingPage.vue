@@ -32,39 +32,46 @@
           <h2 :id="`branding-${slot.key}`" class="app-section__title">{{ slot.label }}</h2>
           <p class="app-section__hint">{{ slot.hint }}</p>
         </div>
-        <div class="row items-center q-gutter-md">
-          <div class="branding-preview" :class="`branding-preview--${slot.key}`">
-            <img v-if="slot.asset" :src="slot.asset.url" :alt="slot.asset.alt ?? ''" />
-            <q-icon
-              v-else
-              :name="slot.key === 'logo' ? 'ph:text-aa' : 'ph:app-window'"
-              size="32px"
-              class="text-subtle"
-            />
+        <ImageDropTarget
+          kind="branding"
+          :label="slot.label"
+          @uploaded="(uploaded) => onDropped(slot.key, uploaded)"
+        >
+          <div class="row items-center q-gutter-md">
+            <div class="branding-preview" :class="`branding-preview--${slot.key}`">
+              <img v-if="slot.asset" :src="slot.asset.url" :alt="slot.asset.alt ?? ''" />
+              <q-icon
+                v-else
+                :name="slot.key === 'logo' ? 'ph:text-aa' : 'ph:app-window'"
+                size="32px"
+                class="text-subtle"
+              />
+            </div>
+            <div class="column q-gutter-sm">
+              <q-btn
+                outline
+                no-caps
+                icon="ph:images"
+                :label="slot.asset ? $t('branding.change') : $t('branding.pick')"
+                :data-testid="`branding-pick-${slot.key}`"
+                @click="openPicker(slot.key)"
+              />
+              <q-btn
+                v-if="slot.asset"
+                flat
+                dense
+                no-caps
+                color="negative"
+                :label="$t('branding.remove')"
+                @click="clear(slot.key)"
+              />
+              <p class="admin-hint q-mb-none">
+                <strong>{{ $t('media.recommended') }}</strong>
+                {{ $t(imageFormatLabelKey(slot.key)) }}
+              </p>
+            </div>
           </div>
-          <div class="column q-gutter-sm">
-            <q-btn
-              outline
-              no-caps
-              icon="ph:images"
-              :label="slot.asset ? $t('branding.change') : $t('branding.pick')"
-              :data-testid="`branding-pick-${slot.key}`"
-              @click="openPicker(slot.key)"
-            />
-            <q-btn
-              v-if="slot.asset"
-              flat
-              dense
-              no-caps
-              color="negative"
-              :label="$t('branding.remove')"
-              @click="clear(slot.key)"
-            />
-            <p class="admin-hint q-mb-none">
-              <strong>{{ $t('media.recommended') }}</strong> {{ $t(imageFormatLabelKey(slot.key)) }}
-            </p>
-          </div>
-        </div>
+        </ImageDropTarget>
         <p v-if="slot.key === 'icon' && slot.asset" class="admin-hint q-mt-sm q-mb-none">
           {{ $t('branding.icon_sizes') }}
         </p>
@@ -81,6 +88,7 @@ import { useI18n } from 'vue-i18n';
 import AppNotice from '@app/ui/AppNotice.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
+import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import { extractApiError } from '@/api/errors';
 import { listMedia, type MediaAsset } from '@/api/media';
 import { listSystemSettings, updateSystemSetting } from '@/api/systemSettings';
@@ -162,6 +170,14 @@ async function save(key: SlotKey, value: string) {
 async function onPick(asset: MediaAsset) {
   assets.value[asset.id] = asset;
   await save(picking.value, asset.id);
+}
+
+/** An image dropped on (or sent from the computer to) a slot, uploaded without the library. */
+async function onDropped(key: SlotKey, uploaded: MediaAsset[]) {
+  const asset = uploaded[uploaded.length - 1];
+  if (!asset) return;
+  assets.value[asset.id] = asset;
+  await save(key, asset.id);
 }
 
 async function clear(key: SlotKey) {

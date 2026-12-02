@@ -38,4 +38,49 @@ describe('catalogue search (audit 2026-11, F2 / U2)', () => {
     await store.search();
     expect(store.error).toBe('stores.catalogue_unavailable');
   });
+
+  it('keeps the brand page the search resolved, and drops it with the filter', async () => {
+    searchProducts
+      .mockResolvedValueOnce({ data: [], count: 0, brand_page: { name: 'HP', slug: 'hp' } })
+      .mockResolvedValueOnce({ data: [], count: 0 });
+    const store = useProductsStore();
+
+    await store.applyFilters({ manufacturer: 'HP Inc.' });
+    expect(searchProducts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ manufacturer: 'HP Inc.' }),
+    );
+    expect(store.brandPage).toEqual({ name: 'HP', slug: 'hp' });
+
+    await store.applyFilters({ manufacturer: null });
+    expect(store.brandPage).toBeNull();
+  });
+
+  it('never shows the previous brand under another manufacturer', async () => {
+    let answerEpson!: (value: unknown) => void;
+    searchProducts
+      .mockResolvedValueOnce({ data: [], count: 0, brand_page: { name: 'HP', slug: 'hp' } })
+      .mockReturnValueOnce(new Promise((resolve) => (answerEpson = resolve)))
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Request failed with status code 503'), {
+          response: { status: 503, data: {} },
+        }),
+      );
+    const store = useProductsStore();
+
+    await store.applyFilters({ manufacturer: 'HP' });
+    expect(store.filteredBrandPage).toEqual({ name: 'HP', slug: 'hp' });
+
+    // Pending answer for Epson: no HP link under the Epson filter.
+    const pending = store.applyFilters({ manufacturer: 'Epson' });
+    expect(store.filteredBrandPage).toBeNull();
+    answerEpson({ data: [], count: 0, brand_page: { name: 'Epson', slug: 'epson' } });
+    await pending;
+    expect(store.filteredBrandPage).toEqual({ name: 'Epson', slug: 'epson' });
+
+    // A failed search for Dell leaves no stale brand link either.
+    await store.applyFilters({ manufacturer: 'Dell' });
+    expect(store.error).toBe('stores.catalogue_unavailable');
+    expect(store.filteredBrandPage).toBeNull();
+    expect(store.brandPage).toBeNull();
+  });
 });

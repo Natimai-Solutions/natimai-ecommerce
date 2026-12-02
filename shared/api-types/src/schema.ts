@@ -3893,6 +3893,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/product/{product_id}/variants/{variant_id}/specs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Product Variant Specs
+         * @description The characteristics of the product page once a variant is picked.
+         *
+         *     ``key_specs``: the tiles, the parent's with the variant's own values in
+         *     place. ``specs``: what the variant changes in the parent's table (the
+         *     rows it replaces, and the characteristics only it has); the storefront
+         *     merges them into the table it already shows.
+         */
+        get: operations["product-get_product_variant_specs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/product/{product_id}/related": {
         parameters: {
             query?: never;
@@ -4755,7 +4780,7 @@ export interface paths {
         put?: never;
         /**
          * Create Direct Quote Request
-         * @description Send a quote request from a brand, product or configuration page.
+         * @description Send a quote request from a brand, product, configuration or article page.
          */
         post: operations["cart-create_direct_quote_request"];
         delete?: never;
@@ -4892,11 +4917,32 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Brands with a logo
-         * @description The validated brands that have a logo and products on sale, the
-         *     best-stocked first.
+         * Brands to showcase
+         * @description The validated brands with products on sale: those with a logo, the
+         *     best-stocked first, then those without one.
          */
         get: operations["brand-brand_showcase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brands/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Brand index
+         * @description Every brand the shop lists (``/marques``): validated, shown, with
+         *     products on sale, by name.
+         */
+        get: operations["brand-brand_directory"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4915,9 +4961,31 @@ export interface paths {
         /**
          * Brand pages
          * @description The brand pages search engines should know: validated, active, with
-         *     products on sale (the storefront's sitemap.xml lists them).
+         *     products on sale (the storefront's sitemap.xml lists them, and the brand
+         *     index when there is one).
          */
         get: operations["brand-brand_sitemap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/brands/showcase-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the brand strip and the brand index can show
+         * @description Counts of the brands with products on sale, by why they are shown or
+         *     not: the homepage admin explains an empty automatic brand strip.
+         */
+        get: operations["admin-brand-admin_showcase_status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5065,7 +5133,8 @@ export interface paths {
         };
         /**
          * Configurations
-         * @description Published configurations — of a brand, or containing a product.
+         * @description Published configurations — of a brand, containing a product, or among
+         *     ``ids`` (in that order: the configurations a blog article cites).
          */
         get: operations["pack-list_packs"];
         put?: never;
@@ -5145,7 +5214,8 @@ export interface paths {
         /**
          * Products to add to a configuration
          * @description Products and variants matching ``search`` (name, reference, or a
-         *     variant's parent's name), parents before their variants.
+         *     variant's parent's name), parents before their variants. Read-only, also
+         *     open to the blog's editorial roles (the products an article cites).
          */
         get: operations["admin-pack-admin_pack_products"];
         put?: never;
@@ -5163,7 +5233,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Configurations */
+        /**
+         * Configurations
+         * @description Every configuration. Read-only, also open to the blog's editorial roles
+         *     (the configurations an article cites).
+         */
         get: operations["admin-pack-admin_list_packs"];
         put?: never;
         /** Admin Create Pack */
@@ -5187,6 +5261,287 @@ export interface paths {
         post?: never;
         /** Admin Delete Pack */
         delete: operations["admin-pack-admin_delete_pack"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/blog/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Articles
+         * @description The visible articles, the latest first — of a section, of a brand, or
+         *     citing a product (or one of its variants).
+         */
+        get: operations["blog-list_posts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/blog/sitemap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Article pages
+         * @description The visible articles (the storefront's sitemap.xml lists them).
+         */
+        get: operations["blog-blog_sitemap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/blog/posts/{post_id}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count a view
+         * @description Count one view of an article page (anonymous, fire-and-forget).
+         *
+         *     Called by the browser only, like the product pages' counter: the server
+         *     render (bots included) counts nothing. A draft, a scheduled or unknown
+         *     article answers the same 204 and is not counted.
+         */
+        post: operations["blog-track_post_view"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/blog/posts/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Article
+         * @description A visible article, in the visitor's language when translated.
+         */
+        get: operations["blog-get_post"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/blog/preview/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Article preview
+         * @description An article as it will look, whatever its state — only with the token
+         *     of that article (header ``X-Blog-Preview``); never cached nor indexed.
+         */
+        get: operations["blog-preview_post"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/blog/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Articles
+         * @description Every article — search in the title and the address, by section,
+         *     state (``scheduled``: published with a future date), author, state of a
+         *     translation (any offered language), « to read again », « needs
+         *     attention » (``issues``: what the daily check flags — products no longer
+         *     shown, to read again, translation to review).
+         */
+        get: operations["admin-blog-admin_list_posts"];
+        put?: never;
+        /**
+         * New article
+         * @description A new draft, written by the signed-in user.
+         */
+        post: operations["admin-blog-admin_create_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/blog/authors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Article authors
+         * @description Who wrote the articles (the author filter of the list).
+         */
+        get: operations["admin-blog-admin_list_authors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/blog/posts/{post_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Article */
+        get: operations["admin-blog-admin_get_post"];
+        /**
+         * Admin Update Post
+         * @description Change an article: an editor any, a writer only their own draft.
+         */
+        put: operations["admin-blog-admin_update_post"];
+        post?: never;
+        /**
+         * Admin Delete Post
+         * @description Delete an article: an editor any, a writer only their own draft.
+         */
+        delete: operations["admin-blog-admin_delete_post"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/blog/posts/{post_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Submit Post
+         * @description Draft → in review, by its author or an editor; the editors are told.
+         */
+        post: operations["admin-blog-admin_submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/blog/posts/{post_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Publish Post
+         * @description Publish now, or schedule (a future ``published_at``); also moves the
+         *     date of a published article. Needs a title, an excerpt and a cover.
+         */
+        post: operations["admin-blog-admin_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/blog/posts/{post_id}/return-to-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Return Post
+         * @description In review → draft, with a comment to the author (who is told).
+         */
+        post: operations["admin-blog-admin_return_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/blog/posts/{post_id}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Unpublish Post
+         * @description Published or scheduled → draft (the storefront answers 404 at once).
+         */
+        post: operations["admin-blog-admin_unpublish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/blog/posts/{post_id}/preview-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Preview Token
+         * @description A 15-minute link to see this article on the storefront, whatever its
+         *     state (the review needs it).
+         */
+        post: operations["admin-blog-admin_preview_token"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7697,7 +8052,8 @@ export interface paths {
         };
         /**
          * List Media
-         * @description Latest images first, optionally for one kind.
+         * @description Latest images first, optionally for one kind (an editorial role sees
+         *     the blog and page images only).
          */
         get: operations["media-list_media"];
         put?: never;
@@ -9881,6 +10237,266 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** AdminBlogAuthor */
+        AdminBlogAuthor: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** AdminBlogPack */
+        AdminBlogPack: {
+            /**
+             * Pack Id
+             * Format: uuid
+             */
+            pack_id: string;
+            /** Name */
+            name: string;
+            /** Is Published */
+            is_published: boolean;
+        };
+        /** AdminBlogPost */
+        AdminBlogPost: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            kind: components["schemas"]["BlogPostKind"];
+            /** Title */
+            title: string;
+            status: components["schemas"]["BlogPostStatus"];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "draft" | "in_review" | "scheduled" | "published";
+            /** Published At */
+            published_at?: string | null;
+            /** Author Id */
+            author_id?: string | null;
+            /** Author Name */
+            author_name?: string | null;
+            cover?: components["schemas"]["BrandLogo"] | null;
+            /**
+             * Translation Status
+             * @default {}
+             */
+            translation_status: {
+                [key: string]: string;
+            };
+            /** Review After */
+            review_after?: string | null;
+            /**
+             * Needs Review
+             * @default false
+             */
+            needs_review: boolean;
+            /**
+             * Hidden Products
+             * @default 0
+             */
+            hidden_products: number;
+            /**
+             * Quote Requests
+             * @default 0
+             */
+            quote_requests: number;
+            /**
+             * Stale Langs
+             * @default []
+             */
+            stale_langs: string[];
+            /**
+             * Views 30D
+             * @default 0
+             */
+            views_30d: number;
+            /**
+             * Views Total
+             * @default 0
+             */
+            views_total: number;
+            /** Modify At */
+            modify_at?: string | null;
+            /**
+             * Can Edit
+             * @default false
+             */
+            can_edit: boolean;
+            /** Excerpt */
+            excerpt: string;
+            /** Body Html */
+            body_html: string;
+            /** Seo Title */
+            seo_title?: string | null;
+            /** Seo Description */
+            seo_description?: string | null;
+            /** Cover Media Id */
+            cover_media_id?: string | null;
+            /** Brand Id */
+            brand_id?: string | null;
+            /** Brand Name */
+            brand_name?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Category Name */
+            category_name?: string | null;
+            /**
+             * Quote Cta
+             * @default true
+             */
+            quote_cta: boolean;
+            /** Review Comment */
+            review_comment?: string | null;
+            /** Reviewed By Id */
+            reviewed_by_id?: string | null;
+            /** Reviewed By Name */
+            reviewed_by_name?: string | null;
+            /**
+             * Translations
+             * @default {}
+             */
+            translations: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /**
+             * Products
+             * @default []
+             */
+            products: components["schemas"]["AdminBlogProduct"][];
+            /**
+             * Packs
+             * @default []
+             */
+            packs: components["schemas"]["AdminBlogPack"][];
+            /**
+             * Can Submit
+             * @default false
+             */
+            can_submit: boolean;
+            /**
+             * Can Publish
+             * @default false
+             */
+            can_publish: boolean;
+        };
+        /** AdminBlogPostList */
+        AdminBlogPostList: {
+            /** Items */
+            items: components["schemas"]["AdminBlogPostRow"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+        };
+        /** AdminBlogPostRow */
+        AdminBlogPostRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            kind: components["schemas"]["BlogPostKind"];
+            /** Title */
+            title: string;
+            status: components["schemas"]["BlogPostStatus"];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "draft" | "in_review" | "scheduled" | "published";
+            /** Published At */
+            published_at?: string | null;
+            /** Author Id */
+            author_id?: string | null;
+            /** Author Name */
+            author_name?: string | null;
+            cover?: components["schemas"]["BrandLogo"] | null;
+            /**
+             * Translation Status
+             * @default {}
+             */
+            translation_status: {
+                [key: string]: string;
+            };
+            /** Review After */
+            review_after?: string | null;
+            /**
+             * Needs Review
+             * @default false
+             */
+            needs_review: boolean;
+            /**
+             * Hidden Products
+             * @default 0
+             */
+            hidden_products: number;
+            /**
+             * Quote Requests
+             * @default 0
+             */
+            quote_requests: number;
+            /**
+             * Stale Langs
+             * @default []
+             */
+            stale_langs: string[];
+            /**
+             * Views 30D
+             * @default 0
+             */
+            views_30d: number;
+            /**
+             * Views Total
+             * @default 0
+             */
+            views_total: number;
+            /** Modify At */
+            modify_at?: string | null;
+            /**
+             * Can Edit
+             * @default false
+             */
+            can_edit: boolean;
+        };
+        /** AdminBlogProduct */
+        AdminBlogProduct: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Name */
+            product_name: string;
+            /** Supplier Sku */
+            supplier_sku?: string | null;
+            /** Visible */
+            visible: boolean;
+            /** Label */
+            label?: string | null;
+            /**
+             * Translations
+             * @default {}
+             */
+            translations: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+        };
         /** AdminBrand */
         AdminBrand: {
             /**
@@ -9930,6 +10546,10 @@ export interface components {
              * @default 0
              */
             highlight_count: number;
+            /** Quote Title */
+            quote_title?: string | null;
+            /** Quote Text */
+            quote_text?: string | null;
         };
         /**
          * AdminBrandHighlight
@@ -11094,6 +11714,244 @@ export interface components {
              */
             limit: number;
         };
+        /** BlogBrandRef */
+        BlogBrandRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+        };
+        /** BlogCategoryRef */
+        BlogCategoryRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * BlogPostCard
+         * @description An article in a list.
+         */
+        BlogPostCard: {
+            /** Slug */
+            slug: string;
+            kind: components["schemas"]["BlogPostKind"];
+            /** Title */
+            title: string;
+            /** Excerpt */
+            excerpt: string;
+            cover?: components["schemas"]["BrandLogo"] | null;
+            /** Published At */
+            published_at?: string | null;
+            /** Lang */
+            lang: string;
+        };
+        /**
+         * BlogPostKind
+         * @description The sections of the blog (closed list, no tags).
+         * @enum {string}
+         */
+        BlogPostKind: "guide" | "comparatif" | "actualite" | "cas_client";
+        /** BlogPostList */
+        BlogPostList: {
+            /** Items */
+            items: components["schemas"]["BlogPostCard"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+        };
+        /**
+         * BlogPostProductRef
+         * @description A product the article cites: its id (the storefront loads the card at
+         *     the visitor's price) and the label written for it.
+         */
+        BlogPostProductRef: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Label */
+            label?: string | null;
+        };
+        /** BlogPostProductWrite */
+        BlogPostProductWrite: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Label */
+            label?: string | null;
+            /**
+             * Translations
+             * @default {}
+             */
+            translations: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        /**
+         * BlogPostPublic
+         * @description An article page.
+         */
+        BlogPostPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            kind: components["schemas"]["BlogPostKind"];
+            /** Title */
+            title: string;
+            /** Excerpt */
+            excerpt: string;
+            /** Body Html */
+            body_html: string;
+            /** Seo Title */
+            seo_title?: string | null;
+            /** Seo Description */
+            seo_description?: string | null;
+            cover?: components["schemas"]["BrandLogo"] | null;
+            /** Published At */
+            published_at?: string | null;
+            /** Modify At */
+            modify_at?: string | null;
+            /**
+             * Quote Cta
+             * @default true
+             */
+            quote_cta: boolean;
+            brand?: components["schemas"]["BlogBrandRef"] | null;
+            category?: components["schemas"]["BlogCategoryRef"] | null;
+            /**
+             * Products
+             * @default []
+             */
+            products: components["schemas"]["BlogPostProductRef"][];
+            /**
+             * Pack Ids
+             * @default []
+             */
+            pack_ids: string[];
+            /**
+             * Related
+             * @default []
+             */
+            related: components["schemas"]["BlogPostCard"][];
+            /** Lang */
+            lang: string;
+            /** Preview State */
+            preview_state?: ("draft" | "in_review" | "scheduled" | "published") | null;
+        };
+        /**
+         * BlogPostStatus
+         * @description Editorial state. « Scheduled » is ``published`` with a future date.
+         * @enum {string}
+         */
+        BlogPostStatus: "draft" | "in_review" | "published";
+        /**
+         * BlogPostWrite
+         * @description What the « Conseils » form sends. The state and the publication date
+         *     change through the transitions, never here.
+         */
+        BlogPostWrite: {
+            /** Slug */
+            slug?: string | null;
+            kind: components["schemas"]["BlogPostKind"];
+            /** Title */
+            title: string;
+            /**
+             * Excerpt
+             * @default
+             */
+            excerpt: string;
+            /**
+             * Body Html
+             * @default
+             */
+            body_html: string;
+            /** Seo Title */
+            seo_title?: string | null;
+            /** Seo Description */
+            seo_description?: string | null;
+            /** Cover Media Id */
+            cover_media_id?: string | null;
+            /** Brand Id */
+            brand_id?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /**
+             * Quote Cta
+             * @default true
+             */
+            quote_cta: boolean;
+            /** Review After */
+            review_after?: string | null;
+            /**
+             * Translations
+             * @default {}
+             */
+            translations: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** Products */
+            products?: components["schemas"]["BlogPostProductWrite"][];
+            /** Pack Ids */
+            pack_ids?: string[];
+        };
+        /**
+         * BlogPreviewLink
+         * @description A 15-minute token for the storefront preview (``X-Blog-Preview``),
+         *     passed in the address fragment.
+         */
+        BlogPreviewLink: {
+            /** Token */
+            token: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Storefront Url */
+            storefront_url: string;
+            /** Path */
+            path: string;
+        };
+        /** BlogPublish */
+        BlogPublish: {
+            /** Published At */
+            published_at?: string | null;
+        };
+        /** BlogReturnToDraft */
+        BlogReturnToDraft: {
+            /** Comment */
+            comment: string;
+        };
+        /** BlogSitemapEntry */
+        BlogSitemapEntry: {
+            /** Slug */
+            slug: string;
+            /** Modify At */
+            modify_at?: string | null;
+        };
         /** Body_admin-messaging-post_staff_file */
         "Body_admin-messaging-post_staff_file": {
             /** File */
@@ -11358,6 +12216,10 @@ export interface components {
              * @default []
              */
             highlights: components["schemas"]["BrandHighlightPublic"][];
+            /** Quote Title */
+            quote_title?: string | null;
+            /** Quote Text */
+            quote_text?: string | null;
         };
         /**
          * BrandPagePublic
@@ -11437,6 +12299,21 @@ export interface components {
              */
             id: string;
         };
+        /**
+         * BrandShowcaseStatus
+         * @description Why the automatic brand strip and the brand index show what they show
+         *     (the admin explains an empty strip): brands with products on sale only.
+         */
+        BrandShowcaseStatus: {
+            /** Shown */
+            shown: number;
+            /** With Logo */
+            with_logo: number;
+            /** To Validate */
+            to_validate: number;
+            /** Hidden */
+            hidden: number;
+        };
         /** BrandSitemapEntry */
         BrandSitemapEntry: {
             /** Slug */
@@ -11514,6 +12391,10 @@ export interface components {
                     [key: string]: unknown;
                 };
             };
+            /** Quote Title */
+            quote_title?: string | null;
+            /** Quote Text */
+            quote_text?: string | null;
         };
         /**
          * BrandingIcon
@@ -15271,7 +16152,8 @@ export interface components {
         };
         /**
          * HomepageBrandTile
-         * @description A brand of a brand strip: its logo leads to its page.
+         * @description A brand of a brand strip: its logo, or its name when it has none,
+         *     leads to its page.
          */
         HomepageBrandTile: {
             /**
@@ -15284,7 +16166,7 @@ export interface components {
             /** Slug */
             slug: string;
             /** Logo */
-            logo: string;
+            logo?: string | null;
             /** Logo Srcset */
             logo_srcset?: string | null;
         };
@@ -15490,6 +16372,8 @@ export interface components {
             };
             /** Products */
             products?: components["schemas"]["ProductPublic"][] | null;
+            /** Articles */
+            articles?: components["schemas"]["BlogPostCard"][] | null;
             /**
              * Translation Status
              * @description Per offered language: ``ok`` / ``stale`` / ``missing`` (R9 / T3).
@@ -19848,8 +20732,8 @@ export interface components {
             has_variants: boolean;
             /**
              * Variants Optional
-             * @description The variants are options over the base product: the parent stays sellable as is (its own price and stock), a variant replaces it when the customer picks one. False (default): the parent is only the storefront entry, a variant must be chosen.
-             * @default false
+             * @description The variants are options over the base product: the parent stays sellable as is (its own price and stock), a variant replaces it when the customer picks one (default for new products). False: the parent is only the storefront entry, a variant must be chosen.
+             * @default true
              */
             variants_optional: boolean;
             /**
@@ -20421,8 +21305,8 @@ export interface components {
             has_variants: boolean;
             /**
              * Variants Optional
-             * @description The variants are options over the base product: the parent stays sellable as is (its own price and stock), a variant replaces it when the customer picks one. False (default): the parent is only the storefront entry, a variant must be chosen.
-             * @default false
+             * @description The variants are options over the base product: the parent stays sellable as is (its own price and stock), a variant replaces it when the customer picks one (default for new products). False: the parent is only the storefront entry, a variant must be chosen.
+             * @default true
              */
             variants_optional: boolean;
             /**
@@ -20713,6 +21597,16 @@ export interface components {
             quote_price_hint?: components["schemas"]["QuotePriceHint"] | null;
         };
         /**
+         * ProductSearchBrandPage
+         * @description The brand page of the filtered manufacturer (« Voir la page HP »).
+         */
+        ProductSearchBrandPage: {
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+        };
+        /**
          * ProductSearchFacets
          * @description Represents product search facets.
          */
@@ -20805,6 +21699,7 @@ export interface components {
              * @default false
              */
             approximate: boolean;
+            brand_page?: components["schemas"]["ProductSearchBrandPage"] | null;
         };
         /**
          * ProductShippingModesResponse
@@ -21062,6 +21957,26 @@ export interface components {
             category_id?: string | null;
         };
         /**
+         * ProductVariantSpecsResponse
+         * @description Response for GET /product/{id}/variants/{variant_id}/specs.
+         */
+        ProductVariantSpecsResponse: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /**
+             * Variant Id
+             * Format: uuid
+             */
+            variant_id: string;
+            /** Key Specs */
+            key_specs?: components["schemas"]["ProductKeySpec"][];
+            /** Specs */
+            specs?: components["schemas"]["VariantSpecOverride"][];
+        };
+        /**
          * ProductVariantsAdminResponse
          * @description Variants of a parent for the back office (inactive ones included).
          */
@@ -21235,10 +22150,11 @@ export interface components {
         /**
          * QuoteContext
          * @description Where a quote request was made from (lot B of the brand and quote
-         *     chantier): the cart, or a page — a brand, a product, a configuration.
+         *     chantier): the cart, or a page — a brand, a product, a configuration, an
+         *     article of the blog « Conseils » (blog lot 2).
          * @enum {string}
          */
-        QuoteContext: "cart" | "brand" | "product" | "pack";
+        QuoteContext: "cart" | "brand" | "product" | "pack" | "article";
         /**
          * QuoteIssueBody
          * @description What the admin fills in to issue (or re-issue) the quote.
@@ -23790,6 +24706,19 @@ export interface components {
             suggestions?: string[];
         };
         /**
+         * SpecRowRef
+         * @description A row of the characteristics table (``technical_specifications``).
+         */
+        SpecRowRef: {
+            /**
+             * Group
+             * @default
+             */
+            group: string;
+            /** Name */
+            name: string;
+        };
+        /**
          * SpecValueWrite
          * @description A value typed in the form; blank removes the product's row.
          */
@@ -25764,6 +26693,20 @@ export interface components {
             image_url?: string | null;
             /** Weight */
             weight?: number | null;
+        };
+        /**
+         * VariantSpecOverride
+         * @description A characteristic the variant has a value of its own for.
+         */
+        VariantSpecOverride: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+            /** Replaces */
+            replaces?: components["schemas"]["SpecRowRef"][];
         };
         /**
          * VerifyOtpRequest
@@ -32839,6 +33782,38 @@ export interface operations {
             };
         };
     };
+    "product-get_product_variant_specs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+                variant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductVariantSpecsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     "product-get_related_products": {
         parameters: {
             query?: {
@@ -34814,6 +35789,26 @@ export interface operations {
             };
         };
     };
+    "brand-brand_directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandPagePublic"][];
+                };
+            };
+        };
+    };
     "brand-brand_sitemap": {
         parameters: {
             query?: never;
@@ -34830,6 +35825,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrandSitemapEntry"][];
+                };
+            };
+        };
+    };
+    "admin-brand-admin_showcase_status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandShowcaseStatus"];
                 };
             };
         };
@@ -35124,6 +36139,7 @@ export interface operations {
                 brand_id?: string | null;
                 product_id?: string | null;
                 limit?: number;
+                ids?: string[] | null;
             };
             header?: never;
             path?: never;
@@ -35372,6 +36388,504 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "blog-list_posts": {
+        parameters: {
+            query?: {
+                kind?: components["schemas"]["BlogPostKind"] | null;
+                brand_id?: string | null;
+                product_id?: string | null;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogPostList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "blog-blog_sitemap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogSitemapEntry"][];
+                };
+            };
+        };
+    };
+    "blog-track_post_view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "blog-get_post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogPostPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "blog-preview_post": {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-blog-preview"?: string | null;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogPostPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-blog-admin_list_posts": {
+        parameters: {
+            query?: {
+                search?: string | null;
+                kind?: components["schemas"]["BlogPostKind"] | null;
+                state?: ("draft" | "in_review" | "scheduled" | "published") | null;
+                author_id?: string | null;
+                lang_status?: ("missing" | "stale" | "ok") | null;
+                needs_review?: boolean | null;
+                issues?: boolean | null;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBlogPostList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-blog-admin_create_post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogPostWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBlogPost"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-blog-admin_list_authors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBlogAuthor"][];
+                };
+            };
+        };
+    };
+    "admin-blog-admin_get_post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBlogPost"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-blog-admin_update_post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogPostWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBlogPost"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-blog-admin_delete_post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-blog-admin_submit_post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBlogPost"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-blog-admin_publish_post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogPublish"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBlogPost"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-blog-admin_return_post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogReturnToDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBlogPost"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-blog-admin_unpublish_post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBlogPost"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-blog-admin_preview_token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogPreviewLink"];
+                };
             };
             /** @description Validation Error */
             422: {

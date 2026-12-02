@@ -12,6 +12,7 @@ export type ImageFormatKey =
   | 'category'
   | 'product'
   | 'page'
+  | 'cover'
   | 'logo'
   | 'icon'
   | 'other';
@@ -32,6 +33,8 @@ export function formatForKind(kind: MediaKind): ImageFormatKey {
       return 'category';
     case 'page':
       return 'page';
+    case 'blog':
+      return 'cover';
     case 'branding':
       return 'logo';
     default:

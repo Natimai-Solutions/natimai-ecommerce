@@ -13,6 +13,7 @@ import { apiErrorMessage } from '@/utils/errors';
 type ProductPublic = components['schemas']['ProductPublic'];
 type ProductSearchRequest = components['schemas']['ProductSearchRequest'];
 type ProductSearchFacets = components['schemas']['ProductSearchFacets'];
+type ProductSearchBrandPage = components['schemas']['ProductSearchBrandPage'];
 type SpecFacet = components['schemas']['SpecFacet'];
 
 const PAGE_SIZE = 24;
@@ -23,6 +24,12 @@ export const useProductsStore = defineStore('products', () => {
   const facets = ref<ProductSearchFacets | null>(null);
   /** Nothing had the words searched: the results only resemble them. */
   const approximate = ref(false);
+  /** The page of the filtered manufacturer's brand, resolved by the server
+   *  (aliases and spellings included): kept in the store so the server
+   *  render and the hydration show the same link. */
+  const brandPage = ref<ProductSearchBrandPage | null>(null);
+  /** The manufacturer filter `brandPage` answers. */
+  const brandPageFor = ref<string | null>(null);
   const categories = ref<CategoryPublic[]>([]);
   const specFacets = ref<SpecFacet[]>([]);
   const loading = ref(false);
@@ -46,6 +53,14 @@ export const useProductsStore = defineStore('products', () => {
   const currentPage = ref(1);
 
   const totalPages = computed(() => Math.ceil(count.value / PAGE_SIZE));
+  /** The brand link to show: only the one resolved for the current filter,
+   *  so another manufacturer picked (answer pending, or the search failed)
+   *  never shows the previous brand's link. */
+  const filteredBrandPage = computed(() =>
+    filters.value.manufacturer && brandPageFor.value === filters.value.manufacturer
+      ? brandPage.value
+      : null,
+  );
 
   /** Only the latest search writes: typing fast, an older answer arriving
    *  last showed results for a query no longer in the box (F2). */
@@ -68,8 +83,12 @@ export const useProductsStore = defineStore('products', () => {
       count.value = resp.count;
       facets.value = resp.facets ?? null;
       approximate.value = resp.approximate ?? false;
+      brandPage.value = resp.brand_page ?? null;
+      brandPageFor.value = req.manufacturer ?? null;
     } catch (e) {
       if (call !== latestSearch) return;
+      brandPage.value = null;
+      brandPageFor.value = null;
       // Never axios' English « Request failed with status code 503 » (U2).
       error.value = apiErrorMessage(e) ?? gt('stores.catalogue_unavailable');
     } finally {
@@ -121,6 +140,9 @@ export const useProductsStore = defineStore('products', () => {
     count,
     facets,
     approximate,
+    brandPage,
+    brandPageFor,
+    filteredBrandPage,
     categories,
     specFacets,
     loading,

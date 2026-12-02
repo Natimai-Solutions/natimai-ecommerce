@@ -43,6 +43,13 @@
         clearable
         @update:model-value="load"
       />
+      <q-space />
+      <ColumnChooser
+        :options="columnView.options.value"
+        :hidden="columnView.hidden.value"
+        @toggle="columnView.setHidden"
+        @reset="columnView.reset"
+      />
     </div>
 
     <div v-if="error || notice || integrity" class="admin-notices">
@@ -74,10 +81,12 @@
     <q-table
       :rows="rows"
       :columns="columns"
+      :visible-columns="columnView.visibleColumns.value"
       row-key="id"
       :loading="loading"
       flat
       bordered
+      dense
       :rows-per-page-options="[0]"
       hide-pagination
     >
@@ -104,16 +113,21 @@
         <q-td :props="props" class="font-mono text-weight-medium">{{ props.value }}</q-td>
       </template>
       <template #body-cell-actions="props">
-        <q-td :props="props" align="right">
-          <q-btn
-            flat
-            dense
-            no-caps
-            icon="ph:file-pdf"
-            label="PDF"
-            :loading="downloadingId === props.row.id"
-            @click="onDownload(props.row)"
-          />
+        <q-td :props="props" class="table-actions-cell">
+          <RowActionsMenu :loading="downloadingId === props.row.id">
+            <RowAction
+              icon="ph:file-pdf"
+              :label="$t('common.download_pdf')"
+              :disable="downloadingId === props.row.id"
+              data-testid="invoice-pdf"
+              @click="onDownload(props.row)"
+            />
+            <RowAction
+              icon="ph:receipt"
+              :label="$t('common.open_order')"
+              @click="openOrder(props.row)"
+            />
+          </RowActionsMenu>
         </q-td>
       </template>
       <template #no-data>
@@ -133,9 +147,14 @@
 import { useI18n } from 'vue-i18n';
 import { decimalsOf, formatDate, intlLocale } from '@app/utils';
 import { computed, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import ColumnChooser from '@/components/table/ColumnChooser.vue';
+import RowAction from '@/components/table/RowAction.vue';
+import RowActionsMenu from '@/components/table/RowActionsMenu.vue';
+import { useColumnChooser } from '@/composables/useTableView';
 import {
   checkInvoicesIntegrity,
   downloadInvoicePdf,
@@ -147,6 +166,7 @@ import {
 import { extractApiError } from '@/api/errors';
 
 const { t } = useI18n();
+const router = useRouter();
 
 const rows = ref<Invoice[]>([]);
 const loading = ref(false);
@@ -194,6 +214,7 @@ const columns = computed<QTableColumn<Invoice>[]>(() => [
     field: 'invoice_number',
     align: 'left',
     sortable: true,
+    required: true,
   },
   {
     name: 'issued_at',
@@ -226,8 +247,16 @@ const columns = computed<QTableColumn<Invoice>[]>(() => [
     field: (row) => formatAmount(row.total_incl_tax, row.currency),
     align: 'right',
   },
-  { name: 'actions', label: '', field: 'id', align: 'right' },
+  { name: 'actions', label: '', field: 'id', align: 'right', required: true },
 ]);
+// An invoice has no page or dialog of its own: no clickable row, the « … »
+// menu holds the PDF and the order. The tax column is hidden by default
+// (net and gross say it; the PDF and the CSV export carry it).
+const columnView = useColumnChooser('invoices', columns, { hidden: ['total_tax'] });
+
+function openOrder(invoice: Invoice) {
+  void router.push(`/orders/${invoice.order_id}`);
+}
 
 async function load() {
   loading.value = true;

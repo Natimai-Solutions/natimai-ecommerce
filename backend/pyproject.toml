@@ -50,6 +50,7 @@ dependencies = [
     # QR code (SVG) of the administrators' two-factor enrolment; pure Python.
     "segno>=1.6.0",
     "pillow-heif>=0.18",
+    "nh3>=0.3.8",
 ]
 
 [dependency-groups]

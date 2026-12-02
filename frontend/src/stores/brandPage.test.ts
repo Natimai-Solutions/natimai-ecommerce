@@ -50,3 +50,60 @@ describe('brand page: prices of whoever is signed in (finding #15)', () => {
     expect(getBrandPage).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('brand page: switching brands', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    searchProducts.mockReset().mockResolvedValue({ data: [{ id: 'p' }], count: 1 });
+    accessToken.value = null;
+  });
+
+  it('drops the previous brand while the next one loads', async () => {
+    getBrandPage.mockReset().mockResolvedValueOnce({ id: 'hp', highlights: [] });
+    const store = useBrandPageStore();
+    await store.load('hp', 'fr');
+    expect(store.brand?.id).toBe('hp');
+
+    let answer: (value: unknown) => void = () => {};
+    getBrandPage.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const next = store.load('qnap', 'fr');
+    expect(store.brand).toBeNull();
+    expect(store.products).toEqual([]);
+    expect(store.loading).toBe(true);
+
+    answer({ id: 'qnap', highlights: [] });
+    await next;
+    expect(store.brand?.id).toBe('qnap');
+  });
+
+  it('keeps the same brand on screen while it reloads for another language', async () => {
+    getBrandPage.mockReset().mockResolvedValueOnce({ id: 'hp', highlights: [] });
+    const store = useBrandPageStore();
+    await store.load('hp', 'fr');
+
+    let answer: (value: unknown) => void = () => {};
+    getBrandPage.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const next = store.load('hp', 'en');
+    expect(store.brand?.id).toBe('hp');
+
+    answer({ id: 'hp', highlights: [] });
+    await next;
+    expect(store.brand?.id).toBe('hp');
+  });
+
+  it('keeps the page of the server render while a signed-in customer gets their prices', async () => {
+    getBrandPage.mockReset().mockResolvedValueOnce({ id: 'hp', highlights: [] });
+    const store = useBrandPageStore();
+    await store.load('hp', 'fr'); // anonymous server render
+
+    accessToken.value = 'token';
+    let answer: (value: unknown) => void = () => {};
+    getBrandPage.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const next = store.load('hp', 'fr');
+    expect(store.brand?.id).toBe('hp');
+    expect(store.products).toHaveLength(1);
+
+    answer({ id: 'hp', highlights: [] });
+    await next;
+  });
+});

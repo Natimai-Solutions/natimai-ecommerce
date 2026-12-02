@@ -26,3 +26,15 @@ describe('shop time zone in the browser (audit 2026-11)', () => {
     expect(formatContext().timeZone).toBe('Europe/Paris');
   });
 });
+
+describe('modules not loaded yet', () => {
+  beforeEach(() => setActivePinia(createPinia()));
+
+  it('counts as on, except for a module off by default (the blog)', () => {
+    const store = useShopModulesStore();
+    expect(store.isOn('messaging')).toBe(true);
+    expect(store.isOn('blog', false)).toBe(false);
+    store.modules = { blog: true };
+    expect(store.isOn('blog', false)).toBe(true);
+  });
+});

@@ -276,7 +276,10 @@ pnpm dev:admin    # admin      — next free port, http://localhost:9001 when th
 ```
 
 When running outside Docker, point the backend at the host-mapped services
-(`POSTGRES_SERVER=localhost`, `REDIS_SERVER=localhost`); see
+(`POSTGRES_SERVER=localhost`, `REDIS_SERVER=localhost`) and, with the Quasar dev
+server, the storefront links at it: `FRONTEND_HOST=http://localhost:9000` (the
+default, `http://localhost:3000`, is the compose storefront; e-mail links and
+the back office's homepage and article previews are built from it); see
 [`DEPLOYMENT.md`](DEPLOYMENT.md). To regenerate the frontends' API types after
 a backend change: `pnpm gen:types` (no server needed).
 

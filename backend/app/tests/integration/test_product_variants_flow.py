@@ -80,6 +80,8 @@ async def test_variants_are_sold_and_listed_through_their_parent(
             name="T-shirt Natimai",
             pricing_mode=PricingMode.FIXED,
             base_price=Decimal("0"),
+            # A parent from before the 01/12/2026 default: a variant must be chosen.
+            variants_optional=False,
         ),
     )
     parent_id = parent.id
@@ -229,7 +231,10 @@ async def test_a_variant_supplement_follows_the_parent_price(
         session=db_session,
         current_user=admin,
         payload=ProductCreate(
-            name="PC fixe", pricing_mode=PricingMode.FIXED, base_price=Decimal("30000")
+            name="PC fixe",
+            pricing_mode=PricingMode.FIXED,
+            base_price=Decimal("30000"),
+            variants_optional=False,
         ),
     )
     parent_id = parent.id
@@ -398,3 +403,27 @@ async def test_optional_variants_keep_the_base_product_sellable(
     with pytest.raises(AppError) as refused:
         await _get_active_product_or_404(db_session, product_id=parent_id)
     assert refused.value.code == "cart.product.has_variants"
+
+
+@pytest.mark.asyncio
+async def test_the_create_form_choice_on_optional_variants_is_kept(
+    db_session: AsyncSession,
+) -> None:
+    """The product form sends ``variants_optional`` on create: both choices
+    are stored as sent, and leaving it out keeps the default (on)."""
+    admin = await _admin(db_session)
+    stored: dict[str, bool] = {}
+    for label, payload in (
+        ("off", ProductCreate(name="Entrée seule", variants_optional=False)),
+        ("on", ProductCreate(name="Base vendue", variants_optional=True)),
+        ("default", ProductCreate(name="Sans choix")),
+    ):
+        created = await admin_create_product(
+            session=db_session,
+            current_user=await _fresh(db_session, admin),
+            payload=payload,
+        )
+        row = await db_session.get(Product, created.id)
+        assert row is not None
+        stored[label] = row.variants_optional
+    assert stored == {"off": False, "on": True, "default": True}

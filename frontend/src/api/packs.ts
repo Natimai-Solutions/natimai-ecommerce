@@ -6,11 +6,15 @@ export type PackSummary = components['schemas']['PackSummaryPublic'];
 /** The configuration page: its components, with quantities and options. */
 export type PackPage = components['schemas']['PackPagePublic'];
 
-/** Published configurations — of a brand, or containing a product. */
+/** Published configurations — of a brand, containing a product, or among
+ *  `ids` (in that order: the configurations a blog article cites). */
 export async function listPacks(
-  params: { brand_id?: string; product_id?: string; limit?: number } = {},
+  params: { brand_id?: string; product_id?: string; limit?: number; ids?: string[] } = {},
 ): Promise<PackSummary[]> {
-  const { data } = await api.get<PackSummary[]>('/packs', { params });
+  const { data } = await api.get<PackSummary[]>('/packs', {
+    params,
+    paramsSerializer: { indexes: null },
+  });
   return data;
 }
 

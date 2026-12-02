@@ -136,6 +136,8 @@ HOMEPAGE_BUILTIN_KINDS: tuple[str, ...] = (
     "featured",
     "popular",
     "collection",
+    #: The latest articles of the blog « Conseils » (blog lot 3).
+    "latest_articles",
 )
 #: Sections written in the admin whose title is optional (lot A3, R5 to R7;
 #: lot A5, the personal sections of a signed-in customer).
@@ -282,12 +284,13 @@ class HomepageCategoryTile(SQLModel):
 
 
 class HomepageBrandTile(SQLModel):
-    """A brand of a brand strip: its logo leads to its page."""
+    """A brand of a brand strip: its logo, or its name when it has none,
+    leads to its page."""
 
     id: uuid.UUID
     name: str
     slug: str
-    logo: str
+    logo: str | None = None
     logo_srcset: str | None = None
 
 

@@ -607,7 +607,12 @@
               <p class="product-form__section-hint">{{ $t('product_form.image_hint') }}</p>
             </header>
             <div class="product-form__images">
-              <div class="product-form__image-main">
+              <ImageDropTarget
+                class="product-form__image-main"
+                kind="product"
+                :label="$t('product_form.image_main')"
+                @uploaded="onMainDropped"
+              >
                 <div class="product-form__frame product-form__frame--main">
                   <img v-if="form.image_url" :src="form.image_url" alt="" />
                   <q-icon v-else name="ph:image" size="40px" class="product-form__frame-glyph" />
@@ -634,9 +639,17 @@
                     />
                   </template>
                 </q-input>
-              </div>
+              </ImageDropTarget>
 
-              <div class="product-form__gallery" data-testid="product-gallery">
+              <ImageDropTarget
+                class="product-form__gallery"
+                kind="product"
+                multiple
+                :max="GALLERY_MAX - form.gallery_urls.length"
+                :label="$t('product_form.gallery')"
+                data-testid="product-gallery"
+                @uploaded="onGalleryDropped"
+              >
                 <p class="product-form__gallery-title">
                   {{ $t('product_form.gallery') }}
                   <span class="text-subtle">{{
@@ -731,7 +744,7 @@
                     />
                   </template>
                 </q-input>
-              </div>
+              </ImageDropTarget>
             </div>
           </section>
 
@@ -890,17 +903,24 @@
             </div>
           </section>
 
-          <!-- 10. Variantes -->
+          <!-- 10. Variantes (a variant has none of its own) -->
           <section
-            v-if="isEdit && product && !product.parent_product_id"
+            v-if="!product?.parent_product_id"
             class="product-form__section"
             data-testid="product-section-variants"
           >
             <ProductVariantsPanel
+              v-if="isEdit && product"
               :product-id="product.id"
               :parent-price="form.pricing_mode === 'fixed' ? form.base_price : null"
               @changed="emit('saved')"
             />
+            <template v-else>
+              <h3 class="admin-subtitle q-mb-none">{{ $t('variants.title') }}</h3>
+              <p class="admin-hint q-mb-none" data-testid="product-variants-after-create">
+                {{ $t('product_form.variants_after_create') }}
+              </p>
+            </template>
             <div class="product-form__inline q-mt-sm">
               <q-toggle
                 v-model="form.variants_optional"
@@ -910,6 +930,24 @@
               />
             </div>
             <p class="admin-hint q-mb-none">{{ $t('product_form.variants_optional_hint') }}</p>
+            <AppNotice
+              v-if="variantsNotice === 'unpriced'"
+              tone="warning"
+              dense
+              class="q-mt-sm"
+              data-testid="product-variants-optional-unpriced"
+            >
+              {{ $t('product_form.variants_optional_unpriced') }}
+            </AppNotice>
+            <AppNotice
+              v-else-if="variantsNotice === 'reminder'"
+              tone="info"
+              dense
+              class="q-mt-sm"
+              data-testid="product-variants-optional-reminder"
+            >
+              {{ $t('product_form.variants_optional_reminder') }}
+            </AppNotice>
           </section>
           <p v-else-if="isEdit && product?.parent_product_id" class="admin-hint q-mt-md q-mb-none">
             {{ $t('product_form.variant_of') }}
@@ -951,7 +989,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import { labels } from '@/i18n/global';
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
 import AppNotice from '@app/ui/AppNotice.vue';
@@ -974,6 +1012,7 @@ import {
 import { extractApiError } from '@/api/errors';
 import { adjustInventory } from '@/api/inventory';
 import MarginPreviewPanel from '@/components/MarginPreviewPanel.vue';
+import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
@@ -995,6 +1034,7 @@ import {
 } from '@/api/productLinks';
 import { useDialogGuard } from '@/composables/useUnsavedGuard';
 import ProductVariantsPanel from '@/components/ProductVariantsPanel.vue';
+import { variantsOptionalNotice } from '@/utils/variants';
 import { useProductsStore, type ProductPublic } from '@/stores/products';
 import { useShopConfigStore } from '@/stores/shopConfig';
 
@@ -1006,6 +1046,8 @@ const props = defineProps<{
   product: ProductPublic | null;
   /** Création pré-remplie depuis cet article (ignoré quand `product` est fourni). */
   duplicateOf?: ProductPublic | null;
+  /** Section scrolled into view on opening (e.g. `variants`, from the list's « … » menu). */
+  focusSection?: string | null;
 }>();
 const mediaPickerOpen = ref(false);
 /** Where the next picked image goes: the main image or the gallery. */
@@ -1026,6 +1068,14 @@ function addGalleryImage(url: string) {
 function onMediaPicked(asset: { url: string }) {
   if (pickerTarget.value === 'main') form.image_url = asset.url;
   else addGalleryImage(asset.url);
+}
+/** Images dropped on the main slot / the gallery, uploaded without the library. */
+function onMainDropped(assets: { url: string }[]) {
+  const asset = assets[assets.length - 1];
+  if (asset) form.image_url = asset.url;
+}
+function onGalleryDropped(assets: { url: string }[]) {
+  for (const asset of assets) addGalleryImage(asset.url);
 }
 function addGalleryUrl() {
   addGalleryImage(galleryUrlDraft.value);
@@ -1157,7 +1207,9 @@ function emptyForm(): FormState {
     base_price: '0.00',
     gift_card_amount: '',
     is_service: false,
-    variants_optional: false,
+    // New products: the base product stays orderable (decision of 01/12/2026);
+    // existing ones keep their value (loadFromProduct).
+    variants_optional: true,
     category_id: null,
     tax_rate_id: null,
     supplier_place_id: null,
@@ -1225,6 +1277,9 @@ const PRICING_MODE_HINTS: Record<PricingMode, string> = labels({
   domestic: 'product_form.pm_hint_domestic',
   fixed: 'product_form.pm_hint_fixed',
 });
+/** Warning (sold as is at a fixed price of 0: not published) or reminder
+ *  under the variants option; none on creation. */
+const variantsNotice = computed(() => variantsOptionalNotice(form, isEdit.value));
 const pricingModeHint = computed(() => PRICING_MODE_HINTS[form.pricing_mode]);
 
 const availabilityModeOptions = computed<{ label: string; value: AvailabilityMode }[]>(() => [
@@ -1888,13 +1943,48 @@ watch(
       // Linked articles are edited on an existing product only.
       void loadLinks(props.product?.id ?? null);
       void loadGroupPrices(seed);
+      if (props.focusSection) scrollToSection(props.focusSection);
+    } else {
+      cancelSectionScroll();
     }
   },
 );
 
+/**
+ * Once the dialog has opened, brings a section into view — again a moment
+ * later, as the sections above it (characteristics, prices) finish loading
+ * and push it down.
+ */
+let sectionTimers: ReturnType<typeof setTimeout>[] = [];
+const USER_MOVES = ['keydown', 'wheel', 'pointerdown', 'touchstart'] as const;
+
+/** Stops the pending scrolls: the dialog closed, or the user took over. */
+function cancelSectionScroll() {
+  for (const timer of sectionTimers) clearTimeout(timer);
+  sectionTimers = [];
+  if (typeof document === 'undefined') return;
+  for (const move of USER_MOVES) document.removeEventListener(move, cancelSectionScroll, true);
+}
+
+function scrollToSection(section: string) {
+  cancelSectionScroll();
+  const scroll = () => {
+    // Never into another form: the dialog may have closed and reopened.
+    if (!props.modelValue || props.focusSection !== section) return;
+    document
+      .querySelector(`[data-testid="product-section-${section}"]`)
+      ?.scrollIntoView({ block: 'start' });
+  };
+  sectionTimers = [setTimeout(scroll, 350), setTimeout(scroll, 1200)];
+  // Once the user types or scrolls, the view is theirs.
+  for (const move of USER_MOVES) document.addEventListener(move, cancelSectionScroll, true);
+}
+
 onMounted(() => {
   void loadLookups();
 });
+
+onBeforeUnmount(cancelSectionScroll);
 </script>
 
 <style scoped lang="scss">

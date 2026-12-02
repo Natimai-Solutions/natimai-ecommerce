@@ -17,6 +17,7 @@
       <template v-else-if="status === 'stale' && !reviewed">
         <span class="lang-tabs__stale">{{ $t('translations.stale_hint') }}</span>
         <q-btn
+          v-if="!readonly"
           flat
           dense
           no-caps
@@ -56,6 +57,8 @@ const props = defineProps<{
   statusOf: (code: string) => string;
   /** The current translation was marked as reviewed in this form. */
   reviewed?: boolean;
+  /** Read-only form: no « mark as reviewed » (it would change the form). */
+  readonly?: boolean;
 }>();
 const emit = defineEmits<{ 'update:modelValue': [value: string]; review: [] }>();
 

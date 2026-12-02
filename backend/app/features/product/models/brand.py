@@ -79,6 +79,10 @@ class Brand(BrandBase, table=True):
     long_description: str | None = Field(
         default=None, sa_column=Column(Text, nullable=True)
     )
+    #: Title and text of the brand page's quote block, both optional: empty,
+    #: the storefront shows its generic text (decision of 01/12/2026).
+    quote_title: str | None = Field(default=None, max_length=120)
+    quote_text: str | None = Field(default=None, max_length=300)
     #: The description in the other offered languages (R9 / T3).
     translations: dict[str, dict[str, Any]] = Field(
         default_factory=dict,
