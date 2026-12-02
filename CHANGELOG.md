@@ -66,6 +66,7 @@ takes a tag as its `ref`.
 - The image secret scan (Trivy) reads `trivy-secret.yaml`: the Anthropic SDK's
   docstrings, which quote `{"type": "service_account"}`, are not taken for a
   Google key (allowed by path, only for that package).
+- `terser` (build tooling, through Vite) updated to 5.51.4 for GHSA-6jpm-p5cq-9q44.
 - `pnpm audit` ignores GHSA-fc5q-39xc-vjpf (`picomatch` ≤ 4.0.7, ReDoS) until
   a patched version exists: build tooling only, no fix published. To remove
   then (see the work plan, §9).
