@@ -158,6 +158,13 @@ takes a tag as its `ref`.
 
 ### Added
 
+- **AI writing (`ai_writing` module, off by default, needs `ANTHROPIC_API_KEY`)**: Claude drafts texts that a person reviews before anything is published (never published automatically, marked « generated, to review » in the admin). New `/admin/ai` routes and an « AI writing » admin page.
+  - Product sheets: name, summary, long description, highlights (`features`), SEO title and description, drafted only from the supplier, Icecat and characteristic data (no invented specification, compatibility or price). Drafts are reviewed field by field, with warnings, conflict detection and locks against supplier and Icecat overwrites. New product columns `seo_title` / `seo_description`, used by the storefront's `<title>` and meta description.
+  - Brand sheets (summary, page text, quote) and the « Notre sélection » hooks.
+  - Catalogue batches through the Message Batches API (half price), with an estimate, a monthly budget cap, cost tracking, alerts and a usage page.
+  - French → English translations of products (including highlights and SEO texts), brands, « Notre sélection » lines and blog articles, as drafts to review; a « Translations » tab lists what is missing or stale.
+  - Blog « Conseils » assist for the writer and editor roles (summary, SEO, outline and similar suggestions for an article; never written to the article by itself).
+
 - Admin media uploads: the browser refuses an image over 40 million pixels
   (the API's `MAX_PIXELS`) before sending it, with a translated message (an
   image whose dimensions cannot be read is left to the server). Images can be
@@ -909,6 +916,13 @@ takes a tag as its `ref`.
   for a second or two before switching; a placeholder shows while it loads.
   The same page reloading for another language, or for a customer who signs
   in, stays on screen meanwhile.
+- AI writing: accepting only part of a translation draft no longer marks the whole English entry as up to date: until every French text has been reviewed, the entry keeps its previous stamp and stays « to update ».
+- AI writing: a batch draft now compares against the texts it was sent with: a manual edit made while the batch ran causes a conflict when the draft is accepted, instead of being silently overwritten.
+- AI writing: a failed, refused or empty generation no longer replaces the draft awaiting review, for translations and product sheets alike.
+- AI writing: one-by-one generations left queued or running by a dead worker are closed after 30 minutes, which releases their budget reservation and makes their product available to batches again.
+- AI writing: Claude responses are read after their stop reason: a truncated or refused answer is reported as such, the server-side fallback's answer is kept, and every call is priced from its real usage.
+- AI writing: sending a batch is never retried. If the upload times out, its estimate is counted as spent and the operator is alerted, because Anthropic may have received it.
+- AI writing: the English storefront no longer shows French SEO texts when a product has no English SEO translation; it uses the translated name and summary instead.
 
 - Storefront server render answers a real HTTP 404 (it answered 200) for
   unknown addresses and for a missing or unpublished product, brand page,
