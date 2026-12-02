@@ -7,7 +7,7 @@ truncation, SDK error — into a :class:`CallResult` with a stable error code,
 the model actually served and the cost. It never raises an SDK error and
 never logs a request, a response body or the key.
 
-Request shape (docs/internal/CHANTIER_IA_REDACTION.md §3):
+Request shape (docs/internal/ecommerce/chantiers/CHANTIER_IA_REDACTION.md §3):
 ``client.beta.messages.create`` with ``output_config={"effort": …,
 "format": <the Pydantic output model's JSON schema>}``, ``max_tokens=16000``;
 not ``messages.parse``, which validates every text block inside the call,

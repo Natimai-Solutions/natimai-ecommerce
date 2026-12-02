@@ -52,7 +52,7 @@ dependencies = [
     "pillow-heif>=0.18",
     "nh3>=0.3.8",
     # Claude (AI writing drafts, app/features/ai_writing). Version pinned in
-    # uv.lock; see docs/internal/CHANTIER_IA_REDACTION.md (decision 17).
+    # uv.lock; see docs/internal/ecommerce/chantiers/CHANTIER_IA_REDACTION.md (decision 17).
     "anthropic>=2.16,<3",
 ]
 

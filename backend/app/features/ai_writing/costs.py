@@ -1,7 +1,7 @@
 """What a call to Claude costs, in US dollars (the invoice's currency).
 
 Prices per million tokens, Anthropic list prices of November 2026 (to check
-every quarter, docs/internal/CHANTIER_IA_REDACTION.md §15). Cache writes are
+every quarter, docs/internal/ecommerce/chantiers/CHANTIER_IA_REDACTION.md §15). Cache writes are
 billed 1.25 × the input price (5-minute cache), cache reads at the listed
 price; the Batches API halves everything. Thinking is billed as output.
 
@@ -231,7 +231,7 @@ TRANSLATION_OUTPUT_TOKENS = 3_000
 
 def translation_estimate(model: str, *, batch: bool = True) -> Decimal:
     """The chained cost of one sheet: accepting a French text makes its
-    English translation stale (docs/internal/CHANTIER_IA_REDACTION.md §7)."""
+    English translation stale (docs/internal/ecommerce/chantiers/CHANTIER_IA_REDACTION.md §7)."""
     return estimate(
         model,
         batch=batch,

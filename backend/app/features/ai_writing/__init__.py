@@ -1,4 +1,4 @@
-"""AI writing (chantier « IA pour la rédaction », docs/internal/CHANTIER_IA_REDACTION.md).
+"""AI writing (chantier « IA pour la rédaction », docs/internal/ecommerce/chantiers/CHANTIER_IA_REDACTION.md).
 
 Claude proposes drafts built from the shop's own data only; a human compares,
 edits and accepts them field by field. Nothing here writes a public column
