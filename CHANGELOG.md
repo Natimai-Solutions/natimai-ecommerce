@@ -67,6 +67,12 @@ takes a tag as its `ref`.
 
 ### Changed
 
+- The internal documents (`docs/internal/`: work plan, audits of November
+  2026, plans of the blog, brands and quotes, reception and messaging, AI
+  writing) left this public repository for the private repository
+  `Natimai-Solutions/internal-docs` (`ecommerce/`). The `docs/internal/…`
+  paths quoted in other entries are found there.
+
 - Catalogue: the manufacturer filter (`?mfr=`) follows the brand sheet like
   the « See the brand page » link: the sheet's name, an alias or a spelling
   with the same key (« HP Inc. », « Hewlett-Packard ») lists the brand's

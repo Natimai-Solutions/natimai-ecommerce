@@ -612,7 +612,7 @@ class Settings(BaseSettings):
     INVOICE_LEGAL_FOOTER: str = ""  # mentions de pied de facture
     # Taux appliqué aux frais (livraison, paiement) pour la ventilation de
     # taxe. Code de TaxRate résolu sur le territoire de référence.
-    # ⚠️ À faire confirmer par le comptable (docs/internal/PLAN_DE_TRAVAIL.md,
+    # ⚠️ À faire confirmer par le comptable (plan de travail interne,
     # § 1, « Juridique et comptable »).
     INVOICE_FEES_TAX_CODE: str = "TVA_NORMALE"
     PAYZEN_CURRENCY: str = "XPF"  # Default currency for French Polynesia

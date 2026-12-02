@@ -3,7 +3,14 @@
 Monorepo: `backend/` (FastAPI, Python, `uv`), `frontend/` (storefront, Quasar),
 `admin-frontend/` (back office, Quasar), `shared/` (`@app/api-types`,
 `@app/utils`, `@app/ui`). Day-to-day details: `docs/DEVELOPMENT.md`;
-operations: `docs/DEPLOYMENT.md`; what is left to do: `docs/internal/PLAN_DE_TRAVAIL.md`.
+operations: `docs/DEPLOYMENT.md`.
+
+The work plan, the audits and the plans of unfinished work are **not in this
+public repository**: they live in the private repository
+`Natimai-Solutions/internal-docs`, under `ecommerce/` (cloned beside this one:
+`../internal-docs/ecommerce/PLAN_DE_TRAVAIL.md`, `audits/`, `chantiers/`).
+Never copy them, an audit finding or what is left to do back into this
+repository.
 
 ## Languages (decision of 18/11/2026)
 
@@ -33,7 +40,8 @@ operations: `docs/DEPLOYMENT.md`; what is left to do: `docs/internal/PLAN_DE_TRA
 - Talk to the owner in French. Code, comments, CHANGELOG, tests: English;
   commit messages, the work plan and the audits: French.
 - Every change updates `CHANGELOG.md` (Unreleased) and, when it closes or opens
-  an item, `docs/internal/PLAN_DE_TRAVAIL.md` (it lists only what is left).
+  an item, `ecommerce/PLAN_DE_TRAVAIL.md` in `internal-docs` (it lists only
+  what is left; a separate commit in that repository).
 - A schema change comes with its Alembic migration (check it upgrades and
   downgrades) and `pnpm gen:types` (commit `shared/api-types/src/schema.ts`).
 - Tests on a real database for anything touching orders, payments or stock
