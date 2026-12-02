@@ -26,7 +26,6 @@ from app.api.routes import quote_direct
 from app.api.routes.admin_product import admin_update_product
 from app.api.routes.admin_quote_requests import issue_quote_request
 from app.api.routes.cart import checkout_my_cart, replace_my_cart_items
-from app.api.routes.packs import PackItemWrite, PackWrite
 from app.api.routes.quote_direct import (
     DirectQuoteItem,
     DirectQuoteRequestSubmit,
@@ -53,6 +52,7 @@ from app.features.product.models.product import (
     Product,
     ProductUpdate,
 )
+from app.features.product.services.pack_update import PackItemWrite, PackWrite
 from app.features.product.services.publication import publication_blockers
 from app.features.shipping.models.route import ShippingRoute
 from app.features.user.models.user import User

@@ -69,7 +69,6 @@ from app.features.product.services.product_update import (
     apply_product_update,
     apply_supplier_defaults,
     clean_features,
-    pass_service_to_variants,
     product_translations,
     read_product,
     refresh_parent_of,
@@ -93,7 +92,6 @@ _resolve_supplier = resolve_supplier
 _apply_supplier_defaults = apply_supplier_defaults
 _product_translations = product_translations
 _refresh_parent_of = refresh_parent_of
-_pass_service_to_variants = pass_service_to_variants
 
 
 class ProductPublishRequest(BaseModel):

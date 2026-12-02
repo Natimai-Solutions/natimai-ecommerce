@@ -46,16 +46,9 @@ from app.features.product.models.product import Product, ProductPublic
 from app.features.product.services import brands as brand_service
 from app.features.product.services.pack_discounts import cart_pack_discounts
 
-# ``PackWrite`` and ``PackItemWrite`` are re-exported: the tests build payloads.
-from app.features.product.services.pack_update import (
-    PackItemWrite as PackItemWrite,
-)
-from app.features.product.services.pack_update import (
-    PackWrite as PackWrite,
-)
-from app.features.product.services.pack_update import (
-    save_pack,
-)
+# ``PackWrite`` is re-exported: tests build payloads through this module.
+from app.features.product.services.pack_update import PackWrite as PackWrite
+from app.features.product.services.pack_update import save_pack
 from app.features.product.services.packs import (
     component_shown_condition,
     needs_variant,

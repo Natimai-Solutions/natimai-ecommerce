@@ -29,7 +29,6 @@ them), only « budget reached ».
 
 from __future__ import annotations
 
-import logging
 import uuid
 from collections.abc import Sequence
 from decimal import Decimal
@@ -108,8 +107,6 @@ from app.features.product.models.brand import Brand
 from app.features.product.models.product import Product
 from app.features.user.models.user import User
 from app.features.user.staff import EDITORIAL_ROLES
-
-logger = logging.getLogger(__name__)
 
 #: Facts of one cited product, at most (12 products: the sheet stays short).
 PRODUCT_FACTS_MAX = 45

@@ -17,7 +17,6 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.routes import packs as pack_routes
 from app.api.routes import quote_direct
-from app.api.routes.packs import PackItemWrite, PackWrite
 from app.api.routes.quote_direct import (
     DirectQuoteItem,
     DirectQuoteRequestSubmit,
@@ -34,6 +33,7 @@ from app.features.product.models.product import (
     QuotePriceHint,
     SaleMode,
 )
+from app.features.product.services.pack_update import PackItemWrite, PackWrite
 from app.features.user.models.user import User
 from app.tasks.pricing_tasks import refresh_sale_prices
 

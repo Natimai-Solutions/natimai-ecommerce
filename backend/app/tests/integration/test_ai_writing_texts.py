@@ -25,7 +25,6 @@ from app.api.routes import packs as pack_routes
 from app.api.routes.admin_categories import AdminCategoryUpdate, update_category
 from app.api.routes.content_pages import upsert_page
 from app.api.routes.homepage import create_block, replace_block, save_homepage_seo
-from app.api.routes.packs import PackItemWrite, PackWrite
 from app.core.config import settings
 from app.core.content_i18n import PACK_FIELDS, translation_status
 from app.core.errors import AppError
@@ -55,6 +54,7 @@ from app.features.product.models.brand import Brand
 from app.features.product.models.category import Category
 from app.features.product.models.pack import Pack, PackItem
 from app.features.product.models.product import PricingMode, Product
+from app.features.product.services.pack_update import PackItemWrite, PackWrite
 from app.features.system.modules import set_module
 from app.features.user.models.user import User
 from app.tasks.pricing_tasks import refresh_sale_prices
