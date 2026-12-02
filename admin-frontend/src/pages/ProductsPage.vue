@@ -71,6 +71,32 @@
         data-testid="products-sale-mode"
         @update:model-value="onSaleModeChange"
       />
+      <q-select
+        v-model="contentFilters"
+        :options="contentOptions"
+        :label="$t('products.f_content')"
+        outlined
+        dense
+        multiple
+        emit-value
+        map-options
+        use-chips
+        clearable
+        style="min-width: 220px"
+        data-testid="products-content"
+        @update:model-value="onContentChange"
+      />
+      <q-btn
+        v-if="aiOn && !selected.length"
+        flat
+        no-caps
+        icon="ph:sparkle"
+        :label="$t('products.ai_batch')"
+        data-testid="products-ai-batch"
+        @click="openAiBatch(false)"
+      >
+        <q-tooltip>{{ $t('products.ai_batch_filters_hint') }}</q-tooltip>
+      </q-btn>
       <q-space />
       <ColumnChooser
         :options="columnView.options.value"
@@ -139,6 +165,15 @@
         :loading="publishing"
         @click="setSaleMode('direct')"
       />
+      <q-btn
+        v-if="aiOn"
+        flat
+        no-caps
+        icon="ph:sparkle"
+        :label="$t('products.ai_batch_n', { n: selected.length })"
+        data-testid="products-ai-batch-selected"
+        @click="openAiBatch(true)"
+      />
     </div>
 
     <q-table
@@ -200,6 +235,14 @@
               icon="ph:pencil-simple"
               class="q-mr-xs"
               data-testid="product-draft-badge"
+            />
+            <StatusTag
+              v-if="aiPendingIds.has(props.row.id)"
+              :label="$t('ai.pending_badge')"
+              tone="warn"
+              icon="ph:sparkle"
+              class="q-mr-xs"
+              data-testid="product-ai-badge"
             />
             <RowLink :title="props.row.name" data-testid="product-open" @open="openEdit(props.row)">
               {{ props.row.name }}
@@ -419,6 +462,13 @@
       @saved="store.fetchPage()"
     />
 
+    <AiBatchDialog
+      v-if="aiOn"
+      v-model="aiBatchOpen"
+      :initial="aiBatchInitial"
+      @sent="onAiBatchSent"
+    />
+
     <div class="row justify-end q-mt-md">
       <q-pagination
         v-model="currentPage"
@@ -435,7 +485,9 @@
 import { extractApiError } from '@/api/errors';
 import { useI18n } from 'vue-i18n';
 import { labels } from '@/i18n/global';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useQuasar } from 'quasar';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
@@ -449,7 +501,10 @@ import {
   type ProductSort,
   type ProductPublic,
   type SaleModeFilter,
+  type ContentFilter,
 } from '@/stores/products';
+import { pendingAiEntities, type AiBatchSelection } from '@/api/ai';
+import AiBatchDialog from '@/components/AiBatchDialog.vue';
 import { listPlaces, type Place } from '@/api/logistics';
 import ProductFormDialog from '@/components/ProductFormDialog.vue';
 import ColumnChooser from '@/components/table/ColumnChooser.vue';
@@ -534,6 +589,78 @@ const saleModeOptions = computed<{ label: string; value: SaleModeFilter }[]>(() 
 function onSaleModeChange(value: SaleModeFilter) {
   store.applyFilters({ saleMode: value ?? 'all' });
   currentPage.value = 1;
+}
+
+// --- Content filters and AI batches (lot 3) ---
+const aiOn = computed(() => shopConfig.moduleOn('ai_writing'));
+const contentFilters = ref<ContentFilter[]>([...store.contentFilters]);
+const contentOptions = computed<{ label: string; value: ContentFilter }[]>(() =>
+  (['ai_draft', 'no_long_text', 'raw_title', 'no_icecat'] as const)
+    .filter((value) => value !== 'ai_draft' || aiOn.value)
+    .map((value) => ({ label: t(`products.fc_${value}`), value })),
+);
+
+function onContentChange(value: ContentFilter[] | null) {
+  store.applyFilters({ content: value ?? [] });
+  currentPage.value = 1;
+}
+
+/** Products of the page with an AI draft waiting (the « à relire » badge). */
+const aiPendingIds = ref<Set<string>>(new Set());
+watch(
+  () => [aiOn.value, store.items.map((p) => p.id).join(',')],
+  async () => {
+    if (!aiOn.value || !store.items.length) {
+      aiPendingIds.value = new Set();
+      return;
+    }
+    try {
+      aiPendingIds.value = await pendingAiEntities(store.items.map((p) => p.id));
+    } catch {
+      aiPendingIds.value = new Set(); // a missing badge is not worth an error
+    }
+  },
+  { immediate: true },
+);
+
+const $q = useQuasar();
+const router = useRouter();
+const route = useRoute();
+const aiBatchOpen = ref(false);
+const aiBatchInitial = ref<Partial<AiBatchSelection>>({});
+
+/** « Proposer en lot »: the ticked products, else the content filters shown. */
+function openAiBatch(fromSelection: boolean) {
+  aiBatchInitial.value = fromSelection
+    ? { product_ids: selected.value.slice(0, 300).map((p) => p.id) }
+    : { filters: [...contentFilters.value] };
+  aiBatchOpen.value = true;
+}
+
+function onAiBatchSent() {
+  selected.value = [];
+  $q.notify({
+    type: 'info',
+    message: t('products.ai_batch_follow'),
+    actions: [
+      {
+        label: t('products.ai_batch_open'),
+        color: 'white',
+        handler: () => void router.push({ path: '/ai', query: { tab: 'batches' } }),
+      },
+    ],
+  });
+}
+
+/** `?edit=<id>` (from the AI review queue): open that product's form. */
+async function openFromQuery() {
+  const id = route.query.edit;
+  if (typeof id !== 'string' || !id) return;
+  try {
+    openEdit(await store.fetchOne(id));
+  } catch {
+    // Gone or not readable: the list stays as it is.
+  }
 }
 
 function money(value: string | null | undefined): string {
@@ -734,6 +861,7 @@ function onFilterChange(value: ActiveFilter) {
 onMounted(() => {
   void store.fetchPage();
   void loadPlaces();
+  void openFromQuery();
 });
 
 async function loadPlaces() {

@@ -92,3 +92,108 @@ export async function rejectAiDraft(id: string): Promise<AiDraft> {
   const { data } = await api.post<AiDraft>(`/admin/ai/drafts/${id}/reject`);
   return data;
 }
+
+/* ── Lot 3: the review queue, catalogue batches and costs ─────────────── */
+
+export type AiDraftPage = components['schemas']['DraftPage'];
+export type AiBatch = components['schemas']['BatchPublic'];
+export type AiBatchDetail = components['schemas']['BatchDetail'];
+export type AiBatchItem = components['schemas']['BatchItem'];
+export type AiBatchEstimate = components['schemas']['BatchEstimate'];
+export type AiBatchCreated = components['schemas']['BatchCreated'];
+export type AiBatchSelection = components['schemas']['BatchSelection'];
+export type AiBatchPage = components['schemas']['BatchPage'];
+export type AiUsage = components['schemas']['AiUsage'];
+export type AiContentFilter = NonNullable<AiBatchSelection['filters']>[number];
+
+/** Content filters shared by the product list and a batch selection. */
+export const AI_CONTENT_FILTERS: AiContentFilter[] = [
+  'ai_draft',
+  'no_long_text',
+  'raw_title',
+  'no_icecat',
+];
+
+/** Batch states still moving (the « Lots » tab keeps refreshing them). */
+export const AI_OPEN_BATCH_STATUSES = new Set(['building', 'submitted']);
+
+export interface AiDraftFilters {
+  status?: string;
+  task?: string | null;
+  brand_id?: string | null;
+  category_id?: string | null;
+  /** A checker code, or `blocking`. */
+  warning?: string | null;
+  batch_id?: string | null;
+  oldest_first?: boolean;
+  page?: number;
+  size?: number;
+}
+
+/** The review queue (drop the empty filters: the server reads « » as a value). */
+export async function listAiDrafts(filters: AiDraftFilters = {}): Promise<AiDraftPage> {
+  const params: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== null && value !== undefined && value !== '') params[key] = value;
+  }
+  const { data } = await api.get<AiDraftPage>('/admin/ai/drafts', { params });
+  return data;
+}
+
+/** How many drafts wait for review (the menu counter). */
+export async function countPendingDrafts(): Promise<number> {
+  const page = await listAiDrafts({ status: 'proposed', size: 1 });
+  return page.total;
+}
+
+/** Which of `ids` have a draft waiting (the list badges). */
+export async function pendingAiEntities(
+  ids: string[],
+  entityType: AiEntityType = 'product',
+): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  // Repeated `entity_id=…`: the API client has no parameter serializer.
+  const params = new URLSearchParams({ entity_type: entityType });
+  for (const id of ids.slice(0, 200)) params.append('entity_id', id);
+  const { data } = await api.get<string[]>('/admin/ai/pending', { params });
+  return new Set(data);
+}
+
+/** Estimate (`dryRun`) or send a catalogue batch. */
+export async function postAiBatch(
+  selection: AiBatchSelection,
+  dryRun: boolean,
+): Promise<AiBatchCreated> {
+  const { data } = await api.post<AiBatchCreated>('/admin/ai/batches', {
+    task: 'product_sheet',
+    selection,
+    dry_run: dryRun,
+  });
+  return data;
+}
+
+export async function listAiBatches(page = 1, size = 20): Promise<AiBatchPage> {
+  const { data } = await api.get<AiBatchPage>('/admin/ai/batches', { params: { page, size } });
+  return data;
+}
+
+export async function getAiBatch(id: string): Promise<AiBatchDetail> {
+  const { data } = await api.get<AiBatchDetail>(`/admin/ai/batches/${id}`);
+  return data;
+}
+
+export async function cancelAiBatch(id: string): Promise<AiBatch> {
+  const { data } = await api.post<AiBatch>(`/admin/ai/batches/${id}/cancel`);
+  return data;
+}
+
+/** A new batch with the failed, expired and canceled items of `id`. */
+export async function resubmitAiBatch(id: string): Promise<AiBatchCreated> {
+  const { data } = await api.post<AiBatchCreated>(`/admin/ai/batches/${id}/resubmit-failed`);
+  return data;
+}
+
+export async function getAiUsage(): Promise<AiUsage> {
+  const { data } = await api.get<AiUsage>('/admin/ai/usage');
+  return data;
+}

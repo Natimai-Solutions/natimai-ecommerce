@@ -172,16 +172,39 @@ ESTIMATE_OUTPUT_TOKENS = 6_000
 
 
 def estimate(
-    model: str, *, batch: bool = False, input_tokens: int | None = None
+    model: str,
+    *,
+    batch: bool = False,
+    input_tokens: int | None = None,
+    output_tokens: int | None = None,
 ) -> Decimal:
     """A generous upper estimate of one call, reserved against the budget."""
     return tokens_cost(
         Tokens(
             input=input_tokens if input_tokens is not None else ESTIMATE_INPUT_TOKENS,
-            output=ESTIMATE_OUTPUT_TOKENS,
+            output=(
+                output_tokens if output_tokens is not None else ESTIMATE_OUTPUT_TOKENS
+            ),
         ),
         model,
         batch=batch,
+    )
+
+
+#: Rough size of the English translation of an accepted French sheet (lot 4):
+#: the French text in, the English text out, effort ``low``.
+TRANSLATION_INPUT_TOKENS = 4_000
+TRANSLATION_OUTPUT_TOKENS = 3_000
+
+
+def translation_estimate(model: str, *, batch: bool = True) -> Decimal:
+    """The chained cost of one sheet: accepting a French text makes its
+    English translation stale (docs/internal/CHANTIER_IA_REDACTION.md §7)."""
+    return estimate(
+        model,
+        batch=batch,
+        input_tokens=TRANSLATION_INPUT_TOKENS,
+        output_tokens=TRANSLATION_OUTPUT_TOKENS,
     )
 
 
@@ -197,4 +220,5 @@ __all__ = [
     "price_of",
     "tokens_cost",
     "tokens_of",
+    "translation_estimate",
 ]

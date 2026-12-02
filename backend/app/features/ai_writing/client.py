@@ -192,7 +192,112 @@ async def call_structured(
     return result
 
 
+# --------------------------------------------------------------------------
+# Message Batches (lot 3): half price, asynchronous, no server-side fallback
+# (the Batches API refuses the parameter). Same frozen, cached system prompt
+# as one by one; the output schema goes in ``output_config.format`` (the
+# ``parse`` helper does not exist for batches), and each answer is validated
+# with ``Model.model_validate_json`` when it comes back.
+
+
+def output_format(schema: type[BaseModel]) -> dict[str, Any]:
+    """The ``output_config.format`` of ``schema`` (the SDK's own transform,
+    as ``messages.parse`` does it)."""
+    return {"type": "json_schema", "schema": anthropic.transform_schema(schema)}
+
+
+def batch_request(
+    *,
+    custom_id: str,
+    system: list[dict[str, Any]],
+    user: str,
+    schema: type[BaseModel],
+    model: str,
+    effort: str,
+) -> dict[str, Any]:
+    """One item of ``messages.batches.create`` (``custom_id`` = the
+    generation id; results come back in any order)."""
+    return {
+        "custom_id": custom_id,
+        "params": {
+            "model": model,
+            "max_tokens": MAX_TOKENS,
+            "system": system,
+            "messages": [{"role": "user", "content": user}],
+            "output_config": {"effort": effort, "format": output_format(schema)},
+        },
+    }
+
+
+def batch_error_code(exc: Exception) -> str:
+    """The stable code of an SDK error on a batch call (most precise first)."""
+    if isinstance(exc, anthropic.AuthenticationError | anthropic.PermissionDeniedError):
+        return "ai.auth_failed"
+    if isinstance(exc, anthropic.NotFoundError):
+        return "ai.batch.not_found"
+    if isinstance(exc, anthropic.RateLimitError):
+        return "ai.rate_limited"
+    if isinstance(exc, anthropic.APIStatusError):
+        logger.warning(
+            "Claude batch API error %s (request %s)", exc.status_code, exc.request_id
+        )
+        return "ai.unavailable"
+    if isinstance(exc, anthropic.APIConnectionError):
+        logger.warning("Claude batch API unreachable")
+        return "ai.unavailable"
+    raise exc
+
+
+#: The SDK errors a batch call may raise (translated by :func:`batch_error_code`).
+BATCH_ERRORS: tuple[type[Exception], ...] = (
+    anthropic.APIStatusError,
+    anthropic.APIConnectionError,
+)
+
+
+def _message_text(message: Any) -> str:
+    return "".join(
+        str(getattr(block, "text", "") or "")
+        for block in (getattr(message, "content", None) or [])
+        if getattr(block, "type", None) == "text"
+    )
+
+
+def batch_message_result(message: Any, schema: type[BaseModel]) -> CallResult:
+    """A ``succeeded`` batch item as a :class:`CallResult` (cost at half
+    price, stop reason checked before the content, JSON validated)."""
+    served = str(getattr(message, "model", None) or "")
+    result = CallResult(
+        status="succeeded",
+        model_served=served or None,
+        stop_reason=getattr(message, "stop_reason", None),
+        request_id=getattr(message, "id", None),
+        cost=cost_of(getattr(message, "usage", None), served or None, batch=True),
+    )
+    if result.stop_reason == "refusal":
+        details = getattr(message, "stop_details", None)
+        result.status = "refused"
+        result.error_code = "ai.refused"
+        result.refusal_category = getattr(details, "category", None)
+        return result
+    if result.stop_reason == "max_tokens":
+        result.status = "failed"
+        result.error_code = "ai.truncated"
+        return result
+    try:
+        result.output = schema.model_validate_json(_message_text(message))
+    except ValidationError:
+        result.status = "failed"
+        result.error_code = "ai.invalid_output"
+    return result
+
+
 __all__ = [
+    "BATCH_ERRORS",
+    "batch_error_code",
+    "batch_message_result",
+    "batch_request",
+    "output_format",
     "FALLBACK_BETA",
     "MAX_TOKENS",
     "AiNotConfigured",

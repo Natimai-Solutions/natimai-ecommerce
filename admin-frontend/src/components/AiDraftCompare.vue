@@ -214,6 +214,14 @@ const meta = computed(() =>
   }),
 );
 
+/** Keep the selection as it stands (the review queue's « a » key). */
+function submit(): boolean {
+  if (props.busy || !accepting.value) return false;
+  emit('accept', acceptPayload(reviews.value), false);
+  return true;
+}
+defineExpose({ submit });
+
 function limitOf(field: AiDraftField): number | undefined {
   return AI_LIMITS[field];
 }

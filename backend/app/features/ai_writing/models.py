@@ -87,7 +87,9 @@ class AiGeneration(SQLModel, table=True):
     lang: str = Field(max_length=8)
     #: ``interactive`` or ``batch``.
     mode: str = Field(default="interactive", max_length=16)
-    batch_id: uuid.UUID | None = Field(default=None)
+    batch_id: uuid.UUID | None = Field(
+        default=None, foreign_key="ai_batches.id", ondelete="SET NULL", index=True
+    )
     model_requested: str = Field(max_length=64)
     #: Read from the response: a fallback may serve another model.
     model_served: str | None = Field(default=None, max_length=64)
@@ -196,6 +198,83 @@ class AiDraft(SQLModel, table=True):
     )
 
 
+class BatchStatus(StrEnum):
+    BUILDING = "building"
+    SUBMITTED = "submitted"
+    ENDED = "ended"
+    CANCELED = "canceled"
+    FAILED = "failed"
+
+
+#: A batch the poller still follows (or the submit task still builds).
+OPEN_BATCH_STATUSES: tuple[str, ...] = (
+    BatchStatus.BUILDING.value,
+    BatchStatus.SUBMITTED.value,
+)
+
+
+class AiBatch(SQLModel, table=True):
+    """One Message Batch of the catalogue (lot 3): launched by hand, built
+    and sent by ``ai_batch_submit_task``, collected by ``ai_poll_batches``.
+
+    While ``building``, ``reserved_usd`` is held against the monthly budget;
+    once submitted, each item's generation holds its own share
+    (``estimated_usd``) and ``reserved_usd`` only records what was reserved.
+    """
+
+    __tablename__ = "ai_batches"
+    __table_args__ = (
+        Index("ix_ai_batches_status", "status"),
+        Index("ix_ai_batches_created_at", "created_at"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    #: ``msgbatch_…`` once sent.
+    anthropic_batch_id: str | None = Field(default=None, max_length=128)
+    task: str = Field(max_length=32)
+    #: What the administrator chose (category, brand, products, filters…).
+    selection: dict[str, Any] = Field(
+        default_factory=dict,
+        sa_column=Column(JSONB, nullable=False, server_default="{}"),
+    )
+    status: str = Field(default=BatchStatus.BUILDING.value, max_length=16)
+    model: str = Field(max_length=64)
+    effort: str | None = Field(default=None, max_length=16)
+    #: Items sent (one generation each).
+    items_total: int = Field(default=0)
+    succeeded_count: int = Field(default=0)
+    #: The model found the facts too thin (no draft to review).
+    insufficient_count: int = Field(default=0)
+    refused_count: int = Field(default=0)
+    failed_count: int = Field(default=0)
+    expired_count: int = Field(default=0)
+    canceled_count: int = Field(default=0)
+    #: ``{reason: n}`` of the products left out when building.
+    skipped: dict[str, int] = Field(
+        default_factory=dict,
+        sa_column=Column(JSONB, nullable=False, server_default="{}"),
+    )
+    reserved_usd: Decimal = Field(
+        default=Decimal(0), sa_column=Column(Numeric(10, 6), nullable=False)
+    )
+    cost_usd: Decimal | None = Field(
+        default=None, sa_column=Column(Numeric(10, 6), nullable=True)
+    )
+    error_code: str | None = Field(default=None, max_length=64)
+    requested_by_id: uuid.UUID | None = Field(
+        default=None, foreign_key="users.id", ondelete="SET NULL"
+    )
+    created_at: datetime = Field(
+        default_factory=_now, sa_column=Column(DateTime(timezone=True), nullable=False)
+    )
+    submitted_at: datetime | None = Field(default=None, sa_column=_tz())
+    ended_at: datetime | None = Field(default=None, sa_column=_tz())
+    #: The administrator asked to cancel (the batch ends as ``canceled``).
+    cancel_requested_at: datetime | None = Field(default=None, sa_column=_tz())
+    #: The « still running after 26 h » alert went out.
+    stuck_alerted_at: datetime | None = Field(default=None, sa_column=_tz())
+
+
 class AiBudgetAlert(SQLModel, table=True):
     """One budget alert sent (``threshold`` / ``reached``) per month: the
     primary key makes it once and only once, even across processes."""
@@ -210,7 +289,10 @@ class AiBudgetAlert(SQLModel, table=True):
 
 
 __all__ = [
+    "OPEN_BATCH_STATUSES",
     "OPEN_GENERATION_STATUSES",
+    "AiBatch",
+    "BatchStatus",
     "AiBudgetAlert",
     "AiDraft",
     "AiGeneration",

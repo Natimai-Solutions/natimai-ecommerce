@@ -293,6 +293,22 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "coûts ; il a été compté au tarif le plus cher. Mettez à jour "
         "app/features/ai_writing/costs.py.",
     ),
+    "ai.batch_failed": (
+        "AI writing: batch {batch} ended with {failed} of {total} items failed "
+        "({pct} %). Check Admin → AI writing → Batches; the failed items can "
+        "be resubmitted.",
+        "Rédaction IA : le lot {batch} s'est terminé avec {failed} éléments en "
+        "échec sur {total} ({pct} %). Voir Admin → Rédaction IA → Lots ; les "
+        "éléments en échec peuvent être relancés.",
+    ),
+    "ai.batch_stuck": (
+        "AI writing: batch {batch} is still running at Anthropic after {hours} "
+        "hours (submitted {submitted}). Its results are kept 29 days; check "
+        "that the worker polls the batches.",
+        "Rédaction IA : le lot {batch} est toujours en cours chez Anthropic "
+        "après {hours} heures (envoyé le {submitted}). Ses résultats sont "
+        "gardés 29 jours ; vérifiez que le worker relève les lots.",
+    ),
     "notify.subject": (
         "[Payments] {label} — order {order}",
         "[Paiements] {label} — commande {order}",

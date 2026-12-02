@@ -265,9 +265,7 @@ async def request_generation(
     return generation
 
 
-async def _supersede(
-    session: AsyncSession, generation: AiGeneration, kind: str
-) -> None:
+async def supersede(session: AsyncSession, generation: AiGeneration, kind: str) -> None:
     await session.exec(
         sa_update(AiDraft)
         .where(
@@ -281,7 +279,7 @@ async def _supersede(
     )
 
 
-def _finish(
+def finish_generation(
     generation: AiGeneration,
     status: GenerationStatus,
     *,
@@ -312,12 +310,77 @@ def _finish(
         generation.cost_usd = Decimal(0)
 
 
+async def record_result(
+    session: AsyncSession,
+    generation: AiGeneration,
+    spec: TaskSpec,
+    result: client.CallResult,
+    sheet: FactSheet,
+) -> AiDraft | None:
+    """Close ``generation`` with ``result`` and, on success, add its draft
+    (the previous active one becomes ``superseded``). Shared by the
+    one-by-one task and the batch poller; the caller commits."""
+    output = result.output
+    if result.status == "refused":
+        finish_generation(generation, GenerationStatus.REFUSED, result=result)
+        return None
+    if result.status != "succeeded" or not isinstance(
+        output, ProductCopy | BrandCopy | HighlightCopy
+    ):
+        finish_generation(generation, GenerationStatus.FAILED, result=result)
+        return None
+    fields = output.draft_fields()
+    if generation.forced and spec.forced_fields:
+        fields = {k: v for k, v in fields.items() if k in spec.forced_fields}
+    facts_used = {k: v for k, v in output.facts_by_field().items() if k in fields}
+    # Nothing usable (the model said the facts were too thin, or wrote
+    # nothing): recorded as such, nothing to review.
+    insufficient = not fields
+    await supersede(session, generation, "write")
+    draft = AiDraft(
+        generation_id=generation.id,
+        entity_type=generation.entity_type,
+        entity_id=generation.entity_id,
+        lang=generation.lang,
+        kind="write",
+        fields=fields,
+        facts_used=facts_used,
+        missing_facts=[m.strip() for m in output.missing_facts if m.strip()][:20],
+        warnings=[
+            i.as_dict()
+            for i in check_draft(fields, facts_used, sheet, lang=generation.lang)
+        ],
+        # The facts the model was given (a batch item may be read hours
+        # later: a different digest now shows « data changed »).
+        facts_digest=generation.facts_digest or sheet.digest,
+        base_values={k: sheet.current.get(k) for k in fields},
+        field_states=dict.fromkeys(fields, FieldState.PROPOSED.value),
+        status=(
+            DraftStatus.INSUFFICIENT_DATA.value
+            if insufficient
+            else DraftStatus.PROPOSED.value
+        ),
+    )
+    session.add(draft)
+    finish_generation(
+        generation,
+        GenerationStatus.INSUFFICIENT_DATA
+        if insufficient
+        else GenerationStatus.SUCCEEDED,
+        result=result,
+        error_code="ai.insufficient_data" if insufficient else None,
+    )
+    return draft
+
+
 async def run_generation(
     session: AsyncSession, generation: AiGeneration
 ) -> AiGeneration:
     """Build, call, check and write. Commits; returns the generation."""
     if not await module_enabled(session, "ai_writing"):
-        _finish(generation, GenerationStatus.CANCELED, error_code="module.disabled")
+        finish_generation(
+            generation, GenerationStatus.CANCELED, error_code="module.disabled"
+        )
         session.add(generation)
         await session.commit()
         await session.refresh(generation)
@@ -334,7 +397,7 @@ async def run_generation(
             if spec is not None
             else "ai.task.unsupported"
         )
-        _finish(generation, GenerationStatus.FAILED, error_code=code)
+        finish_generation(generation, GenerationStatus.FAILED, error_code=code)
         session.add(generation)
         await session.commit()
         await session.refresh(generation)
@@ -352,7 +415,7 @@ async def run_generation(
         )
     except LookupError:
         # A « Notre sélection » line whose brand or product went meanwhile.
-        _finish(
+        finish_generation(
             generation,
             GenerationStatus.FAILED,
             error_code=_NOT_FOUND[spec.entity_type][0],
@@ -376,53 +439,7 @@ async def run_generation(
     )
     generation.facts_digest = sheet.digest
 
-    output = result.output
-    if result.status == "refused":
-        _finish(generation, GenerationStatus.REFUSED, result=result)
-    elif result.status != "succeeded" or not isinstance(
-        output, ProductCopy | BrandCopy | HighlightCopy
-    ):
-        _finish(generation, GenerationStatus.FAILED, result=result)
-    else:
-        fields = output.draft_fields()
-        if generation.forced and spec.forced_fields:
-            fields = {k: v for k, v in fields.items() if k in spec.forced_fields}
-        facts_used = {k: v for k, v in output.facts_by_field().items() if k in fields}
-        # Nothing usable (the model said the facts were too thin, or wrote
-        # nothing): recorded as such, nothing to review.
-        insufficient = not fields
-        await _supersede(session, generation, "write")
-        draft = AiDraft(
-            generation_id=generation.id,
-            entity_type=generation.entity_type,
-            entity_id=generation.entity_id,
-            lang=generation.lang,
-            kind="write",
-            fields=fields,
-            facts_used=facts_used,
-            missing_facts=[m.strip() for m in output.missing_facts if m.strip()][:20],
-            warnings=[
-                i.as_dict()
-                for i in check_draft(fields, facts_used, sheet, lang=generation.lang)
-            ],
-            facts_digest=sheet.digest,
-            base_values={k: sheet.current.get(k) for k in fields},
-            field_states=dict.fromkeys(fields, FieldState.PROPOSED.value),
-            status=(
-                DraftStatus.INSUFFICIENT_DATA.value
-                if insufficient
-                else DraftStatus.PROPOSED.value
-            ),
-        )
-        session.add(draft)
-        _finish(
-            generation,
-            GenerationStatus.INSUFFICIENT_DATA
-            if insufficient
-            else GenerationStatus.SUCCEEDED,
-            result=result,
-            error_code="ai.insufficient_data" if insufficient else None,
-        )
+    await record_result(session, generation, spec, result, sheet)
     session.add(generation)
     await session.commit()
     await session.refresh(generation)
@@ -475,7 +492,9 @@ async def ai_generate_task(_ctx: dict[str, Any], generation_id: str) -> dict[str
                 GenerationStatus.QUEUED.value,
                 GenerationStatus.RUNNING.value,
             }:
-                _finish(failed, GenerationStatus.FAILED, error_code="ai.unavailable")
+                finish_generation(
+                    failed, GenerationStatus.FAILED, error_code="ai.unavailable"
+                )
                 # A call may have been paid before the crash.
                 failed.cost_usd = failed.estimated_usd
                 session.add(failed)
@@ -488,6 +507,9 @@ async def ai_generate_task(_ctx: dict[str, Any], generation_id: str) -> dict[str
 
 __all__ = [
     "TASKS",
+    "finish_generation",
+    "record_result",
+    "supersede",
     "TaskSpec",
     "load_entity",
     "load_sheet",

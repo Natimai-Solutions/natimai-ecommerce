@@ -5,6 +5,11 @@ Each call is recorded (``fake.calls``) and answered from a queue of
 scripted outcomes: a parsed response, a refusal, a truncation, a fallback
 with per-iteration usage, or an exception to raise.
 
+Batches (lot 3): ``client.messages.batches.create / retrieve / results /
+cancel`` keep their batches in memory (``fake.batches``). A test ends one
+with ``fake.end(batch_id, lines)``; ``results`` then streams the lines in
+the order given (the real API gives no order either).
+
     fake = FakeAnthropic()
     fake.queue(fake.success(copy, model="claude-opus-5-5"))
     monkeypatch.setattr("app.features.ai_writing.client.get_client", lambda: fake)
@@ -90,17 +95,120 @@ class _Messages:
         return outcome
 
 
+def batch_message(
+    parsed: BaseModel | None,
+    *,
+    model: str = "claude-opus-5-5",
+    stop_reason: str = "end_turn",
+    usage_: Any = None,
+    text: str | None = None,
+    refusal_category: str | None = None,
+) -> SimpleNamespace:
+    """A ``Message`` of a batch result: the JSON is in a text block, after
+    an (empty) thinking block, as the API returns it."""
+    body = text if text is not None else (parsed.model_dump_json() if parsed else "")
+    return SimpleNamespace(
+        id="msg_batch_0001",
+        model=model,
+        stop_reason=stop_reason,
+        stop_details=SimpleNamespace(category=refusal_category)
+        if refusal_category
+        else None,
+        usage=usage_ if usage_ is not None else usage(),
+        content=[
+            SimpleNamespace(type="thinking", thinking=""),
+            SimpleNamespace(type="text", text=body),
+        ],
+    )
+
+
+def line(custom_id: str, kind: str, message: Any = None) -> SimpleNamespace:
+    """One line of the results file (``succeeded`` / ``errored`` /
+    ``expired`` / ``canceled``)."""
+    result = SimpleNamespace(type=kind)
+    if kind == "succeeded":
+        result.message = message
+    if kind == "errored":
+        result.error = SimpleNamespace(
+            type="error", error=SimpleNamespace(type="api_error", message="x")
+        )
+    return SimpleNamespace(custom_id=custom_id, result=result)
+
+
+class _Batches:
+    def __init__(self, owner: FakeAnthropic) -> None:
+        self._owner = owner
+
+    async def create(self, *, requests: list[dict[str, Any]]) -> Any:
+        owner = self._owner
+        if owner.batch_errors:
+            raise owner.batch_errors.pop(0)
+        batch_id = f"msgbatch_{len(owner.batches) + 1:04d}"
+        owner.batches[batch_id] = {
+            "requests": list(requests),
+            "status": "in_progress",
+            "lines": [],
+            "canceled": False,
+        }
+        return SimpleNamespace(id=batch_id, processing_status="in_progress")
+
+    async def retrieve(self, batch_id: str) -> Any:
+        owner = self._owner
+        owner.retrieved.append(batch_id)
+        if batch_id not in owner.batches:
+            raise api_error(anthropic.NotFoundError, 404)
+        return SimpleNamespace(
+            id=batch_id, processing_status=owner.batches[batch_id]["status"]
+        )
+
+    async def results(self, batch_id: str) -> Any:
+        lines = list(self._owner.batches[batch_id]["lines"])
+
+        async def stream() -> Any:
+            for item in lines:
+                yield item
+
+        return stream()
+
+    async def cancel(self, batch_id: str) -> Any:
+        self._owner.batches[batch_id]["canceled"] = True
+        return SimpleNamespace(id=batch_id, processing_status="canceling")
+
+
 class FakeAnthropic:
-    """``client.beta.messages.parse`` answered from a script."""
+    """``client.beta.messages.parse`` answered from a script; message
+    batches kept in memory."""
 
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
         self.outcomes: list[Any] = []
         self.beta = SimpleNamespace(messages=_Messages(self))
+        self.batches: dict[str, dict[str, Any]] = {}
+        #: Exceptions ``batches.create`` raises, in order.
+        self.batch_errors: list[Exception] = []
+        self.retrieved: list[str] = []
+        self.messages = SimpleNamespace(batches=_Batches(self))
+
+    def end(self, batch_id: str, lines: list[Any]) -> FakeAnthropic:
+        """The batch has ended with these result lines."""
+        self.batches[batch_id]["status"] = "ended"
+        self.batches[batch_id]["lines"] = list(lines)
+        return self
+
+    def requests_of(self, batch_id: str) -> list[dict[str, Any]]:
+        return list(self.batches[batch_id]["requests"])
 
     def queue(self, *outcomes: Any) -> FakeAnthropic:
         self.outcomes.extend(outcomes)
         return self
 
 
-__all__ = ["FakeAnthropic", "api_error", "iteration", "response", "usage"]
+__all__ = [
+    "FakeAnthropic",
+    "api_error",
+    "batch_message",
+    "iteration",
+    "line",
+    "response",
+    "usage",
+]

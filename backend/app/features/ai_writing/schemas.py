@@ -16,6 +16,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from app.features.ai_writing.selection import BatchSelection
+
 #: Column limits of the product fields a draft may propose.
 PRODUCT_FIELD_LIMITS: dict[str, int] = {
     "name": 100,
@@ -306,6 +308,10 @@ class DraftPublic(BaseModel):
     #: Detail view only: the model that wrote it and what it cost.
     model_served: str | None = None
     cost_usd: Decimal | None = None
+    #: List view: the product's or brand's name (the review queue).
+    entity_label: str | None = None
+    #: List view: what the draft was asked for (``product_sheet``…).
+    task: str | None = None
 
 
 class GenerationPublic(BaseModel):
@@ -346,7 +352,147 @@ class DraftPage(BaseModel):
     size: int
 
 
+# --------------------------------------------------------------------------
+# Catalogue batches (lot 3)
+
+BatchTaskName = Literal["product_sheet"]
+
+
+class BatchCreate(BaseModel):
+    """Estimate (``dry_run``, the default) or send a catalogue batch."""
+
+    task: BatchTaskName = "product_sheet"
+    selection: BatchSelection
+    dry_run: bool = True
+
+
+class BatchSkipped(BaseModel):
+    """Products left out, by reason."""
+
+    insufficient_data: int = 0
+    #: A draft is already waiting, written from the same facts.
+    pending_draft: int = 0
+    #: Every target field is locked by a person.
+    locked: int = 0
+    #: A draft is being written right now.
+    in_progress: int = 0
+
+
+class BatchEstimate(BaseModel):
+    """What a batch would send and cost (USD, half price)."""
+
+    items: int
+    skipped: BatchSkipped
+    model: str
+    effort: str
+    max_items: int
+    estimated_usd: Decimal
+    #: The English translations the accepted texts will call for (lot 4).
+    translation_usd: Decimal
+    spent_usd: Decimal
+    reserved_usd: Decimal
+    budget_usd: Decimal
+    fits_budget: bool
+
+
+class BatchPublic(BaseModel):
+    id: uuid.UUID
+    anthropic_batch_id: str | None
+    task: str
+    selection: dict[str, Any]
+    status: str
+    model: str
+    effort: str | None
+    items_total: int
+    succeeded_count: int
+    insufficient_count: int
+    refused_count: int
+    failed_count: int
+    expired_count: int
+    canceled_count: int
+    skipped: dict[str, int]
+    reserved_usd: Decimal
+    cost_usd: Decimal | None
+    error_code: str | None
+    requested_by_id: uuid.UUID | None
+    created_at: datetime
+    submitted_at: datetime | None
+    ended_at: datetime | None
+    cancel_requested_at: datetime | None
+    #: Drafts of this batch still waiting for review.
+    pending_drafts: int = 0
+    #: Items a resubmission would send again (failed, expired, canceled).
+    resubmittable: int = 0
+
+
+class BatchItem(BaseModel):
+    generation_id: uuid.UUID
+    entity_id: uuid.UUID
+    entity_label: str | None
+    status: str
+    error_code: str | None
+    cost_usd: Decimal | None
+    draft_id: uuid.UUID | None
+    draft_status: str | None
+
+
+class BatchDetail(BatchPublic):
+    items: list[BatchItem] = []
+
+
+class BatchPage(BaseModel):
+    items: list[BatchPublic]
+    total: int
+    page: int
+    size: int
+
+
+class BatchCreated(BaseModel):
+    """The estimate, and the batch once sent (``None`` on a dry run)."""
+
+    estimate: BatchEstimate
+    batch: BatchPublic | None = None
+
+
+class UsageLine(BaseModel):
+    key: str
+    count: int
+    cost_usd: Decimal
+
+
+class AiUsage(BaseModel):
+    """The month's spending and the quality of the review (USD)."""
+
+    month: str
+    spent_usd: Decimal
+    reserved_usd: Decimal
+    budget_usd: Decimal
+    alert_pct: int
+    by_task: list[UsageLine]
+    by_model: list[UsageLine]
+    by_mode: list[UsageLine]
+    drafts_pending: int
+    drafts_reviewed: int
+    #: Fields kept as proposed / edited before being kept, this month.
+    fields_accepted: int
+    fields_edited: int
+    #: Share of the kept fields a person edited (``None``: nothing kept yet).
+    edit_rate: float | None
+    #: Median time between opening a draft and deciding (seconds).
+    median_review_seconds: float | None
+
+
 __all__ = [
+    "AiUsage",
+    "BatchCreate",
+    "BatchCreated",
+    "BatchDetail",
+    "BatchEstimate",
+    "BatchItem",
+    "BatchPage",
+    "BatchPublic",
+    "BatchSkipped",
+    "UsageLine",
     "BRAND_DRAFT_FIELDS",
     "BRAND_FIELD_LIMITS",
     "BRAND_FORCED_FIELDS",

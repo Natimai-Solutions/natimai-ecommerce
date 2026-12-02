@@ -19,6 +19,13 @@ from app.core.config import settings
         ("get", "/api/v1/admin/ai/estimate"),
         ("get", f"/api/v1/admin/ai/generations/{uuid.uuid4()}"),
         ("get", "/api/v1/admin/ai/drafts"),
+        ("post", "/api/v1/admin/ai/batches"),
+        ("get", "/api/v1/admin/ai/batches"),
+        ("get", f"/api/v1/admin/ai/batches/{uuid.uuid4()}"),
+        ("post", f"/api/v1/admin/ai/batches/{uuid.uuid4()}/cancel"),
+        ("post", f"/api/v1/admin/ai/batches/{uuid.uuid4()}/resubmit-failed"),
+        ("get", "/api/v1/admin/ai/usage"),
+        ("get", "/api/v1/admin/ai/pending"),
     ],
 )
 def test_without_a_key_every_route_is_switched_off(
@@ -29,7 +36,9 @@ def test_without_a_key_every_route_is_switched_off(
     path: str,
 ) -> None:
     monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", None)
-    body = {"entity_id": str(uuid.uuid4())} if method == "post" else None
+    body = (
+        {"entity_id": str(uuid.uuid4()), "selection": {}} if method == "post" else None
+    )
     response = client.request(method, path, headers=superuser_token_headers, json=body)
     assert response.status_code == 404
     error = response.json()["error"]

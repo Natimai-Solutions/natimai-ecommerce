@@ -1,4 +1,9 @@
-from app.features.ai_writing.models import AiBudgetAlert, AiDraft, AiGeneration
+from app.features.ai_writing.models import (
+    AiBatch,
+    AiBudgetAlert,
+    AiDraft,
+    AiGeneration,
+)
 from app.features.analytic.models.analytic_product import AnalyticsProduct
 from app.features.analytic.models.analytic_sale import AnalyticsSale
 from app.features.analytic.models.analytic_user import AnalyticsUser
@@ -94,6 +99,7 @@ __all__ = [
     "AiBudgetAlert",
     "AiDraft",
     "AiGeneration",
+    "AiBatch",
     "BlogPost",
     "BlogPostPack",
     "BlogPostProduct",

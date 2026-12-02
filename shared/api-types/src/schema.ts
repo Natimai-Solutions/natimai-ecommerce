@@ -3756,9 +3756,29 @@ export interface paths {
         };
         /**
          * List Drafts
-         * @description The review queue (newest first).
+         * @description The review queue (newest first unless ``oldest_first``).
          */
         get: operations["admin-ai-list_drafts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pending Entities
+         * @description Which of the given entities have a draft waiting (the list badges).
+         */
+        get: operations["admin-ai-pending_entities"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3818,6 +3838,107 @@ export interface paths {
         put?: never;
         /** Reject */
         post: operations["admin-ai-reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Batches */
+        get: operations["admin-ai-list_batches"];
+        put?: never;
+        /**
+         * Create Batch
+         * @description Estimate a catalogue batch (``dry_run``) or send it (the estimate is
+         *     reserved against the monthly budget, the batch is built and sent in the
+         *     background).
+         */
+        post: operations["admin-ai-create_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Batch
+         * @description A batch with its items (product, outcome, cost, draft).
+         */
+        get: operations["admin-ai-read_batch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/batches/{batch_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Batch */
+        post: operations["admin-ai-cancel_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/batches/{batch_id}/resubmit-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resubmit Failed
+         * @description A new batch of the items that failed, expired or were canceled.
+         */
+        post: operations["admin-ai-resubmit_failed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ai Usage
+         * @description The month's spending (UTC calendar month, as the invoice) and the
+         *     review measures: edit rate and median review time.
+         */
+        get: operations["admin-ai-ai_usage"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11748,6 +11869,40 @@ export interface components {
             budget_usd: string;
         };
         /**
+         * AiUsage
+         * @description The month's spending and the quality of the review (USD).
+         */
+        AiUsage: {
+            /** Month */
+            month: string;
+            /** Spent Usd */
+            spent_usd: string;
+            /** Reserved Usd */
+            reserved_usd: string;
+            /** Budget Usd */
+            budget_usd: string;
+            /** Alert Pct */
+            alert_pct: number;
+            /** By Task */
+            by_task: components["schemas"]["UsageLine"][];
+            /** By Model */
+            by_model: components["schemas"]["UsageLine"][];
+            /** By Mode */
+            by_mode: components["schemas"]["UsageLine"][];
+            /** Drafts Pending */
+            drafts_pending: number;
+            /** Drafts Reviewed */
+            drafts_reviewed: number;
+            /** Fields Accepted */
+            fields_accepted: number;
+            /** Fields Edited */
+            fields_edited: number;
+            /** Edit Rate */
+            edit_rate: number | null;
+            /** Median Review Seconds */
+            median_review_seconds: number | null;
+        };
+        /**
          * AllowlistEntry
          * @description One listed SKU and the product it currently matches, if any.
          */
@@ -11872,6 +12027,106 @@ export interface components {
          */
         AvailabilityMode: "stock" | "on_demand" | "continuous" | "lot";
         /**
+         * BatchCreate
+         * @description Estimate (``dry_run``, the default) or send a catalogue batch.
+         */
+        BatchCreate: {
+            /**
+             * Task
+             * @default product_sheet
+             * @constant
+             */
+            task: "product_sheet";
+            selection: components["schemas"]["BatchSelection"];
+            /**
+             * Dry Run
+             * @default true
+             */
+            dry_run: boolean;
+        };
+        /**
+         * BatchCreated
+         * @description The estimate, and the batch once sent (``None`` on a dry run).
+         */
+        BatchCreated: {
+            estimate: components["schemas"]["BatchEstimate"];
+            batch?: components["schemas"]["BatchPublic"] | null;
+        };
+        /** BatchDetail */
+        BatchDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Anthropic Batch Id */
+            anthropic_batch_id: string | null;
+            /** Task */
+            task: string;
+            /** Selection */
+            selection: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status: string;
+            /** Model */
+            model: string;
+            /** Effort */
+            effort: string | null;
+            /** Items Total */
+            items_total: number;
+            /** Succeeded Count */
+            succeeded_count: number;
+            /** Insufficient Count */
+            insufficient_count: number;
+            /** Refused Count */
+            refused_count: number;
+            /** Failed Count */
+            failed_count: number;
+            /** Expired Count */
+            expired_count: number;
+            /** Canceled Count */
+            canceled_count: number;
+            /** Skipped */
+            skipped: {
+                [key: string]: number;
+            };
+            /** Reserved Usd */
+            reserved_usd: string;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Requested By Id */
+            requested_by_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Cancel Requested At */
+            cancel_requested_at: string | null;
+            /**
+             * Pending Drafts
+             * @default 0
+             */
+            pending_drafts: number;
+            /**
+             * Resubmittable
+             * @default 0
+             */
+            resubmittable: number;
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["BatchItem"][];
+        };
+        /**
          * BatchEnrichmentRequest
          * @description Request model for batch enrichment
          */
@@ -11882,6 +12137,188 @@ export interface components {
              * @default 50
              */
             limit: number;
+        };
+        /**
+         * BatchEstimate
+         * @description What a batch would send and cost (USD, half price).
+         */
+        BatchEstimate: {
+            /** Items */
+            items: number;
+            skipped: components["schemas"]["BatchSkipped"];
+            /** Model */
+            model: string;
+            /** Effort */
+            effort: string;
+            /** Max Items */
+            max_items: number;
+            /** Estimated Usd */
+            estimated_usd: string;
+            /** Translation Usd */
+            translation_usd: string;
+            /** Spent Usd */
+            spent_usd: string;
+            /** Reserved Usd */
+            reserved_usd: string;
+            /** Budget Usd */
+            budget_usd: string;
+            /** Fits Budget */
+            fits_budget: boolean;
+        };
+        /** BatchItem */
+        BatchItem: {
+            /**
+             * Generation Id
+             * Format: uuid
+             */
+            generation_id: string;
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /** Entity Label */
+            entity_label: string | null;
+            /** Status */
+            status: string;
+            /** Error Code */
+            error_code: string | null;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /** Draft Id */
+            draft_id: string | null;
+            /** Draft Status */
+            draft_status: string | null;
+        };
+        /** BatchPage */
+        BatchPage: {
+            /** Items */
+            items: components["schemas"]["BatchPublic"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+        };
+        /** BatchPublic */
+        BatchPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Anthropic Batch Id */
+            anthropic_batch_id: string | null;
+            /** Task */
+            task: string;
+            /** Selection */
+            selection: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status: string;
+            /** Model */
+            model: string;
+            /** Effort */
+            effort: string | null;
+            /** Items Total */
+            items_total: number;
+            /** Succeeded Count */
+            succeeded_count: number;
+            /** Insufficient Count */
+            insufficient_count: number;
+            /** Refused Count */
+            refused_count: number;
+            /** Failed Count */
+            failed_count: number;
+            /** Expired Count */
+            expired_count: number;
+            /** Canceled Count */
+            canceled_count: number;
+            /** Skipped */
+            skipped: {
+                [key: string]: number;
+            };
+            /** Reserved Usd */
+            reserved_usd: string;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Requested By Id */
+            requested_by_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Cancel Requested At */
+            cancel_requested_at: string | null;
+            /**
+             * Pending Drafts
+             * @default 0
+             */
+            pending_drafts: number;
+            /**
+             * Resubmittable
+             * @default 0
+             */
+            resubmittable: number;
+        };
+        /**
+         * BatchSelection
+         * @description What a catalogue batch is about (combined with AND).
+         */
+        BatchSelection: {
+            /** Category Id */
+            category_id?: string | null;
+            /** Brand Id */
+            brand_id?: string | null;
+            /** Product Ids */
+            product_ids?: string[];
+            /**
+             * Only Enriched
+             * @default false
+             */
+            only_enriched: boolean;
+            /**
+             * Include Locked
+             * @default false
+             */
+            include_locked: boolean;
+            /** Filters */
+            filters?: ("ai_draft" | "no_long_text" | "raw_title" | "no_icecat")[];
+        };
+        /**
+         * BatchSkipped
+         * @description Products left out, by reason.
+         */
+        BatchSkipped: {
+            /**
+             * Insufficient Data
+             * @default 0
+             */
+            insufficient_data: number;
+            /**
+             * Pending Draft
+             * @default 0
+             */
+            pending_draft: number;
+            /**
+             * Locked
+             * @default 0
+             */
+            locked: number;
+            /**
+             * In Progress
+             * @default 0
+             */
+            in_progress: number;
         };
         /** BlogBrandRef */
         BlogBrandRef: {
@@ -15169,6 +15606,10 @@ export interface components {
             model_served?: string | null;
             /** Cost Usd */
             cost_usd?: string | null;
+            /** Entity Label */
+            entity_label?: string | null;
+            /** Task */
+            task?: string | null;
         };
         /** DraftWarning */
         DraftWarning: {
@@ -26912,6 +27353,15 @@ export interface components {
             /** Allowed Mime */
             allowed_mime: string[];
         };
+        /** UsageLine */
+        UsageLine: {
+            /** Key */
+            key: string;
+            /** Count */
+            count: number;
+            /** Cost Usd */
+            cost_usd: string;
+        };
         /**
          * UserGroupCreate
          * @description Schema for adding a user to a group
@@ -33885,6 +34335,13 @@ export interface operations {
                 entity_type?: string | null;
                 entity_id?: string | null;
                 status?: string | null;
+                task?: string | null;
+                brand_id?: string | null;
+                category_id?: string | null;
+                /** @description A checker code, or « blocking » for any blocking warning */
+                warning?: string | null;
+                batch_id?: string | null;
+                oldest_first?: boolean;
                 page?: number;
                 size?: number;
             };
@@ -33901,6 +34358,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DraftPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-pending_entities": {
+        parameters: {
+            query?: {
+                entity_type?: string;
+                entity_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
                 };
             };
             /** @description Validation Error */
@@ -34007,6 +34496,184 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-list_batches": {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-create_batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-read_batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-cancel_batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-resubmit_failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-ai_usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiUsage"];
                 };
             };
         };
@@ -34804,6 +35471,8 @@ export interface operations {
                 sort?: string | null;
                 /** @description Admin only: direct sale or sold on quote, as the storefront applies it (a variant follows its parent) */
                 sale_mode?: components["schemas"]["SaleMode"] | null;
+                /** @description Admin only: content filters, combined — ai_draft (an AI draft waits for review), no_long_text, raw_title (supplier title as it came), no_icecat */
+                content?: string[] | null;
             };
             header?: never;
             path?: never;

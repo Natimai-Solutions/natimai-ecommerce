@@ -30,8 +30,10 @@ from app.core.errors import AppError
 from app.core.operator_messages import alert
 from app.features.ai_writing.models import (
     OPEN_GENERATION_STATUSES,
+    AiBatch,
     AiBudgetAlert,
     AiGeneration,
+    BatchStatus,
 )
 
 logger = logging.getLogger(__name__)
@@ -82,9 +84,18 @@ async def state(session: AsyncSession, now: datetime | None = None) -> BudgetSta
             )
         )
     ).one()
+    # A batch being built holds its estimate until its items (generations)
+    # take it over at submission.
+    building = (
+        await session.exec(
+            select(func.coalesce(func.sum(AiBatch.reserved_usd), 0)).where(
+                col(AiBatch.status) == BatchStatus.BUILDING.value,
+            )
+        )
+    ).one()
     return BudgetState(
         spent=Decimal(str(spent)),
-        reserved=Decimal(str(reserved)),
+        reserved=Decimal(str(reserved)) + Decimal(str(building)),
         budget=await monthly_budget(session),
     )
 
@@ -94,15 +105,19 @@ async def lock(session: AsyncSession) -> None:
     await session.exec(text("SELECT pg_advisory_xact_lock(:k)").bindparams(k=LOCK_KEY))  # type: ignore[call-overload]
 
 
-async def reserve(session: AsyncSession, estimate: Decimal) -> BudgetState:
+async def reserve(
+    session: AsyncSession, estimate: Decimal, *, replacing: Decimal = Decimal(0)
+) -> BudgetState:
     """Lock and check that ``estimate`` fits; raise 409 ``ai.budget_exceeded``.
 
+    ``replacing`` is a reservation the caller already holds and gives up in
+    the same transaction (a batch being built, whose items take it over).
     The caller must write its reservation in the same transaction, then
     commit (which releases the lock).
     """
     await lock(session)
     current = await state(session)
-    if current.committed + estimate > current.budget:
+    if current.committed - replacing + estimate > current.budget:
         await session.rollback()
         await check_alerts(session)
         raise AppError(
@@ -110,7 +125,7 @@ async def reserve(session: AsyncSession, estimate: Decimal) -> BudgetState:
             status_code=409,
             message="Monthly AI budget reached: {spent} of {budget} USD spent or reserved.",
             details={
-                "spent": f"{current.committed:.2f}",
+                "spent": f"{current.committed - replacing:.2f}",
                 "budget": f"{current.budget:.2f}",
             },
         )
