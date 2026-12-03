@@ -9,6 +9,12 @@ takes a tag as its `ref`.
 
 ### Fixed
 
+- AI review: a draft already settled elsewhere (from the brand or product
+  form, or in another tab) stayed in a stale « To review » list, and
+  rejecting it only answered « This draft was already reviewed or
+  replaced. » with no way out. On `ai.draft.closed` the review page now says
+  so once, drops the draft from the list and refreshes the counter; the
+  form panels treat a reject of a settled draft as done.
 - AI writing: a draft (product by product) and a batch submission failed at
   once in the worker (`ai_generate_task() got an unexpected keyword argument
   '_max_tries'`). arq 0.28 has no `_max_tries` enqueue option and hands
