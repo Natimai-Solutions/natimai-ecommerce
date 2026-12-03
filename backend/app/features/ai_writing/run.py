@@ -345,6 +345,7 @@ async def request_ask(
         generation.options = {
             **(generation.options or {}),
             web_research.WEB_URL_OPTION: url,
+            web_research.WEB_MODEL_OPTION: web_model,
         }
         generation.estimated_usd += web_research.estimate(web_model)
     return await reserve_and_enqueue(session, generation)
@@ -713,8 +714,11 @@ async def run_generation(
 
     draft = await record_result(session, generation, adapter, result, sheet)
     if research is not None:
-        _count_research(generation, draft, research)
+        _count_research(generation, draft, research, result)
     generation = await close(session, generation)
+    if research is not None:
+        for unknown in research.unknown_models:
+            await alert("ai.price_unknown", source="ai_writing", model=unknown)
     return await finish_run(session, generation, result)
 
 
@@ -731,25 +735,23 @@ async def _read_website(
 ) -> web_research.ResearchResult | None:
     """Read the official website planned at request time; its ``W`` lines
     join ``sheet`` and are kept on the generation. ``None``: none planned."""
-    import asyncio
-
     from app.features.product.services.brand_update import website_domain
 
     url = (generation.options or {}).get(web_research.WEB_URL_OPTION)
     domain = website_domain(url) if isinstance(url, str) else None
     if not url or not domain:
         return None
-    model = str(await _setting("ai_web_model", session) or "claude-sonnet-5-5")
-    try:
-        research = await asyncio.wait_for(
-            web_research.research_brand(
-                str(getattr(entity, "name", "") or ""), url, domain, model=model
-            ),
-            timeout=WEB_RESEARCH_TIMEOUT,
-        )
-    except TimeoutError:
-        logger.warning("Web research of generation %s timed out", generation.id)
-        research = web_research.ResearchResult(error_code="ai.web_unavailable")
+    model = _web_model(generation) or str(
+        await _setting("ai_web_model", session) or "claude-sonnet-5-5"
+    )
+    # The timeout is inside: a reading cut short still reports its cost.
+    research = await web_research.research_brand(
+        str(getattr(entity, "name", "") or ""),
+        url,
+        domain,
+        model=model,
+        timeout=WEB_RESEARCH_TIMEOUT,
+    )
     generation.options = {
         **(generation.options or {}),
         web_research.WEB_FACTS_OPTION: research.facts,
@@ -759,13 +761,34 @@ async def _read_website(
     return research
 
 
+def _web_model(generation: AiGeneration) -> str | None:
+    model = (generation.options or {}).get(web_research.WEB_MODEL_OPTION)
+    return model if isinstance(model, str) and model else None
+
+
 def _count_research(
     generation: AiGeneration,
     draft: AiDraft | None,
     research: web_research.ResearchResult,
+    result: client.CallResult | None = None,
 ) -> None:
     """Add the website reading to the generation's cost and tokens, and tell
-    the reviewer when it brought nothing (``_sheet`` / ``web_unavailable``)."""
+    the reviewer when it brought nothing (``_sheet`` / ``web_unavailable``).
+
+    A draft answer without usage is counted at its reservation
+    (:func:`finish_generation`), which held the reading's too: that share is
+    taken back before the reading's real cost is added."""
+    if (
+        result is not None
+        and result.cost is None
+        and result.error_code == "ai.invalid_output"
+        and generation.cost_usd
+    ):
+        model = _web_model(generation)
+        if model is not None:
+            generation.cost_usd = max(
+                Decimal(0), generation.cost_usd - web_research.estimate(model)
+            )
     if research.cost is not None:
         tokens = research.cost.tokens
         generation.input_tokens = (generation.input_tokens or 0) + tokens.input

@@ -196,6 +196,20 @@ def website_domain(url: str | None) -> str | None:
     if not url:
         return None
     host = (urlsplit(url).hostname or "").lower()
-    if host.startswith("www."):
+    if host.startswith("www.") and not _public_suffix(host[4:]):
         host = host[4:]
     return host or None
+
+
+#: Second-level labels registries sell names under (``co.uk``, ``com.au``…).
+_SECOND_LEVEL = frozenset({"ac", "co", "com", "edu", "gov", "net", "org", "ne", "or"})
+
+
+def _public_suffix(host: str) -> bool:
+    """``host`` is a top-level domain or a registry's second level
+    (``com``, ``co.uk``): ``www.`` is part of the site's name there, else the
+    tools would read every site under that suffix."""
+    labels = host.split(".")
+    return len(labels) < 2 or (
+        len(labels) == 2 and labels[0] in _SECOND_LEVEL and len(labels[1]) == 2
+    )

@@ -8,6 +8,8 @@ raises.
 
 from __future__ import annotations
 
+import asyncio
+import uuid
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
@@ -103,7 +105,14 @@ def test_a_website_the_tools_cannot_be_limited_to_is_refused(value: str) -> None
 def test_the_domain_read_is_the_site_without_www() -> None:
     assert website_domain(URL) == DOMAIN
     assert website_domain("https://shop.qnap.com") == "shop.qnap.com"
+    assert website_domain("https://www.qnap.co.uk") == "qnap.co.uk"
     assert website_domain(None) is None
+
+
+@pytest.mark.parametrize("host", ["www.co.uk", "www.com.au", "www.com"])
+def test_www_is_kept_when_dropping_it_leaves_a_public_suffix(host: str) -> None:
+    # Else the tools would be allowed on every site under "co.uk".
+    assert website_domain(f"https://{host}") == host
 
 
 # --------------------------------------------------------------------------
@@ -133,6 +142,27 @@ def test_only_lines_sourced_on_the_brand_domain_are_kept() -> None:
         },
         {"text": "Un sous-domaine compte", "url": "https://docs.qnap.com/page"},
     ]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://evil.example\\@qnap.com/x",
+        "https://user@qnap.com/x",
+        "https://qnap.com:8080/x",
+        "https://qnap.com/a\tb",
+    ],
+)
+def test_a_source_read_differently_by_a_browser_is_dropped(url: str) -> None:
+    assert web_research.source_url(url, DOMAIN) is None
+    assert web_research.parse_facts(f"- Fait | {url}", DOMAIN) == []
+
+
+def test_a_source_is_stored_as_rebuilt_from_its_checked_host() -> None:
+    assert (
+        web_research.source_url("HTTPS://Docs.QNAP.com/a?b=1#frag", DOMAIN)
+        == "https://docs.qnap.com/a?b=1"
+    )
 
 
 def test_the_answer_is_capped_and_each_line_neutralised() -> None:
@@ -206,7 +236,78 @@ async def test_a_paused_turn_is_resumed_with_what_it_did(fake: FakeAnthropic) ->
     assert result.searches == 1
     second = fake.calls[1]["messages"]
     assert [m["role"] for m in second] == ["user", "assistant"]
-    assert second[1]["content"] is paused.content
+    assert second[1]["content"] == paused.content
+
+
+@pytest.mark.asyncio
+async def test_a_second_resume_sends_back_every_paused_block(
+    fake: FakeAnthropic,
+) -> None:
+    first = _research_reply("", stop_reason="pause_turn", searches=0, fetches=1)
+    second = _research_reply("", stop_reason="pause_turn", searches=0, fetches=1)
+    fake.queue(first, second, _research_reply(f"- Fait | {URL}", searches=0))
+
+    result = await web_research.research_brand(
+        "QNAP", URL, DOMAIN, model="claude-sonnet-5-5"
+    )
+
+    assert result.error_code is None
+    assert fake.calls[2]["messages"][1]["content"] == [
+        *first.content,
+        *second.content,
+    ]
+    assert result.fetches == 4  # 1 + 1 + 2
+
+
+@pytest.mark.asyncio
+async def test_resuming_stops_once_the_reservation_is_spent(
+    fake: FakeAnthropic, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(web_research, "estimate", lambda _model: Decimal("0.01"))
+    fake.queue(_research_reply("", stop_reason="pause_turn"), _research_reply("x"))
+
+    result = await web_research.research_brand(
+        "QNAP", URL, DOMAIN, model="claude-sonnet-5-5"
+    )
+
+    assert result.error_code == "ai.web_incomplete"
+    assert len(fake.calls) == 1
+    assert result.usd > 0
+
+
+@pytest.mark.asyncio
+async def test_a_reading_cut_by_its_timeout_still_reports_what_it_cost(
+    fake: FakeAnthropic,
+) -> None:
+    calls = 0
+    create = fake.beta.messages.create
+
+    async def slow_second(**kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls > 1:
+            await asyncio.sleep(10)
+        return await create(**kwargs)
+
+    fake.queue(_research_reply("", stop_reason="pause_turn", searches=2))
+    fake.beta.messages.create = slow_second
+
+    result = await web_research.research_brand(
+        "QNAP", URL, DOMAIN, model="claude-sonnet-5-5", timeout=0.2
+    )
+
+    assert result.error_code == "ai.web_unavailable"
+    assert result.searches == 2
+    assert result.cost is not None and result.usd == result.cost.usd > 0
+
+
+@pytest.mark.asyncio
+async def test_an_unpriced_model_is_reported(fake: FakeAnthropic) -> None:
+    fake.queue(_research_reply(f"- Fait | {URL}", model="claude-unknown-9"))
+    result = await web_research.research_brand(
+        "QNAP", URL, DOMAIN, model="claude-sonnet-5-5"
+    )
+    assert result.unknown_models == ("claude-unknown-9",)
 
 
 @pytest.mark.asyncio
@@ -312,3 +413,32 @@ def test_stored_web_facts_read_only_a_list() -> None:
     assert web_research.stored_web_facts({"web_facts": [{"text": "a"}]}) == [
         {"text": "a"}
     ]
+
+
+# --------------------------------------------------------------------------
+# The generation's cost
+
+
+def test_a_draft_counted_at_its_reservation_does_not_count_the_reading_twice() -> None:
+    from app.features.ai_writing import run
+    from app.features.ai_writing.models import AiGeneration
+
+    reading = web_research.estimate("claude-sonnet-5-5")
+    generation = AiGeneration(
+        task="brand_sheet",
+        entity_type="brand",
+        entity_id=uuid.uuid4(),
+        lang="fr",
+        model_requested="claude-opus-5-5",
+        prompt_version="test",
+        estimated_usd=Decimal("0.05") + reading,
+        options={web_research.WEB_MODEL_OPTION: "claude-sonnet-5-5"},
+    )
+    # finish_generation: no usage with the answer, the reservation is spent.
+    generation.cost_usd = generation.estimated_usd
+    research = web_research.ResearchResult(usd=Decimal("0.12"))
+    answer = client.CallResult(status="failed", error_code="ai.invalid_output")
+
+    run._count_research(generation, None, research, answer)
+
+    assert generation.cost_usd == Decimal("0.05") + Decimal("0.12")

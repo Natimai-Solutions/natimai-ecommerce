@@ -42,6 +42,11 @@ takes a tag as its `ref`.
   cost is reserved with the draft and counted in it; a site that cannot be
   read leaves the draft to the catalogue with a `web_unavailable` warning.
   Without a website, the drafting request is unchanged byte for byte.
+  The reading has its own time limit (150 s) and stops resuming a paused
+  turn once its reservation is spent; what it cost is counted even when it
+  is cut short. Its sources are stored as rebuilt from the checked host
+  (no user info, backslash or port), and `www.` is kept when dropping it
+  would leave a public suffix (`www.co.uk`).
 - File storage on Cloudflare R2 (or any S3-compatible store): the S3 client
   now signs with SigV4, uses path-style URLs and sends checksums only when
   required. `python -m app.scripts.migrate_storage_to_s3` copies the local

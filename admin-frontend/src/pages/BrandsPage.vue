@@ -251,7 +251,7 @@
             </div>
             <div v-if="aiPanel" class="brands__ai-panel">
               <p class="admin-hint q-ma-none">{{ $t('brands.ai_hint') }}</p>
-              <p class="admin-hint q-ma-none" data-testid="brand-ai-web">
+              <p v-if="webHint" class="admin-hint q-ma-none" data-testid="brand-ai-web">
                 <q-icon name="ph:globe" class="q-mr-xs" />{{ webHint }}
               </p>
               <q-input
@@ -1220,9 +1220,11 @@ watch(aiPanel, (open) => {
 
 /** Whether the official website is read before the draft, and which one. */
 const webHint = computed(() => {
-  const domain = brandAi.preview.value?.web_domain;
-  if (domain) return t('brands.ai_web_on', { domain });
-  return editingBrand.value?.website_url ? t('brands.ai_web_off') : t('brands.ai_web_none');
+  const preview = brandAi.preview.value;
+  if (preview?.web_domain) return t('brands.ai_web_on', { domain: preview.web_domain });
+  if (!editingBrand.value?.website_url) return t('brands.ai_web_none');
+  // Until the preview is in, whether the site will be read is not known.
+  return preview ? t('brands.ai_web_off') : '';
 });
 
 /** « Au plus … USD »: this brand's own estimate once the preview is in. */

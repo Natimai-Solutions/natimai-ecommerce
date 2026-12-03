@@ -21,6 +21,7 @@ catalogue alone and the reviewer sees why (warning ``web_unavailable``).
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from dataclasses import dataclass, field
@@ -50,6 +51,9 @@ logger = logging.getLogger(__name__)
 #: Options of a generation: the website planned at request time, the facts
 #: read, and what the research did (for the journal and the review).
 WEB_URL_OPTION = "web_url"
+#: The model the reading was reserved for (read with it, its share of the
+#: reservation known again at the end).
+WEB_MODEL_OPTION = "web_model"
 WEB_FACTS_OPTION = "web_facts"
 WEB_INFO_OPTION = "web"
 
@@ -118,6 +122,9 @@ class ResearchResult:
     searches: int = 0
     fetches: int = 0
     model_served: str | None = None
+    #: Served models missing from the price list (priced at the most
+    #: expensive one; the caller raises ``ai.price_unknown``).
+    unknown_models: tuple[str, ...] = ()
     #: ``None`` when the call went through (with or without facts).
     error_code: str | None = None
 
@@ -164,16 +171,43 @@ def user_turn(brand_name: str, url: str) -> str:
     )
 
 
-def on_domain(url: str, domain: str) -> bool:
-    """``url`` is an http(s) page of ``domain`` or one of its subdomains."""
+#: Characters a browser and Python read differently in a URL (a backslash is
+#: a slash for the first, part of the user info for the second), or that
+#: have no place in a source link.
+_UNSAFE_URL = re.compile(r"[\\@\s\x00-\x1f\x7f]")
+
+
+def source_url(url: str, domain: str) -> str | None:
+    """``url`` rebuilt from its parts when it is an http(s) page of ``domain``
+    or one of its subdomains, else ``None``.
+
+    Rebuilt, never stored as written: the link the reviewer opens is the
+    host this function checked (no user info, no backslash — see
+    :data:`_UNSAFE_URL` —, no port).
+    """
+    if _UNSAFE_URL.search(url):
+        return None
     try:
         parts = urlsplit(url)
+        port = parts.port
     except ValueError:
-        return False
+        return None
     host = (parts.hostname or "").lower()
-    return parts.scheme in {"http", "https"} and (
-        host == domain or host.endswith(f".{domain}")
-    )
+    if (
+        parts.scheme not in {"http", "https"}
+        or parts.username is not None
+        or parts.password is not None
+        or port is not None
+        or not (host == domain or host.endswith(f".{domain}"))
+    ):
+        return None
+    query = f"?{parts.query}" if parts.query else ""
+    return f"{parts.scheme}://{host}{parts.path or '/'}{query}"[:500]
+
+
+def on_domain(url: str, domain: str) -> bool:
+    """``url`` is a safe http(s) page of ``domain`` or one of its subdomains."""
+    return source_url(url, domain) is not None
 
 
 _LINE = re.compile(r"^\s*[-•*]\s*(?P<fact>.+?)\s*\|\s*(?P<url>https?://\S+?)\s*$")
@@ -188,15 +222,15 @@ def parse_facts(text: str, domain: str) -> list[dict[str, str]]:
         match = _LINE.match(raw)
         if match is None:
             continue
-        url = match.group("url").rstrip(".,;)")
-        if not on_domain(url, domain):
+        url = source_url(match.group("url").rstrip(".,;)"), domain)
+        if url is None:
             continue
         fact = neutralise(match.group("fact"), limit=WEB_FACT_MAX_CHARS)
         key = fact.lower()
         if not fact or key in seen:
             continue
         seen.add(key)
-        kept.append({"text": fact, "url": url[:500]})
+        kept.append({"text": fact, "url": url})
         if len(kept) >= WEB_FACTS_MAX:
             break
     return kept
@@ -234,22 +268,87 @@ def estimate(model: str) -> Decimal:
 
 
 async def research_brand(
-    brand_name: str, url: str, domain: str, *, model: str
+    brand_name: str,
+    url: str,
+    domain: str,
+    *,
+    model: str,
+    timeout: float | None = None,
 ) -> ResearchResult:
-    """Read the brand's site; never raises (a failure is an ``error_code``)."""
+    """Read the brand's site; never raises (a failure is an ``error_code``).
+
+    What each answer costs is added as it comes back: a research stopped by
+    ``timeout`` (seconds, the whole reading) or by its budget still reports
+    what was billed. A paused server-side turn is resumed with everything it
+    did so far, at most :data:`MAX_CONTINUATIONS` times, and not once it has
+    spent its reservation (:func:`estimate`).
+    """
     result = ResearchResult()
     try:
         api = client.get_client()
     except client.AiNotConfigured:
         result.error_code = "ai.not_configured"
         return result
-    messages: list[dict[str, Any]] = [
-        {"role": "user", "content": user_turn(brand_name, url)}
-    ]
-    tokens = Tokens()
-    usd = Decimal(0)
+    state = _Reading(result=result, ask=user_turn(brand_name, url))
+    try:
+        async with asyncio.timeout(timeout):
+            await _read(api, state, domain, model=model)
+    except TimeoutError:
+        logger.warning("Web research of %s timed out", domain)
+        result.error_code = "ai.web_unavailable"
+    state.close()
+    if result.error_code is not None or state.response is None:
+        return result
+    result.facts = parse_facts(answer_text(state.response), domain)
+    return result
+
+
+@dataclass
+class _Reading:
+    """A research under way: its totals are always up to date."""
+
+    result: ResearchResult
+    ask: str
+    tokens: Tokens = field(default_factory=Tokens)
+    usd: Decimal = Decimal(0)
+    unknown: list[str] = field(default_factory=list)
+    #: Every block of the paused turns so far, sent back on a resume.
+    blocks: list[Any] = field(default_factory=list)
     response: Any = None
-    for _attempt in range(MAX_CONTINUATIONS + 1):
+
+    def count(self, response: Any, model: str) -> None:
+        served = str(getattr(response, "model", None) or model)
+        self.result.model_served = served
+        usage = getattr(response, "usage", None)
+        cost = cost_of(usage, served)
+        self.tokens = self.tokens + cost.tokens
+        self.usd += cost.usd
+        self.unknown += [m for m in cost.unknown_models if m not in self.unknown]
+        searches = _server_tool_count(usage, "web_search_requests")
+        self.result.searches += searches
+        self.result.fetches += _server_tool_count(usage, "web_fetch_requests")
+        self.usd += SEARCH_USD * searches
+        self.close()
+
+    def close(self) -> None:
+        result = self.result
+        result.usd = self.usd.quantize(SIX_PLACES, rounding=ROUND_HALF_UP)
+        result.unknown_models = tuple(self.unknown)
+        result.cost = Cost(
+            usd=result.usd,
+            tokens=self.tokens,
+            models=(result.model_served,) if result.model_served else (),
+            unknown_models=result.unknown_models,
+        )
+
+
+async def _read(api: Any, state: _Reading, domain: str, *, model: str) -> None:
+    result = state.result
+    ceiling = estimate(model)
+    for attempt in range(MAX_CONTINUATIONS + 1):
+        messages: list[dict[str, Any]] = [{"role": "user", "content": state.ask}]
+        if state.blocks:
+            messages.append({"role": "assistant", "content": list(state.blocks)})
         try:
             response = await api.beta.messages.create(
                 model=model,
@@ -267,48 +366,31 @@ async def research_brand(
                 exc.request_id,
             )
             result.error_code = "ai.web_unavailable"
-            break
+            return
         except anthropic.APIConnectionError:
             logger.warning("Claude API unreachable (web research)")
             result.error_code = "ai.web_unavailable"
-            break
-        served = str(getattr(response, "model", None) or model)
-        result.model_served = served
-        usage = getattr(response, "usage", None)
-        cost = cost_of(usage, served)
-        tokens = tokens + cost.tokens
-        usd += cost.usd
-        searches = _server_tool_count(usage, "web_search_requests")
-        result.searches += searches
-        result.fetches += _server_tool_count(usage, "web_fetch_requests")
-        usd += SEARCH_USD * searches
-        if getattr(response, "stop_reason", None) != "pause_turn":
-            break
-        # A paused server-side turn: send it back as is, it goes on.
-        messages = [
-            messages[0],
-            {"role": "assistant", "content": getattr(response, "content", [])},
-        ]
-    result.usd = usd.quantize(SIX_PLACES, rounding=ROUND_HALF_UP)
-    result.cost = Cost(
-        usd=result.usd,
-        tokens=tokens,
-        models=(result.model_served,) if result.model_served else (),
-        unknown_models=(),
-    )
-    if result.error_code is not None or response is None:
-        return result
-    stop = getattr(response, "stop_reason", None)
-    if stop == "refusal":
-        result.error_code = "ai.refused"
-        return result
-    if stop in {"pause_turn", "max_tokens"}:
-        # Still reading, or cut: the lines written so far are complete
-        # sentences only when the turn ended.
-        result.error_code = "ai.web_incomplete"
-        return result
-    result.facts = parse_facts(answer_text(response), domain)
-    return result
+            return
+        state.response = response
+        state.count(response, model)
+        stop = getattr(response, "stop_reason", None)
+        if stop == "refusal":
+            result.error_code = "ai.refused"
+            return
+        if stop == "max_tokens":
+            # Cut: the last line may be half a sentence.
+            result.error_code = "ai.web_incomplete"
+            return
+        if stop != "pause_turn":
+            return
+        if attempt == MAX_CONTINUATIONS or state.usd >= ceiling:
+            # Still reading after its last resume, or its reservation spent:
+            # what it wrote so far is not its answer.
+            result.error_code = "ai.web_incomplete"
+            return
+        # A paused server-side turn goes on from everything it did so far
+        # (a resumed answer holds only its new blocks).
+        state.blocks.extend(getattr(response, "content", None) or [])
 
 
 def web_fact_lines(stored: list[dict[str, Any]] | None) -> list[Fact]:
@@ -362,6 +444,7 @@ __all__ = [
     "on_domain",
     "parse_facts",
     "research_brand",
+    "source_url",
     "stored_web_facts",
     "tools_for",
     "web_fact_lines",
