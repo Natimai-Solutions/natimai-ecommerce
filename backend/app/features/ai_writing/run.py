@@ -339,7 +339,6 @@ async def reserve_and_enqueue(
             TASK_NAME,
             str(generation.id),
             _job_id=f"ai_gen_{generation.id}",
-            _max_tries=1,
         )
     except Exception as exc:  # noqa: BLE001 - Redis down: release and say so
         logger.exception("AI generation %s could not be queued", generation.id)
