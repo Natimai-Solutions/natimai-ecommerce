@@ -532,7 +532,7 @@ const fr = {
       'Aucun produit publiable (actif, avec son contenu) : synchronisez un fournisseur ou créez des produits.',
     setup_customs_declaration_fees: 'Frais par déclaration en douane',
     setup_customs_declaration_fees_hint:
-      "{n} lieu(x) de dédouanement sans frais par déclaration : rien ne sera facturé. À confirmer si c'est voulu.",
+      "{n} lieu(x) de dédouanement sans frais par déclaration : rien ne sera facturé. Renseigne-les sur la fiche du lieu (champ visible quand « Dédouanement » est activé), ou confirme si c'est voulu.",
     setup_import_routes: 'Routes d’import',
     setup_import_routes_hint:
       'Des articles importés sont en vente sans route d’import portant un mode (rapide, économique…) : leur prix ne contient aucun fret.',
@@ -557,6 +557,7 @@ const fr = {
     setup_quote_contact: 'Contact pour les articles sur devis',
     setup_quote_contact_hint:
       '{n} article(s) sur devis ou configuration(s) en ligne sans aucun moyen de joindre la boutique : modules Devis et Messagerie éteints, ni e-mail ni téléphone de contact. Renseignez l’un des deux dans l’identité légale, ou allumez un module.',
+    setup_confirm: "C'est voulu",
     setup_status_check: 'À confirmer',
     setup_status_done: 'Fait',
     setup_status_todo: 'À faire',
@@ -1741,6 +1742,9 @@ const fr = {
       "Remplace « prix/kg × poids » : le prix de la première tranche dont le plafond couvre le poids taxable. Laissez le plafond vide pour une dernière tranche « et au-delà » ; sinon, l'excédent au-dessus de la dernière tranche est facturé au prix/kg. Le forfait s'ajoute.",
     city: 'Ville',
     clearance: 'Dédouanement',
+    declaration_fee: 'Frais par déclaration en douane ({currency})',
+    declaration_fee_hint:
+      "Facturés une fois par expédition dédouanée ici (redevances, frais de dossier du transitaire). Saisis 0 s'il n'y en a pas ; vide = non renseigné.",
     code: 'Code (IATA / LOCODE, optionnel)',
     code_invalid: 'Lettres, chiffres, « _ » ou « - » uniquement.',
     code_zone: 'Code (optionnel)',
