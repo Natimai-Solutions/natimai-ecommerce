@@ -8,12 +8,9 @@ from sqlmodel import col, select
 from app.api.deps import CurrentSuperUser, SessionDep
 from app.core.content_i18n import (
     CONTENT_PAGE_FIELDS,
-    InvalidTranslations,
-    clean_translations,
     translated_values,
 )
 from app.core.errors import AppError
-from app.core.html_clean import clean_html, clean_html_translations
 from app.core.i18n import default_locale, request_locale
 from app.features.content.crud import crud_content_page, is_valid_slug
 from app.features.content.legal_templates import (
@@ -24,24 +21,15 @@ from app.features.content.legal_templates import (
 from app.features.content.models import (
     SLUG_MAX_LENGTH,
     ContentPage,
-    ContentPageCreate,
     ContentPagePublic,
     ContentPageSummary,
     ContentPageTemplate,
     ContentPageTemplateSummary,
     ContentPageWrite,
 )
+from app.features.content.page_update import upsert_content_page
 
 router = APIRouter(tags=["content-pages"])
-
-
-def _bad_translations(exc: InvalidTranslations) -> AppError:
-    return AppError(
-        code="content.translations.invalid",
-        status_code=400,
-        message="Invalid translations.",
-        details={"problem": str(exc)},
-    )
 
 
 def _not_found(slug: str) -> AppError:
@@ -135,31 +123,8 @@ async def upsert_page(
             message="Invalid slug: lowercase letters, digits and hyphens (e.g. how-it-works).",
             details={"slug": slug},
         )
-    existing = await crud_content_page.get_by_slug(session, slug)
-    data = body.model_dump()
-    data["body_html"] = clean_html(data["body_html"])
-    try:
-        data["translations"] = clean_translations(
-            clean_html_translations(body.translations, ("body_html",)),
-            # Cleaned too: cleaning a legacy text alone is not an edit, so it
-            # never marks a stale translation as up to date.
-            previous=clean_html_translations(
-                existing.translations if existing is not None else None,
-                ("body_html",),
-            ),
-            source_values=data,
-            fields=CONTENT_PAGE_FIELDS,
-        )
-    except InvalidTranslations as exc:
-        raise _bad_translations(exc)
-    if existing is None:
-        page = await crud_content_page.create(
-            session, data=ContentPageCreate(slug=slug, **data), user=admin
-        )
-    else:
-        page = await crud_content_page.update(
-            session, id=existing.id, data=data, user=admin, record=existing
-        )
+    # The same save as an accepted AI draft (``page_update``).
+    page = await upsert_content_page(session, slug, body, admin)
     return ContentPagePublic.model_validate(page)
 
 

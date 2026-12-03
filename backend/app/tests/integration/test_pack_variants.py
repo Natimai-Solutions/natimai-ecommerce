@@ -28,13 +28,14 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.api.routes import cart as cart_routes
 from app.api.routes import packs as pack_routes
 from app.api.routes.cart import checkout_my_cart, replace_my_cart_items
-from app.api.routes.packs import CartCheckLine, CartCheckRequest, PackItemWrite
+from app.api.routes.packs import CartCheckLine, CartCheckRequest
 from app.core.errors import AppError
 from app.features.cart.models.cart import CartReplaceRequest, CheckoutRequest
 from app.features.inventory.models.inventory import Inventory
 from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine
 from app.features.product.models.product import Product, QuotePriceHint, SaleMode
+from app.features.product.services.pack_update import PackItemWrite
 from app.features.user.models.user import User
 from app.tasks.pricing_tasks import refresh_sale_prices
 from app.tests.integration.test_packs import (

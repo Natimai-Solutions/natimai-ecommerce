@@ -14,6 +14,23 @@
       <template v-if="modelValue === source">
         <span class="text-subtle">{{ $t('translations.source_hint') }}</span>
       </template>
+      <template v-else-if="aiPending === modelValue">
+        <span class="lang-tabs__ai" data-testid="translation-ai-pending">
+          <q-icon name="ph:sparkle" />
+          {{ $t('translations.ai_pending') }}
+        </span>
+        <q-btn
+          v-if="!readonly"
+          flat
+          dense
+          no-caps
+          size="sm"
+          icon="ph:eye"
+          :label="$t('translations.ai_review')"
+          data-testid="translation-ai-review"
+          @click="emit('ai-review')"
+        />
+      </template>
       <template v-else-if="status === 'stale' && !reviewed">
         <span class="lang-tabs__stale">{{ $t('translations.stale_hint') }}</span>
         <q-btn
@@ -59,8 +76,15 @@ const props = defineProps<{
   reviewed?: boolean;
   /** Read-only form: no « mark as reviewed » (it would change the form). */
   readonly?: boolean;
+  /** The language an AI translation draft waits for review in (lot 4):
+   * « généré, à relire ». */
+  aiPending?: string | null;
 }>();
-const emit = defineEmits<{ 'update:modelValue': [value: string]; review: [] }>();
+const emit = defineEmits<{
+  'update:modelValue': [value: string];
+  review: [];
+  'ai-review': [];
+}>();
 
 const { t } = useI18n();
 
@@ -87,6 +111,13 @@ const options = computed<TabOption[]>(() =>
     const base: TabOption = { value: code, label: labelOf(code) };
     if (code === props.source) return base;
     const effective = state === 'stale' && props.reviewed ? 'ok' : state;
+    if (props.aiPending === code) {
+      return {
+        ...base,
+        icon: 'ph:sparkle',
+        'aria-label': `${labelOf(code)} — ${t('translations.ai_pending')}`,
+      };
+    }
     return {
       ...base,
       icon: ICONS[effective] ?? 'ph:circle-dashed',
@@ -119,7 +150,8 @@ const status = computed(() => props.statusOf(props.modelValue));
   font-size: 13px;
 }
 
-.lang-tabs__stale {
+.lang-tabs__stale,
+.lang-tabs__ai {
   color: var(--n-warn);
 }
 </style>

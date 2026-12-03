@@ -2709,7 +2709,8 @@ export interface paths {
          * Admin Update Product
          * @description Update a product and lock the edited fields against the supplier sync.
          *
-         *     Every content field present in the payload is added to ``overridden_fields``.
+         *     Every content field present in the payload is added to ``overridden_fields``
+         *     (:func:`apply_product_update`, shared with the AI drafts).
          */
         put: operations["admin-product-admin_update_product"];
         post?: never;
@@ -3684,6 +3685,330 @@ export interface paths {
         };
         /** List Audit Entries */
         get: operations["admin-audit-list_audit_entries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ai Estimate */
+        get: operations["admin-ai-ai_estimate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/content-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Content Types
+         * @description What the AI help offers on each content type, for the current user
+         *     (the admin's button and panel read it; a type this user may ask nothing
+         *     of is left out).
+         */
+        get: operations["admin-ai-content_types"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview
+         * @description What a request would send (the whitelisted facts) and cost, and what
+         *     is left of the month's budget: no call, no journal, no reservation.
+         */
+        post: operations["admin-ai-preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/generations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Generation
+         * @description Ask for a draft or an advice: budget reserved, written in the
+         *     background. Who may ask what is the content type's (``can_request``):
+         *     the editorial roles get the blog advice (on an article they may edit);
+         *     everything else is for the superusers.
+         */
+        post: operations["admin-ai-create_generation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/generations/{generation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Generation
+         * @description A generation and, once finished, its draft (or a blog assist's
+         *     answer). The editorial roles read only their own blog assists.
+         */
+        get: operations["admin-ai-read_generation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Drafts
+         * @description The review queue (newest first unless ``oldest_first``).
+         */
+        get: operations["admin-ai-list_drafts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pending Entities
+         * @description Which of the given entities have a draft waiting (the list badges).
+         */
+        get: operations["admin-ai-pending_entities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/drafts/{draft_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Draft
+         * @description A draft with the current texts and the facts it cites.
+         */
+        get: operations["admin-ai-read_draft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/drafts/{draft_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept
+         * @description Write the fields kept (final text, edited or not) to the product.
+         */
+        post: operations["admin-ai-accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/drafts/{draft_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject */
+        post: operations["admin-ai-reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Batches */
+        get: operations["admin-ai-list_batches"];
+        put?: never;
+        /**
+         * Create Batch
+         * @description Estimate a catalogue batch (``dry_run``) or send it (the estimate is
+         *     reserved against the monthly budget, the batch is built and sent in the
+         *     background).
+         */
+        post: operations["admin-ai-create_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Batch
+         * @description A batch with its items (product, outcome, cost, draft).
+         */
+        get: operations["admin-ai-read_batch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/batches/{batch_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Batch */
+        post: operations["admin-ai-cancel_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/batches/{batch_id}/resubmit-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resubmit Failed
+         * @description A new batch of the items that failed, expired or were canceled.
+         */
+        post: operations["admin-ai-resubmit_failed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/translations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Translations
+         * @description What is left to translate: every text whose translation is missing
+         *     or stale (the French changed since), by type, with the drafts waiting
+         *     and the translations being written.
+         */
+        get: operations["admin-ai-list_translations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ai Usage
+         * @description The month's spending (UTC calendar month, as the invoice) and the
+         *     review measures: edit rate and median review time.
+         */
+        get: operations["admin-ai-ai_usage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8091,7 +8416,7 @@ export interface paths {
         head?: never;
         /**
          * Update Media
-         * @description Change the alternative text or the kind.
+         * @description Change the alternative text, its translations or the kind.
          */
         patch: operations["media-update_media"];
         trace?: never;
@@ -10550,6 +10875,20 @@ export interface components {
             quote_title?: string | null;
             /** Quote Text */
             quote_text?: string | null;
+            /**
+             * Ai Pending
+             * @default {}
+             */
+            ai_pending: {
+                [key: string]: boolean;
+            };
+            /**
+             * Translation Status
+             * @default {}
+             */
+            translation_status: {
+                [key: string]: string;
+            };
         };
         /**
          * AdminBrandHighlight
@@ -10557,6 +10896,11 @@ export interface components {
          *     (``visible``: the storefront shows it; otherwise the page skips it).
          */
         AdminBrandHighlight: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /**
              * Product Id
              * Format: uuid
@@ -10580,6 +10924,20 @@ export interface components {
                 [key: string]: {
                     [key: string]: unknown;
                 };
+            };
+            /**
+             * Translation Status
+             * @default {}
+             */
+            translation_status: {
+                [key: string]: string;
+            };
+            /**
+             * Ai Pending
+             * @default {}
+             */
+            ai_pending: {
+                [key: string]: boolean;
             };
             /** Brand Name */
             brand_name?: string | null;
@@ -11176,6 +11534,8 @@ export interface components {
         };
         /** AdminPackItem */
         AdminPackItem: {
+            /** Id */
+            id?: string | null;
             /**
              * Product Id
              * Format: uuid
@@ -11579,6 +11939,198 @@ export interface components {
             message: string;
         };
         /**
+         * AdviceResult
+         * @description What an advice gives back to the form (lot 6): proposed texts,
+         *     suggestions, the checker's warnings; never written to the entity.
+         */
+        AdviceResult: {
+            /**
+             * Mode
+             * @default advise
+             */
+            mode: string;
+            /** Kind */
+            kind: string;
+            /** Lang */
+            lang: string;
+            /**
+             * Fields
+             * @default {}
+             */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * Suggestions
+             * @default []
+             */
+            suggestions: components["schemas"]["AdviceSuggestion"][];
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: components["schemas"]["DraftWarning"][];
+            /**
+             * Missing Facts
+             * @default []
+             */
+            missing_facts: string[];
+            /**
+             * Notes
+             * @default []
+             */
+            notes: string[];
+        };
+        /**
+         * AdviceSuggestion
+         * @description One suggestion of an advice: read, copied or taken into the form by a
+         *     person, never applied by the server.
+         */
+        AdviceSuggestion: {
+            /** Text */
+            text: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Field */
+            field?: string | null;
+            /** Original */
+            original?: string | null;
+            /** Where */
+            where?: string | null;
+            /** Image Id */
+            image_id?: string | null;
+            /**
+             * Severity
+             * @default info
+             */
+            severity: string;
+            /**
+             * Facts
+             * @default []
+             */
+            facts: string[];
+            /**
+             * Found
+             * @default true
+             */
+            found: boolean;
+        };
+        /**
+         * AiEstimate
+         * @description What one more draft would cost, and where the month stands (USD).
+         */
+        AiEstimate: {
+            /** Model */
+            model: string;
+            /** Effort */
+            effort: string;
+            /** Estimated Usd */
+            estimated_usd: string;
+            /** Spent Usd */
+            spent_usd: string;
+            /** Reserved Usd */
+            reserved_usd: string;
+            /** Budget Usd */
+            budget_usd: string;
+        };
+        /**
+         * AiPreview
+         * @description What a request would send and cost, without calling nor journaling
+         *     (lot 6). Amounts are ``None`` for the editorial roles.
+         */
+        AiPreview: {
+            /** Entity Type */
+            entity_type: string;
+            /** Mode */
+            mode: string;
+            /** Advice Kind */
+            advice_kind?: string | null;
+            /** Task */
+            task: string;
+            /** Facts */
+            facts: components["schemas"]["FactLine"][];
+            /**
+             * Human Facts
+             * @default []
+             */
+            human_facts: components["schemas"]["FactLine"][];
+            /**
+             * Missing
+             * @default []
+             */
+            missing: string[];
+            /**
+             * Insufficient Data
+             * @default false
+             */
+            insufficient_data: boolean;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Image Tokens
+             * @default 0
+             */
+            image_tokens: number;
+            /**
+             * Images
+             * @default []
+             */
+            images: components["schemas"]["PreviewImage"][];
+            /**
+             * Images External
+             * @default 0
+             */
+            images_external: number;
+            /** Estimated Usd */
+            estimated_usd?: string | null;
+            /** Budget Left Usd */
+            budget_left_usd?: string | null;
+            /**
+             * Budget Reached
+             * @default false
+             */
+            budget_reached: boolean;
+        };
+        /**
+         * AiUsage
+         * @description The month's spending and the quality of the review (USD).
+         */
+        AiUsage: {
+            /** Month */
+            month: string;
+            /** Spent Usd */
+            spent_usd: string;
+            /** Reserved Usd */
+            reserved_usd: string;
+            /** Budget Usd */
+            budget_usd: string;
+            /** Alert Pct */
+            alert_pct: number;
+            /** By Task */
+            by_task: components["schemas"]["UsageLine"][];
+            /** By Model */
+            by_model: components["schemas"]["UsageLine"][];
+            /** By Mode */
+            by_mode: components["schemas"]["UsageLine"][];
+            /** Drafts Pending */
+            drafts_pending: number;
+            /** Drafts Reviewed */
+            drafts_reviewed: number;
+            /** Fields Accepted */
+            fields_accepted: number;
+            /** Fields Edited */
+            fields_edited: number;
+            /** Edit Rate */
+            edit_rate: number | null;
+            /** Median Review Seconds */
+            median_review_seconds: number | null;
+        };
+        /**
          * AllowlistEntry
          * @description One listed SKU and the product it currently matches, if any.
          */
@@ -11703,6 +12255,106 @@ export interface components {
          */
         AvailabilityMode: "stock" | "on_demand" | "continuous" | "lot";
         /**
+         * BatchCreate
+         * @description Estimate (``dry_run``, the default) or send a catalogue batch.
+         */
+        BatchCreate: {
+            /**
+             * Task
+             * @default product_sheet
+             * @enum {string}
+             */
+            task: "product_sheet" | "translate";
+            selection: components["schemas"]["BatchSelection"];
+            /**
+             * Dry Run
+             * @default true
+             */
+            dry_run: boolean;
+        };
+        /**
+         * BatchCreated
+         * @description The estimate, and the batch once sent (``None`` on a dry run).
+         */
+        BatchCreated: {
+            estimate: components["schemas"]["BatchEstimate"];
+            batch?: components["schemas"]["BatchPublic"] | null;
+        };
+        /** BatchDetail */
+        BatchDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Anthropic Batch Id */
+            anthropic_batch_id: string | null;
+            /** Task */
+            task: string;
+            /** Selection */
+            selection: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status: string;
+            /** Model */
+            model: string;
+            /** Effort */
+            effort: string | null;
+            /** Items Total */
+            items_total: number;
+            /** Succeeded Count */
+            succeeded_count: number;
+            /** Insufficient Count */
+            insufficient_count: number;
+            /** Refused Count */
+            refused_count: number;
+            /** Failed Count */
+            failed_count: number;
+            /** Expired Count */
+            expired_count: number;
+            /** Canceled Count */
+            canceled_count: number;
+            /** Skipped */
+            skipped: {
+                [key: string]: number;
+            };
+            /** Reserved Usd */
+            reserved_usd: string;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Requested By Id */
+            requested_by_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Cancel Requested At */
+            cancel_requested_at: string | null;
+            /**
+             * Pending Drafts
+             * @default 0
+             */
+            pending_drafts: number;
+            /**
+             * Resubmittable
+             * @default 0
+             */
+            resubmittable: number;
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["BatchItem"][];
+        };
+        /**
          * BatchEnrichmentRequest
          * @description Request model for batch enrichment
          */
@@ -11713,6 +12365,290 @@ export interface components {
              * @default 50
              */
             limit: number;
+        };
+        /**
+         * BatchEstimate
+         * @description What a batch would send and cost (USD, half price).
+         */
+        BatchEstimate: {
+            /** Items */
+            items: number;
+            skipped: components["schemas"]["BatchSkipped"];
+            /** Model */
+            model: string;
+            /** Effort */
+            effort: string;
+            /** Max Items */
+            max_items: number;
+            /** Estimated Usd */
+            estimated_usd: string;
+            /** Translation Usd */
+            translation_usd: string;
+            /** Spent Usd */
+            spent_usd: string;
+            /** Reserved Usd */
+            reserved_usd: string;
+            /** Budget Usd */
+            budget_usd: string;
+            /** Fits Budget */
+            fits_budget: boolean;
+        };
+        /** BatchItem */
+        BatchItem: {
+            /**
+             * Generation Id
+             * Format: uuid
+             */
+            generation_id: string;
+            /**
+             * Entity Type
+             * @default product
+             */
+            entity_type: string;
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /** Entity Label */
+            entity_label: string | null;
+            /** Status */
+            status: string;
+            /** Error Code */
+            error_code: string | null;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /** Draft Id */
+            draft_id: string | null;
+            /** Draft Status */
+            draft_status: string | null;
+        };
+        /** BatchPage */
+        BatchPage: {
+            /** Items */
+            items: components["schemas"]["BatchPublic"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+        };
+        /** BatchPublic */
+        BatchPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Anthropic Batch Id */
+            anthropic_batch_id: string | null;
+            /** Task */
+            task: string;
+            /** Selection */
+            selection: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status: string;
+            /** Model */
+            model: string;
+            /** Effort */
+            effort: string | null;
+            /** Items Total */
+            items_total: number;
+            /** Succeeded Count */
+            succeeded_count: number;
+            /** Insufficient Count */
+            insufficient_count: number;
+            /** Refused Count */
+            refused_count: number;
+            /** Failed Count */
+            failed_count: number;
+            /** Expired Count */
+            expired_count: number;
+            /** Canceled Count */
+            canceled_count: number;
+            /** Skipped */
+            skipped: {
+                [key: string]: number;
+            };
+            /** Reserved Usd */
+            reserved_usd: string;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Requested By Id */
+            requested_by_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Cancel Requested At */
+            cancel_requested_at: string | null;
+            /**
+             * Pending Drafts
+             * @default 0
+             */
+            pending_drafts: number;
+            /**
+             * Resubmittable
+             * @default 0
+             */
+            resubmittable: number;
+        };
+        /**
+         * BatchSelection
+         * @description What a catalogue batch is about (combined with AND).
+         */
+        BatchSelection: {
+            /** Category Id */
+            category_id?: string | null;
+            /** Brand Id */
+            brand_id?: string | null;
+            /** Product Ids */
+            product_ids?: string[];
+            /**
+             * Only Enriched
+             * @default false
+             */
+            only_enriched: boolean;
+            /**
+             * Include Locked
+             * @default false
+             */
+            include_locked: boolean;
+            /** Filters */
+            filters?: ("ai_draft" | "no_long_text" | "raw_title" | "no_icecat")[];
+            /** Entity Type */
+            entity_type?: ("product" | "brand" | "brand_highlight" | "blog_post") | null;
+            /** Entity Ids */
+            entity_ids?: string[];
+        };
+        /**
+         * BatchSkipped
+         * @description Products (or texts to translate) left out, by reason.
+         */
+        BatchSkipped: {
+            /**
+             * Insufficient Data
+             * @default 0
+             */
+            insufficient_data: number;
+            /**
+             * Pending Draft
+             * @default 0
+             */
+            pending_draft: number;
+            /**
+             * Locked
+             * @default 0
+             */
+            locked: number;
+            /**
+             * In Progress
+             * @default 0
+             */
+            in_progress: number;
+            /**
+             * Nothing To Translate
+             * @default 0
+             */
+            nothing_to_translate: number;
+        };
+        /**
+         * BlogAssistRequest
+         * @description What the blog assist is asked (``task=blog_assist``, lot 5).
+         */
+        BlogAssistRequest: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "outline" | "summary" | "proofread" | "translate";
+            /** Brief */
+            brief?: string | null;
+            /** Audience */
+            audience?: string | null;
+            /** Kind */
+            kind?: string | null;
+            texts?: components["schemas"]["BlogAssistTexts"];
+        };
+        /**
+         * BlogAssistResult
+         * @description The blog assist's answer: proposed texts for the form (never written
+         *     to the article), suggestions and the checker's warnings.
+         */
+        BlogAssistResult: {
+            /** Mode */
+            mode: string;
+            /** Lang */
+            lang: string;
+            /**
+             * Fields
+             * @default {}
+             */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * Suggestions
+             * @default []
+             */
+            suggestions: components["schemas"]["BlogSuggestion"][];
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: components["schemas"]["DraftWarning"][];
+            /**
+             * Missing Facts
+             * @default []
+             */
+            missing_facts: string[];
+            /**
+             * Notes
+             * @default []
+             */
+            notes: string[];
+        };
+        /**
+         * BlogAssistTexts
+         * @description The article's texts as the form holds them (saved or not), in the
+         *     shop's language.
+         */
+        BlogAssistTexts: {
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Excerpt
+             * @default
+             */
+            excerpt: string;
+            /**
+             * Body Html
+             * @default
+             */
+            body_html: string;
+            /**
+             * Seo Title
+             * @default
+             */
+            seo_title: string;
+            /**
+             * Seo Description
+             * @default
+             */
+            seo_description: string;
         };
         /** BlogBrandRef */
         BlogBrandRef: {
@@ -11951,6 +12887,25 @@ export interface components {
             slug: string;
             /** Modify At */
             modify_at?: string | null;
+        };
+        /**
+         * BlogSuggestion
+         * @description A proofreading suggestion handed back to the form.
+         */
+        BlogSuggestion: {
+            /** Field */
+            field: string;
+            /** Original */
+            original: string;
+            /** Replacement */
+            replacement: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Found
+             * @default true
+             */
+            found: boolean;
         };
         /** Body_admin-messaging-post_staff_file */
         "Body_admin-messaging-post_staff_file": {
@@ -13712,6 +14667,87 @@ export interface components {
                 };
             };
         };
+        /**
+         * ContentType
+         * @description What the AI help offers on one type, for the current user (lot 6).
+         */
+        ContentType: {
+            /** Entity Type */
+            entity_type: string;
+            /** Task */
+            task?: string | null;
+            /** Advise Task */
+            advise_task?: string | null;
+            /** Modes */
+            modes: string[];
+            /**
+             * Advice Kinds
+             * @default []
+             */
+            advice_kinds: string[];
+            /** Fields */
+            fields: components["schemas"]["ContentTypeField"][];
+            /**
+             * Translatable
+             * @default false
+             */
+            translatable: boolean;
+            /**
+             * Images
+             * @default false
+             */
+            images: boolean;
+            /**
+             * Image Kinds
+             * @default []
+             */
+            image_kinds: string[];
+            /**
+             * Image Alt
+             * @default false
+             */
+            image_alt: boolean;
+            /** Can Request */
+            can_request: boolean;
+            /** Can Accept */
+            can_accept: boolean;
+        };
+        /** ContentTypeField */
+        ContentTypeField: {
+            /** Name */
+            name: string;
+            /** Limit */
+            limit?: number | null;
+            /**
+             * Html
+             * @default false
+             */
+            html: boolean;
+            /**
+             * List
+             * @default false
+             */
+            list: boolean;
+            /**
+             * Single Line
+             * @default false
+             */
+            single_line: boolean;
+            /**
+             * Forced
+             * @default false
+             */
+            forced: boolean;
+            /**
+             * Translatable
+             * @default true
+             */
+            translatable: boolean;
+            /** Min Items */
+            min_items?: number | null;
+            /** Max Items */
+            max_items?: number | null;
+        };
         /** ContinueInfo */
         ContinueInfo: {
             /** Number */
@@ -14913,6 +15949,123 @@ export interface components {
             av_scan: string;
         };
         /**
+         * DraftAccept
+         * @description The final text of each field kept (edited or not); ``null`` or absent
+         *     = ignored.
+         */
+        DraftAccept: {
+            /** Fields */
+            fields: {
+                [key: string]: string | string[] | null;
+            };
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+            /**
+             * Translate
+             * @default false
+             */
+            translate: boolean;
+        };
+        /** DraftPage */
+        DraftPage: {
+            /** Items */
+            items: components["schemas"]["DraftPublic"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+        };
+        /** DraftPublic */
+        DraftPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Generation Id */
+            generation_id: string | null;
+            /** Entity Type */
+            entity_type: string;
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /** Lang */
+            lang: string;
+            /** Kind */
+            kind: string;
+            /** Status */
+            status: string;
+            /** Fields */
+            fields: {
+                [key: string]: unknown;
+            };
+            /** Facts Used */
+            facts_used: {
+                [key: string]: unknown;
+            };
+            /** Missing Facts */
+            missing_facts: string[];
+            /** Warnings */
+            warnings: components["schemas"]["DraftWarning"][];
+            /** Base Values */
+            base_values: {
+                [key: string]: unknown;
+            };
+            /** Field States */
+            field_states: {
+                [key: string]: string;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Reviewed At */
+            reviewed_at?: string | null;
+            /** Current Values */
+            current_values?: {
+                [key: string]: unknown;
+            } | null;
+            /** Facts */
+            facts?: components["schemas"]["FactLine"][] | null;
+            /** Facts Changed */
+            facts_changed?: boolean | null;
+            /** Model Served */
+            model_served?: string | null;
+            /** Cost Usd */
+            cost_usd?: string | null;
+            /** Entity Label */
+            entity_label?: string | null;
+            /** Task */
+            task?: string | null;
+            /** Source Values */
+            source_values?: {
+                [key: string]: unknown;
+            } | null;
+            /** Translation Generation Id */
+            translation_generation_id?: string | null;
+            /** Translation Error */
+            translation_error?: string | null;
+        };
+        /** DraftWarning */
+        DraftWarning: {
+            /** Field */
+            field: string;
+            /** Code */
+            code: string;
+            /** Blocking */
+            blocking: boolean;
+            /** Detail */
+            detail?: string | null;
+        };
+        /**
          * EnrichmentRequest
          * @description Request model for product enrichment
          */
@@ -14949,6 +16102,15 @@ export interface components {
              * @description Operation timestamp
              */
             timestamp: string;
+        };
+        /** FactLine */
+        FactLine: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
         };
         /**
          * FailedEvent
@@ -15158,6 +16320,109 @@ export interface components {
              * Format: email
              */
             email: string;
+        };
+        /**
+         * GenerationCreate
+         * @description Ask for a draft in the shop's language: a product sheet (lot 1), a
+         *     brand sheet or the hook of a « Notre sélection » line (lot 2; the entity
+         *     is then the ``brand_highlights`` row); or (lot 4, ``task=translate``)
+         *     the translation of an entity's accepted texts into ``lang`` (by default
+         *     the first offered language after the shop's).
+         */
+        GenerationCreate: {
+            /** Task */
+            task?: string | null;
+            /**
+             * Entity Type
+             * @default product
+             */
+            entity_type: string;
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /** Lang */
+            lang?: string | null;
+            /** Instructions */
+            instructions?: string | null;
+            /** Human Facts */
+            human_facts?: string | null;
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+            /**
+             * Mode
+             * @default fill
+             * @enum {string}
+             */
+            mode: "fill" | "advise";
+            /** Advice Kind */
+            advice_kind?: string | null;
+            /** Texts */
+            texts?: {
+                [key: string]: string;
+            } | null;
+            /** Context */
+            context?: {
+                [key: string]: string;
+            } | null;
+            /** Fields */
+            fields?: string[] | null;
+            /** Image Ids */
+            image_ids?: string[];
+            blog?: components["schemas"]["BlogAssistRequest"] | null;
+        };
+        /** GenerationPublic */
+        GenerationPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Task */
+            task: string;
+            /** Entity Type */
+            entity_type: string;
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /** Lang */
+            lang: string;
+            /** Mode */
+            mode: string;
+            /** Status */
+            status: string;
+            /** Error Code */
+            error_code: string | null;
+            /** Stop Reason */
+            stop_reason: string | null;
+            /** Model Requested */
+            model_requested: string;
+            /** Model Served */
+            model_served: string | null;
+            /** Effort */
+            effort: string | null;
+            /** Forced */
+            forced: boolean;
+            /** Estimated Usd */
+            estimated_usd?: string | null;
+            /** Cost Usd */
+            cost_usd?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            draft?: components["schemas"]["DraftPublic"] | null;
+            assist?: components["schemas"]["BlogAssistResult"] | null;
+            advice?: components["schemas"]["AdviceResult"] | null;
         };
         /**
          * GiftCardIssue
@@ -16384,6 +17649,8 @@ export interface components {
         };
         /** HomepageSeoPublic */
         HomepageSeoPublic: {
+            /** Id */
+            id?: string | null;
             /**
              * Title
              * @default
@@ -16944,6 +18211,12 @@ export interface components {
             kind: string;
             /** Alt */
             alt?: string | null;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
             /** Original Filename */
             original_filename?: string | null;
             /** Width */
@@ -16964,13 +18237,19 @@ export interface components {
         };
         /**
          * MediaAssetUpdate
-         * @description Admin edit: the alternative text and the kind.
+         * @description Admin edit: the alternative text, its translations and the kind.
          */
         MediaAssetUpdate: {
             /** Alt */
             alt?: string | null;
             /** Kind */
             kind?: string | null;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
         };
         /**
          * MediaVariantPublic
@@ -20399,6 +21678,36 @@ export interface components {
             entries?: components["schemas"]["PostalCodeDirectoryEntry"][];
         };
         /**
+         * PreviewImage
+         * @description An image of the entity the help may look at (lot 6, step 3).
+         */
+        PreviewImage: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Role */
+            role: string;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Tokens */
+            tokens: number;
+            /** Stored Width */
+            stored_width: number;
+            /** Alt */
+            alt?: string | null;
+            /** Thumb Url */
+            thumb_url?: string | null;
+            /**
+             * Selected
+             * @default false
+             */
+            selected: boolean;
+        };
+        /**
          * PreviewLink
          * @description What the admin opens: the storefront address and a 15-minute token,
          *     passed in the address fragment (never sent to the server).
@@ -20632,8 +21941,18 @@ export interface components {
              */
             long_description?: string | null;
             /**
+             * Seo Title
+             * @description Title of the product page for search engines (blank: the name)
+             */
+            seo_title?: string | null;
+            /**
+             * Seo Description
+             * @description Meta description of the product page (blank: the short description, else the long one cut to a sentence)
+             */
+            seo_description?: string | null;
+            /**
              * Translations
-             * @description Translated name / description / long_description per language (R9 / T3): {"en": {"name": "…", "_source": "<digest>"}}
+             * @description Translated name / description / long_description / SEO texts per language (R9 / T3): {"en": {"name": "…", "_source": "<digest>"}}
              */
             translations?: {
                 [key: string]: {
@@ -21205,8 +22524,18 @@ export interface components {
              */
             long_description?: string | null;
             /**
+             * Seo Title
+             * @description Title of the product page for search engines (blank: the name)
+             */
+            seo_title?: string | null;
+            /**
+             * Seo Description
+             * @description Meta description of the product page (blank: the short description, else the long one cut to a sentence)
+             */
+            seo_description?: string | null;
+            /**
              * Translations
-             * @description Translated name / description / long_description per language (R9 / T3): {"en": {"name": "…", "_source": "<digest>"}}
+             * @description Translated name / description / long_description / SEO texts per language (R9 / T3): {"en": {"name": "…", "_source": "<digest>"}}
              */
             translations?: {
                 [key: string]: {
@@ -21767,8 +23096,18 @@ export interface components {
              */
             long_description?: string | null;
             /**
+             * Seo Title
+             * @description Title of the product page for search engines (blank: the name)
+             */
+            seo_title?: string | null;
+            /**
+             * Seo Description
+             * @description Meta description of the product page (blank: the short description, else the long one cut to a sentence)
+             */
+            seo_description?: string | null;
+            /**
              * Translations
-             * @description Translated name / description / long_description per language (R9 / T3): {"en": {"name": "…", "_source": "<digest>"}}
+             * @description Translated name / description / long_description / SEO texts per language (R9 / T3): {"en": {"name": "…", "_source": "<digest>"}}
              */
             translations?: {
                 [key: string]: {
@@ -26378,6 +27717,48 @@ export interface components {
              */
             force: boolean;
         };
+        /**
+         * TranslationTodo
+         * @description A text whose translation is missing or stale (the « Traductions »
+         *     tab).
+         */
+        TranslationTodo: {
+            /** Entity Type */
+            entity_type: string;
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /** Label */
+            label: string;
+            /** Lang */
+            lang: string;
+            /** Status */
+            status: string;
+            /** Pending Draft Id */
+            pending_draft_id?: string | null;
+            /**
+             * In Progress
+             * @default false
+             */
+            in_progress: boolean;
+        };
+        /** TranslationTodoPage */
+        TranslationTodoPage: {
+            /** Items */
+            items: components["schemas"]["TranslationTodo"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+        };
         /** TwoFactorCode */
         TwoFactorCode: {
             /** Code */
@@ -26520,6 +27901,15 @@ export interface components {
             max_bytes: number;
             /** Allowed Mime */
             allowed_mime: string[];
+        };
+        /** UsageLine */
+        UsageLine: {
+            /** Key */
+            key: string;
+            /** Count */
+            count: number;
+            /** Cost Usd */
+            cost_usd: string;
         };
         /**
          * UserGroupCreate
@@ -33404,6 +34794,530 @@ export interface operations {
             };
         };
     };
+    "admin-ai-ai_estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiEstimate"];
+                };
+            };
+        };
+    };
+    "admin-ai-content_types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentType"][];
+                };
+            };
+        };
+    };
+    "admin-ai-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-create_generation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-read_generation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                generation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-list_drafts": {
+        parameters: {
+            query?: {
+                entity_type?: string | null;
+                entity_id?: string | null;
+                status?: string | null;
+                task?: string | null;
+                kind?: string | null;
+                lang?: string | null;
+                brand_id?: string | null;
+                category_id?: string | null;
+                /** @description A checker code, or « blocking » for any blocking warning */
+                warning?: string | null;
+                batch_id?: string | null;
+                oldest_first?: boolean;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-pending_entities": {
+        parameters: {
+            query?: {
+                entity_type?: string;
+                entity_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-read_draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftAccept"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-list_batches": {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-create_batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-read_batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-cancel_batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-resubmit_failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-list_translations": {
+        parameters: {
+            query?: {
+                entity_type?: string | null;
+                status?: string | null;
+                lang?: string | null;
+                q?: string | null;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranslationTodoPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-ai-ai_usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiUsage"];
+                };
+            };
+        };
+    };
     "admin-spec-list_spec_definitions": {
         parameters: {
             query?: {
@@ -34197,6 +36111,8 @@ export interface operations {
                 sort?: string | null;
                 /** @description Admin only: direct sale or sold on quote, as the storefront applies it (a variant follows its parent) */
                 sale_mode?: components["schemas"]["SaleMode"] | null;
+                /** @description Admin only: content filters, combined — ai_draft (an AI draft waits for review), no_long_text, raw_title (supplier title as it came), no_icecat */
+                content?: string[] | null;
             };
             header?: never;
             path?: never;

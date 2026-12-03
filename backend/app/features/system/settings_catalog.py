@@ -22,6 +22,7 @@ from typing import Any
 from app.core.config import settings
 from app.core.i18n import SUPPORTED_LOCALES
 from app.core.runtime_settings import SettingSpec, register, register_hook
+from app.features.ai_writing.costs import MODEL_CHOICES
 from app.features.payment.services.provider_settings import (
     PSP_DEFAULTS,
     PSP_LABELS,
@@ -61,6 +62,11 @@ CATEGORIES: dict[str, tuple[str, str]] = {
     ),
     "suppliers": ("Fournisseurs", "Synchronisation et import des catalogues."),
     "icecat": ("Icecat", "Enrichissement des fiches produit."),
+    "ai": (
+        "IA",
+        "Rédaction IA (module « Rédaction IA ») : modèle, effort, plafond "
+        "mensuel. La clé d'API reste dans l'environnement du serveur.",
+    ),
     "logistics": ("Logistique", "Douane et départs groupés."),
     "display": (
         "Affichage",
@@ -765,6 +771,118 @@ register(
         maximum=_d(365),
         order=50,
         extra={"unit": "j"},
+    ),
+)
+
+# --------------------------------------------------------------------------
+# IA (rédaction) — no secret here: ANTHROPIC_API_KEY stays in the environment.
+
+_AI_EFFORTS = ("low", "medium", "high")
+
+register(
+    SettingSpec(
+        "ai_model",
+        "str",
+        "ai",
+        "Modèle, fiche par fiche",
+        "claude-opus-5-5 : meilleur français ; claude-sonnet-5-5 : moitié "
+        "prix ; claude-haiku-5-5 : très bon marché, français à vérifier.",
+        default="claude-opus-5-5",
+        choices=MODEL_CHOICES,
+        order=10,
+    ),
+    SettingSpec(
+        "ai_effort",
+        "str",
+        "ai",
+        "Effort, fiche par fiche",
+        "Profondeur de réflexion : low, medium ou high (plus cher).",
+        default="medium",
+        choices=_AI_EFFORTS,
+        order=20,
+    ),
+    SettingSpec(
+        "ai_batch_model",
+        "str",
+        "ai",
+        "Modèle des lots",
+        "Modèle des traitements par lot (moitié prix).",
+        default="claude-opus-5-5",
+        choices=MODEL_CHOICES,
+        order=30,
+    ),
+    SettingSpec(
+        "ai_batch_effort",
+        "str",
+        "ai",
+        "Effort des lots",
+        "Profondeur de réflexion des traitements par lot.",
+        default="low",
+        choices=_AI_EFFORTS,
+        order=40,
+    ),
+    SettingSpec(
+        "ai_monthly_budget_usd",
+        "decimal",
+        "ai",
+        "Plafond mensuel (USD)",
+        "Dépense maximale par mois civil, fiche par fiche et lots compris : "
+        "au-delà, les demandes sont refusées. Le journal est en dollars, "
+        "comme la facture Anthropic.",
+        default=Decimal("50"),
+        minimum=ZERO,
+        maximum=_d(10_000),
+        order=50,
+        extra={"unit": "USD"},
+    ),
+    SettingSpec(
+        "ai_budget_alert_pct",
+        "int",
+        "ai",
+        "Alerte à (% du plafond)",
+        "Une alerte est envoyée une fois par mois quand la dépense atteint "
+        "ce pourcentage du plafond.",
+        default=80,
+        minimum=_d(1),
+        maximum=_d(100),
+        order=60,
+        extra={"unit": "%"},
+    ),
+    SettingSpec(
+        "ai_batch_max_items",
+        "int",
+        "ai",
+        "Taille maximale d'un lot",
+        "Nombre maximal de fiches proposées en un seul lot.",
+        default=300,
+        minimum=_d(1),
+        maximum=_d(5000),
+        order=70,
+    ),
+    SettingSpec(
+        "ai_min_facts",
+        "int",
+        "ai",
+        "Faits minimum sans Icecat",
+        "Sous ce nombre de faits, un produit sans fiche Icecat n'est pas "
+        "envoyé (« données insuffisantes ») ; l'admin peut forcer un titre "
+        "et un résumé.",
+        default=5,
+        minimum=ZERO,
+        maximum=_d(100),
+        order=80,
+    ),
+    SettingSpec(
+        "ai_style_notes",
+        "text",
+        "ai",
+        "Ton de la maison",
+        "Consignes de style ajoutées au prompt (vouvoiement, mentions "
+        "propres à la Polynésie, expressions à éviter…). Ni prix ni "
+        "coordonnées.",
+        default="",
+        max_length=2000,
+        order=90,
     ),
 )
 

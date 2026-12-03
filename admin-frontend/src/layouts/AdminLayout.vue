@@ -128,6 +128,15 @@
               >
                 {{ messagingCount }}
               </q-badge>
+              <q-badge
+                v-else-if="link.to === '/ai' && aiPending.count > 0"
+                rounded
+                color="primary"
+                class="q-ml-auto"
+                data-testid="nav-ai-count"
+              >
+                {{ aiPending.count }}
+              </q-badge>
             </router-link>
           </section>
         </nav>
@@ -160,6 +169,8 @@ import { useRouter } from 'vue-router';
 import { getMe, type Me } from '@/api/me';
 import { useAuthStore } from '@/stores/auth';
 import { useAccessStore } from '@/stores/access';
+import { useAiContentTypesStore } from '@/stores/aiContentTypes';
+import { useAiPendingStore } from '@/stores/aiPending';
 import { useMessagingStore } from '@/stores/messaging';
 import { canOpen } from '@/utils/staffAccess';
 import { useShopConfigStore } from '@/stores/shopConfig';
@@ -213,6 +224,7 @@ const allNav: NavSection[] = [
       { label: 'layout.nav.categories', icon: 'ph:folders', to: '/categories' },
       { label: 'layout.nav.brands', icon: 'ph:tag', to: '/brands' },
       { label: 'layout.nav.packs', icon: 'ph:stack', to: '/packs' },
+      { label: 'layout.nav.ai', icon: 'ph:sparkle', to: '/ai' },
       { label: 'layout.nav.specs', icon: 'ph:sliders-horizontal', to: '/spec-definitions' },
       { label: 'layout.nav.promotions', icon: 'ph:seal-percent', to: '/promotions' },
       { label: 'layout.nav.discounts', icon: 'ph:tag', to: '/discounts' },
@@ -291,6 +303,21 @@ watch(
   { immediate: true },
 );
 onBeforeUnmount(() => messaging.stop());
+
+// AI drafts waiting for review: the screen is the superuser's only.
+const aiPending = useAiPendingStore();
+watch(
+  () => shopConfig.moduleOn('ai_writing') && !!access.me?.is_superuser,
+  (on) => (on ? aiPending.start() : aiPending.stop()),
+  { immediate: true },
+);
+onBeforeUnmount(() => aiPending.stop());
+// What the AI help offers depends on who is signed in: read again for another.
+const aiContentTypes = useAiContentTypesStore();
+watch(
+  () => access.me?.id,
+  () => aiContentTypes.clear(),
+);
 
 const shopName = computed(() => shopConfig.config?.shop_name || 'Natimai');
 

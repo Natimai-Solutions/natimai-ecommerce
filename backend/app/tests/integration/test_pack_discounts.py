@@ -31,8 +31,6 @@ from app.api.routes.orders_me import MyOrderPublic
 from app.api.routes.packs import (
     CartCheckLine,
     CartCheckRequest,
-    PackItemWrite,
-    PackWrite,
 )
 from app.core.i18n import reset_request_locale, set_request_locale
 from app.features.cart.models.cart import CartReplaceRequest, CheckoutRequest
@@ -52,6 +50,7 @@ from app.features.product.services.pack_discounts import (
     combine_line_discounts,
     settle_line_discounts,
 )
+from app.features.product.services.pack_update import PackItemWrite, PackWrite
 from app.features.user.models.user import User
 
 pytestmark = pytest.mark.asyncio

@@ -38,8 +38,6 @@ from sqlmodel import col, select
 from app.api.deps import CurrentSuperUser, SessionDep
 from app.core.content_i18n import (
     CATEGORY_FIELDS,
-    InvalidTranslations,
-    clean_translations,
     translation_status,
 )
 from app.core.errors import AppError
@@ -53,18 +51,19 @@ from app.features.product.crud.category import crud_category
 from app.features.product.models.category import Category
 from app.features.product.models.product import Product
 from app.features.product.services.category_tree import (
-    CategoryCycle,
     Tree,
     build_tree,
-    check_parent,
     depth_of,
     descendant_ids,
     inherited_defaults,
     load_tree,
     path_titles,
 )
+from app.features.product.services.category_update import (
+    apply_category_update,
+    check_category_parent,
+)
 from app.features.product.services.related import (
-    replace_category_links,
     suggested_categories_map,
 )
 from app.features.product.services.spec_projection import retarget_spec_definitions
@@ -72,10 +71,6 @@ from app.tasks.pricing_tasks import schedule_price_refresh
 
 logger = logging.getLogger(__name__)
 
-#: Category fields that feed the price formula (see ``PricingContext``).
-PRICING_FIELDS = frozenset(
-    {"default_margin_rate_pct", "default_customs_rate_pct", "default_tax_rate_id"}
-)
 
 router = APIRouter(prefix="/admin/categories", tags=["admin-categories"])
 
@@ -234,42 +229,8 @@ def _children_counts(tree: Tree) -> dict[uuid.UUID, int]:
     return counts
 
 
-def _check_parent(
-    tree: Tree,
-    category_id: uuid.UUID | None,
-    parent_id: uuid.UUID | None,
-) -> None:
-    """A parent must exist, be neither merged nor the category itself nor
-    one of its descendants."""
-    if parent_id is None:
-        return
-    parent = tree.get(parent_id)
-    if parent is None:
-        raise AppError(
-            code="category.parent.not_found",
-            status_code=400,
-            message="Parent category not found.",
-            details={"field": "parent_id"},
-        )
-    if parent.merged_into_id is not None:
-        raise AppError(
-            code="category.parent.merged",
-            status_code=409,
-            message="The parent category was merged into another one.",
-            details={"field": "parent_id", "parent_id": str(parent_id)},
-        )
-    if category_id is not None:
-        try:
-            check_parent(tree, category_id, parent_id)
-        except CategoryCycle as exc:
-            raise AppError(
-                code="category.parent.cycle",
-                status_code=409,
-                message=(
-                    "A category cannot be placed under itself or under one of its subcategories."
-                ),
-                details={"field": "parent_id", "parent_id": str(parent_id)},
-            ) from exc
+#: Kept under its old name (the create route and the tests use it).
+_check_parent = check_category_parent
 
 
 async def supplier_sources_map(
@@ -439,81 +400,10 @@ async def update_category(
 ) -> AdminCategoryItem:
     """Personnaliser une catégorie sans toucher à sa clé de rapprochement."""
     category = await _load(session, category_id)
-    fields = payload.model_dump(exclude_unset=True)
-
-    if fields.get("is_active") is True and category.merged_into_id is not None:
-        raise AppError(
-            code="category.merged",
-            status_code=409,
-            message="This category was merged: it cannot be reactivated.",
-            details={
-                "category_id": str(category_id),
-                "merged_into_id": str(category.merged_into_id),
-            },
-        )
-
-    if "display_name" in fields and fields["display_name"] is not None:
-        # Un titre vide ou égal au nom n'est pas une personnalisation.
-        cleaned = fields["display_name"].strip()
-        fields["display_name"] = (
-            cleaned if cleaned and cleaned != category.name else None
-        )
-
-    if "translations" in fields:
-        source = {f: fields.get(f, getattr(category, f, None)) for f in CATEGORY_FIELDS}
-        try:
-            fields["translations"] = clean_translations(
-                fields["translations"],
-                previous=category.translations,
-                source_values=source,
-                fields=CATEGORY_FIELDS,
-            )
-        except InvalidTranslations as exc:
-            raise AppError(
-                code="category.translations.invalid",
-                status_code=400,
-                message="Invalid translations.",
-                details={"field": "translations"},
-            ) from exc
-
-    if "parent_id" in fields and fields["parent_id"] != category.parent_id:
-        _check_parent(await load_tree(session), category.id, fields["parent_id"])
-
-    suggested = fields.pop("suggested_category_ids", None)
-    if suggested is not None:
-        known = set(
-            (
-                await session.exec(
-                    select(Category.id).where(col(Category.id).in_(list(suggested)))
-                )
-            ).all()
-        )
-        unknown = [str(s) for s in suggested if s not in known]
-        if unknown:
-            raise AppError(
-                code="category.suggested.unknown",
-                status_code=400,
-                message="Category not found.",
-                details={"field": "suggested_category_ids"},
-            )
-        await replace_category_links(session, category.id, list(suggested))
-
-    for name, value in fields.items():
-        setattr(category, name, value)
-    category.modify_by_id = current_user.id
-    session.add(category)
-    await session.commit()
-    await session.refresh(category)
-    logger.info(
-        "Admin updated category: category_id=%s fields=%s", category_id, sorted(fields)
+    # The same path as an accepted AI draft (``category_update``).
+    await apply_category_update(
+        session, category, payload.model_dump(exclude_unset=True), current_user.id
     )
-    if (PRICING_FIELDS | {"parent_id"}) & set(fields):
-        # Margin, customs or tax default changed — or the parent they are
-        # inherited from: the list prices of the category's products (the
-        # sub-categories' included) are stale until refreshed.
-        await schedule_price_refresh(
-            reason="category_pricing_defaults", category_id=category_id
-        )
     return await _item_for(session, category)
 
 

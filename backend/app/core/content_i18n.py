@@ -39,9 +39,37 @@ SOURCE_KEY = "_source"
 #: Sent by the back-office to mark a translation as reviewed (fresh digest)
 #: without changing its text.
 REFRESH_KEY = "_refresh"
+#: Set by a partial review (some fields of the language were not reviewed):
+#: the entry keeps its previous ``_source`` even though its texts changed,
+#: so a translation that was stale stays stale. Wins over ``_refresh``.
+KEEP_SOURCE_KEY = "_keep_source"
+
+#: Product fields never shown in the default language on a page in another
+#: one: without their own translation the storefront uses the translated
+#: name and summary instead.
+PRODUCT_SEO_FIELDS: tuple[str, ...] = ("seo_title", "seo_description")
 
 #: Translatable fields per entity (the column names of the default language).
-PRODUCT_FIELDS: tuple[str, ...] = ("name", "description", "long_description")
+#: Appending a field changes every product's source digest: the migration
+#: that adds one re-stamps the translations that were up to date (see
+#: ``c1a9e7f3b5d2_ai_writing``).
+PRODUCT_FIELDS: tuple[str, ...] = (
+    "name",
+    "description",
+    "long_description",
+    "seo_title",
+    "seo_description",
+    "features",
+)
+#: Translatable fields whose value is a list of texts (one per line): the
+#: highlights. Their translation is a list too; the digest joins the items
+#: (see ``e7b3c9d1f5a2_translated_features``).
+PRODUCT_LIST_FIELDS: tuple[str, ...] = ("features",)
+#: Every list field, whatever the entity (a field name means the same kind
+#: of value everywhere).
+LIST_FIELDS: frozenset[str] = frozenset(PRODUCT_LIST_FIELDS)
+#: Separator of the items of a list field inside the digest.
+_ITEM_SEPARATOR = "\x1e"
 CATEGORY_FIELDS: tuple[str, ...] = ("display_name", "description")
 #: A brand sheet's translated text (lot BR).
 BRAND_FIELDS: tuple[str, ...] = (
@@ -70,6 +98,8 @@ HOMEPAGE_BLOCK_FIELDS: tuple[str, ...] = (
     "alt",
     "body_html",
 )
+#: A media library image: its alternative text (lot 6, step 3).
+MEDIA_ASSET_FIELDS: tuple[str, ...] = ("alt",)
 #: ``label_fr`` is the column of the default-language label (historical name).
 SPEC_DEFINITION_FIELDS: tuple[str, ...] = ("label_fr",)
 
@@ -78,18 +108,41 @@ class InvalidTranslations(ValueError):
     """The back-office sent a language the shop does not know."""
 
 
+def list_items(value: Any) -> list[str]:
+    """The non-blank items of a list field (a text counts one item per
+    line), stripped, in order."""
+    if value is None:
+        return []
+    raw = value.splitlines() if isinstance(value, str) else value
+    if not isinstance(raw, list | tuple):
+        return []
+    return [str(item).strip() for item in raw if str(item or "").strip()]
+
+
+def _digest_text(field: str, value: Any) -> str:
+    if field in LIST_FIELDS:
+        return _ITEM_SEPARATOR.join(list_items(value))
+    return str(value or "").strip()
+
+
 def source_digest(values: Mapping[str, Any], fields: Sequence[str]) -> str:
-    """Fingerprint of the default-language texts (order of ``fields``)."""
-    joined = "\x1f".join(str(values.get(field) or "").strip() for field in fields)
+    """Fingerprint of the default-language texts (order of ``fields``; the
+    items of a list field joined)."""
+    joined = "\x1f".join(_digest_text(field, values.get(field)) for field in fields)
     return hashlib.sha1(joined.encode("utf-8")).hexdigest()[:16]  # noqa: S324
 
 
-def _texts(entry: Mapping[str, Any], fields: Sequence[str]) -> dict[str, str]:
-    """The non-blank translated texts of one language entry."""
-    out: dict[str, str] = {}
+def _texts(entry: Mapping[str, Any], fields: Sequence[str]) -> dict[str, Any]:
+    """The non-blank translated texts of one language entry (a list of
+    non-blank items for a list field)."""
+    out: dict[str, Any] = {}
     for field in fields:
         value = entry.get(field)
-        if isinstance(value, str) and value.strip():
+        if field in LIST_FIELDS:
+            items = list_items(value)
+            if items:
+                out[field] = items
+        elif isinstance(value, str) and value.strip():
             out[field] = value.strip()
     return out
 
@@ -111,7 +164,10 @@ def clean_translations(
     * ``_source`` is kept from ``previous`` when the texts did not change, so
       a save that only touched the source language still shows the
       translation as stale; it is refreshed when the texts changed or when
-      the entry carries ``_refresh``.
+      the entry carries ``_refresh``;
+    * an entry carrying ``_keep_source`` keeps the ``_source`` of
+      ``previous`` (an empty one, so « stale », when there was none): only
+      part of it was reviewed.
     """
     if not incoming:
         return {}
@@ -133,8 +189,13 @@ def clean_translations(
             continue
         before = previous.get(lang) or {}
         unchanged = _texts(before, fields) == texts and SOURCE_KEY in before
-        refresh = bool(entry.get(REFRESH_KEY)) or not unchanged
-        out[lang] = {**texts, SOURCE_KEY: digest if refresh else before[SOURCE_KEY]}
+        if entry.get(KEEP_SOURCE_KEY):
+            stamp = str(before.get(SOURCE_KEY) or "")
+        elif entry.get(REFRESH_KEY) or not unchanged:
+            stamp = digest
+        else:
+            stamp = before[SOURCE_KEY]
+        out[lang] = {**texts, SOURCE_KEY: stamp}
     return out
 
 
@@ -166,32 +227,46 @@ def translation_status(
 
 def translated_values(
     translations: Mapping[str, Any] | None, fields: Sequence[str], lang: str
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """The texts of ``lang`` (non-blank only), empty for the default language."""
     if not translations or lang == default_locale():
         return {}
     return _texts(translations.get(lang) or {}, fields)
 
 
-def localize(obj: Any, fields: Sequence[str], *, lang: str | None = None) -> Any:
+def localize(
+    obj: Any,
+    fields: Sequence[str],
+    *,
+    lang: str | None = None,
+    own_only: Sequence[str] = (),
+) -> Any:
     """Overlay the translation of ``lang`` (default: the request's language)
     on a public schema instance, field by field; the source text stays for a
-    field without translation. Returns ``obj``."""
+    field without translation, except for the ``own_only`` fields (SEO
+    texts: a page in English never gets a French ``<title>``), which become
+    ``None`` so the storefront falls back on its translated texts. Returns
+    ``obj``."""
     code = lang or request_locale()
-    for field, value in translated_values(
-        getattr(obj, "translations", None), fields, code
-    ).items():
+    values = translated_values(getattr(obj, "translations", None), fields, code)
+    for field, value in values.items():
         setattr(obj, field, value)
+    if code != default_locale():
+        for field in own_only:
+            if field not in values:
+                setattr(obj, field, None)
     return obj
 
 
-def localize_all(items: Iterable[Any], fields: Sequence[str]) -> None:
+def localize_all(
+    items: Iterable[Any], fields: Sequence[str], *, own_only: Sequence[str] = ()
+) -> None:
     """:func:`localize` every item for the request's language (one lookup)."""
     code = request_locale()
     if code == default_locale():
         return
     for item in items:
-        localize(item, fields, lang=code)
+        localize(item, fields, lang=code, own_only=own_only)
 
 
 __all__ = [
@@ -204,7 +279,12 @@ __all__ = [
     "PACK_FIELDS",
     "PACK_ITEM_FIELDS",
     "HOMEPAGE_BLOCK_FIELDS",
+    "LIST_FIELDS",
+    "MEDIA_ASSET_FIELDS",
     "PRODUCT_FIELDS",
+    "PRODUCT_LIST_FIELDS",
+    "PRODUCT_SEO_FIELDS",
+    "KEEP_SOURCE_KEY",
     "REFRESH_KEY",
     "SOURCE_KEY",
     "SPEC_DEFINITION_FIELDS",
@@ -212,6 +292,7 @@ __all__ = [
     "Translations",
     "clean_translations",
     "localize",
+    "list_items",
     "localize_all",
     "source_digest",
     "translated_values",

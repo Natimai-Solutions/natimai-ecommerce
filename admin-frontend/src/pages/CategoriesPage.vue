@@ -213,7 +213,17 @@
     >
       <q-card class="app-dialog">
         <q-card-section class="app-dialog__head">
-          <h2 class="app-dialog__title">{{ editing?.name }}</h2>
+          <div class="row items-center no-wrap q-gutter-sm">
+            <h2 class="app-dialog__title col">{{ editing?.name }}</h2>
+            <AiTextAssist
+              entity-type="category"
+              :entity-id="editing?.id"
+              :field-label="categoryFieldLabel"
+              translate
+              testid="category-ai"
+              @accepted="onCategoryAccepted"
+            />
+          </div>
           <p class="app-dialog__text">{{ $t('categories.sync_safe') }}</p>
         </q-card-section>
         <q-form @submit.prevent="submitEdit">
@@ -227,16 +237,30 @@
               :reviewed="content.reviewed.value"
               @review="content.markReviewed"
             />
-            <q-input
+            <AiField
               v-model="texts.display_name"
+              :ai="{
+                entityType: 'category',
+                entityId: editing?.id,
+                field: 'display_name',
+                lang: content.lang.value,
+              }"
+              :field-label="categoryFieldLabel"
               :label="$t('categories.shop_title')"
               :hint="$t('categories.title_hint', { name: editing?.name ?? '' })"
               outlined
               dense
               clearable
             />
-            <q-input
+            <AiField
               v-model="texts.description"
+              :ai="{
+                entityType: 'category',
+                entityId: editing?.id,
+                field: 'description',
+                lang: content.lang.value,
+              }"
+              :field-label="categoryFieldLabel"
               :label="$t('categories.description')"
               type="textarea"
               autogrow
@@ -308,7 +332,19 @@
               dense
               bottom-slots
               data-testid="category-image-alt"
-            />
+            >
+              <template #append>
+                <AiImageAssist
+                  entity-type="media_asset"
+                  :entity-id="imageMediaId"
+                  :only="['alt']"
+                  compact
+                  :label="$t('ai.images.alt_button')"
+                  testid="category-image-ai"
+                  @accepted="onImageAltAccepted"
+                />
+              </template>
+            </q-input>
             <q-select
               v-model="editForm.default_tax_rate_id"
               :options="taxRateOptions"
@@ -477,10 +513,14 @@ import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
+import AiField from '@/components/ai/AiField.vue';
+import AiTextAssist from '@/components/ai/AiTextAssist.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
+import AiImageAssist from '@/components/ai/AiImageAssist.vue';
 import { getMedia, updateMedia, type MediaAsset } from '@/api/media';
 import { mediaIdFromUrl } from '@/utils/media';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
+import { provideAiForm } from '@/composables/useAiForm';
 import { useDialogGuard, useFormSnapshot } from '@/composables/useUnsavedGuard';
 import {
   cloneTranslations,
@@ -743,8 +783,28 @@ const content = useContentTranslations({
   status: () => editing.value?.translation_status,
 });
 const texts = content.texts;
+
+/** The AI help (lot 6): the server saved the texts; the form shows them. */
+function categoryFieldLabel(field: string): string {
+  return field === 'display_name' ? t('categories.shop_title') : t('categories.description');
+}
+
+function onCategoryAccepted(payload: {
+  mode: 'write' | 'translate';
+  lang: string;
+  fields: Record<string, string>;
+}) {
+  for (const [field, value] of Object.entries(payload.fields)) {
+    if (field !== 'display_name' && field !== 'description') continue;
+    if (payload.mode === 'write') editForm[field] = value;
+    else (editForm.translations[payload.lang] ??= {})[field] = value;
+  }
+  void load();
+}
 // Unsaved edits are not lost on Escape, backdrop or navigation (R9 / T5).
 const snapshot = useFormSnapshot(() => editForm);
+// The AI help asks to save first while the form holds unsaved edits.
+provideAiForm(snapshot);
 const guard = useDialogGuard({
   isOpen: () => editDialog.value,
   close: () => (editDialog.value = false),
@@ -803,6 +863,14 @@ function onPickImage(asset: MediaAsset) {
 function onImageDropped(assets: MediaAsset[]) {
   const asset = assets[assets.length - 1];
   if (asset) onPickImage(asset);
+}
+
+/** An alternative text written from the image and accepted: the server
+ * saved it on the media asset. */
+function onImageAltAccepted(payload: { mode: string; fields: Record<string, string> }) {
+  if (payload.mode !== 'write' || payload.fields.alt === undefined) return;
+  editForm.image_alt = payload.fields.alt;
+  loadedImageAlt.value = payload.fields.alt;
 }
 
 function onMediaUpdated(asset: MediaAsset) {

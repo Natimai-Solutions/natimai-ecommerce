@@ -123,6 +123,27 @@
           <h2 class="app-dialog__title col">
             {{ editing ? $t('pages.edit_title', { slug: form.slug }) : $t('pages.new_title') }}
           </h2>
+          <AiTextAssist
+            entity-type="content_page"
+            :entity-id="pageId"
+            :field-label="pageFieldLabel"
+            :no-fill="isLegal"
+            fill-refused-key="ai.assist.legal_fill_refused"
+            :advice-kinds="['proofread', 'missing_info']"
+            :advice-texts="pageTexts"
+            :advice-fields="PAGE_AI_FIELDS"
+            :suggest="suggestPage"
+            :translate="!isLegal"
+            testid="page-ai"
+            @accepted="onPageAccepted"
+            @apply="onPageApply"
+          />
+          <AiImageAssist
+            entity-type="content_page"
+            :entity-id="pageId"
+            :only="['image_plan', 'image_check']"
+            testid="page-image-ai"
+          />
           <q-btn
             :aria-label="$t('common.close')"
             flat
@@ -165,8 +186,19 @@
                   (v: string) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v) || $t('pages.slug_rule'),
                 ]"
               />
-              <q-input
+              <AiField
                 v-model="texts.title"
+                :ai="
+                  isLegal
+                    ? null
+                    : {
+                        entityType: 'content_page',
+                        entityId: pageId,
+                        field: 'title',
+                        lang: content.lang.value,
+                      }
+                "
+                :field-label="pageFieldLabel"
                 class="col-12 col-sm-6"
                 :label="$t('pages.page_title')"
                 outlined
@@ -183,7 +215,21 @@
                 :label="$t('pages.published')"
               />
             </div>
-            <RichTextEditor v-model="texts.body_html" min-height="50vh" />
+            <RichTextEditor
+              v-model="texts.body_html"
+              min-height="50vh"
+              :ai="
+                isLegal
+                  ? null
+                  : {
+                      entityType: 'content_page',
+                      entityId: pageId,
+                      field: 'body_html',
+                      lang: content.lang.value,
+                    }
+              "
+              :ai-field-label="pageFieldLabel"
+            />
           </q-card-section>
           <q-card-actions align="right" class="app-dialog__actions">
             <q-btn flat no-caps :label="$t('common.cancel')" @click="guard.requestClose()" />
@@ -211,6 +257,10 @@ import StatusTag from '@app/ui/StatusTag.vue';
 import { formatDateTime } from '@app/utils';
 import PageHeader from '@/components/PageHeader.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
+import AiImageAssist from '@/components/ai/AiImageAssist.vue';
+import AiField from '@/components/ai/AiField.vue';
+import AiTextAssist from '@/components/ai/AiTextAssist.vue';
+import { replaceOnce } from '@/utils/aiAssist';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
 import {
   cloneTranslations,
@@ -227,6 +277,7 @@ import {
   type ContentPageTemplateSummary,
 } from '@/api/pages';
 import { extractApiError } from '@/api/errors';
+import { provideAiForm } from '@/composables/useAiForm';
 import { useDialogGuard, useFormSnapshot } from '@/composables/useUnsavedGuard';
 import { useConfirm } from '@/composables/useConfirm';
 
@@ -314,8 +365,63 @@ const content = useContentTranslations({
   status: () => pages.value.find((p) => p.slug === form.slug)?.translation_status,
 });
 const texts = content.texts;
+
+// --- AI help (lot 6): drafts saved by the server, advice into the form ---
+const PAGE_AI_FIELDS = ['title', 'body_html'] as const;
+type PageAiField = (typeof PAGE_AI_FIELDS)[number];
+const isPageField = (field: string): field is PageAiField =>
+  (PAGE_AI_FIELDS as readonly string[]).includes(field);
+/** The stored page the help reads (none while creating or from a template). */
+const pageId = computed(() =>
+  editing.value && !fromTemplate.value
+    ? (pages.value.find((p) => p.slug === form.slug)?.id ?? null)
+    : null,
+);
+/** A legal page (CGV, legal notice, privacy): advice only, never a draft. */
+const isLegal = computed(() => templates.value.some((tpl) => tpl.slug === form.slug));
+
+function pageFieldLabel(field: string): string {
+  return field === 'title' ? t('pages.page_title') : t('pages.body');
+}
+
+function pageTexts(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const field of PAGE_AI_FIELDS) {
+    if (form[field].trim()) out[field] = form[field];
+  }
+  return out;
+}
+
+function suggestPage(field: string, original: string, replacement: string): boolean {
+  if (!isPageField(field)) return false;
+  const next = replaceOnce(form[field], original, replacement);
+  if (next === null) return false;
+  form[field] = next;
+  return true;
+}
+
+function onPageApply(payload: { fields: Record<string, string> }) {
+  for (const [field, value] of Object.entries(payload.fields)) {
+    if (isPageField(field)) form[field] = value;
+  }
+}
+
+function onPageAccepted(payload: {
+  mode: 'write' | 'translate';
+  lang: string;
+  fields: Record<string, string>;
+}) {
+  for (const [field, value] of Object.entries(payload.fields)) {
+    if (!isPageField(field)) continue;
+    if (payload.mode === 'write') form[field] = value;
+    else (form.translations[payload.lang] ??= {})[field] = value;
+  }
+  void load();
+}
 // Unsaved edits are not lost on Escape, backdrop or navigation (R9 / T5).
 const snapshot = useFormSnapshot(() => form);
+// The AI help asks to save first while the form holds unsaved edits.
+provideAiForm(snapshot);
 const guard = useDialogGuard({
   isOpen: () => dialog.value,
   close: () => (dialog.value = false),

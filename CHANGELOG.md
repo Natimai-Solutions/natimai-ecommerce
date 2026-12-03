@@ -63,6 +63,9 @@ takes a tag as its `ref`.
   session): a guest session opened for a visitor's address no longer lists,
   downloads or orders that visitor's quote, and the list of « my quotes »
   never matches another account's request by e-mail.
+- The image secret scan (Trivy) reads `trivy-secret.yaml`: the Anthropic SDK's
+  docstrings, which quote `{"type": "service_account"}`, are not taken for a
+  Google key (allowed by path, only for that package).
 - `terser` (build tooling, through Vite) updated to 5.51.4 for GHSA-6jpm-p5cq-9q44.
 - `pnpm audit` ignores GHSA-fc5q-39xc-vjpf (`picomatch` ≤ 4.0.7, ReDoS) until
   a patched version exists: build tooling only, no fix published. To remove
@@ -73,6 +76,13 @@ takes a tag as its `ref`.
   older than the column, which keep the previous rule).
 
 ### Changed
+
+- The save logic of configurations (packs), categories, editable pages,
+  homepage sections and SEO, and characteristic definitions moved to services
+  shared by the admin routes and the AI draft acceptance; manual saves behave
+  as before. A configuration's components are now updated in place and keep
+  their ids across saves (`AdminPackItem` and `HomepageSeoPublic` expose `id`).
+  The homepage free-text section uses the rich-text editor.
 
 - Catalogue: the manufacturer filter (`?mfr=`) follows the brand sheet like
   the « See the brand page » link: the sheet's name, an alias or a spelling
@@ -158,6 +168,16 @@ takes a tag as its `ref`.
   a message is French.
 
 ### Added
+
+- **AI writing (`ai_writing` module, off by default, needs `ANTHROPIC_API_KEY`)**: Claude drafts texts that a person reviews before anything is published (never published automatically, marked « generated, to review » in the admin). New `/admin/ai` routes and an « AI writing » admin page.
+  - Product sheets: name, summary, long description, highlights (`features`), SEO title and description, drafted only from the supplier, Icecat and characteristic data (no invented specification, compatibility or price). Drafts are reviewed field by field, with warnings, conflict detection and locks against supplier and Icecat overwrites. New product columns `seo_title` / `seo_description`, used by the storefront's `<title>` and meta description.
+  - Brand sheets (summary, page text, quote) and the « Notre sélection » hooks.
+  - Catalogue batches through the Message Batches API (half price), with an estimate, a monthly budget cap, cost tracking, alerts and a usage page.
+  - French → English translations of products (including highlights and SEO texts), brands, « Notre sélection » lines and blog articles, as drafts to review; a « Translations » tab lists what is missing or stale.
+  - Blog « Conseils » assist for the writer and editor roles (summary, SEO, outline and similar suggestions for an article; never written to the article by itself).
+  - AI help in every admin text editor (lot 6): one shared base. On the server, a registry of content types (one adapter per type: allowed facts, fields and limits, prompt, output schema, save through the existing save service, roles) with `GET /admin/ai/content-types` and `POST /admin/ai/preview`. In the admin, one « Proposer un texte (IA) » button and panel with fill and advice modes, review field by field and a translation offer. It covers configurations (packs and their component notes), categories, editable pages, homepage sections and homepage SEO, characteristic labels (translation only), and every rich-text and plain text field (`RichTextEditor`, `AiField`). Products, brands and the blog « Conseils » panel now use it without any change in behaviour.
+  - AI help on images (Claude vision; Claude never creates or fetches an image): an alternative text in French and English written from the image itself (a draft that a person accepts), and advice to read: what a product sheet's images lack, a placement plan for a brand page or an article, and a check before publishing. Only media library images are sent, resized server side, and their tokens count in the estimate and the budget. New `media_assets.translations` column (migration `a6d2f8b4c3e1`); the English storefront reads the English alt.
+  - New API error codes in both catalogues, including `ai.draft.other_pending` (409).
 
 - Admin media uploads: the browser refuses an image over 40 million pixels
   (the API's `MAX_PIXELS`) before sending it, with a translated message (an
@@ -916,6 +936,19 @@ takes a tag as its `ref`.
   for a second or two before switching; a placeholder shows while it loads.
   The same page reloading for another language, or for a customer who signs
   in, stays on screen meanwhile.
+- AI writing: accepting only part of a translation draft no longer marks the whole English entry as up to date: until every French text has been reviewed, the entry keeps its previous stamp and stays « to update ».
+- AI writing: a batch draft now compares against the texts it was sent with: a manual edit made while the batch ran causes a conflict when the draft is accepted, instead of being silently overwritten.
+- AI writing: a failed, refused or empty generation no longer replaces the draft awaiting review, for translations and product sheets alike.
+- AI writing: one-by-one generations left queued or running by a dead worker are closed after 30 minutes, which releases their budget reservation and makes their product available to batches again.
+- AI writing: Claude responses are read after their stop reason: a truncated or refused answer is reported as such, the server-side fallback's answer is kept, and every call is priced from its real usage.
+- AI writing: sending a batch is never retried. If the upload times out, its estimate is counted as spent and the operator is alerted, because Anthropic may have received it.
+- AI writing: the English storefront no longer shows French SEO texts when a product has no English SEO translation; it uses the translated name and summary instead.
+- AI writing: a field's own AI button now reviews only a draft of its own fields. Before, accepting a whole-form draft there left the other accepted texts stale in the form, and the next manual save overwrote them.
+- AI writing: the AI help asks to save first while the form has unsaved changes, so an accepted draft no longer silently replaces text you typed and did not save.
+- AI writing: an alternative-text request, or a field's own button, no longer silently replaces an open draft (or its translation) that covers other fields: the server refuses it (`ai.draft.other_pending`) and the admin says why.
+- AI writing: legal pages (terms of sale, legal notice, privacy) are never translated by the AI: refused at request, preview, batch and accept, and the translate button is hidden.
+- AI writing: the texts of a form sent for AI advice no longer stay in clear in the AI journal when the run fails, is cancelled, cannot be queued or crashes.
+- AI writing: a queue outage while requesting an AI draft now returns 503 `ai.queue_failed` instead of crashing.
 
 - Storefront server render answers a real HTTP 404 (it answered 200) for
   unknown addresses and for a missing or unpublished product, brand page,

@@ -266,9 +266,10 @@ class Settings(BaseSettings):
     EMAIL_SUPPORT: str | None = None
     EMAIL_CONTACT: str | None = "contact@natimai.solutions"
 
-    # AI
-    OPENAI_ORG_ID: str | None = None
-    OPENAI_API_KEY: str | None = None
+    # AI writing (module « ai_writing »). The key lives in the server's
+    # environment only: never in the base, never in a displayed setting,
+    # never in the logs. Unset: the module stays off, nothing calls Claude.
+    ANTHROPIC_API_KEY: str | None = None
 
     # Supplier sync eligibility thresholds — products below either threshold
     # are created/updated with is_active=False and hidden from the storefront.
@@ -612,7 +613,7 @@ class Settings(BaseSettings):
     INVOICE_LEGAL_FOOTER: str = ""  # mentions de pied de facture
     # Taux appliqué aux frais (livraison, paiement) pour la ventilation de
     # taxe. Code de TaxRate résolu sur le territoire de référence.
-    # ⚠️ À faire confirmer par le comptable (docs/internal/PLAN_DE_TRAVAIL.md,
+    # ⚠️ À faire confirmer par le comptable (docs/internal/ecommerce/PLAN_DE_TRAVAIL.md,
     # § 1, « Juridique et comptable »).
     INVOICE_FEES_TAX_CODE: str = "TVA_NORMALE"
     PAYZEN_CURRENCY: str = "XPF"  # Default currency for French Polynesia

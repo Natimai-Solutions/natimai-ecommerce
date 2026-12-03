@@ -265,6 +265,61 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "quote.phone": ("Phone", "Téléphone"),
     "quote.address": ("Delivery address", "Adresse de livraison"),
     "quote.notes": ("Notes", "Notes"),
+    # --- AI writing -------------------------------------------------------
+    "ai.budget_threshold": (
+        "AI writing: {spent} USD spent this month, {pct} % of the {budget} USD "
+        "budget (Admin → Settings → AI).",
+        "Rédaction IA : {spent} USD dépensés ce mois-ci, {pct} % du plafond de "
+        "{budget} USD (Admin → Réglages → IA).",
+    ),
+    "ai.budget_reached": (
+        "AI writing: the monthly budget of {budget} USD is reached ({spent} USD "
+        "spent); new drafts are refused until next month or a higher budget.",
+        "Rédaction IA : plafond mensuel de {budget} USD atteint ({spent} USD "
+        "dépensés) ; les nouveaux brouillons sont refusés jusqu'au mois "
+        "prochain ou jusqu'à un plafond plus élevé.",
+    ),
+    "ai.auth_failed": (
+        "AI writing: Anthropic refused the API key (authentication or "
+        "permission). Check ANTHROPIC_API_KEY in the server's environment.",
+        "Rédaction IA : Anthropic refuse la clé d'API (authentification ou "
+        "permission). Vérifiez ANTHROPIC_API_KEY dans l'environnement du "
+        "serveur.",
+    ),
+    "ai.price_unknown": (
+        "AI writing: the model {model} has no price in the cost table; it was "
+        "counted at the highest price. Update app/features/ai_writing/costs.py.",
+        "Rédaction IA : le modèle {model} n'a pas de tarif dans la table des "
+        "coûts ; il a été compté au tarif le plus cher. Mettez à jour "
+        "app/features/ai_writing/costs.py.",
+    ),
+    "ai.batch_failed": (
+        "AI writing: batch {batch} ended with {failed} of {total} items failed "
+        "({pct} %). Check Admin → AI writing → Batches; the failed items can "
+        "be resubmitted.",
+        "Rédaction IA : le lot {batch} s'est terminé avec {failed} éléments en "
+        "échec sur {total} ({pct} %). Voir Admin → Rédaction IA → Lots ; les "
+        "éléments en échec peuvent être relancés.",
+    ),
+    "ai.batch_stuck": (
+        "AI writing: batch {batch} is still running at Anthropic after {hours} "
+        "hours (submitted {submitted}). Its results are kept 29 days; check "
+        "that the worker polls the batches.",
+        "Rédaction IA : le lot {batch} est toujours en cours chez Anthropic "
+        "après {hours} heures (envoyé le {submitted}). Ses résultats sont "
+        "gardés 29 jours ; vérifiez que le worker relève les lots.",
+    ),
+    "ai.batch_submit_uncertain": (
+        "AI writing: sending batch {batch} ({items} items) failed on a timeout "
+        "or a cut connection ({sent}); Anthropic may have received it and "
+        "bill it. Its estimate (${amount}) is counted as spent. Check the "
+        "batches in the Anthropic console before sending these items again.",
+        "Rédaction IA : l'envoi du lot {batch} ({items} éléments) a échoué sur "
+        "un délai dépassé ou une connexion coupée ({sent}) ; Anthropic l'a "
+        "peut-être reçu et le facturera. Son estimation ({amount} $) est "
+        "comptée comme dépensée. Vérifiez les lots dans la console Anthropic "
+        "avant de relancer ces éléments.",
+    ),
     "notify.subject": (
         "[Payments] {label} — order {order}",
         "[Paiements] {label} — commande {order}",

@@ -158,6 +158,36 @@
             />
           </template>
         </q-input>
+        <q-input
+          v-model="editAltEn"
+          :label="$t('media.alt_edit_en')"
+          outlined
+          dense
+          class="col"
+          data-testid="media-edit-alt-en"
+          @keyup.enter="saveAltEn"
+        >
+          <template #append>
+            <q-btn
+              flat
+              dense
+              no-caps
+              :label="$t('media.alt_save')"
+              :disable="editAltEn.trim() === altEnOf(selected)"
+              :loading="savingAlt"
+              data-testid="media-edit-save-en"
+              @click="saveAltEn"
+            />
+          </template>
+        </q-input>
+      </q-card-section>
+      <q-card-section v-if="selected && aiOffered" class="q-pt-none">
+        <AiImageAssist
+          entity-type="media_asset"
+          :entity-id="selected.id"
+          testid="media-ai"
+          @accepted="onAiAccepted"
+        />
       </q-card-section>
 
       <q-card-actions align="right" class="app-dialog__actions">
@@ -205,6 +235,8 @@ import { extractApiError } from '@/api/errors';
 import { useConfirm } from '@/composables/useConfirm';
 import { formatForKind, imageFormatLabelKey, type ImageFormatKey } from '@/utils/imageFormats';
 import { useAccessStore } from '@/stores/access';
+import AiImageAssist from '@/components/ai/AiImageAssist.vue';
+import { provideAiForm } from '@/composables/useAiForm';
 import {
   deleteMedia,
   EDITORIAL_MEDIA_KINDS,
@@ -218,6 +250,9 @@ import {
 
 const { t } = useI18n();
 const { confirmDelete } = useConfirm();
+// The alt written here is the media's own, saved by the library: not the
+// form of the page around.
+provideAiForm(null);
 
 /**
  * Médiathèque partagée : accueil, produits, catégories, pages. Ouvre la liste
@@ -248,9 +283,18 @@ const selected = ref<MediaAsset | null>(null);
 // The selected image's alt text, editable after the upload (03/10/2026).
 const editAlt = ref('');
 const savingAlt = ref(false);
+// Its English alt text (lot 6, step 3), stored in `translations.en.alt`.
+const editAltEn = ref('');
 watch(selected, (asset) => {
   editAlt.value = asset?.alt ?? '';
+  editAltEn.value = altEnOf(asset);
 });
+
+function altEnOf(asset: MediaAsset | null): string {
+  const en = (asset?.translations as Record<string, Record<string, unknown>> | null | undefined)
+    ?.en;
+  return typeof en?.alt === 'string' ? en.alt : '';
+}
 const filter = ref<MediaKind | null>(props.kind);
 
 // A team member of the blog (« Rédacteur », « Responsable éditorial ») reads
@@ -392,6 +436,48 @@ async function saveAlt() {
     error.value = extractApiError(err) ?? t('common.save_failed');
   } finally {
     savingAlt.value = false;
+  }
+}
+
+async function saveAltEn() {
+  const asset = selected.value;
+  if (!asset || savingAlt.value) return;
+  savingAlt.value = true;
+  error.value = null;
+  try {
+    const current = (asset.translations ?? {}) as Record<string, Record<string, string | null>>;
+    const updated = await updateMedia(asset.id, {
+      translations: {
+        ...current,
+        en: { ...(current.en ?? {}), alt: editAltEn.value.trim() || null },
+      },
+    });
+    assets.value = assets.value.map((a) => (a.id === updated.id ? updated : a));
+    selected.value = updated;
+    emit('updated', updated);
+  } catch (err) {
+    error.value = extractApiError(err) ?? t('common.save_failed');
+  } finally {
+    savingAlt.value = false;
+  }
+}
+
+/** The image help: the administrator on any image, the editorial team on
+ * the blog's and the pages' (the server checks it again). */
+const aiOffered = computed(
+  () =>
+    !!selected.value &&
+    (isAdmin.value || (EDITORIAL_MEDIA_KINDS as readonly string[]).includes(selected.value.kind)),
+);
+
+/** An alternative text accepted: the server saved it, reload the image. */
+async function onAiAccepted() {
+  const id = selected.value?.id;
+  await load();
+  const fresh = assets.value.find((a) => a.id === id);
+  if (fresh) {
+    selected.value = fresh;
+    emit('updated', fresh);
   }
 }
 

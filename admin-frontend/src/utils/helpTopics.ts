@@ -27,3 +27,9 @@ export type PaymentStep = 'methods' | 'order' | 'validation' | 'paid';
 export function paymentHelp(t: Translate, current: PaymentStep): HelpItem[] {
   return steps(t, 'help.payment', ['methods', 'order', 'validation', 'paid'], current);
 }
+
+/** Rédaction IA : lot → génération → relecture → publication. */
+export type AiStep = 'batch' | 'generation' | 'review' | 'publish';
+export function aiHelp(t: Translate, current: AiStep): HelpItem[] {
+  return steps(t, 'help.ai', ['batch', 'generation', 'review', 'publish'], current);
+}

@@ -34,10 +34,13 @@ class FakeArqRedis:
         return self.store.get(key)
 
     async def enqueue_job(
-        self, function: str, *, _job_id: str | None = None, **kwargs: Any
+        self, function: str, *args: Any, _job_id: str | None = None, **kwargs: Any
     ) -> Any:
         job_id = _job_id or f"job_{len(self.jobs)}"
-        self.jobs.append({"function": function, "job_id": job_id, **kwargs})
+        job: dict[str, Any] = {"function": function, "job_id": job_id, **kwargs}
+        if args:
+            job["args"] = list(args)
+        self.jobs.append(job)
         return SimpleNamespace(job_id=job_id)
 
     def jobs_for(self, function: str) -> list[dict[str, Any]]:

@@ -24,12 +24,11 @@ from app.core.content_i18n import (
     BRAND_FIELDS,
     BRAND_HIGHLIGHT_FIELDS,
     InvalidTranslations,
-    clean_translations,
     translated_values,
+    translation_status,
 )
 from app.core.errors import AppError
-from app.core.html_clean import clean_html, clean_html_translations
-from app.core.i18n import request_locale
+from app.core.i18n import offered_locales, request_locale
 from app.features.inventory.services.availability import publish_with_availability
 from app.features.media.models import MediaAsset
 from app.features.media.service import public_base_url, to_public
@@ -37,6 +36,13 @@ from app.features.product.crud.product import crud_product
 from app.features.product.models.brand import Brand, BrandAlias, BrandHighlight
 from app.features.product.models.product import Product, ProductPublic
 from app.features.product.services import brands as brand_service
+from app.features.product.services.brand_update import (
+    BRAND_TEXT_FIELDS,
+    clean_highlight_text,
+    highlight_translations,
+    set_brand_texts,
+    set_brand_translations,
+)
 
 router = APIRouter(prefix="/brands", tags=["brand"])
 admin_router = APIRouter(prefix="/admin/brands", tags=["admin-brand"])
@@ -86,6 +92,9 @@ class AdminBrandHighlight(BaseModel):
     """A line of « Notre sélection » in the admin, with the product's state
     (``visible``: the storefront shows it; otherwise the page skips it)."""
 
+    #: The line itself (kept across saves: an AI draft of its hook refers
+    #: to it).
+    id: uuid.UUID
     product_id: uuid.UUID
     product_name: str
     supplier_sku: str | None = None
@@ -93,6 +102,10 @@ class AdminBrandHighlight(BaseModel):
     label: str | None = None
     pitch: str | None = None
     translations: dict[str, dict[str, Any]] = {}
+    #: Per offered language: ``ok`` / ``stale`` / ``missing`` (lot 4).
+    translation_status: dict[str, str] = {}
+    #: An AI draft of the hook waits for review, per language.
+    ai_pending: dict[str, bool] = {}
     #: The product's brand (sheet name, else the supplier's manufacturer).
     brand_name: str | None = None
     #: The product is of another brand than the page's.
@@ -136,6 +149,12 @@ class AdminBrand(BrandPagePublic):
     highlight_count: int = 0
     quote_title: str | None = None
     quote_text: str | None = None
+    #: An AI draft waits for review (« généré, à relire »), per offered
+    #: language: the sheet's own or the hook of one of its selected products.
+    ai_pending: dict[str, bool] = {}
+    #: Per offered language other than the shop's: ``ok`` (translated and up
+    #: to date), ``stale`` (the French changed since) or ``missing`` (lot 4).
+    translation_status: dict[str, str] = {}
 
 
 class AdminBrandList(BaseModel):
@@ -460,6 +479,35 @@ async def brand_sitemap(session: SessionDep) -> list[BrandSitemapEntry]:
 # -------------------------------------------------------------------- admin
 
 
+async def _ai_pending(
+    session: SessionDep, entity_type: str, ids: list[uuid.UUID]
+) -> dict[uuid.UUID, set[str]]:
+    """The languages in which an AI draft of these entities waits."""
+    from app.features.ai_writing.models import AiDraft, DraftStatus
+
+    if not ids:
+        return {}
+    rows = (
+        await session.exec(
+            select(col(AiDraft.entity_id), col(AiDraft.lang))
+            .where(
+                col(AiDraft.entity_type) == entity_type,
+                col(AiDraft.entity_id).in_(ids),
+                col(AiDraft.status) == DraftStatus.PROPOSED.value,
+            )
+            .distinct()
+        )
+    ).all()
+    out: dict[uuid.UUID, set[str]] = {}
+    for entity_id, lang in rows:
+        out.setdefault(entity_id, set()).add(lang)
+    return out
+
+
+def _pending_flags(langs: set[str]) -> dict[str, bool]:
+    return {lang: lang in langs for lang in offered_locales()}
+
+
 async def _admin_view(
     session: SessionDep, brands: list[Brand], base_url: str
 ) -> list[AdminBrand]:
@@ -485,6 +533,20 @@ async def _admin_view(
             )
         ).all():
             highlight_counts[brand_id] = int(count)
+    pending = await _ai_pending(session, "brand", ids)
+    if ids:
+        lines = (
+            await session.exec(
+                select(col(BrandHighlight.id), col(BrandHighlight.brand_id)).where(
+                    col(BrandHighlight.brand_id).in_(ids)
+                )
+            )
+        ).all()
+        brand_of_line: dict[uuid.UUID, uuid.UUID] = dict(lines)
+        for line_id, langs in (
+            await _ai_pending(session, "brand_highlight", list(brand_of_line))
+        ).items():
+            pending.setdefault(brand_of_line[line_id], set()).update(langs)
     return [
         AdminBrand(
             id=b.id,
@@ -504,6 +566,12 @@ async def _admin_view(
             highlight_count=highlight_counts.get(b.id, 0),
             quote_title=b.quote_title,
             quote_text=b.quote_text,
+            ai_pending=_pending_flags(pending.get(b.id, set())),
+            translation_status=translation_status(
+                b.translations,
+                {field: getattr(b, field) for field in BRAND_FIELDS},
+                BRAND_FIELDS,
+            ),
         )
         for b in brands
     ]
@@ -618,24 +686,10 @@ async def _save(
     old_name = brand.name
     brand.name = body.name.strip()
     brand.slug = slug
-    brand.description = (body.description or "").strip() or None
-    brand.long_description = clean_html((body.long_description or "").strip()) or None
-    brand.quote_title = (body.quote_title or "").strip() or None
-    brand.quote_text = (body.quote_text or "").strip() or None
+    # The same field rules as an accepted AI draft (one field at a time).
+    set_brand_texts(brand, {field: getattr(body, field) for field in BRAND_TEXT_FIELDS})
     try:
-        brand.translations = clean_translations(
-            clean_html_translations(body.translations, ("long_description",)),
-            # Cleaned too: cleaning a legacy text alone is not an edit, so it
-            # never marks a stale translation as up to date.
-            previous=clean_html_translations(brand.translations, ("long_description",)),
-            source_values={
-                "description": brand.description,
-                "long_description": brand.long_description,
-                "quote_title": brand.quote_title,
-                "quote_text": brand.quote_text,
-            },
-            fields=BRAND_FIELDS,
-        )
+        set_brand_translations(brand, body.translations)
     except InvalidTranslations as exc:
         raise AppError(
             code="brand.translations",
@@ -848,6 +902,7 @@ async def _admin_highlights(
     )
     names = await _brand_names(session, list(products.values()))
     keys = await _brand_keys(session, brand_id)
+    pending = await _ai_pending(session, "brand_highlight", [r.id for r in rows])
     out: list[AdminBrandHighlight] = []
     for row in rows:
         product = products.get(row.product_id)
@@ -856,6 +911,7 @@ async def _admin_highlights(
         brand_name, other_brand = _brand_of(product, names, brand_id, keys)
         out.append(
             AdminBrandHighlight(
+                id=row.id,
                 product_id=row.product_id,
                 product_name=product.name,
                 supplier_sku=product.supplier_sku,
@@ -863,6 +919,12 @@ async def _admin_highlights(
                 label=row.label,
                 pitch=row.pitch,
                 translations=row.translations or {},
+                translation_status=translation_status(
+                    row.translations,
+                    {"label": row.label, "pitch": row.pitch},
+                    BRAND_HIGHLIGHT_FIELDS,
+                ),
+                ai_pending=_pending_flags(pending.get(row.id, set())),
                 brand_name=brand_name,
                 other_brand=other_brand,
             )
@@ -1008,19 +1070,22 @@ async def admin_replace_highlights(
                 message="A product added to the selection is not on sale.",
                 details={"product_id": str(refused[0]), "field": "items"},
             )
-    for row in previous.values():
-        await session.delete(row)
+    # Updated in place, not replaced: a line keeps its id (an AI draft of
+    # its hook refers to it); only the lines left out go.
+    for product_id, row in previous.items():
+        if product_id not in seen:
+            await session.delete(row)
     await session.flush()
     for position, item in enumerate(body.items):
-        label = (item.label or "").strip() or None
-        pitch = (item.pitch or "").strip() or None
+        label = clean_highlight_text(item.label)
+        pitch = clean_highlight_text(item.pitch)
         before = previous.get(item.product_id)
         try:
-            translations = clean_translations(
+            translations = highlight_translations(
                 item.translations,
                 previous=before.translations if before else None,
-                source_values={"label": label, "pitch": pitch},
-                fields=BRAND_HIGHLIGHT_FIELDS,
+                label=label,
+                pitch=pitch,
             )
         except InvalidTranslations as exc:
             raise AppError(
@@ -1029,15 +1094,11 @@ async def admin_replace_highlights(
                 message="Invalid translations.",
                 details={"field": "translations", "problem": str(exc)},
             ) from exc
-        session.add(
-            BrandHighlight(
-                brand_id=brand_id,
-                product_id=item.product_id,
-                position=position,
-                label=label,
-                pitch=pitch,
-                translations=translations,
-            )
-        )
+        row = before or BrandHighlight(brand_id=brand_id, product_id=item.product_id)
+        row.position = position
+        row.label = label
+        row.pitch = pitch
+        row.translations = translations
+        session.add(row)
     await session.commit()
     return await _admin_highlights(session, brand_id)

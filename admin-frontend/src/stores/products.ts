@@ -33,6 +33,10 @@ export type ActiveFilter = 'all' | 'active' | 'enriched' | 'hidden' | 'inactive'
 /** Filtre par mode de vente (lot C) : le mode propre du produit. */
 export type SaleModeFilter = 'all' | 'direct' | 'quote';
 
+/** Content filters (lot 3 of the AI writing), combined: an AI draft waits,
+ *  no long text, the supplier's raw title, not enriched by Icecat. */
+export type ContentFilter = 'ai_draft' | 'no_long_text' | 'raw_title' | 'no_icecat';
+
 /** Tri serveur de la liste (vide = plus récents d'abord). */
 export type ProductSort =
   | ''
@@ -73,6 +77,7 @@ export const useProductsStore = defineStore('products', () => {
   const activeFilter = ref<ActiveFilter>('all');
   const sort = ref<ProductSort>('');
   const saleModeFilter = ref<SaleModeFilter>('all');
+  const contentFilters = ref<ContentFilter[]>([]);
   const page = ref(1);
 
   async function fetchPage() {
@@ -80,17 +85,19 @@ export const useProductsStore = defineStore('products', () => {
     error.value = null;
     try {
       const term = search.value.trim();
-      const { data } = await api.get<ProductsPublic>('/product/', {
-        params: {
-          skip: (page.value - 1) * PAGE_SIZE,
-          limit: PAGE_SIZE,
-          include_archived: true,
-          ...(activeFilter.value !== 'all' ? { status: activeFilter.value } : {}),
-          ...(term ? { search: term } : {}),
-          ...(sort.value ? { sort: sort.value } : {}),
-          ...(saleModeFilter.value !== 'all' ? { sale_mode: saleModeFilter.value } : {}),
-        },
+      // URLSearchParams: `content` repeats (`content=a&content=b`), which the
+      // API client would otherwise send as `content[]=…`.
+      const params = new URLSearchParams({
+        skip: String((page.value - 1) * PAGE_SIZE),
+        limit: String(PAGE_SIZE),
+        include_archived: 'true',
       });
+      if (activeFilter.value !== 'all') params.set('status', activeFilter.value);
+      if (term) params.set('search', term);
+      if (sort.value) params.set('sort', sort.value);
+      if (saleModeFilter.value !== 'all') params.set('sale_mode', saleModeFilter.value);
+      for (const name of contentFilters.value) params.append('content', name);
+      const { data } = await api.get<ProductsPublic>('/product/', { params });
       const list = (data.data ?? []) as ProductPublic[];
       items.value = list;
       totalCount.value = data.count ?? list.length;
@@ -192,6 +199,12 @@ export const useProductsStore = defineStore('products', () => {
     return data;
   }
 
+  /** One product as the list serves it (to open its form from a link). */
+  async function fetchOne(id: string): Promise<ProductPublic> {
+    const { data } = await api.get<ProductPublic>(`/product/${id}`);
+    return data;
+  }
+
   function setPage(n: number) {
     page.value = n;
     void fetchPage();
@@ -202,11 +215,13 @@ export const useProductsStore = defineStore('products', () => {
     activeFilter?: ActiveFilter;
     sort?: ProductSort;
     saleMode?: SaleModeFilter;
+    content?: ContentFilter[];
   }) {
     if (next.search !== undefined) search.value = next.search;
     if (next.activeFilter !== undefined) activeFilter.value = next.activeFilter;
     if (next.sort !== undefined) sort.value = next.sort;
     if (next.saleMode !== undefined) saleModeFilter.value = next.saleMode;
+    if (next.content !== undefined) contentFilters.value = next.content;
     page.value = 1;
     void fetchPage();
   }
@@ -222,6 +237,7 @@ export const useProductsStore = defineStore('products', () => {
     activeFilter,
     sort,
     saleModeFilter,
+    contentFilters,
     page,
     pageSize: PAGE_SIZE,
     fetchPage,
@@ -234,6 +250,7 @@ export const useProductsStore = defineStore('products', () => {
     releaseOverride,
     publishDrafts,
     priceHistory,
+    fetchOne,
     setPage,
     applyFilters,
   };

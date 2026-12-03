@@ -26,7 +26,7 @@ from sqlalchemy import and_, case, func, or_
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.content_i18n import PRODUCT_FIELDS, localize_all
+from app.core.content_i18n import PRODUCT_FIELDS, PRODUCT_SEO_FIELDS, localize_all
 from app.features.inventory.models.inventory import Inventory
 from app.features.product.models.product import Product, ProductPublic
 
@@ -168,7 +168,7 @@ async def publish_with_availability(
     if customer is not STAFF:
         # Storefront read: texts in the request's language (R9 / T3). The
         # back-office (STAFF) keeps the source language it edits.
-        localize_all(publics, PRODUCT_FIELDS)
+        localize_all(publics, PRODUCT_FIELDS, own_only=PRODUCT_SEO_FIELDS)
         for public in publics:
             if rolls_up_variants(public):
                 # A parent shows the roll-up of its variants whose price is

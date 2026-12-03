@@ -26,13 +26,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.routes import packs as pack_routes
-from app.api.routes.packs import PackItemWrite
 from app.core.errors import AppError
 from app.features.integrations.models.supplier import Supplier
 from app.features.inventory.models import Inventory
 from app.features.place.models import Place
 from app.features.product.models.pack import Pack, PackItem
 from app.features.product.models.product import Product, QuotePriceHint, SaleMode
+from app.features.product.services.pack_update import PackItemWrite
 from app.features.shipping.models.route import ShippingRoute
 from app.tests.integration.test_packs import (
     ADMIN,

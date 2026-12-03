@@ -107,10 +107,18 @@
       @update:model-value="guard.onToggle"
     >
       <q-card class="app-dialog">
-        <q-card-section class="app-dialog__head">
-          <h2 class="app-dialog__title">
+        <q-card-section class="app-dialog__head row items-center no-wrap q-gutter-x-sm">
+          <h2 class="app-dialog__title col">
             {{ editingKey ? $t('specs.edit_title', { key: editingKey }) : $t('specs.new_title') }}
           </h2>
+          <AiTextAssist
+            entity-type="spec_definition"
+            :entity-id="editingId"
+            :field-label="() => $t('specs.label_fr')"
+            translate-only
+            testid="spec-ai"
+            @accepted="onSpecAccepted"
+          />
         </q-card-section>
         <q-form @submit.prevent="submit">
           <q-card-section class="q-gutter-sm">
@@ -241,6 +249,8 @@ import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
+import AiTextAssist from '@/components/ai/AiTextAssist.vue';
+import { provideAiForm } from '@/composables/useAiForm';
 import { useDialogGuard, useFormSnapshot } from '@/composables/useUnsavedGuard';
 import {
   cloneTranslations,
@@ -341,8 +351,20 @@ const content = useContentTranslations({
   status: () => rows.value.find((r) => r.key === editingKey.value)?.translation_status,
 });
 const texts = content.texts;
+/** The stored definition (its AI translation, lot 6). */
+const editingId = computed(() => rows.value.find((r) => r.key === editingKey.value)?.id ?? null);
+
+/** The server saved the accepted translation: the form shows it. */
+function onSpecAccepted(payload: { lang: string; fields: Record<string, string> }) {
+  const value = payload.fields['label_fr'];
+  if (value === undefined) return;
+  (form.translations[payload.lang] ??= {})['label_fr'] = value;
+  void load();
+}
 // Unsaved edits are not lost on Escape, backdrop or navigation (R9 / T5).
 const snapshot = useFormSnapshot(() => form);
+// The AI help asks to save first while the form holds unsaved edits.
+provideAiForm(snapshot);
 const guard = useDialogGuard({
   isOpen: () => dialog.value,
   close: () => (dialog.value = false),

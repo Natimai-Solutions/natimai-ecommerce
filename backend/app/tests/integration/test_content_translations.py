@@ -86,6 +86,8 @@ async def test_products_are_served_in_the_visitor_language_and_stay_source_for_a
             base_price=Decimal("5000"),
             supplier_quantity=Decimal("3"),
             is_enriched=True,
+            seo_title="Souris sans fil Bluetooth pas chère",
+            seo_description="Une souris Bluetooth.",
             translations={"en": {"name": "Wireless mouse", "description": "  "}},
         ),
     )
@@ -102,6 +104,9 @@ async def test_products_are_served_in_the_visitor_language_and_stay_source_for_a
     found = await search_products(db_session, ProductSearchRequest(q="wireless"), None)
     assert [p.name for p in found.data] == ["Wireless mouse"]
     assert found.data[0].description == "Souris Bluetooth"
+    # No English SEO texts: none at all, never the French ones (the page
+    # then titles itself with the English name).
+    assert (found.data[0].seo_title, found.data[0].seo_description) == (None, None)
     assert found.data[0].model_dump().get("translations") is None  # redacted
 
     # Editing the French name makes the translation stale; a save that only
