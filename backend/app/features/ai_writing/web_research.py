@@ -436,6 +436,7 @@ __all__ = [
     "RESEARCH_SYSTEM",
     "WEB_FACTS_OPTION",
     "WEB_INFO_OPTION",
+    "WEB_MODEL_OPTION",
     "WEB_URL_OPTION",
     "ResearchResult",
     "add_web_facts",
