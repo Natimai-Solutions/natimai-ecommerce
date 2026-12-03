@@ -9,6 +9,15 @@ takes a tag as its `ref`.
 
 ### Fixed
 
+- Start-up checklist: an item « to confirm » (transport insurance rate at 0,
+  clearance place without a fee per declaration) could not be settled. It
+  now has an « Intended » button (`POST /admin/setup-checklist/{key}/confirm`):
+  the confirmation holds for the values confirmed (rate, list of places,
+  stored as `setup_confirmed.<key>` in `system_settings`) and the item asks
+  again when they change. New error code `setup_checklist.not_confirmable`.
+- Places: the fee per customs declaration (`customs_declaration_fee`) had no
+  field in the back office. The place form shows it when « Customs
+  clearance » is on; blank = not set, 0 = none on purpose.
 - AI writing: a draft (product by product) and a batch submission failed at
   once in the worker (`ai_generate_task() got an unexpected keyword argument
   '_max_tries'`). arq 0.28 has no `_max_tries` enqueue option and hands
