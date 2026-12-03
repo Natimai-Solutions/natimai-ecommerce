@@ -50,7 +50,6 @@ async def enqueue_with_dedup(
     job = await redis.enqueue_job(
         function,
         _job_id=job_id,
-        _max_tries=1,  # manual jobs: no automatic retry
         **job_kwargs,
     )
     logger.info("%s triggered with job ID: %s", function, job.job_id)

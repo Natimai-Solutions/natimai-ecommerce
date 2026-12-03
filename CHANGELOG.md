@@ -7,6 +7,17 @@ takes a tag as its `ref`.
 
 ## [Unreleased]
 
+### Fixed
+
+- AI writing: a draft (product by product) and a batch submission failed at
+  once in the worker (`ai_generate_task() got an unexpected keyword argument
+  '_max_tries'`). arq 0.28 has no `_max_tries` enqueue option and hands
+  unknown keywords to the task. The option is dropped; the AI tasks already
+  run once (`max_tries=1` where the worker registers them). The manual
+  supplier and price jobs passed it too, swallowed by their `**_kwargs`.
+  The test double of the queue now takes exactly arq's options and checks
+  every job against the signature of the registered task.
+
 ### Added
 
 - File storage on Cloudflare R2 (or any S3-compatible store): the S3 client

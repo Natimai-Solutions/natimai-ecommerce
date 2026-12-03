@@ -387,7 +387,6 @@ async def create_batch(
             SUBMIT_TASK_NAME,
             str(batch.id),
             _job_id=f"ai_batch_{batch.id}",
-            _max_tries=1,
         )
     except Exception as exc:  # noqa: BLE001 - Redis down: release and say so
         logger.exception("AI batch %s could not be queued", batch.id)
