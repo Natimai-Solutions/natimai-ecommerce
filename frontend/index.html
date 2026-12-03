@@ -1,10 +1,12 @@
 <!doctype html>
 <html lang="fr">
   <head>
-    <title><%= productName %></title>
-
     <meta charset="utf-8" />
-    <meta name="description" content="<%= productDescription %>" />
+    <!-- No <title> or description here: the server render adds the page's
+         own, so one here (it was the package's « Ecommerce Frontend ») was a
+         second title and description sent to search engines and link
+         previews, and the only one where a page set none. App.vue sets the
+         defaults (shop name, storefront text), each page its own. -->
     <meta name="format-detection" content="telephone=no" />
     <meta name="color-scheme" content="light dark" />
     <meta name="msapplication-tap-highlight" content="no" />

@@ -63,6 +63,7 @@ takes a tag as its `ref`.
   session): a guest session opened for a visitor's address no longer lists,
   downloads or orders that visitor's quote, and the list of « my quotes »
   never matches another account's request by e-mail.
+- `terser` (build tooling, through Vite) updated to 5.51.4 for GHSA-6jpm-p5cq-9q44.
 - `pnpm audit` ignores GHSA-fc5q-39xc-vjpf (`picomatch` ≤ 4.0.7, ReDoS) until
   a patched version exists: build tooling only, no fix published. To remove
   then (see the work plan, §9).
@@ -903,6 +904,12 @@ takes a tag as its `ref`.
   (superuser-only), as the base of the future fine-grained roles.
 
 ### Fixed
+
+- Storefront: the server render no longer sends the template's « Ecommerce
+  Frontend » title and English description (« A ecommerce frontend for
+  fastapi-ecommerce API ») next to the page's own, where search engines and
+  link previews could read them. A page that sets none gets the shop name and
+  the storefront description.
 
 - Storefront: opening a brand page or a configuration page from another one
   no longer shows the previous brand (logo, texts, products) or configuration

@@ -9,7 +9,7 @@ import { useI18n } from 'vue-i18n';
 import { useShopModulesStore } from '@/stores/shopModules';
 
 // <html lang> follows the interface language, server render included.
-const { locale } = useI18n({ useScope: 'global' });
+const { locale, t } = useI18n({ useScope: 'global' });
 // The site icon chosen in the back-office (R9 / T9) replaces the bundled
 // favicons. Only one set of <link rel="icon"> exists at a time: index.html
 // declares none, so the browser cannot pick a bundled icon over the chosen one.
@@ -48,7 +48,14 @@ useMeta(() => {
       };
     }
   }
-  return { htmlAttr: { lang: locale.value }, link };
+  // Defaults for any page that sets none; a page's own title and
+  // description (same `description` key) replace them.
+  return {
+    title: shop.config.shop_name || 'Natimai',
+    meta: { description: { name: 'description', content: t('home.meta_description') } },
+    htmlAttr: { lang: locale.value },
+    link,
+  };
 });
 
 // Marks the end of hydration: inputs filled before it are reset by Vue, so the
