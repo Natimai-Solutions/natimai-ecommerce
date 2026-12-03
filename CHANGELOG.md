@@ -9,6 +9,16 @@ takes a tag as its `ref`.
 
 ### Fixed
 
+- Cart: the « Import mode » select showed for a cart whose articles are not
+  priced on it (an article of the shop's warehouse or of a domestic supplier,
+  a fixed price, a service). Every cart line carries a mode (the default
+  route's), so the storefront could not tell. Each line of a cart now says
+  whether its price follows the import mode (`CartItemDetail.import_priced`,
+  the effective pricing mode is `import`); the select shows only when one
+  line does, and the current mode is read from those lines only.
+- Dialogs: on a short screen, a long form (the address asked at a checkout
+  without account) could scroll its « Save / Cancel » buttons out of reach.
+  The actions of an `app-dialog` stay pinned at the bottom of the card.
 - AI writing: a draft (product by product) and a batch submission failed at
   once in the worker (`ai_generate_task() got an unexpected keyword argument
   '_max_tries'`). arq 0.28 has no `_max_tries` enqueue option and hands

@@ -257,3 +257,39 @@ describe('a line gone on quote', () => {
     expect(store.unavailableCode('p4')).toBe('cart.item.quote_only');
   });
 });
+
+describe('whether a line follows the import mode', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+  });
+
+  it('is what the server cart says', () => {
+    const store = useCartStore();
+    store.adoptServerCart({
+      currency: 'XPF',
+      items: [
+        { product_id: 'p1', quantity: 1, unit_price: '15000', import_priced: true },
+        { product_id: 'p2', quantity: 1, unit_price: '15000', import_priced: false },
+      ],
+    } as never);
+    // The product alone would say otherwise: the server knows its origin.
+    store.seedProduct({ id: 'p2', pricing_mode: 'import', is_service: false } as never);
+
+    expect(store.isImportPriced('p1')).toBe(true);
+    expect(store.isImportPriced('p2')).toBe(false);
+  });
+
+  it('follows the pricing mode of the product until the server answers', () => {
+    const store = useCartStore();
+    store.seedProduct({ id: 'local', pricing_mode: 'domestic', is_service: false } as never);
+    store.seedProduct({ id: 'fixed', pricing_mode: 'fixed', is_service: false } as never);
+    store.seedProduct({ id: 'service', pricing_mode: 'import', is_service: true } as never);
+    store.seedProduct({ id: 'imported', pricing_mode: 'import', is_service: false } as never);
+
+    expect(store.isImportPriced('local')).toBe(false);
+    expect(store.isImportPriced('fixed')).toBe(false);
+    expect(store.isImportPriced('service')).toBe(false);
+    expect(store.isImportPriced('imported')).toBe(true);
+    expect(store.isImportPriced('unknown')).toBe(true);
+  });
+});
