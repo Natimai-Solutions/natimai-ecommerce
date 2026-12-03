@@ -7,8 +7,25 @@ takes a tag as its `ref`.
 
 ## [Unreleased]
 
+### Added
+
+- Release by tag (DEPLOYMENT.md §8.1): pushing `vX.Y.Z` runs
+  `.github/workflows/release.yml`, which checks the CI is green on the
+  commit, builds the `api`, `frontend` and `admin` images with the
+  `production` environment variables, pushes them to GHCR as `X.Y.Z`, signs
+  each digest with cosign (keyless) and creates the GitHub release if it is
+  missing.
+- `scripts/deploy/deploy.sh vX.Y.Z`, run on the server: checks the tag out,
+  pulls the images and verifies their signature (release workflow, this tag,
+  this commit), dumps the database, migrates, switches and waits for the
+  health check; on failure it puts the previous version back (previous tag,
+  or the images built on the server). Tested by `scripts/tests/test_deploy.sh`,
+  run with shellcheck by a new CI job when `scripts/` changes.
+
 ### Changed
 
+- `scripts/release/update.sh` forgets `.deployed_tag` after a build on the
+  server, so a later rollback by `deploy.sh` targets the images it built.
 - Backups (`scripts/backup/backup.sh`): the off-server copy is organised by
   day (`<remote>/<YYYY-MM-DD>/db_….dump`); the files bucket is mirrored to
   `<remote>/files`, a file deleted or replaced in it moving to
