@@ -47,6 +47,7 @@ so frontend contributors can run the API without Python
 uv run ruff check app && uv run ruff format --check app
 uv run mypy app
 uv run pytest                     # integration tests need TEST_DATABASE_URL, else skipped
+uv run pytest -n auto             # in parallel, one test database per process
 uv run coverage run -m pytest && uv run coverage report
 uv run alembic heads              # must print exactly one head
 ```
