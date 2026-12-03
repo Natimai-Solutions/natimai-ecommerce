@@ -7,9 +7,9 @@
       <div class="summary">
         <table>
           <tr><td>Order number</td><td>{{ order_ref or (order_id | short_ref) }}</td></tr>
-          <tr><td>Instalment received</td><td>{{ amount }} {{ currency }}</td></tr>
-          <tr><td>Total paid so far</td><td>{{ received_amount }} {{ currency }}</td></tr>
-          <tr><td>Left to pay</td><td><strong>{{ remaining_amount }} {{ currency }}</strong></td></tr>
+          <tr><td>Instalment received</td><td>{{ money(amount, currency) }}</td></tr>
+          <tr><td>Total paid so far</td><td>{{ money(received_amount, currency) }}</td></tr>
+          <tr><td>Left to pay</td><td><strong>{{ money(remaining_amount, currency) }}</strong></td></tr>
         </table>
       </div>
       {% if tracking_url %}<p><a href="{{ tracking_url }}">Track my order</a></p>{% endif %}

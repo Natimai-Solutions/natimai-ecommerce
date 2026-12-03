@@ -151,4 +151,4 @@ def test_guest_quote_email_html_contains_image_line_items() -> None:
     assert "Laptop Test" in text_body
     assert "<img" in html_body
     assert "Laptop Test" in html_body
-    assert "2000.00 XPF" in html_body
+    assert "2\u202f000 XPF" in html_body

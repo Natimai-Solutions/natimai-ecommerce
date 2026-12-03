@@ -4,9 +4,9 @@ Good news: the items of your order {{ order_ref or (order_id | short_ref) }} hav
 
 To collect them, the balance is left to pay:
 
-Order total: {{ total_amount }} {{ currency }}
-Deposit already paid: {{ deposit_amount }} {{ currency }}
-Balance due: {{ balance_amount }} {{ currency }}
+Order total: {{ money(total_amount, currency) }}
+Deposit already paid: {{ money(deposit_amount, currency) }}
+Balance due: {{ money(balance_amount, currency) }}
 
 Pay your balance online from your account:
 {{ pay_url }}

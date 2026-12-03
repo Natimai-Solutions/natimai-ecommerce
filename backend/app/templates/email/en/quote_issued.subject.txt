@@ -1,1 +1,1 @@
-Your quote {{ quote_number }} — {{ total_amount }} {{ currency }}, valid until {{ valid_until }}
+Your quote {{ quote_number }} — {{ money(total_amount, currency) }}, valid until {{ valid_until }}

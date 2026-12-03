@@ -12,8 +12,8 @@
           <tr><td>Numéro d'avoir</td><td>{{ credit_note_number }}</td></tr>
           {% if invoice_number %}<tr><td>Facture corrigée</td><td>{{ invoice_number }}</td></tr>{% endif %}
           <tr><td>Numéro de commande</td><td>{{ order_ref or (order_id | short_ref) }}</td></tr>
-          <tr><td>Montant crédité</td><td>{{ total_incl_tax }} {{ currency }}</td></tr>
-          <tr><td>dont taxes</td><td>{{ total_tax }} {{ currency }}</td></tr>
+          <tr><td>Montant crédité</td><td>{{ money(total_incl_tax, currency) }}</td></tr>
+          <tr><td>dont taxes</td><td>{{ money(total_tax, currency) }}</td></tr>
           {% if reason %}<tr><td>Motif</td><td>{{ reason }}</td></tr>{% endif %}
         </table>
       </div>

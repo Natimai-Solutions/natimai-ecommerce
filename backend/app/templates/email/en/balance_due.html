@@ -7,9 +7,9 @@
       <p>Good news: the items of your order <strong>{{ order_ref or (order_id | short_ref) }}</strong> have arrived. To collect them, the balance is left to pay.</p>
       <div class="summary">
         <table>
-          <tr><td>Order total</td><td>{{ total_amount }} {{ currency }}</td></tr>
-          <tr><td>Deposit already paid</td><td>{{ deposit_amount }} {{ currency }}</td></tr>
-          <tr><td><strong>Balance due</strong></td><td><strong>{{ balance_amount }} {{ currency }}</strong></td></tr>
+          <tr><td>Order total</td><td>{{ money(total_amount, currency) }}</td></tr>
+          <tr><td>Deposit already paid</td><td>{{ money(deposit_amount, currency) }}</td></tr>
+          <tr><td><strong>Balance due</strong></td><td><strong>{{ money(balance_amount, currency) }}</strong></td></tr>
         </table>
       </div>
       <p style="text-align:center;margin:24px 0">

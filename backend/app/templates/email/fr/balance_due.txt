@@ -4,9 +4,9 @@ Bonne nouvelle : les articles de votre commande {{ order_ref or (order_id | shor
 
 Pour les récupérer, il vous reste à régler le solde :
 
-Total de la commande : {{ total_amount }} {{ currency }}
-Acompte déjà versé : {{ deposit_amount }} {{ currency }}
-Solde à régler : {{ balance_amount }} {{ currency }}
+Total de la commande : {{ money(total_amount, currency) }}
+Acompte déjà versé : {{ money(deposit_amount, currency) }}
+Solde à régler : {{ money(balance_amount, currency) }}
 
 Réglez votre solde en ligne depuis votre espace client :
 {{ pay_url }}

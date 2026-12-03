@@ -7,9 +7,9 @@
       <p>Bonne nouvelle : les articles de votre commande <strong>{{ order_ref or (order_id | short_ref) }}</strong> sont arrivés. Pour les récupérer, il vous reste à régler le solde.</p>
       <div class="summary">
         <table>
-          <tr><td>Total de la commande</td><td>{{ total_amount }} {{ currency }}</td></tr>
-          <tr><td>Acompte déjà versé</td><td>{{ deposit_amount }} {{ currency }}</td></tr>
-          <tr><td><strong>Solde à régler</strong></td><td><strong>{{ balance_amount }} {{ currency }}</strong></td></tr>
+          <tr><td>Total de la commande</td><td>{{ money(total_amount, currency) }}</td></tr>
+          <tr><td>Acompte déjà versé</td><td>{{ money(deposit_amount, currency) }}</td></tr>
+          <tr><td><strong>Solde à régler</strong></td><td><strong>{{ money(balance_amount, currency) }}</strong></td></tr>
         </table>
       </div>
       <p style="text-align:center;margin:24px 0">

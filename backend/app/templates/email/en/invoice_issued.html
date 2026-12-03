@@ -11,8 +11,8 @@
         <table>
           <tr><td>Invoice number</td><td>{{ invoice_number }}</td></tr>
           <tr><td>Order number</td><td>{{ order_ref or (order_id | short_ref) }}</td></tr>
-          <tr><td>Total amount</td><td>{{ total_incl_tax }} {{ currency }}</td></tr>
-          <tr><td>of which taxes</td><td>{{ total_tax }} {{ currency }}</td></tr>
+          <tr><td>Total amount</td><td>{{ money(total_incl_tax, currency) }}</td></tr>
+          <tr><td>of which taxes</td><td>{{ money(total_tax, currency) }}</td></tr>
         </table>
       </div>
       <p>You can download it from your account, “My orders” section:<br>
