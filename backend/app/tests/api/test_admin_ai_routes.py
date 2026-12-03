@@ -19,19 +19,23 @@ from app.features.system.modules import set_module, stored_switches
 from app.features.user.models.user import User
 from app.tests.utils.user import TEST_USER_PASSWORD, authentication_token_from_email
 
+# A fixed id in the parametrized paths: the test ids must be the same in every
+# pytest-xdist worker (a random one per collection breaks the distribution).
+_ANY_ID = uuid.UUID(int=1)
+
 
 @pytest.mark.parametrize(
     ("method", "path"),
     [
         ("post", "/api/v1/admin/ai/generations"),
         ("get", "/api/v1/admin/ai/estimate"),
-        ("get", f"/api/v1/admin/ai/generations/{uuid.uuid4()}"),
+        ("get", f"/api/v1/admin/ai/generations/{_ANY_ID}"),
         ("get", "/api/v1/admin/ai/drafts"),
         ("post", "/api/v1/admin/ai/batches"),
         ("get", "/api/v1/admin/ai/batches"),
-        ("get", f"/api/v1/admin/ai/batches/{uuid.uuid4()}"),
-        ("post", f"/api/v1/admin/ai/batches/{uuid.uuid4()}/cancel"),
-        ("post", f"/api/v1/admin/ai/batches/{uuid.uuid4()}/resubmit-failed"),
+        ("get", f"/api/v1/admin/ai/batches/{_ANY_ID}"),
+        ("post", f"/api/v1/admin/ai/batches/{_ANY_ID}/cancel"),
+        ("post", f"/api/v1/admin/ai/batches/{_ANY_ID}/resubmit-failed"),
         ("get", "/api/v1/admin/ai/usage"),
         ("get", "/api/v1/admin/ai/pending"),
         ("get", "/api/v1/admin/ai/translations"),
@@ -69,14 +73,14 @@ SUPERUSER_ONLY = [
     ("get", "/api/v1/admin/ai/estimate"),
     ("get", "/api/v1/admin/ai/drafts"),
     ("get", "/api/v1/admin/ai/pending"),
-    ("get", f"/api/v1/admin/ai/drafts/{uuid.uuid4()}"),
-    ("post", f"/api/v1/admin/ai/drafts/{uuid.uuid4()}/accept"),
-    ("post", f"/api/v1/admin/ai/drafts/{uuid.uuid4()}/reject"),
+    ("get", f"/api/v1/admin/ai/drafts/{_ANY_ID}"),
+    ("post", f"/api/v1/admin/ai/drafts/{_ANY_ID}/accept"),
+    ("post", f"/api/v1/admin/ai/drafts/{_ANY_ID}/reject"),
     ("post", "/api/v1/admin/ai/batches"),
     ("get", "/api/v1/admin/ai/batches"),
-    ("get", f"/api/v1/admin/ai/batches/{uuid.uuid4()}"),
-    ("post", f"/api/v1/admin/ai/batches/{uuid.uuid4()}/cancel"),
-    ("post", f"/api/v1/admin/ai/batches/{uuid.uuid4()}/resubmit-failed"),
+    ("get", f"/api/v1/admin/ai/batches/{_ANY_ID}"),
+    ("post", f"/api/v1/admin/ai/batches/{_ANY_ID}/cancel"),
+    ("post", f"/api/v1/admin/ai/batches/{_ANY_ID}/resubmit-failed"),
     ("get", "/api/v1/admin/ai/usage"),
     ("get", "/api/v1/admin/ai/translations"),
 ]

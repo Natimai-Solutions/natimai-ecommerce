@@ -36,6 +36,7 @@ uv sync
 uv run alembic upgrade head && uv run python app/initial_data.py
 uv run uvicorn app.main:app --reload   # http://localhost:8000/docs
 uv run pytest                          # TEST_DATABASE_URL for the integration tests
+uv run pytest -n auto                  # the same, in parallel (one test database per process)
 ```
 
 Details, conventions and the worker/poller commands: [`backend/README.md`](backend/README.md)

@@ -369,8 +369,10 @@ that produced the deployed commit.
 - **e2e**: the storefront and admin Playwright journeys against the compose stack.
 
 ```bash
-# Backend (from backend/) — integration tests need a reachable test DB (TEST_DATABASE_URL)
-uv run coverage run -m pytest && uv run coverage report
+# Backend (from backend/) — integration tests need a reachable test DB (TEST_DATABASE_URL).
+# `-n auto`: one process per CPU (pytest-xdist), each on its own database
+# (…_test_gw0, …_test_gw1…, created on first use); `coverage combine` merges them.
+uv run coverage run -m pytest -n auto && uv run coverage combine && uv run coverage report
 
 # Frontend — shared engine (from the repo root)
 pnpm test:coverage

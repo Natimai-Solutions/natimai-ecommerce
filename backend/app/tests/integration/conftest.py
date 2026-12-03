@@ -6,6 +6,9 @@ These tests catch issues unit tests (mocked sessions) cannot — notably the
 bugs, since they run against a real async engine.
 
 Configure the DB via ``TEST_DATABASE_URL`` (defaults to a local ``…_test`` db).
+Under pytest-xdist (``-n auto``) each worker gets its own database, the name
+suffixed with the worker id (``…_test_gw0``), created on first use: workers
+never drop each other's schema.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from datetime import datetime
 
 import pytest
 import pytest_asyncio
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import SQLModel
@@ -31,10 +35,52 @@ if sys.platform == "win32":
 from app.features.models import *  # noqa: E402,F401,F403
 from app.features.product.search_sql import SEARCH_SQL_SETUP  # noqa: E402
 
-TEST_DATABASE_URL = os.environ.get(
+_BASE_TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL",
     "postgresql+psycopg://postgres:postgres@localhost:5432/fastapi_ecommerce_test",
 )
+# Set by pytest-xdist in each worker ("gw0", "gw1"…); absent in a plain run.
+_XDIST_WORKER = os.environ.get("PYTEST_XDIST_WORKER", "")
+
+
+def _worker_database_url(base: str, worker: str) -> str:
+    """The test database of this process: ``base`` itself in a plain run,
+    ``<name>_<worker>`` under pytest-xdist."""
+    if not worker:
+        return base
+    url = make_url(base)
+    return url.set(database=f"{url.database}_{worker}").render_as_string(
+        hide_password=False
+    )
+
+
+TEST_DATABASE_URL = _worker_database_url(_BASE_TEST_DATABASE_URL, _XDIST_WORKER)
+_worker_database_ready = False
+
+
+async def _ensure_worker_database() -> None:
+    """Create this worker's database once per process (xdist only); the
+    plain run keeps using the database the environment provides."""
+    global _worker_database_ready
+    if _worker_database_ready or not _XDIST_WORKER:
+        return
+    url = make_url(TEST_DATABASE_URL)
+    admin = create_async_engine(
+        url.set(database="postgres"), isolation_level="AUTOCOMMIT"
+    )
+    try:
+        async with admin.connect() as conn:
+            exists = await conn.exec_driver_sql(
+                "SELECT 1 FROM pg_database WHERE datname = %(name)s",
+                {"name": url.database},
+            )
+            if exists.scalar() is None:
+                await conn.exec_driver_sql(f'CREATE DATABASE "{url.database}"')
+    finally:
+        await admin.dispose()
+    _worker_database_ready = True
+
+
 STRICT_INTEGRATION_DB = os.environ.get(
     "STRICT_INTEGRATION_DB", "0"
 ).strip().lower() in {"1", "true", "yes", "on"}
@@ -47,7 +93,13 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
     # DROP SCHEMA … CASCADE rather than metadata.drop_all: the models have a
     # circular FK (users ↔ price_groups) that drop_all cannot topologically sort.
     try:
-        async with engine.begin() as conn:
+        await _ensure_worker_database()
+        # Autocommit: each statement commits and frees its locks. In a single
+        # transaction the whole schema's locks were held at once, and several
+        # xdist workers together ran out of the server's lock table
+        # (max_locks_per_transaction).
+        async with engine.connect() as raw:
+            conn = await raw.execution_options(isolation_level="AUTOCOMMIT")
             await conn.exec_driver_sql("DROP SCHEMA public CASCADE")
             await conn.exec_driver_sql("CREATE SCHEMA public")
             await conn.run_sync(SQLModel.metadata.create_all)
