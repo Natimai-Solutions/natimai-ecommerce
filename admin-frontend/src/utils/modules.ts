@@ -18,6 +18,7 @@ export const ROUTE_MODULES: Record<string, string> = {
   '/group-upgrade-requests': 'price_groups',
   '/abandoned-carts': 'abandoned_carts',
   '/blog': 'blog',
+  '/ai': 'ai_writing',
 };
 
 /** The module a path belongs to (its first segment), if any. */

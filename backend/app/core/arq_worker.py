@@ -11,6 +11,12 @@ from app.core.logging_config import configure_logging
 from app.core.sentry import init_sentry
 from app.core.task_runs import install_abandoned_job_journal, journaled
 from app.core.worker_watchdog import start_watchdog, stop_watchdog
+from app.features.ai_writing.batches import (
+    ai_batch_submit_task,
+    ai_poll_batches,
+    get_ai_batch_cron_jobs,
+)
+from app.features.ai_writing.run import ai_generate_task
 from app.features.system.audit import get_audit_cron_jobs, purge_audit_log_task
 from app.outbox.consumer import OUTBOX_HANDLER_MAX_TRIES, execute_outbox_handler
 from app.tasks.blog_tasks import check_blog_posts_task, get_blog_cron_jobs
@@ -194,6 +200,12 @@ class WorkerSettings:
         link_product_brands_task,
         # Blog « Conseils » : contrôle quotidien des articles publiés
         check_blog_posts_task,
+        # AI writing: one queued draft (no automatic retry: a call is paid)
+        func(ai_generate_task, name="ai_generate_task", max_tries=1),  # type: ignore[arg-type]
+        # AI writing, catalogue batches: built and sent once (a batch is
+        # paid), collected by the cron below even with the module off.
+        func(ai_batch_submit_task, name="ai_batch_submit_task", max_tries=1),  # type: ignore[arg-type]
+        ai_poll_batches,
         # ... tes autres handlers
     ]
 
@@ -218,6 +230,7 @@ class WorkerSettings:
         + get_messaging_cron_jobs()
         + get_brand_cron_jobs()
         + get_blog_cron_jobs()
+        + get_ai_batch_cron_jobs()
     )
 
     # NOTE: Le polling de l'outbox est géré par un service dédié (outbox-poller)

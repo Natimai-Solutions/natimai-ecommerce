@@ -9,6 +9,7 @@ from sqlmodel import col, not_, select
 from app.api.base_router import BaseRouter
 from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
 from app.core.errors import AppError
+from app.features.ai_writing.selection import content_condition
 from app.features.base.crud import RecordNotFoundError
 from app.features.inventory.services.availability import (
     STAFF,
@@ -139,6 +140,16 @@ class ProductRouter(
                     )
                 ),
             ] = None,
+            content: Annotated[
+                list[str] | None,
+                Query(
+                    description=(
+                        "Admin only: content filters, combined — ai_draft (an "
+                        "AI draft waits for review), no_long_text, raw_title "
+                        "(supplier title as it came), no_icecat"
+                    )
+                ),
+            ] = None,
             current_user: CurrentUser | None = Depends(get_current_user_optional),
         ) -> Any:
             await self._check_auth(session, "read", current_user)
@@ -176,6 +187,10 @@ class ProductRouter(
                     conditions.append(
                         on_quote if sale_mode is SaleMode.QUOTE else not_(on_quote)
                     )
+                for name in content or []:
+                    condition = content_condition(name)
+                    if condition is not None:
+                        conditions.append(condition)
                 term = (search or "").strip()
                 if term:
                     pattern = f"%{term}%"

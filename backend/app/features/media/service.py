@@ -26,6 +26,13 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlmodel import col, select
 
 from app.core.config import settings
+from app.core.content_i18n import (
+    MEDIA_ASSET_FIELDS,
+    InvalidTranslations,
+    clean_translations,
+    translated_values,
+)
+from app.core.datetimes import utcnow
 from app.core.errors import AppError
 from app.features.attachment.antivirus.factory import get_antivirus_scanner
 from app.features.attachment.storage.factory import get_file_storage
@@ -151,12 +158,25 @@ def asset_id_from_url(url: str | None) -> uuid.UUID | None:
     return uuid.UUID(match.group(1)) if match else None
 
 
+def alt_in(
+    alt: str | None, translations: dict[str, Any] | None, lang: str | None
+) -> str | None:
+    """The alternative text in ``lang``: its translation when there is one,
+    else the shop's own (``None`` / the shop's language: the shop's own)."""
+    if lang:
+        own = translated_values(translations, MEDIA_ASSET_FIELDS, lang).get("alt")
+        if own:
+            return str(own)
+    return alt
+
+
 async def alts_for_urls(
-    session: Any, urls: Iterable[str | None]
+    session: Any, urls: Iterable[str | None], lang: str | None = None
 ) -> dict[str, str | None]:
     """``{image_url: alt}`` for the URLs that point at a media asset: what
     the storefront puts on ``<img alt>`` for a category tile, editable in the
-    media library after the upload (03/10/2026)."""
+    media library after the upload (03/10/2026); in ``lang`` when the image
+    has a translation of it (lot 6), else the shop's own."""
     by_id: dict[uuid.UUID, list[str]] = {}
     for url in urls:
         asset_id = asset_id_from_url(url)
@@ -166,18 +186,23 @@ async def alts_for_urls(
         return {}
     rows = (
         await session.exec(
-            select(MediaAsset.id, MediaAsset.alt).where(col(MediaAsset.id).in_(by_id))
+            select(MediaAsset.id, MediaAsset.alt, MediaAsset.translations).where(
+                col(MediaAsset.id).in_(by_id)
+            )
         )
     ).all()
     alts: dict[str, str | None] = {}
-    for asset_id, alt in rows:
+    for asset_id, alt, translations in rows:
         for url in by_id.get(asset_id, []):
-            alts[url] = alt
+            alts[url] = alt_in(alt, translations, lang)
     return alts
 
 
-def to_public(asset: MediaAsset, base_url: str) -> MediaAssetPublic:
-    """Describe an asset with its URLs and ``srcset``."""
+def to_public(
+    asset: MediaAsset, base_url: str, lang: str | None = None
+) -> MediaAssetPublic:
+    """Describe an asset with its URLs and ``srcset`` (``alt`` in ``lang``
+    when given and translated, else the shop's own)."""
     variants = sorted(asset.variants or [], key=lambda v: int(v["width"]))
     public_variants = [
         MediaVariantPublic(
@@ -191,7 +216,8 @@ def to_public(asset: MediaAsset, base_url: str) -> MediaAssetPublic:
     return MediaAssetPublic(
         id=asset.id,
         kind=asset.kind,
-        alt=asset.alt,
+        alt=alt_in(asset.alt, asset.translations, lang),
+        translations=asset.translations or None,
         original_filename=asset.original_filename,
         width=asset.width,
         height=asset.height,
@@ -200,6 +226,63 @@ def to_public(asset: MediaAsset, base_url: str) -> MediaAssetPublic:
         srcset=", ".join(f"{v.url} {v.width}w" for v in public_variants),
         variants=public_variants,
     )
+
+
+#: The alternative text's column limit (``MediaAssetBase.alt``).
+ALT_MAX = 255
+_UNSET: Any = object()
+
+
+async def update_media_texts(
+    session: Any,
+    asset: MediaAsset,
+    actor_id: uuid.UUID | None,
+    *,
+    alt: Any = _UNSET,
+    kind: str | None = None,
+    translations: dict[str, Any] | None = None,
+) -> MediaAsset:
+    """Change an image's alternative text, its translations or its kind:
+    the one path of ``PATCH /admin/media/{id}`` and of an accepted AI draft
+    (lot 6). The translations are cleaned and stamped against the French
+    alt (``clean_translations``). Commits."""
+    if kind is not None:
+        asset.kind = validate_kind(kind)
+    if alt is not _UNSET:
+        asset.alt = (alt or "").strip() or None
+    if translations is not None:
+        for entry in translations.values():
+            text = entry.get("alt") if isinstance(entry, dict) else None
+            if isinstance(text, str) and len(text.strip()) > ALT_MAX:
+                raise AppError(
+                    code="content.translations.invalid",
+                    status_code=400,
+                    message="Invalid translations.",
+                    details={"field": "translations", "problem": "alt too long"},
+                )
+        try:
+            asset.translations = (
+                clean_translations(
+                    translations,
+                    previous=asset.translations,
+                    source_values={"alt": asset.alt},
+                    fields=MEDIA_ASSET_FIELDS,
+                )
+                or None
+            )
+        except InvalidTranslations as exc:
+            raise AppError(
+                code="content.translations.invalid",
+                status_code=400,
+                message="Invalid translations.",
+                details={"field": "translations", "problem": str(exc)},
+            ) from exc
+    asset.modify_at = utcnow()
+    asset.modify_by_id = actor_id
+    session.add(asset)
+    await session.commit()
+    await session.refresh(asset)
+    return asset
 
 
 def validate_kind(kind: str) -> str:

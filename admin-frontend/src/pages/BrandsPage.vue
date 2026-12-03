@@ -93,6 +93,14 @@
               class="q-ml-sm"
               :label="$t('brands.hidden')"
             />
+            <StatusTag
+              v-if="aiOn && hasPending(brand.ai_pending)"
+              tone="warn"
+              icon="ph:sparkle"
+              class="q-ml-sm"
+              :label="$t('ai.pending_badge')"
+              data-testid="brand-ai-pending"
+            />
           </q-item-label>
           <q-item-label caption>
             /marque/{{ brand.slug }} ·
@@ -150,10 +158,17 @@
 
     <q-dialog v-model="dialog">
       <q-card class="app-dialog app-dialog--wide">
-        <q-card-section class="app-dialog__head">
-          <h2 class="app-dialog__title">
+        <q-card-section class="app-dialog__head row items-center no-wrap q-gutter-x-sm">
+          <h2 class="app-dialog__title col">
             {{ editingId ? $t('brands.edit_title') : $t('brands.new') }}
           </h2>
+          <AiImageAssist
+            v-if="editingId"
+            entity-type="brand"
+            :entity-id="editingId"
+            :only="['image_plan', 'image_check']"
+            testid="brand-image-ai"
+          />
         </q-card-section>
         <q-tabs v-model="tab" dense align="left" no-caps class="q-px-md" data-testid="brand-tabs">
           <q-tab name="sheet" :label="$t('brands.tab_sheet')" />
@@ -172,9 +187,118 @@
           <AppNotice v-if="dialogError" tone="error" dense class="q-ma-md">{{
             dialogError
           }}</AppNotice>
+          <q-card-section class="q-pb-none" data-testid="brand-languages">
+            <ContentLanguageTabs
+              v-model="content.lang.value"
+              :source="content.source.value"
+              :locales="content.locales.value"
+              :status-of="content.statusOf"
+              :reviewed="content.reviewed.value"
+              :ai-pending="translationAi.draft.value?.lang ?? null"
+              @review="content.markReviewed"
+              @ai-review="openReview('translation')"
+            />
+            <div
+              v-if="aiOn && editingId && !content.isSource.value && !translationAi.draft.value"
+              class="row items-center q-gutter-sm"
+            >
+              <q-btn
+                flat
+                dense
+                no-caps
+                color="primary"
+                icon="ph:translate"
+                :label="$t('ai.translation.propose')"
+                :loading="translationAi.busy.value"
+                data-testid="brand-ai-translate"
+                @click="generateTranslation()"
+              />
+              <span v-if="translationAi.busy.value" class="admin-hint">{{
+                $t('ai.generating')
+              }}</span>
+            </div>
+            <AppNotice v-if="translationAi.error.value && !reviewOpen" tone="error" dense>
+              {{ translationAi.error.value }}
+            </AppNotice>
+          </q-card-section>
+          <q-card-section
+            v-if="aiOn && editingId && tab !== 'picks' && content.isSource.value"
+            class="brands__ai q-gutter-sm"
+            data-testid="brand-ai"
+          >
+            <div class="row items-center q-gutter-sm">
+              <q-btn
+                outline
+                no-caps
+                color="primary"
+                icon="ph:sparkle"
+                :label="$t('brands.ai_propose')"
+                :disable="brandAi.busy.value"
+                data-testid="brand-ai-open"
+                @click="aiPanel = !aiPanel"
+              />
+              <template v-if="brandAi.draft.value">
+                <StatusTag tone="warn" icon="ph:sparkle" :label="$t('ai.pending_badge')" />
+                <q-btn
+                  flat
+                  dense
+                  no-caps
+                  :label="$t('ai.review')"
+                  data-testid="brand-ai-review"
+                  @click="openReview('brand')"
+                />
+              </template>
+            </div>
+            <div v-if="aiPanel" class="q-gutter-sm">
+              <p class="admin-hint q-mb-none">{{ $t('brands.ai_hint') }}</p>
+              <q-input
+                v-model="aiInstructions"
+                :label="$t('ai.instructions')"
+                outlined
+                dense
+                maxlength="1000"
+              />
+              <q-input
+                v-model="aiFacts"
+                type="textarea"
+                autogrow
+                outlined
+                dense
+                counter
+                maxlength="2000"
+                :label="$t('brands.ai_facts')"
+                :hint="$t('brands.ai_facts_hint')"
+                data-testid="brand-ai-facts"
+              />
+              <q-checkbox
+                v-if="brandAi.insufficient.value"
+                v-model="aiForce"
+                :label="$t('brands.ai_force')"
+              />
+              <p v-if="brandAi.estimateText.value" class="admin-hint q-mb-none">
+                {{ brandAi.estimateText.value }}
+              </p>
+              <div class="row items-center q-gutter-sm">
+                <q-btn
+                  unelevated
+                  no-caps
+                  color="primary"
+                  :label="$t('ai.generate')"
+                  :loading="brandAi.busy.value"
+                  data-testid="brand-ai-generate"
+                  @click="generateBrand()"
+                />
+                <span v-if="brandAi.busy.value" class="admin-hint">{{ $t('ai.generating') }}</span>
+              </div>
+            </div>
+            <AppNotice v-if="brandAi.error.value && !reviewOpen" tone="error" dense>
+              {{ brandAi.error.value }}
+            </AppNotice>
+          </q-card-section>
           <q-card-section v-show="tab === 'page'" class="q-gutter-sm">
             <p class="text-subtle q-ma-none">{{ $t('brands.page_hint') }}</p>
             <ImageDropTarget
+              v-if="content.isSource.value"
               kind="other"
               :label="$t('brands.choose_hero')"
               @uploaded="(assets) => onDropped('hero', assets)"
@@ -199,28 +323,26 @@
               </div>
             </ImageDropTarget>
             <div class="text-caption text-subtle">{{ $t('brands.long_description') }}</div>
-            <RichTextEditor v-model="form.long_description" data-testid="brand-long" />
-            <template v-for="lang in otherLocales" :key="`long-${lang}`">
-              <div class="text-caption text-subtle">
-                {{ `${$t('brands.long_description')} (${lang.toUpperCase()})` }}
-              </div>
-              <RichTextEditor v-model="form.long_translations[lang]!" />
-            </template>
+            <RichTextEditor
+              :key="`long-${content.lang.value}`"
+              v-model="texts.long_description"
+              data-testid="brand-long"
+            />
             <q-separator class="q-my-md" />
             <div class="text-subtitle2">{{ $t('brands.quote_block') }}</div>
             <p class="text-subtle q-ma-none">{{ $t('brands.quote_hint') }}</p>
             <q-input
-              v-model="form.quote_title"
+              v-model="texts.quote_title"
               outlined
               dense
               maxlength="120"
               :label="$t('brands.quote_title')"
               stack-label
-              :placeholder="$t('brands.quote_default_title')"
+              :placeholder="content.isSource.value ? $t('brands.quote_default_title') : ''"
               data-testid="brand-quote-title"
             />
             <q-input
-              v-model="form.quote_text"
+              v-model="texts.quote_text"
               type="textarea"
               autogrow
               outlined
@@ -228,29 +350,15 @@
               counter
               :label="$t('brands.quote_text')"
               stack-label
-              :placeholder="$t('brands.quote_default_text')"
+              :placeholder="content.isSource.value ? $t('brands.quote_default_text') : ''"
               data-testid="brand-quote-text"
             />
-            <template v-for="lang in otherLocales" :key="`quote-${lang}`">
-              <q-input
-                v-model="form.quote_translations[lang]!.quote_title"
-                outlined
-                dense
-                maxlength="120"
-                :label="`${$t('brands.quote_title')} (${lang.toUpperCase()})`"
-              />
-              <q-input
-                v-model="form.quote_translations[lang]!.quote_text"
-                type="textarea"
-                autogrow
-                outlined
-                maxlength="300"
-                :label="`${$t('brands.quote_text')} (${lang.toUpperCase()})`"
-              />
-            </template>
           </q-card-section>
           <q-card-section v-show="tab === 'picks'" class="q-gutter-sm" data-testid="brand-picks">
             <p class="text-subtle q-ma-none">{{ $t('brands.picks_hint') }}</p>
+            <AppNotice v-if="hookAi.error.value && !reviewOpen" tone="error" dense>
+              {{ hookAi.error.value }}
+            </AppNotice>
             <q-inner-loading :showing="picksLoading" />
             <div v-if="!picks.length && !picksLoading" class="text-subtle">
               {{ $t('brands.picks_empty') }}
@@ -273,6 +381,12 @@
                       >
                     </div>
                   </div>
+                  <StatusTag
+                    v-if="!content.isSource.value && pickStatus(pick) !== 'ok'"
+                    tone="warn"
+                    :label="$t(`translations.st_${pickStatus(pick)}`)"
+                    data-testid="brand-pick-translation"
+                  />
                   <q-btn
                     flat
                     round
@@ -302,46 +416,62 @@
                 </div>
                 <div class="row q-col-gutter-sm">
                   <q-input
-                    v-model="pick.label"
+                    :model-value="pickText(pick, 'label')"
                     class="col-12 col-sm-4"
                     outlined
                     dense
                     maxlength="60"
                     :label="$t('brands.pick_label')"
-                    :hint="$t('brands.pick_label_hint')"
+                    :hint="content.isSource.value ? $t('brands.pick_label_hint') : undefined"
+                    @update:model-value="(v) => setPickText(pick, 'label', String(v ?? ''))"
                   />
                   <q-input
-                    v-model="pick.pitch"
+                    :model-value="pickText(pick, 'pitch')"
                     class="col-12 col-sm-8"
                     outlined
                     dense
                     autogrow
                     maxlength="240"
                     :label="$t('brands.pick_pitch')"
+                    @update:model-value="(v) => setPickText(pick, 'pitch', String(v ?? ''))"
                   />
                 </div>
-                <div v-for="lang in otherLocales" :key="lang" class="row q-col-gutter-sm">
-                  <q-input
-                    v-model="pick.texts[lang]!.label"
-                    class="col-12 col-sm-4"
-                    outlined
+                <div v-if="aiOn && content.isSource.value" class="row items-center q-gutter-sm">
+                  <q-btn
+                    flat
                     dense
-                    maxlength="60"
-                    :label="`${$t('brands.pick_label')} (${lang.toUpperCase()})`"
-                  />
-                  <q-input
-                    v-model="pick.texts[lang]!.pitch"
-                    class="col-12 col-sm-8"
-                    outlined
-                    dense
-                    autogrow
-                    maxlength="240"
-                    :label="`${$t('brands.pick_pitch')} (${lang.toUpperCase()})`"
-                  />
+                    no-caps
+                    color="primary"
+                    icon="ph:sparkle"
+                    :label="$t('brands.ai_hook')"
+                    :disable="!pick.id || hookAi.busy.value"
+                    :loading="hookAi.busy.value && hookAi.target.value === pick.id"
+                    data-testid="brand-pick-ai"
+                    @click="generateHook(pick)"
+                  >
+                    <q-tooltip v-if="!pick.id">{{ $t('brands.ai_hook_save_first') }}</q-tooltip>
+                  </q-btn>
+                  <template v-if="pick.ai_pending">
+                    <StatusTag tone="warn" icon="ph:sparkle" :label="$t('ai.pending_badge')" />
+                    <q-btn
+                      flat
+                      dense
+                      no-caps
+                      :label="$t('ai.review')"
+                      :disable="hookAi.busy.value"
+                      @click="reviewHook(pick)"
+                    />
+                  </template>
+                  <span
+                    v-if="hookAi.busy.value && hookAi.target.value === pick.id"
+                    class="admin-hint"
+                    >{{ $t('ai.generating') }}</span
+                  >
                 </div>
               </q-card-section>
             </q-card>
             <q-select
+              v-if="content.isSource.value"
               :model-value="null"
               :options="pickChoices"
               :label="$t('brands.pick_add')"
@@ -363,6 +493,7 @@
           </q-card-section>
           <q-card-section v-show="tab === 'sheet'" class="q-gutter-sm">
             <q-input
+              v-if="content.isSource.value"
               v-model="form.name"
               outlined
               dense
@@ -372,6 +503,7 @@
               data-testid="brand-name"
             />
             <q-input
+              v-if="content.isSource.value"
               v-model="form.slug"
               outlined
               dense
@@ -381,26 +513,17 @@
               :hint="$t('brands.slug_hint')"
             />
             <q-input
-              v-model="form.description"
+              v-model="texts.description"
               type="textarea"
               autogrow
               outlined
               maxlength="500"
               counter
               :label="$t('brands.description')"
-            />
-            <q-input
-              v-for="lang in otherLocales"
-              :key="lang"
-              v-model="form.translations[lang]!"
-              type="textarea"
-              autogrow
-              outlined
-              maxlength="500"
-              :label="`${$t('brands.description')} (${lang.toUpperCase()})`"
-              :data-testid="`brand-description-${lang}`"
+              :data-testid="`brand-description-${content.lang.value}`"
             />
             <ImageDropTarget
+              v-if="content.isSource.value"
               kind="other"
               :label="$t('brands.choose_logo')"
               @uploaded="(assets) => onDropped('logo', assets)"
@@ -425,6 +548,7 @@
               </div>
             </ImageDropTarget>
             <q-select
+              v-if="content.isSource.value"
               v-model="form.aliases"
               outlined
               dense
@@ -437,8 +561,10 @@
               :label="$t('brands.aliases')"
               :hint="$t('brands.aliases_hint')"
             />
-            <q-toggle v-model="form.is_validated" :label="$t('brands.validated')" />
-            <q-toggle v-model="form.is_active" :label="$t('brands.active')" />
+            <template v-if="content.isSource.value">
+              <q-toggle v-model="form.is_validated" :label="$t('brands.validated')" />
+              <q-toggle v-model="form.is_active" :label="$t('brands.active')" />
+            </template>
           </q-card-section>
           <q-card-actions align="right" class="app-dialog__actions">
             <q-btn flat no-caps :label="$t('common.cancel')" @click="dialog = false" />
@@ -453,6 +579,39 @@
             />
           </q-card-actions>
         </q-form>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="reviewOpen">
+      <q-card class="app-dialog app-dialog--wide" data-testid="brand-ai-dialog">
+        <q-card-section class="app-dialog__head row items-center">
+          <h2 class="app-dialog__title col">
+            {{
+              reviewKind === 'brand'
+                ? $t('ai.compare_title')
+                : reviewKind === 'translation'
+                  ? $t('ai.translation.compare_title')
+                  : $t('brands.ai_hook_title')
+            }}
+          </h2>
+          <q-btn v-close-popup flat round dense icon="ph:x" :aria-label="$t('ai.close')" />
+        </q-card-section>
+        <q-card-section>
+          <AppNotice v-if="reviewAi.error.value" tone="error" dense class="q-mb-sm">
+            {{ reviewAi.error.value }}
+          </AppNotice>
+          <AiDraftCompare
+            v-if="reviewAi.draft.value"
+            :draft="reviewAi.draft.value"
+            :busy="reviewAi.busy.value || reviewAi.accepting.value"
+            :can-force="reviewAi.canForce.value"
+            :field-label="aiFieldLabel"
+            :translatable="reviewKind !== 'translation' && otherLocales.length > 0"
+            @accept="onAiAccept"
+            @reject="onAiReject"
+            @regenerate="onAiRegenerate"
+          />
+        </q-card-section>
       </q-card>
     </q-dialog>
 
@@ -496,14 +655,27 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useQuasar } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
+import StatusTag from '@app/ui/StatusTag.vue';
+
+import AiDraftCompare from '@/components/AiDraftCompare.vue';
+import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
+import { useAiDraft, type AiFields } from '@/composables/useAiDraft';
+import { useAiTranslation } from '@/composables/useAiTranslation';
+import {
+  cloneTranslations,
+  useContentTranslations,
+  type Translations,
+} from '@/composables/useContentTranslations';
 
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
+import AiImageAssist from '@/components/ai/AiImageAssist.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { extractApiError } from '@/api/errors';
 import {
@@ -549,13 +721,13 @@ const formLogo = ref<string | null>(null);
 const formHero = ref<string | null>(null);
 const tab = ref<'sheet' | 'page' | 'picks'>('sheet');
 
+/** The translated texts of a brand (the API's `BRAND_FIELDS`). */
+const BRAND_TEXT_FIELDS = ['description', 'long_description', 'quote_title', 'quote_text'] as const;
+type BrandTextField = (typeof BRAND_TEXT_FIELDS)[number];
+
 interface BrandForm {
-  /** The description in the other offered languages. */
-  translations: Record<string, string>;
-  /** The long text in the other offered languages. */
-  long_translations: Record<string, string>;
-  /** The quote block's title and text in the other offered languages. */
-  quote_translations: Record<string, { quote_title: string; quote_text: string }>;
+  /** The texts in the other offered languages (`{"en": {"description": …}}`). */
+  translations: Translations;
   quote_title: string;
   quote_text: string;
   name: string;
@@ -571,8 +743,6 @@ interface BrandForm {
 
 const form = reactive<BrandForm>({
   translations: {},
-  long_translations: {},
-  quote_translations: {},
   quote_title: '',
   quote_text: '',
   name: '',
@@ -585,6 +755,40 @@ const form = reactive<BrandForm>({
   is_validated: true,
   is_active: true,
 });
+
+/** The brand being edited, as the API last sent it (its translation status). */
+const editingBrand = ref<AdminBrand | null>(null);
+const content = useContentTranslations<BrandTextField>({
+  form,
+  fields: BRAND_TEXT_FIELDS,
+  status: () => editingBrand.value?.translation_status,
+});
+const texts = content.texts;
+
+/** A rich text left with empty paragraphs only is empty. */
+function blankHtml(html: string): boolean {
+  return !html.replace(/<p>(<br\s*\/?>)?<\/p>/g, '').trim();
+}
+
+/** The translations as sent: blank texts dropped, `_refresh` kept. */
+function translationsBody(translations: Translations): Translations {
+  const out: Translations = {};
+  for (const [lang, entry] of Object.entries(translations)) {
+    const kept: Record<string, unknown> = {};
+    for (const [field, value] of Object.entries(entry)) {
+      if (field === '_refresh') {
+        if (value === true) kept[field] = true;
+      } else if (typeof value === 'string') {
+        const text = value.trim();
+        if (text && !(field === 'long_description' && blankHtml(text))) kept[field] = text;
+      } else if (field !== '_source' && value !== null && value !== undefined) {
+        kept[field] = value;
+      }
+    }
+    if (Object.keys(kept).some((key) => key !== '_refresh')) out[lang] = kept;
+  }
+  return out;
+}
 
 const mergeDialog = ref(false);
 const merging = ref<AdminBrand | null>(null);
@@ -631,14 +835,10 @@ function bodyOf(brand: AdminBrand) {
   };
 }
 
-function translatedText(brand: AdminBrand | null, lang: string, field: string): string {
-  const texts = (brand?.translations ?? {})[lang] as Record<string, unknown> | undefined;
-  const value = texts?.[field];
-  return typeof value === 'string' ? value : '';
-}
-
 function openEdit(brand: AdminBrand | null) {
   editingId.value = brand?.id ?? null;
+  editingBrand.value = brand;
+  content.reset();
   dialogError.value = null;
   tab.value = 'sheet';
   form.name = brand?.name ?? '';
@@ -647,29 +847,20 @@ function openEdit(brand: AdminBrand | null) {
   form.long_description = brand?.long_description ?? '';
   form.media_id = brand?.media_id ?? null;
   form.hero_media_id = brand?.hero_media_id ?? null;
-  form.long_translations = Object.fromEntries(
-    otherLocales.value.map((lang) => [lang, translatedText(brand, lang, 'long_description')]),
-  );
   form.quote_title = brand?.quote_title ?? '';
   form.quote_text = brand?.quote_text ?? '';
-  form.quote_translations = Object.fromEntries(
-    otherLocales.value.map((lang) => [
-      lang,
-      {
-        quote_title: translatedText(brand, lang, 'quote_title'),
-        quote_text: translatedText(brand, lang, 'quote_text'),
-      },
-    ]),
-  );
   formHero.value = brand?.hero?.src ?? null;
   void loadPicks(brand);
   form.aliases = [...(brand?.aliases ?? [])];
   form.is_validated = brand?.is_validated ?? true;
   form.is_active = brand?.is_active ?? true;
-  form.translations = Object.fromEntries(
-    otherLocales.value.map((lang) => [lang, translatedText(brand, lang, 'description')]),
-  );
+  form.translations = cloneTranslations(brand?.translations);
   formLogo.value = brand?.logo?.src ?? null;
+  resetAi();
+  if (brand && aiOn.value) {
+    void brandAi.loadOpen(brand.id);
+    void translationAi.loadOpen(brand.id);
+  }
   dialog.value = true;
 }
 
@@ -704,6 +895,11 @@ function clearHero() {
 
 // --- « Notre sélection » (lot A): recommended models, saved with the sheet ---
 interface PickForm {
+  /** The saved line (null until the selection is saved): an AI hook is
+   *  asked for a saved line only. */
+  id: string | null;
+  /** An AI hook waits for review. */
+  ai_pending: boolean;
   product_id: string;
   product_name: string;
   supplier_sku: string | null;
@@ -714,7 +910,9 @@ interface PickForm {
   label: string;
   pitch: string;
   /** label / pitch in the other offered languages. */
-  texts: Record<string, { label: string; pitch: string }>;
+  translations: Translations;
+  /** Per language: `ok`, `stale` or `missing` (as the API last computed it). */
+  translation_status: Record<string, string>;
 }
 const picks = ref<PickForm[]>([]);
 const picksLoading = ref(false);
@@ -724,19 +922,26 @@ const picksLoadedFor = ref<string | null>(null);
  *  before must not land in this one). */
 let picksCall = 0;
 
-function pickTexts(translations: Record<string, unknown> | undefined) {
-  return Object.fromEntries(
-    otherLocales.value.map((lang) => {
-      const entry = (translations ?? {})[lang] as Record<string, unknown> | undefined;
-      return [
-        lang,
-        {
-          label: typeof entry?.['label'] === 'string' ? entry['label'] : '',
-          pitch: typeof entry?.['pitch'] === 'string' ? entry['pitch'] : '',
-        },
-      ];
-    }),
-  );
+/** A line's label or pitch in the language of the tabs. */
+function pickText(pick: PickForm, field: 'label' | 'pitch'): string {
+  if (content.isSource.value) return pick[field];
+  const value = pick.translations[content.lang.value]?.[field];
+  return typeof value === 'string' ? value : '';
+}
+
+function setPickText(pick: PickForm, field: 'label' | 'pitch', value: string) {
+  if (content.isSource.value) {
+    pick[field] = value;
+    return;
+  }
+  const lang = content.lang.value;
+  pick.translations[lang] = { ...(pick.translations[lang] ?? {}), [field]: value };
+}
+
+/** The translation state of a line in the language of the tabs. */
+function pickStatus(pick: PickForm): string {
+  if (!pick.label.trim() && !pick.pitch.trim()) return 'ok';
+  return pick.translation_status[content.lang.value] ?? 'missing';
 }
 
 async function loadPicks(brand: AdminBrand | null) {
@@ -752,6 +957,8 @@ async function loadPicks(brand: AdminBrand | null) {
     const rows = await getBrandHighlights(brand.id);
     if (call !== picksCall) return;
     picks.value = rows.map((row) => ({
+      id: row.id,
+      ai_pending: hasPending(row.ai_pending),
       product_id: row.product_id,
       product_name: row.product_name,
       supplier_sku: row.supplier_sku ?? null,
@@ -760,7 +967,8 @@ async function loadPicks(brand: AdminBrand | null) {
       brand_name: row.brand_name ?? null,
       label: row.label ?? '',
       pitch: row.pitch ?? '',
-      texts: pickTexts(row.translations as Record<string, unknown> | undefined),
+      translations: cloneTranslations(row.translations),
+      translation_status: { ...(row.translation_status ?? {}) },
     }));
     picksLoadedFor.value = brand.id;
   } catch (err) {
@@ -814,6 +1022,8 @@ function filterPicks(term: string, update: (fn: () => void) => void) {
 function addPick(choice: PickChoice | null) {
   if (!choice) return;
   picks.value.push({
+    id: null,
+    ai_pending: false,
     product_id: choice.product.product_id,
     product_name: choice.product.product_name,
     supplier_sku: choice.product.supplier_sku ?? null,
@@ -822,7 +1032,8 @@ function addPick(choice: PickChoice | null) {
     brand_name: choice.product.brand_name ?? null,
     label: '',
     pitch: '',
-    texts: pickTexts(undefined),
+    translations: {},
+    translation_status: {},
   });
 }
 
@@ -831,18 +1042,7 @@ function pickBody(pick: PickForm) {
     product_id: pick.product_id,
     label: pick.label.trim() || null,
     pitch: pick.pitch.trim() || null,
-    translations: Object.fromEntries(
-      Object.entries(pick.texts)
-        .map(([lang, texts]) => [
-          lang,
-          Object.fromEntries(
-            Object.entries(texts)
-              .map(([field, text]) => [field, text.trim()])
-              .filter(([, text]) => text),
-          ),
-        ])
-        .filter(([, texts]) => Object.keys(texts as object).length),
-    ),
+    translations: translationsBody(pick.translations),
   };
 }
 
@@ -855,7 +1055,7 @@ async function submit() {
   saving.value = true;
   dialogError.value = null;
   try {
-    const longHtml = form.long_description.replace(/<p>(<br\s*\/?>)?<\/p>/g, '').trim();
+    const longHtml = !blankHtml(form.long_description);
     const saved = await saveBrand(
       {
         name: form.name.trim(),
@@ -869,25 +1069,7 @@ async function submit() {
         aliases: form.aliases,
         is_validated: form.is_validated,
         is_active: form.is_active,
-        translations: Object.fromEntries(
-          otherLocales.value
-            .map((lang) => {
-              const texts: Record<string, string> = {};
-              const description = (form.translations[lang] ?? '').trim();
-              const long = (form.long_translations[lang] ?? '').trim();
-              if (description) texts['description'] = description;
-              if (long.replace(/<p>(<br\s*\/?>)?<\/p>/g, '').trim()) {
-                texts['long_description'] = long;
-              }
-              const quote = form.quote_translations[lang];
-              const quoteTitle = (quote?.quote_title ?? '').trim();
-              const quoteText = (quote?.quote_text ?? '').trim();
-              if (quoteTitle) texts['quote_title'] = quoteTitle;
-              if (quoteText) texts['quote_text'] = quoteText;
-              return [lang, texts] as const;
-            })
-            .filter(([, texts]) => Object.keys(texts).length),
-        ),
+        translations: translationsBody(form.translations),
       },
       editingId.value ?? undefined,
     );
@@ -960,6 +1142,206 @@ async function linkNow() {
   }
 }
 
+// --- AI writing (module « ai_writing », lot 2): drafts a human reviews ---
+const $q = useQuasar();
+const aiOn = computed(() => shop.moduleOn('ai_writing'));
+const brandAi = useAiDraft('brand_sheet');
+const hookAi = useAiDraft('brand_highlight');
+/** The brand's AI translation (lot 4): « généré, à relire » on its tab. */
+const translationAi = useAiTranslation('brand');
+const aiPanel = ref(false);
+const aiInstructions = ref('');
+/** Facts only a person knows (warranty, local after-sales…): the only
+ *  source the AI may use for them. */
+const aiFacts = ref('');
+const aiForce = ref(false);
+const reviewOpen = ref(false);
+const reviewKind = ref<'brand' | 'hook' | 'translation'>('brand');
+const reviewAi = computed(() =>
+  reviewKind.value === 'brand' ? brandAi : reviewKind.value === 'hook' ? hookAi : translationAi,
+);
+
+function hasPending(flags: Record<string, boolean> | null | undefined): boolean {
+  return Object.values(flags ?? {}).some(Boolean);
+}
+
+const AI_FIELD_LABELS: Record<string, string> = {
+  description: 'brands.description',
+  long_description: 'brands.long_description',
+  quote_title: 'brands.quote_title',
+  quote_text: 'brands.quote_text',
+  label: 'brands.pick_label',
+  pitch: 'brands.pick_pitch',
+};
+
+function aiFieldLabel(field: string): string {
+  const key = AI_FIELD_LABELS[field];
+  return key ? t(key) : field;
+}
+
+function resetAi() {
+  brandAi.reset();
+  hookAi.reset();
+  translationAi.reset();
+  aiPanel.value = false;
+  aiInstructions.value = '';
+  aiFacts.value = '';
+  aiForce.value = false;
+  reviewOpen.value = false;
+}
+
+watch(aiPanel, (open) => {
+  if (open) void brandAi.loadEstimate();
+});
+watch(dialog, (open) => {
+  if (!open) resetAi();
+});
+
+function openReview(kind: 'brand' | 'hook' | 'translation') {
+  reviewKind.value = kind;
+  reviewOpen.value = true;
+}
+
+async function generateBrand(instructions?: string) {
+  const brandId = editingId.value;
+  if (!brandId) return;
+  const draft = await brandAi.generate(brandId, {
+    instructions: instructions ?? aiInstructions.value,
+    humanFacts: aiFacts.value,
+    force: aiForce.value,
+  });
+  if (draft && editingId.value === brandId) {
+    aiPanel.value = false;
+    openReview('brand');
+  } else if (brandAi.insufficient.value) {
+    aiPanel.value = true;
+    reviewOpen.value = false;
+  }
+}
+
+/** The pick a hook draft is about. */
+function hookPick(): PickForm | undefined {
+  return picks.value.find((p) => p.id && p.id === hookAi.target.value);
+}
+
+async function generateHook(pick: PickForm, instructions?: string) {
+  if (!pick.id) return;
+  const draft = await hookAi.generate(pick.id, {
+    instructions: instructions ?? '',
+    humanFacts: aiFacts.value,
+  });
+  if (draft) {
+    pick.ai_pending = true;
+    openReview('hook');
+  }
+}
+
+async function reviewHook(pick: PickForm) {
+  if (!pick.id) return;
+  const draft = await hookAi.loadOpen(pick.id);
+  if (draft) openReview('hook');
+  else pick.ai_pending = false;
+}
+
+/** Ask for the brand's translation (its accepted texts, effort low). */
+async function generateTranslation(instructions?: string) {
+  const brandId = editingId.value;
+  if (!brandId) return;
+  const draft = await translationAi.generate(brandId, { instructions: instructions ?? '' });
+  if (draft && editingId.value === brandId) {
+    content.lang.value = draft.lang;
+    openReview('translation');
+  }
+}
+
+/** After an accept: the brand as the API has it now (its translation status). */
+async function refreshEditing(brandId: string) {
+  await load();
+  const fresh = brands.value.find((b) => b.id === brandId);
+  if (fresh && editingId.value === brandId) editingBrand.value = fresh;
+}
+
+/** Tell whether the translation asked with an accept was queued. */
+function notifyTranslation(ai: {
+  translationQueued: { value: boolean };
+  translationError: { value: string | null };
+}) {
+  if (ai.translationQueued.value) {
+    $q.notify({ type: 'info', message: t('ai.translation.queued') });
+  } else if (ai.translationError.value) {
+    $q.notify({ type: 'warning', message: ai.translationError.value });
+  }
+}
+
+async function onAiAccept(fields: AiFields, force: boolean, translate = false) {
+  const brandId = editingId.value;
+  if (reviewKind.value === 'translation') {
+    const lang = translationAi.draft.value?.lang;
+    const kept = await translationAi.accept(fields);
+    if (!kept || !lang) return;
+    // Written already, with a fresh fingerprint: the form shows the texts.
+    const entry = { ...(form.translations[lang] ?? {}) };
+    for (const [field, value] of Object.entries(kept)) {
+      if (typeof value === 'string') entry[field] = value;
+    }
+    form.translations[lang] = entry;
+    reviewOpen.value = false;
+    $q.notify({ type: 'positive', message: t('ai.translation.accepted') });
+    if (brandId) void refreshEditing(brandId);
+    return;
+  }
+  if (reviewKind.value === 'brand') {
+    const kept = await brandAi.accept(fields, force, translate);
+    if (!kept) return;
+    notifyTranslation(brandAi);
+    // Written already: the form shows the accepted texts (a later « Enregistrer »
+    // sends them back unchanged).
+    for (const [field, value] of Object.entries(kept)) {
+      if (typeof value !== 'string') continue;
+      if (field === 'description') form.description = value;
+      else if (field === 'long_description') form.long_description = value;
+      else if (field === 'quote_title') form.quote_title = value;
+      else if (field === 'quote_text') form.quote_text = value;
+    }
+  } else {
+    const pick = hookPick();
+    const kept = await hookAi.accept(fields, force, translate);
+    if (!kept) return;
+    notifyTranslation(hookAi);
+    if (pick) {
+      if (typeof kept['label'] === 'string') pick.label = kept['label'];
+      if (typeof kept['pitch'] === 'string') pick.pitch = kept['pitch'];
+      pick.ai_pending = false;
+    }
+  }
+  reviewOpen.value = false;
+  $q.notify({ type: 'positive', message: t('brands.ai_accepted') });
+  if (brandId) void refreshEditing(brandId);
+  else void load();
+}
+
+async function onAiReject() {
+  const pick = reviewKind.value === 'hook' ? hookPick() : undefined;
+  if (!(await reviewAi.value.reject())) return;
+  if (pick) pick.ai_pending = false;
+  reviewOpen.value = false;
+  $q.notify({ type: 'info', message: t('ai.rejected') });
+  void load();
+}
+
+async function onAiRegenerate(instructions: string) {
+  if (reviewKind.value === 'translation') {
+    await generateTranslation(instructions);
+    return;
+  }
+  if (reviewKind.value === 'brand') {
+    await generateBrand(instructions);
+    return;
+  }
+  const pick = hookPick();
+  if (pick) await generateHook(pick, instructions);
+}
+
 onMounted(load);
 </script>
 
@@ -970,6 +1352,10 @@ onMounted(load);
   object-fit: cover;
   border-radius: 6px;
   border: 1px solid var(--n-line);
+}
+
+.brands__ai {
+  border-bottom: 1px solid var(--n-line);
 }
 
 .brands__search {

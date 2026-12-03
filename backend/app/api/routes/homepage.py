@@ -29,13 +29,11 @@ from app.core.config import settings
 from app.core.content_i18n import (
     CATEGORY_FIELDS,
     HOMEPAGE_BLOCK_FIELDS,
-    InvalidTranslations,
-    clean_translations,
     localize_all,
 )
 from app.core.datetimes import as_utc, utcnow
 from app.core.errors import AppError
-from app.core.html_clean import clean_html, clean_html_translations
+from app.core.html_clean import clean_html
 from app.core.i18n import (
     default_locale,
     normalize_locale,
@@ -64,6 +62,7 @@ from app.features.content.homepage_sections import (
     is_shown_to,
     stored_config,
 )
+from app.features.content.homepage_update import save_seo, with_translations
 from app.features.content.models import (
     HOMEPAGE_BLOCK_KINDS,
     HOMEPAGE_SEO_FIELDS,
@@ -85,7 +84,7 @@ from app.features.content.models import (
 )
 from app.features.inventory.services.availability import publish_with_availability
 from app.features.media.models import MediaAsset
-from app.features.media.service import public_base_url, to_public
+from app.features.media.service import alt_in, public_base_url, to_public
 from app.features.product.crud.product import crud_product
 from app.features.product.models.brand import Brand
 from app.features.product.models.category import Category
@@ -199,29 +198,8 @@ async def _clean_sections_fields(
     return config, audience
 
 
-def _with_translations(
-    body: HomepageBlockWrite, *, previous: dict[str, Any] | None
-) -> dict[str, Any]:
-    """The payload with its translations validated and stamped (R9 / T3)."""
-    data = body.model_dump()
-    data["body_html"] = clean_html(data.get("body_html"))
-    try:
-        data["translations"] = clean_translations(
-            clean_html_translations(body.translations, ("body_html",)),
-            # Cleaned too: cleaning a legacy text alone is not an edit, so it
-            # never marks a stale translation as up to date.
-            previous=clean_html_translations(previous, ("body_html",)),
-            source_values=data,
-            fields=HOMEPAGE_BLOCK_FIELDS,
-        )
-    except InvalidTranslations as exc:
-        raise AppError(
-            code="homepage.translations",
-            status_code=400,
-            message="Invalid translations.",
-            details={"field": "translations", "problem": str(exc)},
-        ) from exc
-    return data
+#: The same function as an accepted AI draft (``homepage_update``).
+_with_translations = with_translations
 
 
 async def _to_public(
@@ -241,7 +219,15 @@ async def _to_public(
                 srcset=described.srcset,
                 width=described.width,
                 height=described.height,
-                alt=alt or (media.alt or ""),
+                alt=alt
+                or (
+                    alt_in(
+                        media.alt,
+                        media.translations,
+                        request_locale() if localized else None,
+                    )
+                    or ""
+                ),
             )
     if item.image is None and block.image_url:
         item.image = HomepageImage(src=block.image_url, alt=alt)
@@ -418,6 +404,7 @@ async def _seo(session: SessionDep, *, localized: bool) -> HomepageSeoPublic | N
     if localized:
         localize_all([seo], HOMEPAGE_SEO_FIELDS)
         seo.translations = {}
+        seo.id = None
     return seo
 
 
@@ -673,31 +660,8 @@ async def save_homepage_seo(
     body: HomepageSeoWrite, session: SessionDep, admin: CurrentSuperUser
 ) -> HomepageSeoPublic:
     """Set the homepage title and description (empty: the storefront's)."""
-    row = (await session.exec(select(HomepageSeo))).first()
-    values = {"title": body.title.strip(), "description": body.description.strip()}
-    try:
-        translations = clean_translations(
-            body.translations,
-            previous=row.translations if row else None,
-            source_values=values,
-            fields=HOMEPAGE_SEO_FIELDS,
-        )
-    except InvalidTranslations as exc:
-        raise AppError(
-            code="homepage.translations",
-            status_code=400,
-            message="Invalid translations.",
-            details={"field": "translations", "problem": str(exc)},
-        ) from exc
-    if row is None:
-        row = HomepageSeo()
-    row.title = values["title"]
-    row.description = values["description"]
-    row.translations = translations
-    row.modify_at = utcnow()
-    row.modify_by_id = admin.id
-    session.add(row)
-    await session.commit()
+    # The same save as an accepted AI draft (``homepage_update``).
+    await save_seo(session, body, admin.id)
     return await _seo(session, localized=False) or HomepageSeoPublic()
 
 

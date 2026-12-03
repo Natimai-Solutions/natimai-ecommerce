@@ -36,3 +36,12 @@ export function extractApiError(err: unknown): string | null {
   }
   return null;
 }
+
+/** The stable `code` of an API error (`ai.draft.conflict`…), if any. */
+export function apiErrorCode(err: unknown): string | null {
+  if (typeof err !== 'object' || err === null || !('response' in err)) return null;
+  const data = (err as { response?: { data?: unknown } }).response?.data;
+  if (typeof data !== 'object' || data === null) return null;
+  const code = (data as { error?: { code?: unknown } }).error?.code;
+  return typeof code === 'string' ? code : null;
+}

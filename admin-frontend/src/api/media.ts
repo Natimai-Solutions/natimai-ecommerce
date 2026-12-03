@@ -54,7 +54,12 @@ export async function getMedia(id: string): Promise<MediaAsset> {
 
 export async function updateMedia(
   id: string,
-  payload: { alt?: string | null; kind?: MediaKind },
+  payload: {
+    alt?: string | null;
+    kind?: MediaKind;
+    /** Per-language texts: `{ en: { alt } }` (lot 6, step 3). */
+    translations?: Record<string, Record<string, string | null>>;
+  },
 ): Promise<MediaAsset> {
   const { data } = await api.patch<MediaAsset>(`/admin/media/${id}`, payload);
   return data;

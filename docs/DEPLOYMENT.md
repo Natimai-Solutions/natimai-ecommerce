@@ -363,6 +363,12 @@ DELETE /api/v1/admin/system-settings/default_display_currency   # back to the fa
 | `ICECAT_USE_OPEN` | `true` | `false` = Full Icecat (paid) |
 | `ICECAT_LANGUAGE` | `fr` | Product sheet language |
 
+### 3.9 bis AI writing — Claude
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `ANTHROPIC_API_KEY` | — | Key of a dedicated Anthropic workspace. Unset: the « AI writing » module cannot be switched on and nothing calls the API. Environment only — never in the base, the admin or the logs. Model, effort, monthly budget: Admin → Settings → AI. |
+
 ### 3.8 Catalogue freshness, stock reservations and checkout checks
 
 Three background/edge behaviours that decide whether the catalogue tells the

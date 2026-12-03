@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.routes.address import router as address_router
+from app.api.routes.admin_ai import router as admin_ai_router
 from app.api.routes.admin_audit import router as admin_audit_router
 from app.api.routes.admin_carts import router as admin_carts_router
 from app.api.routes.admin_categories import router as admin_categories_router
@@ -140,6 +141,7 @@ api_router.include_router(admin_supplier_orders_router)
 api_router.include_router(admin_suppliers_router)
 api_router.include_router(admin_modules_router)
 api_router.include_router(admin_audit_router)
+api_router.include_router(admin_ai_router)
 api_router.include_router(admin_spec_definitions_router)
 api_router.include_router(internal_storage_router)
 api_router.include_router(product_catalog_router)

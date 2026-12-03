@@ -336,6 +336,7 @@ The most important variables; [`DEPLOYMENT.md`](DEPLOYMENT.md) has the
 | `INGRAM_ENVIRONMENT` | `sandbox` \| `production` |
 | `INGRAM_ORDER_CREATION_ENABLED` | Auto-create supplier purchase orders on payment capture |
 | `ICECAT_USERNAME` / `ICECAT_API_KEY` | Icecat product enrichment |
+| `ANTHROPIC_API_KEY` | AI writing drafts (module `ai_writing`); unset = module unavailable |
 | `STOCK_RESERVATION_TTL_HOURS` | Release stock held by orders that never reached a payment outcome (0 disables) |
 | `SUPPLIER_DELISTING_GRACE_HOURS` | Grace period before deactivating a SKU the supplier stopped returning |
 | `CHECKOUT_SUPPLIER_AVAILABILITY_CHECK` | Re-check supplier stock at checkout instead of trusting the last sync |
