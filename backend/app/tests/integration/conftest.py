@@ -55,16 +55,18 @@ def _worker_database_url(base: str, worker: str) -> str:
 
 
 TEST_DATABASE_URL = _worker_database_url(_BASE_TEST_DATABASE_URL, _XDIST_WORKER)
-_worker_database_ready = False
+# Databases this process already created (xdist: its own one at most).
+_ready_databases: set[str] = set()
 
 
 async def _ensure_worker_database() -> None:
     """Create this worker's database once per process (xdist only); the
     plain run keeps using the database the environment provides."""
-    global _worker_database_ready
-    if _worker_database_ready or not _XDIST_WORKER:
+    if not _XDIST_WORKER:
         return
     url = make_url(TEST_DATABASE_URL)
+    if url.database in _ready_databases:
+        return
     admin = create_async_engine(
         url.set(database="postgres"), isolation_level="AUTOCOMMIT"
     )
@@ -78,7 +80,7 @@ async def _ensure_worker_database() -> None:
                 await conn.exec_driver_sql(f'CREATE DATABASE "{url.database}"')
     finally:
         await admin.dispose()
-    _worker_database_ready = True
+    _ready_databases.add(str(url.database))
 
 
 STRICT_INTEGRATION_DB = os.environ.get(
