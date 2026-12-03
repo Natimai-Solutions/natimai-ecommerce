@@ -532,7 +532,7 @@ const en: MessageSchema = {
       'No publishable product (active, with its content): sync a supplier or create products.',
     setup_customs_declaration_fees: 'Fees per customs declaration',
     setup_customs_declaration_fees_hint:
-      '{n} clearance place(s) without a fee per declaration: nothing will be charged. Confirm it is intended.',
+      '{n} clearance place(s) without a fee per declaration: nothing will be charged. Enter it on the place (field shown when « Customs clearance » is on), or confirm it is intended.',
     setup_import_routes: 'Import routes',
     setup_import_routes_hint:
       'Imported articles are on sale without an import route carrying a mode (fast, economy…): their price holds no freight.',
@@ -556,6 +556,7 @@ const en: MessageSchema = {
     setup_quote_contact: 'Contact for items on quote',
     setup_quote_contact_hint:
       '{n} item(s) on quote or configuration(s) online with no way to reach the shop: the Quotes and Messaging modules are off, and there is no contact e-mail or phone. Fill in one of them in the legal identity, or switch a module on.',
+    setup_confirm: 'Intended',
     setup_status_check: 'To confirm',
     setup_status_done: 'Done',
     setup_status_todo: 'To do',
@@ -1737,6 +1738,9 @@ const en: MessageSchema = {
       'Replaces “price/kg × weight”: the price of the first band whose ceiling covers the chargeable weight. Leave the ceiling empty for a last “and above” band; otherwise the excess above the last band is charged at the price/kg. The flat fee is added.',
     city: 'City',
     clearance: 'Customs clearance',
+    declaration_fee: 'Fee per customs declaration ({currency})',
+    declaration_fee_hint:
+      'Billed once per shipment cleared here (duties handling, forwarder file fees). Enter 0 if there is none; blank = not set.',
     code: 'Code (IATA / LOCODE, optional)',
     code_invalid: 'Letters, digits, “_” or “-” only.',
     code_zone: 'Code (optional)',

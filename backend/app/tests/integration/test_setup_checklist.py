@@ -9,6 +9,7 @@ import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.routes import admin_setup_checklist as checklist
+from app.core.errors import AppError
 from app.features.payment.models.payment_method import PaymentMethod
 from app.features.place.models import Place
 from app.features.product.models.product import PricingMode, Product
@@ -292,3 +293,58 @@ async def test_articles_on_quote_need_a_way_to_reach_the_shop(
     modules["messaging"] = False
     modules["quotes"] = True
     assert await status() == ("done", 0)
+
+
+@pytest.mark.asyncio
+async def test_a_check_item_is_confirmed_for_its_current_values_only(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    values: dict[str, Any] = {"insurance_rate_pct": "0"}
+    _settings(monkeypatch, values)
+    _legal(monkeypatch, {})
+    port = Place(name="Port", type="port", code="PPT-P", customs_clearance=True)
+    db_session.add(port)
+    await db_session.commit()
+    admin = cast(User, None)
+
+    before = await checklist.get_setup_checklist(db_session, admin)
+    items = {item.key: item for item in before.items}
+    assert items["insurance_rate"].status == "check"
+    assert items["insurance_rate"].confirmable
+    assert items["customs_declaration_fees"].confirmable
+
+    result = await checklist.confirm_setup_item("insurance_rate", db_session, admin)
+    assert _statuses(result)["insurance_rate"][0] == "done"
+    result = await checklist.confirm_setup_item(
+        "customs_declaration_fees", db_session, admin
+    )
+    assert _statuses(result)["customs_declaration_fees"] == ("done", 1)
+
+    # Another clearance place without a fee: to confirm again.
+    db_session.add(
+        Place(name="Aéroport", type="airport", code="PPT-A", customs_clearance=True)
+    )
+    await db_session.commit()
+    result = await checklist.get_setup_checklist(db_session, admin)
+    assert _statuses(result)["customs_declaration_fees"] == ("check", 2)
+    assert _statuses(result)["insurance_rate"][0] == "done"
+
+    # A fee of 0 typed on the place is a choice: nothing left to confirm.
+    port.customs_declaration_fee = Decimal("0")
+    db_session.add(port)
+    await db_session.commit()
+    result = await checklist.get_setup_checklist(db_session, admin)
+    assert _statuses(result)["customs_declaration_fees"] == ("check", 1)
+
+
+@pytest.mark.asyncio
+async def test_only_a_check_item_can_be_confirmed(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _settings(monkeypatch, {"insurance_rate_pct": "1.5"})
+    _legal(monkeypatch, {})
+
+    for key in ("insurance_rate", "legal_identity", "unknown"):
+        with pytest.raises(AppError) as caught:
+            await checklist.confirm_setup_item(key, db_session, cast(User, None))
+        assert caught.value.code == "setup_checklist.not_confirmable"

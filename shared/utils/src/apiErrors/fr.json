@@ -482,5 +482,6 @@
   "user.upgrade_request.wrong_status": "Cette demande n'est plus en attente.",
   "wishlist.not_found": "Liste introuvable.",
   "wishlist.product.not_found": "Produit introuvable.",
-  "wishlist.product.not_in_wishlist": "Ce produit n'est pas dans la liste."
+  "wishlist.product.not_in_wishlist": "Ce produit n'est pas dans la liste.",
+  "setup_checklist.not_confirmable": "Ce point ne peut pas être confirmé : il a changé entre-temps, recharge la page."
 }

@@ -482,5 +482,6 @@
   "user.upgrade_request.wrong_status": "This request is no longer pending.",
   "wishlist.not_found": "List not found.",
   "wishlist.product.not_found": "Product not found.",
-  "wishlist.product.not_in_wishlist": "This product is not in the list."
+  "wishlist.product.not_in_wishlist": "This product is not in the list.",
+  "setup_checklist.not_confirmable": "This item cannot be confirmed."
 }

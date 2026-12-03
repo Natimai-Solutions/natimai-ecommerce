@@ -33,7 +33,7 @@
         </p>
       </div>
       <ul class="setup-list">
-        <li v-for="item in checklist.items" :key="item.key">
+        <li v-for="item in checklist.items" :key="item.key" class="setup-row">
           <router-link
             :to="item.to"
             class="setup-item"
@@ -48,10 +48,23 @@
               </span>
             </span>
             <StatusTag
+              v-if="!item.confirmable"
               :label="$t(`dashboard.setup_status_${item.status}`)"
               :tone="SETUP_TONES[item.status]"
             />
           </router-link>
+          <q-btn
+            v-if="item.confirmable"
+            outline
+            no-caps
+            size="sm"
+            class="setup-item__confirm"
+            icon="ph:check"
+            :label="$t('dashboard.setup_confirm')"
+            :loading="confirming === item.key"
+            :data-testid="`setup-confirm-${item.key}`"
+            @click="confirmItem(item.key)"
+          />
         </li>
       </ul>
     </section>
@@ -171,6 +184,7 @@
 </template>
 
 <script setup lang="ts">
+import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { computed, onMounted, ref } from 'vue';
 
@@ -180,6 +194,7 @@ import { formatDate, formatDateTime, formatMoney, intlLocale } from '@app/utils'
 import PageHeader from '@/components/PageHeader.vue';
 import { extractApiError } from '@/api/errors';
 import {
+  confirmSetupItem,
   getDashboard,
   getSetupChecklist,
   type AdminDashboard,
@@ -197,6 +212,20 @@ const loading = ref(false);
 const error = ref<string | null>(null);
 /** Mise en route : visible tant qu'un point reste à faire ou à confirmer. */
 const checklist = ref<SetupChecklist | null>(null);
+const confirming = ref<string | null>(null);
+const $q = useQuasar();
+
+/** « C'est voulu » : the zero value is a choice; it stays so until it changes. */
+async function confirmItem(key: string) {
+  confirming.value = key;
+  try {
+    checklist.value = await confirmSetupItem(key);
+  } catch (err) {
+    $q.notify({ type: 'negative', message: extractApiError(err) ?? t('dashboard.load_failed') });
+  } finally {
+    confirming.value = null;
+  }
+}
 const checklistComplete = computed(
   () => checklist.value?.items.every((item) => item.status === 'done') ?? true,
 );
@@ -384,7 +413,14 @@ onMounted(() => {
   }
 }
 
+.setup-row {
+  display: flex;
+  align-items: center;
+}
+
 .setup-item {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -400,6 +436,11 @@ onMounted(() => {
 
 .setup-item__icon {
   flex: none;
+}
+
+.setup-item__confirm {
+  flex: none;
+  margin-right: 16px;
 }
 
 .setup-item--done .setup-item__icon {
