@@ -132,6 +132,7 @@ count_rows $COMPOSE_CMD exec -T postgres psql -U "$PGUSER" -d "$PGDATABASE"
 echo "[$(date -Is)] Redémarrage …"
 $COMPOSE_CMD up -d
 
-echo "[$(date -Is)] Restaurez aussi le volume des uploads si nécessaire :"
-# --index : `api` tourne en replicas: 2 en prod, `exec` sans index est ambigu.
-echo "  $COMPOSE_CMD exec --index 1 -T --user app api tar xzf - -C /tmp < backups/storage_<STAMP>.tar.gz"
+echo "[$(date -Is)] Restaurez aussi les fichiers si nécessaire :"
+echo "  bucket : rclone copy <sauvegarde>/files <bucket des fichiers>"
+# --index: `api` runs two replicas in production, a bare `exec` is ambiguous.
+echo "  volume : $COMPOSE_CMD exec --index 1 -T --user app api tar xzf - -C /tmp < backups/storage_<STAMP>.tar.gz"

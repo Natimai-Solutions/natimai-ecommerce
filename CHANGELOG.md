@@ -7,6 +7,23 @@ takes a tag as its `ref`.
 
 ## [Unreleased]
 
+### Changed
+
+- Backups (`scripts/backup/backup.sh`): the off-server copy is organised by
+  day (`<remote>/<YYYY-MM-DD>/db_….dump`); the files bucket is mirrored to
+  `<remote>/files`, a file deleted or replaced in it moving to
+  `<remote>/files-removed/<YYYY-MM-DD>/`; day folders older than
+  `OFFSITE_RETENTION_DAYS` (90) are deleted. The script asks the `api`
+  container where the files are: with a bucket it no longer archives the
+  (unused) volume, and a missing `STORAGE_RCLONE_SOURCE` fails the run
+  instead of a warning.
+- Backup documentation rewritten (DEPLOYMENT.md §12): one remote, the two
+  bucket names, `no_check_bucket`, a first run by hand, a user crontab, and
+  the restore from the off-server copy. The `/etc/cron.d` file
+  `scripts/backup/ecommerce-backup.cron` is removed. The R2 move (§3.9) uses
+  the root `.env` (not `backend/.env`), notes the EU endpoint, and gains a
+  last step to retire the local volume.
+
 ### Fixed
 
 - AI writing: a draft (product by product) and a batch submission failed at
