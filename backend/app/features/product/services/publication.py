@@ -22,7 +22,7 @@ The gate depends on the product's ``pricing_mode``:
 Dimensions are deliberately **not** required: without them the billable weight
 falls back to the real weight, which under-bills bulky-but-light items but never
 invents a number. That fallback is the documented behaviour (see the risk table
-in docs/internal/ecommerce/PLAN_DE_TRAVAIL.md); only the silent zeros are
+in the internal work plan); only the silent zeros are
 blocking.
 
 A product sold on quote only (``sale_mode = quote``, its own or its
