@@ -452,6 +452,19 @@
             <template v-if="placeKind === 'node'">
               <q-toggle v-model="placeForm.is_warehouse" :label="$t('logistics.warehouse')" />
               <q-toggle v-model="placeForm.customs_clearance" :label="$t('logistics.clearance')" />
+              <q-input
+                v-if="placeForm.customs_clearance"
+                v-model="placeForm.customs_declaration_fee"
+                :label="$t('logistics.declaration_fee', { currency: shopConfig.currency })"
+                type="number"
+                min="0"
+                step="0.01"
+                outlined
+                dense
+                bottom-slots
+                :hint="$t('logistics.declaration_fee_hint')"
+                data-testid="place-declaration-fee"
+              />
               <q-select
                 v-model="placeForm.customs_regime"
                 :options="customsRegimeOptions"
@@ -983,6 +996,8 @@ const placeForm = reactive({
   parent_id: null as string | null,
   is_warehouse: true,
   customs_clearance: false,
+  // Blank = not set (nothing billed, the start-up list flags it); 0 = none, on purpose.
+  customs_declaration_fee: '',
   customs_regime: null as string | null,
   dropship_enabled: false,
 });
@@ -996,6 +1011,13 @@ const placeGuard = useDialogGuard({
 });
 const placeKind = computed<'zone' | 'node'>(() => (isGeoType(placeForm.type) ? 'zone' : 'node'));
 
+/** The fee as sent: only on a clearance place; blank stays "not set", 0 is kept. */
+function declarationFee(): string | null {
+  if (isGeoType(placeForm.type) || !placeForm.customs_clearance) return null;
+  const raw = String(placeForm.customs_declaration_fee ?? '').trim();
+  return raw === '' ? null : raw;
+}
+
 function resetPlaceForm() {
   placeForm.name = '';
   placeForm.type = 'warehouse';
@@ -1008,6 +1030,7 @@ function resetPlaceForm() {
   placeForm.parent_id = null;
   placeForm.is_warehouse = true;
   placeForm.customs_clearance = false;
+  placeForm.customs_declaration_fee = '';
   placeForm.customs_regime = null;
   placeForm.dropship_enabled = false;
   placePostalCodes.value = [];
@@ -1041,6 +1064,7 @@ function openPlaceEdit(p: Place) {
   placeForm.parent_id = p.parent_id;
   placeForm.is_warehouse = p.is_warehouse;
   placeForm.customs_clearance = p.customs_clearance;
+  placeForm.customs_declaration_fee = p.customs_declaration_fee ?? '';
   placeForm.customs_regime = p.customs_regime;
   placeForm.dropship_enabled = p.dropship_enabled;
   placePostalCodes.value = [];
@@ -1083,6 +1107,7 @@ async function submitPlace() {
     parent_id: placeForm.parent_id,
     is_warehouse: placeForm.is_warehouse,
     customs_clearance: placeForm.customs_clearance,
+    customs_declaration_fee: declarationFee(),
     customs_regime: isGeoType(placeForm.type) ? null : placeForm.customs_regime,
     dropship_enabled: isGeoType(placeForm.type) ? false : placeForm.dropship_enabled,
   };

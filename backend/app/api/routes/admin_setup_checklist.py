@@ -3,7 +3,10 @@
 Each item is computed from the data, never ticked by hand: it is done when
 the shop is actually ready on that point. ``check`` marks a value that is
 legitimate at zero only when chosen on purpose (insurance rate, customs
-declaration fees): the admin confirms it by looking, the item stays visible.
+declaration fees). The admin confirms it with ``POST /{key}/confirm``: what was
+confirmed is stored as a fingerprint of the values (``setup_confirmed.<key>``
+row of ``system_settings``), so the item turns ``check`` again once they change
+(another rate, another place without a fee).
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 from fastapi import APIRouter
+from fastapi import status as http_status
 from pydantic import BaseModel
 from sqlalchemy import distinct, exists, func
 from sqlalchemy.orm import aliased
@@ -20,6 +24,7 @@ from sqlmodel import col, or_, select
 from app.api.deps import CurrentSuperUser, SessionDep
 from app.api.routes.admin_dashboard import _count
 from app.core import runtime_settings
+from app.core.errors import AppError
 from app.features.payment.models.payment_method import PaymentMethod
 from app.features.place.models import Place
 from app.features.product.models.pack import Pack
@@ -35,6 +40,7 @@ from app.features.system.legal_identity import (
     load_legal_identity,
     missing_for_invoicing,
 )
+from app.features.system.models.system_setting import SystemSetting
 from app.features.system.modules import enabled_modules
 
 router = APIRouter(prefix="/admin/setup-checklist", tags=["admin-dashboard"])
@@ -50,6 +56,8 @@ class SetupChecklistItem(BaseModel):
     count: int = 0
     #: Admin route where the item is settled.
     to: str
+    #: A ``check`` item the admin may confirm as intended (``POST /{key}/confirm``).
+    confirmable: bool = False
 
 
 class SetupChecklist(BaseModel):
@@ -87,13 +95,27 @@ def _usable_phone(value: object) -> bool:
     return any(char in "0123456789" for char in _filled(value))
 
 
-@router.get("", response_model=SetupChecklist)
-async def get_setup_checklist(
+#: Row of ``system_settings`` holding what a ``check`` item was confirmed for.
+CONFIRMED_PREFIX = "setup_confirmed."
+
+
+async def _confirmations(session: SessionDep) -> dict[str, str]:
+    rows = (
+        await session.exec(
+            select(SystemSetting).where(
+                col(SystemSetting.key).startswith(CONFIRMED_PREFIX)
+            )
+        )
+    ).all()
+    return {row.key.removeprefix(CONFIRMED_PREFIX): row.value for row in rows}
+
+
+async def _build(
     session: SessionDep,
-    _current_user: CurrentSuperUser,
-) -> SetupChecklist:
-    """The start-up checklist, computed from the current data."""
+) -> tuple[list[SetupChecklistItem], dict[str, str]]:
+    """The items, and the fingerprint of every ``check`` item's values."""
     items: list[SetupChecklistItem] = []
+    fingerprints: dict[str, str] = {}
 
     # Legal identity: printed on every invoice, refused when incomplete.
     identity = await load_legal_identity(session)
@@ -280,6 +302,7 @@ async def get_setup_checklist(
 
     # Zero is legitimate here only when chosen on purpose.
     insurance = await runtime_settings.get("insurance_rate_pct", session)
+    fingerprints["insurance_rate"] = f"rate={insurance or 0}"
     items.append(
         SetupChecklistItem(
             key="insurance_rate",
@@ -287,13 +310,20 @@ async def get_setup_checklist(
             to="/system-settings?category=pricing",
         )
     )
-    unpriced_clearance = await _count(
-        session,
-        Place,
-        col(Place.is_active).is_(True),
-        col(Place.customs_clearance).is_(True),
-        col(Place.customs_declaration_fee).is_(None),
+    unpriced_ids = sorted(
+        str(place_id)
+        for place_id in (
+            await session.exec(
+                select(Place.id).where(
+                    col(Place.is_active).is_(True),
+                    col(Place.customs_clearance).is_(True),
+                    col(Place.customs_declaration_fee).is_(None),
+                )
+            )
+        ).all()
     )
+    unpriced_clearance = len(unpriced_ids)
+    fingerprints["customs_declaration_fees"] = "places=" + ",".join(unpriced_ids)
     items.append(
         SetupChecklistItem(
             key="customs_declaration_fees",
@@ -303,6 +333,19 @@ async def get_setup_checklist(
         )
     )
 
+    return items, fingerprints
+
+
+async def _checklist(session: SessionDep) -> SetupChecklist:
+    items, fingerprints = await _build(session)
+    confirmed = await _confirmations(session)
+    for item in items:
+        if item.status != "check":
+            continue
+        if confirmed.get(item.key) == fingerprints[item.key]:
+            item.status = "done"
+        else:
+            item.confirmable = True
     done = sum(1 for item in items if item.status == "done")
     return SetupChecklist(
         items=items,
@@ -310,3 +353,40 @@ async def get_setup_checklist(
         total=len(items),
         ready=all(item.status != "todo" for item in items),
     )
+
+
+@router.get("", response_model=SetupChecklist)
+async def get_setup_checklist(
+    session: SessionDep,
+    _current_user: CurrentSuperUser,
+) -> SetupChecklist:
+    """The start-up checklist, computed from the current data."""
+    return await _checklist(session)
+
+
+@router.post("/{key}/confirm", response_model=SetupChecklist)
+async def confirm_setup_item(
+    key: str,
+    session: SessionDep,
+    _current_user: CurrentSuperUser,
+) -> SetupChecklist:
+    """Mark a ``check`` item as intended, for its current values only."""
+    items, fingerprints = await _build(session)
+    item = next((entry for entry in items if entry.key == key), None)
+    if item is None or item.status != "check":
+        raise AppError(
+            code="setup_checklist.not_confirmable",
+            status_code=http_status.HTTP_409_CONFLICT,
+            message="This item cannot be confirmed.",
+            details={"key": key},
+        )
+    row_key = CONFIRMED_PREFIX + key
+    row = (
+        await session.exec(select(SystemSetting).where(SystemSetting.key == row_key))
+    ).first()
+    if row is None:
+        row = SystemSetting(key=row_key, value="")
+    row.value = fingerprints[key]
+    session.add(row)
+    await session.commit()
+    return await _checklist(session)
