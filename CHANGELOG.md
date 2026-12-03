@@ -11,7 +11,8 @@ takes a tag as its `ref`.
 
 - `docs/internal/` (work plan, audits, chantier documents) left this public
   repository for the private `Natimai-Solutions/internal-docs`, with its
-  history; it is cloned into `docs/internal/`, now ignored by git.
+  history; it is cloned into `docs/internal/`, now ignored by git. This
+  project's documents are under `ecommerce/` there (`audits/`, `chantiers/`).
 
 ### Security
 

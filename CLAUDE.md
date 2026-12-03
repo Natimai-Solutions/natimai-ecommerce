@@ -8,8 +8,9 @@ operations: `docs/DEPLOYMENT.md`; what is left to do: `docs/internal/ecommerce/P
 `docs/internal/` (work plan, audits, chantier documents) is **not in this
 public repository**: it is the private repository
 `Natimai-Solutions/internal-docs`, cloned into `docs/internal/` (ignored by
-git): `git clone https://github.com/Natimai-Solutions/internal-docs docs/internal`;
-this project's documents are under `docs/internal/ecommerce/`.
+git): `git clone https://github.com/Natimai-Solutions/internal-docs docs/internal`.
+That repository holds one folder per project; this one's documents are under
+`docs/internal/ecommerce/` (`PLAN_DE_TRAVAIL.md`, `audits/`, `chantiers/`).
 Changes to those documents are committed and pushed **there**. Never copy
 their content (risks, suppliers, audit findings) into this repository, its
 issues or its pull requests.
