@@ -403,11 +403,121 @@ superuser's request; the public storefront API never returns them.
 | `FILE_STORAGE_LOCAL_ROOT` | `/tmp/fastapi_ecommerce_storage` | Dev only (the image hands this directory to its unprivileged user at start) |
 | `MEDIA_PUBLIC_BASE_URL` | — | Public origin of the API (`https://api.example.pf`). Images uploaded from the admin (homepage, products, categories, pages) are re-encoded to WebP, stored under `media/…` in the same storage, and served by `GET /api/v1/media/{id}/{width}.webp` with a one-year immutable cache. Their absolute URLs are built from this origin; empty, the origin of the upload request is used (fine in development, wrong behind a proxy). |
 | `MEDIA_MAX_UPLOAD_BYTES` | `8388608` | Largest image accepted by `POST /admin/media` (8 MB). Keep it under Caddy's `request_body` limit (16 MB). |
-| `S3_ENDPOINT_URL` | — | S3 endpoint (when backend=s3) |
+| `S3_ENDPOINT_URL` | — | S3 endpoint (when backend=s3); empty for AWS. Cloudflare R2: `https://<account_id>.r2.cloudflarestorage.com` |
 | `S3_ACCESS_KEY_ID` | — | S3 access key |
 | `S3_SECRET_KEY_ID` | — | S3 secret key |
 | `S3_BUCKET_NAME` | — | S3 bucket |
-| `S3_REGION` | `us-east-1` | S3 region |
+| `S3_REGION` | `us-east-1` | S3 region; `auto` for Cloudflare R2 |
+
+The client signs with SigV4 and uses path-style URLs
+(`<endpoint>/<bucket>/<key>`). It sends checksums only when an operation
+requires them. Any S3-compatible store works: AWS, Cloudflare R2, MinIO,
+Scaleway…
+
+**Who reaches the bucket.** The API and the worker read and write it. Public
+images are still served by the API (`/api/v1/media/…`), so the bucket stays
+**private**: no public access, no custom domain. Only one call goes from a
+browser straight to the bucket: the customer's purchase-order upload, a
+presigned `PUT` from the storefront. That call needs a CORS rule on the bucket
+and the endpoint origin in `CSP_EXTRA_SOURCES` (see below). The admin opens
+payment documents through a presigned link in a new tab; that needs neither.
+
+#### Moving the files to Cloudflare R2
+
+R2 does not bill egress. At the time of writing, the first 10 GB-month of
+storage, 1 million writes and 10 million reads per month are free. The
+account needs a payment method on file. Check the current prices on
+Cloudflare's R2 pricing page.
+
+1. **Bucket.** In the Cloudflare dashboard, go to R2 → *Create bucket* and set:
+   - name: `natimai-files`;
+   - location: *Automatic*, with the hint *Oceania* (or the region closest to
+     the server);
+   - storage class: *Standard*.
+
+   Leave public access off.
+2. **API token.** Go to R2 → *Manage API tokens* → *Create API token*. Give it
+   the *Object Read & Write* permission, restricted to this bucket. Note
+   three values:
+   - the *Access Key ID*;
+   - the *Secret Access Key* (shown only once);
+   - the S3 endpoint `https://<account_id>.r2.cloudflarestorage.com`.
+3. **CORS.** In the bucket, open *Settings* → *CORS policy* and allow the
+   storefront origin:
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://example.pf", "https://www.example.pf"],
+       "AllowedMethods": ["PUT"],
+       "AllowedHeaders": ["Content-Type"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+4. **CSP.** In the root `.env`, add the endpoint to `CSP_EXTRA_SOURCES`
+   (separate it from other origins with a space). Then restart Caddy:
+
+   ```
+   CSP_EXTRA_SOURCES=https://<account_id>.r2.cloudflarestorage.com
+   ```
+
+5. **Settings.** Keep `FILE_STORAGE_BACKEND=local` for now and add to
+   `backend/.env`:
+
+   ```
+   S3_ENDPOINT_URL=https://<account_id>.r2.cloudflarestorage.com
+   S3_ACCESS_KEY_ID=…
+   S3_SECRET_KEY_ID=…
+   S3_BUCKET_NAME=natimai-files
+   S3_REGION=auto
+   ```
+
+   Then run `docker compose up -d api worker`.
+6. **Dry run.** It lists what would be copied and every file the database
+   points at that is missing. It writes nothing:
+
+   ```bash
+   docker compose exec -T api python -m app.scripts.migrate_storage_to_s3
+   ```
+
+7. **Copy.** Do this during a quiet hour:
+
+   ```bash
+   docker compose exec -T api python -m app.scripts.migrate_storage_to_s3 --apply
+   ```
+
+   The copy:
+   - keeps every storage key;
+   - records each file's content type;
+   - checks the size of each copy;
+   - skips files already in the bucket, so it can be run again;
+   - deletes nothing.
+
+   A non-zero exit means a copy failed or a referenced file is missing. Read
+   the list before going on.
+
+   A document uploaded between this copy and the switch stays on the volume.
+   The second copy in step 8 catches it.
+8. **Switch.** Set `FILE_STORAGE_BACKEND=s3` in `backend/.env` and remove
+   `FILE_STORAGE_ALLOW_LOCAL`. Run `docker compose up -d api worker`, then run
+   the copy once more with `--apply`. It should copy nothing, or only the few
+   files uploaded in the meantime.
+9. **Check** three things:
+   - a product image shows on the storefront;
+   - a payment document opens from the admin (*Payments to validate*);
+   - a purchase-order upload works, on staging or with a test order.
+
+   The browser console shows any CORS or CSP refusal.
+10. **Backups.** Point `STORAGE_RCLONE_SOURCE` at the bucket (see
+    [Backups](#12-backups--restore) for the rclone remote).
+11. **Keep the `storage_data` volume** for a few weeks: it is the way back.
+    To roll back:
+    1. Set `FILE_STORAGE_BACKEND=local` and `FILE_STORAGE_ALLOW_LOCAL=true`,
+       then restart.
+    2. Copy back the files uploaded to R2 since the switch
+       (`rclone copy r2:natimai-files /path/to/volume`).
 
 ### 3.9bis Invoicing (M3)
 
@@ -667,10 +777,11 @@ ICECAT_API_KEY=
 # --- Storage ---
 FILE_STORAGE_BACKEND=s3
 MEDIA_PUBLIC_BASE_URL=https://api.example.pf
-S3_ENDPOINT_URL=
+S3_ENDPOINT_URL=          # Cloudflare R2: https://<account_id>.r2.cloudflarestorage.com
 S3_ACCESS_KEY_ID=
 S3_SECRET_KEY_ID=
 S3_BUCKET_NAME=
+S3_REGION=auto            # R2; the AWS region otherwise
 
 # --- OAuth social login (optional — see section 7) ---
 # GOOGLE_CLIENT_ID=
@@ -871,7 +982,7 @@ Caddy sets a CSP on the storefront and on the admin (the API sets its own,
 |----------|---------|------|
 | `CSP_HEADER` | `Content-Security-Policy` | Set to `Content-Security-Policy-Report-Only` to observe violations in the browser console (and in `CSP_REPORT`) without blocking anything — do this on staging for a full card payment before enforcing. |
 | `CSP_PAYMENT_SOURCES` | PayZen / Lyra (OSB) origins | Origins of the payment scripts, frames and calls loaded **in** the page (the PayZen SmartForm). PayPal redirects away: nothing to allow. Set it to your PSP's hosts if they differ (`PAYZEN_STATIC_URL`, the secure host of the form). |
-| `CSP_EXTRA_SOURCES` | — | Extra `connect-src` / `img-src` origins: the Sentry ingest host (`https://o123.ingest.sentry.io`), a public S3 bucket of product images… |
+| `CSP_EXTRA_SOURCES` | — | Extra `connect-src` / `img-src` origins: the Sentry ingest host (`https://o123.ingest.sentry.io`), the S3 / R2 endpoint the storefront uploads purchase orders to (`https://<account_id>.r2.cloudflarestorage.com`)… |
 | `CSP_REPORT` | — | A whole report directive, e.g. `report-uri https://o123.ingest.sentry.io/api/…/security/?sentry_key=…`. |
 
 The storefront's `manifest-src` allows the API origin: the web app manifest
@@ -1102,6 +1213,22 @@ empty and its archive holds nothing — the script says so. Set
 `STORAGE_RCLONE_SOURCE` to the bucket's rclone remote (`s3prod:natimai-files`):
 it is copied to `$OFFSITE_RCLONE_REMOTE/storage-bucket` (a copy, not a mirror:
 a file deleted from the bucket stays in the backup).
+
+For Cloudflare R2, the remote (`rclone config`, or `~/.config/rclone/rclone.conf`
+on the server) uses the bucket's API token:
+
+```
+[r2]
+type = s3
+provider = Cloudflare
+access_key_id = …
+secret_access_key = …
+endpoint = https://<account_id>.r2.cloudflarestorage.com
+region = auto
+```
+
+and `STORAGE_RCLONE_SOURCE=r2:natimai-files`. A read-only token is enough
+for the backup.
 
 **Sign of life**: a successful run writes `backups/last_success` and, when
 `BACKUP_HEARTBEAT_URL` is set, calls it (a healthchecks-style monitor then

@@ -7,6 +7,18 @@ takes a tag as its `ref`.
 
 ## [Unreleased]
 
+### Added
+
+- File storage on Cloudflare R2 (or any S3-compatible store): the S3 client
+  now signs with SigV4, uses path-style URLs and sends checksums only when
+  required. `python -m app.scripts.migrate_storage_to_s3` copies the local
+  storage volume into the bucket under the same keys: it is a dry run by
+  default and `--apply` copies. It records each file's content type, checks
+  sizes, can be re-run, and reports any file the database references that is
+  in neither place. `docs/DEPLOYMENT.md` gives the procedure step by step:
+  bucket, token, CORS for the storefront's purchase-order upload, CSP,
+  cutover, rclone backups and rollback.
+
 ### Removed
 
 - `docs/internal/` (work plan, audits, chantier documents) left this public
