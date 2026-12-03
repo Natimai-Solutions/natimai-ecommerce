@@ -424,6 +424,38 @@ watch(
   margin: 0 0 36px;
   color: var(--n-ink-2);
   line-height: 1.6;
+
+  :deep(p) {
+    margin: 0 0 14px;
+  }
+
+  :deep(ul),
+  :deep(ol) {
+    margin: 0 0 14px;
+    padding-left: 1.2em;
+  }
+
+  // Quasar would make an <h2> 3.75rem: sized like the text they head.
+  :deep(h2) {
+    margin: 28px 0 10px;
+    font-size: 21px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    color: var(--n-ink);
+  }
+
+  :deep(h3) {
+    margin: 22px 0 8px;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--n-ink);
+  }
+
+  :deep(> :first-child) {
+    margin-top: 0;
+  }
 }
 
 .brand__quote {

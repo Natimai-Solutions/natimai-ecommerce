@@ -27,7 +27,7 @@ from app.core import runtime_settings
 from app.core.errors import AppError
 from app.core.i18n import default_locale
 from app.core.operator_messages import alert
-from app.features.ai_writing import budget, client, costs, prompts
+from app.features.ai_writing import budget, client, costs, prompts, web_research
 from app.features.ai_writing.facts import FactSheet
 from app.features.ai_writing.models import (
     AiDraft,
@@ -93,12 +93,32 @@ async def load_sheet(
     entity: Any,
     *,
     human_facts: str | None = None,
+    options: dict[str, Any] | None = None,
 ) -> FactSheet:
     """The fact sheet of an entity (the ``H`` lines typed for one request
-    included)."""
-    return await get_adapter(entity_type).sheet(
+    included, and the ``W`` lines its generation read on the brand's
+    website: ``options`` of that generation)."""
+    sheet = await get_adapter(entity_type).sheet(
         session, entity, human_facts=human_facts
     )
+    return web_research.add_web_facts(sheet, web_research.stored_web_facts(options))
+
+
+async def web_plan(
+    session: AsyncSession, adapter: BaseAdapter, entity: Any
+) -> tuple[str, str, str] | None:
+    """``(url, domain, model)`` when a fill of ``entity`` reads its official
+    website first (setting ``ai_web_research``, a website on the entity)."""
+    from app.features.product.services.brand_update import website_domain
+
+    url = adapter.web_url(entity)
+    domain = website_domain(url)
+    if not url or not domain:
+        return None
+    if not bool(await _setting("ai_web_research", session)):
+        return None
+    model = str(await _setting("ai_web_model", session) or "claude-sonnet-5-5")
+    return url, domain, model
 
 
 def _unsupported(task: str, lang: str) -> AppError:
@@ -317,6 +337,16 @@ async def request_ask(
     generation.estimated_usd = costs.estimate(
         model, input_tokens=read, output_tokens=written
     )
+    plan = await web_plan(session, adapter, entity)
+    if plan is not None:
+        # The site is read first (another call, another model): reserved
+        # with the draft.
+        url, _domain, web_model = plan
+        generation.options = {
+            **(generation.options or {}),
+            web_research.WEB_URL_OPTION: url,
+        }
+        generation.estimated_usd += web_research.estimate(web_model)
     return await reserve_and_enqueue(session, generation)
 
 
@@ -665,6 +695,7 @@ async def run_generation(
             generation, GenerationStatus.FAILED, error_code=adapter.not_found_code
         )
         return await close(session, generation)
+    research = await _read_website(session, generation, entity, sheet)
     style = str(await _setting("ai_style_notes", session) or "")
     result = await client.call_structured(
         system=prompts.system_blocks(style, task=adapter.system_task),
@@ -680,9 +711,82 @@ async def run_generation(
     )
     generation.facts_digest = sheet.digest
 
-    await record_result(session, generation, adapter, result, sheet)
+    draft = await record_result(session, generation, adapter, result, sheet)
+    if research is not None:
+        _count_research(generation, draft, research)
     generation = await close(session, generation)
     return await finish_run(session, generation, result)
+
+
+#: Seconds the website reading may take: the draft still has its own call
+#: to make within the ARQ job timeout (600 s).
+WEB_RESEARCH_TIMEOUT = 150.0
+
+
+async def _read_website(
+    session: AsyncSession,
+    generation: AiGeneration,
+    entity: Any,
+    sheet: FactSheet,
+) -> web_research.ResearchResult | None:
+    """Read the official website planned at request time; its ``W`` lines
+    join ``sheet`` and are kept on the generation. ``None``: none planned."""
+    import asyncio
+
+    from app.features.product.services.brand_update import website_domain
+
+    url = (generation.options or {}).get(web_research.WEB_URL_OPTION)
+    domain = website_domain(url) if isinstance(url, str) else None
+    if not url or not domain:
+        return None
+    model = str(await _setting("ai_web_model", session) or "claude-sonnet-5-5")
+    try:
+        research = await asyncio.wait_for(
+            web_research.research_brand(
+                str(getattr(entity, "name", "") or ""), url, domain, model=model
+            ),
+            timeout=WEB_RESEARCH_TIMEOUT,
+        )
+    except TimeoutError:
+        logger.warning("Web research of generation %s timed out", generation.id)
+        research = web_research.ResearchResult(error_code="ai.web_unavailable")
+    generation.options = {
+        **(generation.options or {}),
+        web_research.WEB_FACTS_OPTION: research.facts,
+        web_research.WEB_INFO_OPTION: research.info(),
+    }
+    web_research.add_web_facts(sheet, research.facts)
+    return research
+
+
+def _count_research(
+    generation: AiGeneration,
+    draft: AiDraft | None,
+    research: web_research.ResearchResult,
+) -> None:
+    """Add the website reading to the generation's cost and tokens, and tell
+    the reviewer when it brought nothing (``_sheet`` / ``web_unavailable``)."""
+    if research.cost is not None:
+        tokens = research.cost.tokens
+        generation.input_tokens = (generation.input_tokens or 0) + tokens.input
+        generation.output_tokens = (generation.output_tokens or 0) + tokens.output
+        generation.cache_write_tokens = (
+            generation.cache_write_tokens or 0
+        ) + tokens.cache_write
+        generation.cache_read_tokens = (
+            generation.cache_read_tokens or 0
+        ) + tokens.cache_read
+    generation.cost_usd = (generation.cost_usd or Decimal(0)) + research.usd
+    if draft is not None and not research.facts:
+        draft.warnings = [
+            *(draft.warnings or []),
+            {
+                "field": "_sheet",
+                "code": "web_unavailable",
+                "blocking": False,
+                "detail": research.error_code,
+            },
+        ]
 
 
 async def ai_generate_task(_ctx: dict[str, Any], generation_id: str) -> dict[str, Any]:
