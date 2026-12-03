@@ -25,12 +25,35 @@ def _build_s3_client() -> Any:
             "Add it to your dependencies (already in pyproject.toml — run `uv sync`)."
         ) from e
 
+    from botocore.config import Config  # type: ignore[import-untyped]
+
     return boto3.client(
         "s3",
         endpoint_url=settings.S3_ENDPOINT_URL,
         aws_access_key_id=settings.S3_ACCESS_KEY_ID,
         aws_secret_access_key=settings.S3_SECRET_KEY_ID,
         region_name=settings.S3_REGION,
+        config=s3_client_config(Config),
+    )
+
+
+def s3_client_config(config_cls: Any) -> Any:
+    """Client options that work on AWS S3 and on S3-compatible stores.
+
+    Cloudflare R2 (and MinIO, Scaleway...) speak SigV4 only and are reached
+    through ``S3_ENDPOINT_URL``: path-style addressing keeps every URL on that
+    one host (the origin the CSP and the bucket's CORS rules name), and
+    checksums are sent only when an operation requires them — recent botocore
+    adds CRC32 trailers by default, which not every compatible store accepts.
+    """
+    return config_cls(
+        signature_version="s3v4",
+        s3={"addressing_style": "path"},
+        request_checksum_calculation="when_required",
+        response_checksum_validation="when_required",
+        retries={"max_attempts": 5, "mode": "standard"},
+        connect_timeout=10,
+        read_timeout=60,
     )
 
 
