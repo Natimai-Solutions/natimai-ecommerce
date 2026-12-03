@@ -59,7 +59,62 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   exit 1
 fi
 command -v cosign >/dev/null 2>&1 || {
-  echo "✗ cosign absent : l'installer avant de déployer (Alpine : apk add cosign)." >&2
+  echo "✗ cosign absent : l'installer avant de déployer (docs/DEPLOYMENT.md §8.1)." >&2
+  exit 1
+}
+# release.yml signe avec cosign 3 (format « bundle ») : un cosign 2 ne trouve
+# pas la signature et refuserait toutes les versions.
+cosign_major="$(cosign version 2>/dev/null | sed -n 's/^GitVersion:[[:space:]]*v\{0,1\}\([0-9][0-9]*\)\..*/\1/p' | head -n 1)"
+if [ -z "$cosign_major" ] || [ "$cosign_major" -lt 3 ]; then
+  echo "✗ cosign 3 ou plus requis (installé : $(cosign version 2>/dev/null | sed -n 's/^GitVersion:[[:space:]]*//p' | head -n 1)) ; voir docs/DEPLOYMENT.md §8.1." >&2
+  exit 1
+fi
+
+# Avant la bascule, revenir au commit de départ laisse le serveur tel qu'il
+# était : les conteneurs en service n'ont pas bougé.
+back_to_previous_checkout() {
+  if [ "$PREVIOUS_BRANCH" != HEAD ]; then
+    git checkout --quiet "$PREVIOUS_BRANCH"
+  else
+    git checkout --quiet --detach "$PREVIOUS"
+  fi
+}
+abort() {
+  STAGE=finished
+  echo "✗ $1" >&2
+  back_to_previous_checkout || true
+  echo "  Rien n'a changé en service ; dépôt revenu sur $(echo "$PREVIOUS" | cut -c1-12)." >&2
+  exit 1
+}
+
+# Après la bascule : remettre la version précédente en service. Les
+# migrations sont additives, l'ancien code tourne sur le schéma migré ; sinon,
+# restaurer le dump pris avant la migration.
+rollback() {
+  STAGE=finished
+  echo "✗ $1" >&2
+  if [ "${AUTO_ROLLBACK:-true}" = false ]; then
+    echo "  AUTO_ROLLBACK=false : $TAG reste en service." >&2
+  else
+    back_to_previous_checkout || true
+    if [ -n "$PREVIOUS_TAG" ]; then
+      echo "→ Retour à $PREVIOUS_TAG" >&2
+      IMAGE_TAG="$PREVIOUS_TAG" compose up -d --no-build --remove-orphans >&2 \
+        || echo "✗ Le retour arrière a échoué lui aussi : intervention manuelle." >&2
+    elif [ -z "$RUNNING_IMAGE" ]; then
+      echo "  (premier déploiement : aucune version précédente à remettre en service)" >&2
+    else
+      # Version précédente construite sur le serveur (update.sh) : ses
+      # images locales sont toujours là.
+      echo "→ Retour aux images construites sur le serveur ($(echo "$PREVIOUS" | cut -c1-12))" >&2
+      compose_local up -d --no-build --remove-orphans >&2 \
+        || echo "✗ Le retour arrière a échoué lui aussi : intervention manuelle." >&2
+    fi
+  fi
+  if [ -n "${DUMP:-}" ]; then
+    echo "  Base sauvegardée avant migration : $DUMP" >&2
+    echo "  (./scripts/backup/restore.sh --production $DUMP si le schéma doit revenir)" >&2
+  fi
   exit 1
 }
 
@@ -70,7 +125,18 @@ if ! mkdir .deploy.lock 2>/dev/null; then
   exit 1
 fi
 trap 'rmdir .deploy.lock 2>/dev/null || true' EXIT
-trap 'exit 130' INT TERM
+# Ctrl-C, kill ou coupure SSH : même sortie qu'un échec de l'étape en cours
+# (dépôt remis en place avant la bascule, retour arrière après). Sans trap,
+# un SIGHUP tue ash/dash sans passer par EXIT et laisse le verrou.
+STAGE=start
+on_signal() {
+  case "$STAGE" in
+    checked_out) abort "Interrompu." ;;
+    switched) rollback "Interrompu pendant la mise en service." ;;
+    *) exit 130 ;;
+  esac
+}
+trap on_signal INT TERM HUP
 
 if [ -z "${REPO:-}" ]; then
   REPO="$(git config --get remote.origin.url | sed -E 's#^(https://|ssh://)?(git@)?github\.com[:/]##; s#\.git$##; s#/$##')"
@@ -100,11 +166,28 @@ if [ -z "$TARGET" ]; then
 fi
 
 PREVIOUS="$(git rev-parse HEAD)"
-PREVIOUS_TAG=""
-[ -f .deployed_tag ] && PREVIOUS_TAG="$(cat .deployed_tag)"
+# La version en service est lue sur le conteneur api, pas dans .deployed_tag,
+# qui peut dater d'un autre mode de déploiement : une image GHCR donne le tag
+# vers lequel revenir ; une image construite sur le serveur (update.sh), aucun.
+RUNNING_IMAGE="$(compose_local ps -q api 2>/dev/null | head -n 1 \
+  | xargs -r docker inspect --format '{{.Config.Image}}' 2>/dev/null || true)"
+case "$RUNNING_IMAGE" in
+  "$IMAGE_PREFIX/api:"*) PREVIOUS_TAG="${RUNNING_IMAGE#"$IMAGE_PREFIX/api:"}" ;;
+  *) PREVIOUS_TAG="" ;;
+esac
+# Revenir à une version plus ancienne : la base a déjà le schéma de la plus
+# récente, que l'ancien code ignore (migrations additives) ; ses migrations
+# ne connaissent pas la révision en base, on ne les lance pas.
+GOING_BACK=false
+if [ "$TARGET" != "$PREVIOUS" ] && git merge-base --is-ancestor "$TARGET" "$PREVIOUS"; then
+  GOING_BACK=true
+fi
 
 echo
-echo "Version en service : ${PREVIOUS_TAG:-construite sur le serveur} ($(echo "$PREVIOUS" | cut -c1-12))"
+if [ -n "$PREVIOUS_TAG" ]; then running_label="$PREVIOUS_TAG"
+elif [ -n "$RUNNING_IMAGE" ]; then running_label="construite sur le serveur"
+else running_label="aucune"; fi
+echo "Version en service : $running_label (dépôt sur $(echo "$PREVIOUS" | cut -c1-12))"
 echo "Version à déployer : $TAG ($(echo "$TARGET" | cut -c1-12))"
 if [ "$TARGET" != "$PREVIOUS" ]; then
   echo
@@ -120,6 +203,10 @@ if [ "$TARGET" != "$PREVIOUS" ]; then
     echo
     echo "⚠ .env.example, compose ou Caddyfile ont changé : relire le diff et le CHANGELOG."
   fi
+  if [ "$GOING_BACK" = true ]; then
+    echo
+    echo "⚠ Version plus ancienne que le dépôt : migrations sautées, la base garde son schéma."
+  fi
 fi
 echo
 if [ "$ASSUME_YES" != true ]; then
@@ -132,24 +219,9 @@ if [ "$ASSUME_YES" != true ]; then
   case "$answer" in o|O|y|Y) ;; *) echo "Abandon."; exit 0 ;; esac
 fi
 
-# Avant la bascule, revenir au commit de départ laisse le serveur tel qu'il
-# était : les conteneurs en service n'ont pas bougé.
 PREVIOUS_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-back_to_previous_checkout() {
-  if [ "$PREVIOUS_BRANCH" != HEAD ]; then
-    git checkout --quiet "$PREVIOUS_BRANCH"
-  else
-    git checkout --quiet --detach "$PREVIOUS"
-  fi
-}
-abort() {
-  echo "✗ $1" >&2
-  back_to_previous_checkout || true
-  echo "  Rien n'a changé en service ; dépôt revenu sur $(echo "$PREVIOUS" | cut -c1-12)." >&2
-  exit 1
-}
-
 # Les fichiers compose et le Caddyfile viennent du tag, les images de GHCR.
+STAGE=checked_out
 git checkout --quiet --detach "$TARGET"
 
 echo "→ Images $IMAGE_PREFIX/{api,frontend,admin}:$IMAGE_TAG"
@@ -181,59 +253,39 @@ DUMP="backups/pre_deploy_${VERSION}_$(date +%Y%m%d_%H%M%S).dump"
 if compose ps --status running --services 2>/dev/null | grep -qx postgres; then
   # Données des clients : lisible par le seul propriétaire.
   (umask 077; : > "$DUMP.part")
-  compose exec -T postgres sh -c \
-    'pg_dump -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-fastapi_ecommerce}" -Fc' \
-    > "$DUMP.part" || true
-  if head -c 5 "$DUMP.part" | grep -q PGDMP; then
+  # Le code de sortie compte : un pg_dump interrompu a déjà écrit l'en-tête
+  # PGDMP, son fichier tronqué passerait le second contrôle.
+  if compose exec -T postgres sh -c \
+      'pg_dump -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-fastapi_ecommerce}" -Fc' \
+      > "$DUMP.part" \
+    && head -c 5 "$DUMP.part" | grep -q PGDMP; then
     mv "$DUMP.part" "$DUMP"
     echo "✓ $DUMP"
   else
     rm -f "$DUMP.part"
     abort "Sauvegarde avant migration invalide."
   fi
-elif [ -n "$PREVIOUS_TAG" ]; then
+elif [ -n "$RUNNING_IMAGE" ]; then
   # Une version tourne déjà : une base arrêtée n'est pas un premier
   # déploiement, et migrer sans dump enlève le filet.
-  abort "La base n'est pas démarrée alors qu'une version est déployée ($PREVIOUS_TAG)."
+  abort "La base n'est pas démarrée alors qu'une version est en service ($running_label)."
 else
   echo "  (base pas encore démarrée : premier déploiement, rien à sauvegarder)"
   DUMP=""
 fi
 
-echo "→ Migrations et données initiales"
-# Toujours AVANT le nouveau code (alembic upgrade head + initial_data,
-# idempotents). Un échec ici laisse l'ancienne version en service.
-compose run --rm --no-build migrate || abort "Les migrations ont échoué : l'ancienne version tourne toujours."
-
-# Après la bascule : remettre la version précédente en service. Les
-# migrations sont additives, l'ancien code tourne sur le schéma migré ; sinon,
-# restaurer le dump pris avant la migration.
-rollback() {
-  echo "✗ $1" >&2
-  if [ "${AUTO_ROLLBACK:-true}" = false ]; then
-    echo "  AUTO_ROLLBACK=false : $TAG reste en service." >&2
-  else
-    back_to_previous_checkout || true
-    if [ -n "$PREVIOUS_TAG" ]; then
-      echo "→ Retour à $PREVIOUS_TAG" >&2
-      IMAGE_TAG="$PREVIOUS_TAG" compose up -d --no-build --remove-orphans >&2 \
-        || echo "✗ Le retour arrière a échoué lui aussi : intervention manuelle." >&2
-    else
-      # Version précédente construite sur le serveur (update.sh) : ses
-      # images locales sont toujours là.
-      echo "→ Retour aux images construites sur le serveur ($(echo "$PREVIOUS" | cut -c1-12))" >&2
-      compose_local up -d --no-build --remove-orphans >&2 \
-        || echo "✗ Le retour arrière a échoué lui aussi : intervention manuelle." >&2
-    fi
-  fi
-  if [ -n "$DUMP" ]; then
-    echo "  Base sauvegardée avant migration : $DUMP" >&2
-    echo "  (./scripts/backup/restore.sh --production $DUMP si le schéma doit revenir)" >&2
-  fi
-  exit 1
-}
+if [ "$GOING_BACK" = true ]; then
+  echo "→ Migrations sautées (retour à une version plus ancienne)"
+else
+  echo "→ Migrations et données initiales"
+  # Toujours AVANT le nouveau code (alembic upgrade head + initial_data,
+  # idempotents). Un échec ici laisse l'ancienne version en service. Les
+  # images sont présentes et vérifiées : « run » ne construit ni ne tire rien.
+  compose run --rm migrate || abort "Les migrations ont échoué : l'ancienne version tourne toujours."
+fi
 
 echo "→ Mise en service"
+STAGE=switched
 if ! compose up -d --no-build --remove-orphans; then
   compose ps >&2 || true
   compose logs --tail 80 api >&2 || true
@@ -263,6 +315,7 @@ until ready; do
   sleep "${HEALTH_INTERVAL:-10}"
 done
 echo "✓ API prête"
+STAGE=finished
 
 echo "$IMAGE_TAG" > .deployed_tag
 # Images sans tag ; les 5 derniers dumps suffisent (la sauvegarde

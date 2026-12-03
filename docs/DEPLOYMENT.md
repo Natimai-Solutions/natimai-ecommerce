@@ -894,24 +894,37 @@ under BusyBox `ash`):
    repository goes back to where it was and nothing in service changes;
 3. dumps the database (`backups/pre_deploy_<version>_<stamp>.dump`, the 5
    latest are kept), runs `migrate`, then `up -d --no-build` with
-   `docker-compose.images.yml`;
+   `docker-compose.images.yml`. Going back to an older tag skips `migrate`:
+   the database keeps the newer schema, which the older code ignores
+   (migrations are additive);
 4. waits for `/api/v1/healthz/ready` (on `API_URL`, else `VITE_API_URL` from
    `.env`, else from inside the `api` container). After 5 minutes without it,
-   the previous version goes back in service: the previous tag from
-   `.deployed_tag`, or the images built on the server by `update.sh` (§8.3).
-   `AUTO_ROLLBACK=false` keeps the new one. The schema stays migrated: restore
-   the dump if it must go back (`./scripts/backup/restore.sh --production <dump>`);
+   the previous version goes back in service: the version the `api`
+   container was running when the script started (a GHCR tag, or the images
+   built on the server by `update.sh`, §8.3). `AUTO_ROLLBACK=false` keeps the
+   new one. The schema stays migrated: restore the dump if it must go back
+   (`./scripts/backup/restore.sh --production <dump>`). Ctrl-C or a dropped
+   SSH session is handled the same way: before the switch the repository goes
+   back to where it was, after it the previous version is restored;
 5. records the version in `.deployed_tag`.
 
 The repository stays on the tag. To go back to `update.sh`, run
-`git checkout main` first. To roll back by hand, deploy the previous tag: its
-images are still on GHCR.
+`git checkout main` first. To roll back by hand, deploy the previous tag
+(`./scripts/deploy/deploy.sh v1.3.0`): its images are still on GHCR, and its
+migrations are skipped (step 3). If its code cannot run on the newer schema,
+restore the pre-deploy dump of the version you are leaving.
 
 **Server setup (once)**, in addition to §8.2's:
 
 ```bash
-# cosign (Alpine: community repository)
-apk add cosign
+# cosign 3 or later (release.yml signs in cosign 3's bundle format, which
+# cosign 2 does not find). Check what the distribution ships:
+apk add cosign && cosign version
+# If it says v2.x, install the release binary instead (as root, pick the
+# latest v3 on github.com/sigstore/cosign/releases and check its checksum):
+#   wget -O /usr/local/bin/cosign \
+#     https://github.com/sigstore/cosign/releases/download/v3.X.Y/cosign-linux-amd64
+#   chmod +x /usr/local/bin/cosign
 # Read access to the packages: a GitHub token (classic) with only
 # read:packages, from an account that can read the repository.
 docker login ghcr.io -u <github-user>
