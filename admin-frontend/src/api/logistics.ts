@@ -16,6 +16,8 @@ export interface Place {
   /** The one warehouse supplier goods converge to (set via setMainWarehouse). */
   is_main_warehouse: boolean;
   customs_clearance: boolean;
+  /** Fixed fee billed once per customs declaration made here; null = not set. */
+  customs_declaration_fee: string | null;
   /** Supplier origin: 'domestic' | 'import' override, null = by country. */
   customs_regime: string | null;
   /** Supplier ships straight to the customer (dropshipping). */
@@ -34,6 +36,7 @@ export interface PlaceCreate {
   parent_id?: string | null;
   is_warehouse?: boolean;
   customs_clearance?: boolean;
+  customs_declaration_fee?: string | null;
   customs_regime?: string | null;
   dropship_enabled?: boolean;
 }
