@@ -19,3 +19,9 @@ export async function getSetupChecklist(): Promise<SetupChecklist> {
   const { data } = await api.get<SetupChecklist>('/admin/setup-checklist');
   return data;
 }
+
+/** `POST /admin/setup-checklist/{key}/confirm` — « c'est voulu », pour les valeurs actuelles. */
+export async function confirmSetupItem(key: string): Promise<SetupChecklist> {
+  const { data } = await api.post<SetupChecklist>(`/admin/setup-checklist/${key}/confirm`);
+  return data;
+}
