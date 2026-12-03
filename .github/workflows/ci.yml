@@ -213,7 +213,10 @@ jobs:
       - name: pytest (coverage)
         working-directory: backend
         run: |
-          uv run coverage run -m pytest
+          # One process per CPU (pytest-xdist), each on its own test database
+          # (…_test_gw0, …): see app/tests/integration/conftest.py.
+          uv run coverage run -m pytest -n auto
+          uv run coverage combine
           uv run coverage xml
           uv run coverage json -o coverage.json
           uv run coverage report

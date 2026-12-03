@@ -78,6 +78,14 @@ takes a tag as its `ref`.
 
 ### Changed
 
+- Backend tests run in parallel (pytest-xdist, new dev dependency; CI:
+  `coverage run -m pytest -n auto`, then `coverage combine`): the full suite
+  went from about 19 to 8 minutes on 4 CPUs. Each worker uses its own test
+  database (`…_test_gw0`, …, created on first use), and the per-test schema
+  is rebuilt in autocommit, so parallel workers no longer exhaust Postgres'
+  lock table. The AI route tests use a fixed id in their parameters, so every
+  worker collects the same test ids.
+
 - The save logic of configurations (packs), categories, editable pages,
   homepage sections and SEO, and characteristic definitions moved to services
   shared by the admin routes and the AI draft acceptance; manual saves behave

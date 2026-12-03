@@ -66,6 +66,7 @@ dev = [
     "ruff>=0.17.5,<1.0.0",
     "coverage>=7.17.3,<8.0.0",
     "httpx2>=2.16.0",
+    "pytest-xdist>=3.8.0",
 ]
 
 [build-system]
@@ -122,6 +123,12 @@ keep-runtime-typing = true
 [tool.coverage.run]
 source = ["app"]
 branch = true
+# The suite runs under pytest-xdist (`-n auto`): each worker process writes
+# its own data file, merged by `coverage combine` (CI does it).
+parallel = true
+patch = ["subprocess"]
+# The controller process runs no app code: only the workers collect data.
+disable_warnings = ["no-data-collected"]
 omit = [
     "app/tests/*",
     "app/alembic/*",
