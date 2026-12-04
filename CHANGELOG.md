@@ -55,9 +55,40 @@ takes a tag as its `ref`.
 
 ### Fixed
 
+- Import modes: a route to the customer (pickup, delivery) left with a
+  service level was taken for an import route. An in-store pickup marked
+  « rapide » and first by priority priced the product page with no freight
+  (« Prix en livraison retrait en boutique »), while the catalogue and the
+  cart billed the plane. Import routes are
+  now the active routes with a service level that do not reach the
+  customer, one per level, in one order for the product page, the catalogue
+  and the cart. Saving a service level on a route to the customer is refused
+  (`shipping_route.import_mode_on_last_leg`), and the route form no longer
+  offers it there. An in-store pickup at the customs warehouse no longer
+  needs a mode, and the checkout bills it as the last leg it is instead of
+  leaving it out as « already in the price ». A migration clears the service
+  level left on such routes; where a pickup route was the default import
+  route, the catalogue prices follow at the nightly refresh (or
+  `POST /api/v1/suppliers/admin/refresh-prices`).
 - Deploy workflow (`scripts/release/deploy.sh`): migrations ran
   `docker compose run --no-build`, a flag `run` does not have, so every
   deploy stopped at the migration step.
+- Cart: the « Import mode » select showed for a cart whose articles are not
+  priced on it (an article of the shop's warehouse or of a domestic supplier,
+  a fixed price, a service). Every cart line carries a mode (the default
+  route's), so the storefront could not tell. Each line of a cart now says
+  whether its price follows the import mode (`CartItemDetail.import_priced`,
+  the effective pricing mode is `import`); the select shows only when one
+  line does, and the current mode is read from those lines only.
+- Dialogs: on a short screen, a long form (the address asked at a checkout
+  without account) could scroll its « Save / Cancel » buttons out of reach.
+  The actions of an `app-dialog` stay pinned at the bottom of the card.
+- AI review: a draft already settled elsewhere (from the brand or product
+  form, or in another tab) stayed in a stale « To review » list, and
+  rejecting it only answered « This draft was already reviewed or
+  replaced. » with no way out. On `ai.draft.closed` the review page now says
+  so once, drops the draft from the list and refreshes the counter; the
+  form panels treat a reject of a settled draft as done.
 - Start-up checklist: an item « to confirm » (transport insurance rate at 0,
   clearance place without a fee per declaration) could not be settled. It
   now has an « Intended » button (`POST /admin/setup-checklist/{key}/confirm`):
@@ -97,6 +128,8 @@ takes a tag as its `ref`.
 
 ### Security
 
+- Storefront: DOMPurify raised to 3.5 (CVE-2026-144292, a
+  `SAFE_FOR_TEMPLATES` bypass reported HIGH by the image scan).
 - Back-office HTML is cleaned server-side at save time with nh3 (new
   dependency, `app/core/html_clean.py`), in addition to DOMPurify on the
   storefront: content pages, brand long texts, configuration descriptions,

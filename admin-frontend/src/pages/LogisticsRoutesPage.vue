@@ -557,7 +557,9 @@
                 class="col"
                 :rules="req"
               />
+              <!-- A route to the customer is never an import route. -->
               <q-select
+                v-if="!routeForm.is_to_customer"
                 v-model="routeForm.service_level"
                 :options="serviceLevelOptions"
                 :label="$t('logistics.service')"
@@ -611,7 +613,7 @@
             <!-- Route d'import : le forfait par expédition est partagé par les
                  commandes du départ ; il est réparti au kilo facturé, sur le
                  poids d'un départ au seuil (décision du 18/11/2026). -->
-            <template v-if="routeForm.service_level">
+            <template v-if="routeForm.service_level && !routeForm.is_to_customer">
               <q-input
                 v-model="routeForm.import_fixed_basis_kg"
                 :label="$t('logistics.fixed_basis_kg')"
@@ -1273,7 +1275,7 @@ async function submitRoute() {
     from_place_id: routeForm.from_place_id,
     to_place_id: routeForm.to_place_id,
     mode: routeForm.mode,
-    service_level: routeForm.service_level || null,
+    service_level: (!routeForm.is_to_customer && routeForm.service_level) || null,
     customer_label: routeForm.customer_label.trim() || null,
     // v-model.number leaves an empty field as "" at runtime — coerce to null.
     eta_days:
@@ -1282,9 +1284,10 @@ async function submitRoute() {
         : null,
     price_per_kg: routeForm.price_per_kg.trim() || null,
     base_price: routeForm.base_price.trim() || null,
-    import_fixed_basis_kg: routeForm.service_level
-      ? String(routeForm.import_fixed_basis_kg ?? '').trim() || null
-      : null,
+    import_fixed_basis_kg:
+      routeForm.service_level && !routeForm.is_to_customer
+        ? String(routeForm.import_fixed_basis_kg ?? '').trim() || null
+        : null,
     weight_bands: bandsPayload(routeBands.value),
     // q-input clearable sets null; keep the payload a string or null.
     free_shipping_threshold: (routeForm.free_shipping_threshold ?? '').trim() || null,
