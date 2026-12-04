@@ -7,8 +7,48 @@ takes a tag as its `ref`.
 
 ## [Unreleased]
 
+### Added
+
+- Release by tag (DEPLOYMENT.md §8.1): pushing `vX.Y.Z` runs
+  `.github/workflows/release.yml`, which checks the CI is green on the
+  commit, builds the `api`, `frontend` and `admin` images with the
+  `production` environment variables, pushes them to GHCR as `X.Y.Z`, signs
+  each digest with cosign (keyless) and creates the GitHub release if it is
+  missing.
+- `scripts/deploy/deploy.sh vX.Y.Z`, run on the server: checks the tag out,
+  pulls the images and verifies their signature (release workflow, this tag,
+  this commit), dumps the database, migrates, switches and waits for the
+  health check; on failure, Ctrl-C or a dropped SSH session it puts back the
+  version the `api` container was running (a GHCR tag, or the images built
+  on the server). Going back to an older tag skips the migrations. Requires
+  cosign 3. Tested by `scripts/tests/test_deploy.sh`, run with shellcheck by
+  a new CI job when `scripts/` changes.
+
+### Changed
+
+- `scripts/release/update.sh` forgets `.deployed_tag` after a build on the
+  server, so a failed run of the Deploy workflow no longer rolls back to an
+  older GHCR tag instead of the images in service.
+- Backups (`scripts/backup/backup.sh`): the off-server copy is organised by
+  day (`<remote>/<YYYY-MM-DD>/db_….dump`); the files bucket is mirrored to
+  `<remote>/files`, a file deleted or replaced in it moving to
+  `<remote>/files-removed/<YYYY-MM-DD>/`; day folders older than
+  `OFFSITE_RETENTION_DAYS` (90) are deleted. The script asks the `api`
+  container where the files are: with a bucket it no longer archives the
+  (unused) volume, and a missing `STORAGE_RCLONE_SOURCE` fails the run
+  instead of a warning.
+- Backup documentation rewritten (DEPLOYMENT.md §12): one remote, the two
+  bucket names, `no_check_bucket`, a first run by hand, a user crontab, and
+  the restore from the off-server copy. The `/etc/cron.d` file
+  `scripts/backup/ecommerce-backup.cron` is removed. The R2 move (§3.9) uses
+  the root `.env` (not `backend/.env`), notes the EU endpoint, and gains a
+  last step to retire the local volume.
+
 ### Fixed
 
+- Deploy workflow (`scripts/release/deploy.sh`): migrations ran
+  `docker compose run --no-build`, a flag `run` does not have, so every
+  deploy stopped at the migration step.
 - AI writing panel of the brand form: hints, the cost line and the
   « generating » text were glued to the fields and to the button (`.admin-hint`
   cancels the gutter margins and adds its own 20px). The panel is a flex

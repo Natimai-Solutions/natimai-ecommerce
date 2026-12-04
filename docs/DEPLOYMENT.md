@@ -430,7 +430,7 @@ account needs a payment method on file. Check the current prices on
 Cloudflare's R2 pricing page.
 
 1. **Bucket.** In the Cloudflare dashboard, go to R2 → *Create bucket* and set:
-   - name: `natimai-files`;
+   - name: e.g. `natimai-ecommerce` (the examples below use it);
    - location: *Automatic*, with the hint *Oceania* (or the region closest to
      the server);
    - storage class: *Standard*.
@@ -441,7 +441,9 @@ Cloudflare's R2 pricing page.
    three values:
    - the *Access Key ID*;
    - the *Secret Access Key* (shown only once);
-   - the S3 endpoint `https://<account_id>.r2.cloudflarestorage.com`.
+   - the S3 endpoint `https://<account_id>.r2.cloudflarestorage.com`
+     (`https://<account_id>.eu.r2.cloudflarestorage.com` for a bucket in
+     the EU jurisdiction: copy it as the dashboard shows it).
 3. **CORS.** In the bucket, open *Settings* → *CORS policy* and allow the
    storefront origin:
 
@@ -463,14 +465,14 @@ Cloudflare's R2 pricing page.
    CSP_EXTRA_SOURCES=https://<account_id>.r2.cloudflarestorage.com
    ```
 
-5. **Settings.** Keep `FILE_STORAGE_BACKEND=local` for now and add to
-   `backend/.env`:
+5. **Settings.** Keep `FILE_STORAGE_BACKEND=local` for now and add to the
+   root `.env`:
 
    ```
    S3_ENDPOINT_URL=https://<account_id>.r2.cloudflarestorage.com
    S3_ACCESS_KEY_ID=…
    S3_SECRET_KEY_ID=…
-   S3_BUCKET_NAME=natimai-files
+   S3_BUCKET_NAME=natimai-ecommerce
    S3_REGION=auto
    ```
 
@@ -500,7 +502,7 @@ Cloudflare's R2 pricing page.
 
    A document uploaded between this copy and the switch stays on the volume.
    The second copy in step 8 catches it.
-8. **Switch.** Set `FILE_STORAGE_BACKEND=s3` in `backend/.env` and remove
+8. **Switch.** Set `FILE_STORAGE_BACKEND=s3` in the root `.env` and remove
    `FILE_STORAGE_ALLOW_LOCAL`. Run `docker compose up -d api worker`, then run
    the copy once more with `--apply`. It should copy nothing, or only the few
    files uploaded in the meantime.
@@ -510,14 +512,36 @@ Cloudflare's R2 pricing page.
    - a purchase-order upload works, on staging or with a test order.
 
    The browser console shows any CORS or CSP refusal.
-10. **Backups.** Point `STORAGE_RCLONE_SOURCE` at the bucket (see
-    [Backups](#12-backups--restore) for the rclone remote).
+10. **Backups.** Set `STORAGE_RCLONE_SOURCE` (see
+    [Backups](#12-backups--restore)). From now on the backup copies the
+    bucket and no longer archives the volume.
 11. **Keep the `storage_data` volume** for a few weeks: it is the way back.
     To roll back:
     1. Set `FILE_STORAGE_BACKEND=local` and `FILE_STORAGE_ALLOW_LOCAL=true`,
        then restart.
-    2. Copy back the files uploaded to R2 since the switch
-       (`rclone copy r2:natimai-files /path/to/volume`).
+    2. Copy back the files uploaded to R2 since the switch:
+       `rclone copy r2:natimai-ecommerce <volume path>`.
+12. **Retire the volume.** Once you no longer want the way back:
+    1. Run the dry run of step 6 again: nothing to copy, nothing missing.
+    2. Keep a last archive of the volume off the server:
+
+       ```bash
+       docker compose exec --index 1 -T api tar czf - -C /tmp fastapi_ecommerce_storage > backups/volume-final.tar.gz
+       ```
+
+       ```bash
+       rclone copy backups/volume-final.tar.gz r2:natimai-ecommerce-backup/volume-final
+       ```
+
+    3. Empty it:
+
+       ```bash
+       docker compose exec --index 1 -T api find /tmp/fastapi_ecommerce_storage -mindepth 1 -delete
+       ```
+
+    The volume stays declared in `docker-compose.yml` (development and
+    single-host installs use it), empty and unused: with
+    `FILE_STORAGE_BACKEND=s3` the application never reads or writes it.
 
 ### 3.9bis Invoicing (M3)
 
@@ -825,10 +849,92 @@ in-memory access token. Inactive users are rejected with `?oauth_error=user_inac
 
 ## 8. Deployment chain — docker compose on the server
 
-The stack runs on the server with docker compose. Two ways to get the images
-there; both run the same migrations and the same compose files.
+The stack runs on the server with docker compose. Three ways to get the images
+there; all run the same migrations and the same compose files.
 
-### 8.1 GitHub Actions — manual deploy from GHCR images (recommended)
+### 8.1 Release by tag, deploy on the server (recommended)
+
+**Publish.** Push a tag `vX.Y.Z` on a commit whose CI is green (or create the
+release on GitHub, which creates the tag):
+
+```bash
+git tag v1.4.0 && git push origin v1.4.0
+```
+
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) then:
+
+1. refuses a tag that is not exactly `vX.Y.Z`, or a commit without a green CI
+   (same rule as §8.2);
+2. builds `api`, `frontend` and `admin` with the variables of the `production`
+   GitHub environment (`VITE_API_URL`, `VITE_PUBLIC_SITE_URL`,
+   `VITE_SENTRY_DSN`, see §8.2), pushes them to
+   `ghcr.io/<owner>/<repo>/<image>:X.Y.Z`, and signs each pushed digest with
+   cosign, keyless (the signature names this workflow, the tag and the commit);
+3. creates the GitHub release with generated notes, unless it already exists.
+
+If the `production` environment has *Required reviewers*, the build waits for
+an approval. Nothing is deployed by this workflow.
+
+**Deploy.** On the server, as the `deploy` user:
+
+```bash
+cd /home/deploy/natimai-ecommerce && ./scripts/deploy/deploy.sh v1.4.0
+```
+
+[`scripts/deploy/deploy.sh`](../scripts/deploy/deploy.sh) (POSIX sh, runs
+under BusyBox `ash`):
+
+1. fetches the tags and shows the commits, the new migrations and a warning
+   when `.env.example`, compose files or the Caddyfile changed, then asks for
+   confirmation (`-y` skips it);
+2. checks the repository out at the tag (detached HEAD), pulls every image of
+   the stack and verifies, with `cosign verify`, that each of the three
+   application images, by the digest just pulled, was signed by `release.yml`
+   for this tag and this commit. A missing or wrong signature stops here: the
+   repository goes back to where it was and nothing in service changes;
+3. dumps the database (`backups/pre_deploy_<version>_<stamp>.dump`, the 5
+   latest are kept), runs `migrate`, then `up -d --no-build` with
+   `docker-compose.images.yml`. Going back to an older tag skips `migrate`:
+   the database keeps the newer schema, which the older code ignores
+   (migrations are additive);
+4. waits for `/api/v1/healthz/ready` (on `API_URL`, else `VITE_API_URL` from
+   `.env`, else from inside the `api` container). After 5 minutes without it,
+   the previous version goes back in service: the version the `api`
+   container was running when the script started (a GHCR tag, or the images
+   built on the server by `update.sh`, §8.3). `AUTO_ROLLBACK=false` keeps the
+   new one. The schema stays migrated: restore the dump if it must go back
+   (`./scripts/backup/restore.sh --production <dump>`). Ctrl-C or a dropped
+   SSH session is handled the same way: before the switch the repository goes
+   back to where it was, after it the previous version is restored;
+5. records the version in `.deployed_tag`.
+
+The repository stays on the tag. To go back to `update.sh`, run
+`git checkout main` first. To roll back by hand, deploy the previous tag
+(`./scripts/deploy/deploy.sh v1.3.0`): its images are still on GHCR, and its
+migrations are skipped (step 3). If its code cannot run on the newer schema,
+restore the pre-deploy dump of the version you are leaving.
+
+**Server setup (once)**, in addition to §8.2's:
+
+```bash
+# cosign 3 or later (release.yml signs in cosign 3's bundle format, which
+# cosign 2 does not find). Check what the distribution ships:
+apk add cosign && cosign version
+# If it says v2.x, install the release binary instead (as root, pick the
+# latest v3 on github.com/sigstore/cosign/releases and check its checksum):
+#   wget -O /usr/local/bin/cosign \
+#     https://github.com/sigstore/cosign/releases/download/v3.X.Y/cosign-linux-amd64
+#   chmod +x /usr/local/bin/cosign
+# Read access to the packages: a GitHub token (classic) with only
+# read:packages, from an account that can read the repository.
+docker login ghcr.io -u <github-user>
+```
+
+`docker login` stores the token in `~/.docker/config.json` of the `deploy`
+user; cosign reads it there too. The repository must have `origin` on GitHub
+(`git remote -v`); otherwise pass `REPO=<owner>/<repo>`.
+
+### 8.2 GitHub Actions — manual deploy from GHCR images
 
 `.github/workflows/deploy.yml` is triggered **by hand** (Actions → *Deploy* →
 *Run workflow*: a branch, tag or sha, and `staging` or `production`). It:
@@ -879,7 +985,7 @@ user in the `docker` group, the repository cloned in `APP_DIR` (deploy key
 with read access for a private repository), the root `.env` filled in
 (§2, §3, §9 prerequisites), DNS and ports 80/443 (§9), backups (§12).
 
-### 8.2 By hand — build on the server
+### 8.3 By hand — build on the server
 
 Without GitHub Actions (or to debug a deploy), build on the server.
 [`scripts/release/update.sh`](../scripts/release/update.sh) runs the steps
@@ -1177,114 +1283,143 @@ the first real order: schedule the backup script, configure the offsite copy,
 and **run the restore procedure once for real** — an untested backup is not a
 backup.
 
-### What to back up
+### What is backed up
 
-| Data | Where | How |
-|------|-------|-----|
-| PostgreSQL (orders, payments, catalog) | `postgres` service | `pg_dump -Fc` via the script below |
-| Uploaded documents (purchase orders…) | `storage_data` volume | tar streamed from the `api` container |
-| Caddy certificates | `caddy_data` volume | nice‑to‑have (Let's Encrypt reissues, but reissue is rate‑limited) |
-| Root `.env` | server filesystem | copy it to your password manager / secret store — without it nothing restarts |
+| Data | How |
+|------|-----|
+| PostgreSQL (orders, payments, catalogue) | `pg_dump -Fc`, every night |
+| Uploaded files | a copy of the bucket (`FILE_STORAGE_BACKEND=s3`), or an archive of the `storage_data` volume (local storage) |
+| Root `.env` | by hand: keep it in your password manager. Without it nothing restarts |
 
-### Schedule
+[`scripts/backup/backup.sh`](../scripts/backup/backup.sh) does the nightly
+part. It checks each file before keeping it (a truncated dump never carries a
+valid name), copies everything off the server, then deletes what is too old.
+It asks the `api` container where the files are, so the same script serves a
+bucket and a local volume.
 
-[`scripts/backup/backup.sh`](../scripts/backup/backup.sh) dumps the database
-(custom format), archives the uploads volume, verifies **both** artefacts
-(`PGDMP` magic for the dump, `tar tzf` for the archive), pushes them offsite,
-and only then rotates old files (14 days by default). Each artefact is written
-to a `.part` file and renamed only once verified, so a truncated dump can never
-masquerade as a good backup.
+Off the server, one folder per day:
 
-**Offsite copy is mandatory** (disk failure and ransomware both take the local
-backups with them), so it gates the rotation: with no `OFFSITE_RCLONE_REMOTE`
-the script warns and **skips the rotation entirely** rather than deleting
-archives that never left this disk.
+```
+natimai-ecommerce-backup/
+├── 2026-12-03/db_20261203_020000.dump
+├── 2026-12-04/db_20261204_020000.dump
+├── files/…                     the files bucket, as it is now
+└── files-removed/2026-12-04/…  files deleted or replaced in the bucket that day
+```
+
+With local storage, each day folder also holds `storage_<stamp>.tar.gz`.
+Day folders older than 90 days are deleted (`OFFSITE_RETENTION_DAYS`, `0`
+keeps everything); the server keeps 14 days in `backups/`
+(`RETENTION_DAYS`).
+
+### Setting it up
+
+The examples use Cloudflare R2: the files bucket `natimai-ecommerce`, a
+second bucket `natimai-ecommerce-backup` for the backups. Any rclone
+destination works; another provider protects you from losing the Cloudflare
+account too.
+
+1. **Bucket and token.** In R2, create the bucket `natimai-ecommerce-backup`.
+   Under *Manage API tokens*, create a token with *Object Read & Write*,
+   restricted to the two buckets. Note its *Access Key ID* and
+   *Secret Access Key*.
+2. **rclone.** Install it on the server, then, **as the user who owns the
+   project directory** (the one that will run the backup), create
+   `~/.config/rclone/rclone.conf`:
+
+   ```
+   [r2]
+   type = s3
+   provider = Cloudflare
+   access_key_id = …
+   secret_access_key = …
+   endpoint = <S3_ENDPOINT_URL from the root .env>
+   region = auto
+   no_check_bucket = true
+   ```
+
+   `no_check_bucket` stops rclone from trying to create a bucket it cannot
+   find: a wrong name then fails instead of copying nothing. Check the
+   access (a token restricted to some buckets cannot list the account, so
+   `rclone lsd r2:` shows nothing; name the bucket):
+
+   ```bash
+   rclone ls r2:natimai-ecommerce --max-depth 1
+   ```
+
+3. **First run, by hand**, as that same user, never with `sudo`
+   (`backups/` would become root's):
+
+   ```bash
+   OFFSITE_RCLONE_REMOTE=r2:natimai-ecommerce-backup STORAGE_RCLONE_SOURCE=r2:natimai-ecommerce ./scripts/backup/backup.sh
+   ```
+
+   It ends with « Sauvegarde terminée. ». Check what arrived:
+
+   ```bash
+   rclone ls r2:natimai-ecommerce-backup --max-depth 2
+   ```
+
+4. **Every night.** Still as that user, `crontab -e`, one line (here 02:00
+   in the server's time zone, see `date`):
+
+   ```
+   0 2 * * * cd /path/to/natimai-ecommerce && OFFSITE_RCLONE_REMOTE=r2:natimai-ecommerce-backup STORAGE_RCLONE_SOURCE=r2:natimai-ecommerce ALERT_WEBHOOK_URL=… ./scripts/backup/backup.sh >> backups/backup.log 2>&1
+   ```
+
+   Make sure the cron service runs and starts with the server.
+
+**When it fails**, the script exits non-zero and posts to `ALERT_WEBHOOK_URL`.
+That includes files in a bucket with no `STORAGE_RCLONE_SOURCE`: the
+database is still saved and copied, the run is still a failure. Without
+`OFFSITE_RCLONE_REMOTE` nothing leaves the server, so nothing is deleted
+either (`RETENTION_LOCAL_ONLY=true` forces the local rotation).
+
+**Sign of life.** A successful run writes `backups/last_success` and calls
+`BACKUP_HEARTBEAT_URL` when set: a healthchecks-style monitor then notices
+when the cron stops running, which the failure webhook cannot.
+
+### Restoring — rehearse it before the first order
+
+**1. Get the dump.** The last 14 days are in `backups/`; older ones, or all
+of them if the server is gone, are off the server:
 
 ```bash
-0 2 * * * cd /opt/natimai-ecommerce && OFFSITE_RCLONE_REMOTE=remote:ecommerce-backups \
-  ./scripts/backup/backup.sh >> /var/log/ecommerce-backup.log 2>&1
+rclone copy r2:natimai-ecommerce-backup/2026-12-03 backups/
 ```
 
-Local-only rotation can be forced with `RETENTION_LOCAL_ONLY=true` if you push
-the backups elsewhere by another means (`scp`, object storage, snapshots).
-
-**Files in a bucket** (`FILE_STORAGE_BACKEND=s3`): the uploads volume is then
-empty and its archive holds nothing — the script says so. Set
-`STORAGE_RCLONE_SOURCE` to the bucket's rclone remote (`s3prod:natimai-files`):
-it is copied to `$OFFSITE_RCLONE_REMOTE/storage-bucket` (a copy, not a mirror:
-a file deleted from the bucket stays in the backup).
-
-For Cloudflare R2, the remote (`rclone config`, or `~/.config/rclone/rclone.conf`
-on the server) uses the bucket's API token:
-
-```
-[r2]
-type = s3
-provider = Cloudflare
-access_key_id = …
-secret_access_key = …
-endpoint = https://<account_id>.r2.cloudflarestorage.com
-region = auto
-```
-
-and `STORAGE_RCLONE_SOURCE=r2:natimai-files`. A read-only token is enough
-for the backup.
-
-**Sign of life**: a successful run writes `backups/last_success` and, when
-`BACKUP_HEARTBEAT_URL` is set, calls it (a healthchecks-style monitor then
-alerts when the cron stops running — the failure webhook cannot).
-
-Any failure exits non-zero and, when `ALERT_WEBHOOK_URL` is set, posts to the
-alerting webhook — a backup that fails silently is worse than none, because you
-believe you are covered. A ready-to-install crontab lives at
-[`scripts/backup/ecommerce-backup.cron`](../scripts/backup/ecommerce-backup.cron),
-and [`scripts/backup/restore.sh`](../scripts/backup/restore.sh) automates the
-restore rehearsal described below.
-
-### Restore procedure (test it BEFORE go‑live)
+**2. Rehearse** (safe, the default of
+[`scripts/backup/restore.sh`](../scripts/backup/restore.sh)): it restores the
+dump into a throwaway PostgreSQL container, prints the row counts of
+`orders`, `order_lines`, `payments`, `invoices`, `products` and `users`, and
+removes the container. Compare the counts with production. It refuses a file
+that is not a custom-format dump before doing anything.
 
 ```bash
-COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.proxy.yml"
-
-# 1. Stop everything that writes to the DB (keep postgres up)
-$COMPOSE stop api arq-worker outbox-poller outbox-health-checker
-
-# 2. Restore the database (drops and recreates objects from the dump)
-$COMPOSE exec -T postgres pg_restore -U postgres -d fastapi_ecommerce \
-  --clean --if-exists --no-owner < backups/db_<STAMP>.dump
-
-# 3. Restore the uploads volume
-#    --index : `api` runs with replicas: 2 in production, so a bare `exec` is
-#    ambiguous. Both replicas share the same volume, index 1 is fine.
-#    --user app : the application runs unprivileged (uid 10001); files
-#    restored as root could not be replaced by it afterwards.
-$COMPOSE exec --index 1 -T --user app api tar xzf - -C /tmp < backups/storage_<STAMP>.tar.gz
-
-# 4. Restart and check
-$COMPOSE up -d
-curl -fsS https://api.<DOMAIN>/api/v1/healthz/ready
+./scripts/backup/restore.sh backups/db_20261203_020000.dump
 ```
 
-### Rehearsal — do this before the first order
-
-[`scripts/backup/restore.sh`](../scripts/backup/restore.sh) automates both the
-rehearsal and the real restore. **The default mode is the rehearsal**: it spins
-up a throwaway PostgreSQL container, restores the dump into it, prints the row
-counts of the tables you would most regret losing (`orders`, `order_lines`,
-`payments`, `invoices`, `products`, `users`) and removes the container. Nothing
-in production is touched.
+**3. Restore for real** (destructive: asks for confirmation, stops the
+services that write to the database, restores, restarts):
 
 ```bash
-# Rehearsal (safe) — compare the printed counts against production
-./scripts/backup/restore.sh backups/db_20260827_020000.dump
-
-# Real restore (destructive, asks for confirmation, stops the writers first)
-./scripts/backup/restore.sh --production backups/db_20260827_020000.dump
+./scripts/backup/restore.sh --production backups/db_20261203_020000.dump
 ```
 
-The script refuses a file that is not a custom‑format dump before doing
-anything, so a truncated or half‑transferred backup fails fast rather than
-half‑way through a production restore.
+**4. Files**, if they were lost too.
+- In a bucket: copy the backup back. A file deleted or replaced by mistake is
+  in `files-removed/<day>/`, under the same path.
+
+  ```bash
+  rclone copy r2:natimai-ecommerce-backup/files r2:natimai-ecommerce
+  ```
+
+- On the local volume (`--index 1`: `api` runs two replicas; `--user app`:
+  files restored as root could not be replaced by the application):
+
+  ```bash
+  docker compose exec --index 1 -T --user app api tar xzf - -C /tmp < backups/storage_20261203_020000.tar.gz
+  ```
 
 ---
 
