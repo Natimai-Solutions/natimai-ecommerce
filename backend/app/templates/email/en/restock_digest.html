@@ -1,0 +1,19 @@
+{% extends "_layout.html" %}
+{% block title %}Restock of the local stock{% endblock %}
+{% block extra_style %}.summary td, .summary th { text-align: left; padding: 4px 6px; } .summary td.num, .summary th.num { text-align: right; white-space: nowrap; }{% endblock %}
+{% block heading %}Restock of the local stock{% endblock %}
+{% block content %}
+      <span class="badge">Internal notification</span>
+      <p>{{ new_count }} product{% if new_count > 1 %}s are{% else %} is{% endif %} newly at or below the restock threshold ({{ total }} to restock in all).</p>
+      <div class="summary">
+        <table>
+          <tr><th>Product</th><th class="num">Local stock</th><th class="num">Threshold</th><th class="num">Target</th><th class="num">To order</th><th class="num">Sales 90 d</th></tr>
+          {% for line in lines %}<tr><td>{{ line.name }}</td><td class="num">{{ line.local }}</td><td class="num">{{ line.threshold }}</td><td class="num">{{ line.target }}</td><td class="num"><strong>{{ line.to_order }}</strong></td><td class="num">{{ line.sold_90d }}</td></tr>
+          {% endfor %}
+        </table>
+      </div>
+      {% if more %}<p>… and {{ more }} more.</p>{% endif %}
+      {% if admin_url %}<p><a href="{{ admin_url }}" style="display:inline-block;background:#1976d2;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:6px;">Open the “To restock” list</a></p>{% endif %}
+      <p>Each product is reported once per crossing of its threshold.</p>
+{% endblock %}
+{% block footer %}Internal message — for the {{ shop_name }} team.{% endblock %}

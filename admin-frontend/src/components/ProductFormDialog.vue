@@ -427,6 +427,40 @@
                   dense
                   hide-bottom-space
                 />
+                <div v-if="restockApplies" class="product-form__row">
+                  <q-input
+                    v-model="form.restock_threshold"
+                    :label="$t('product_form.restock_threshold')"
+                    :hint="$t('product_form.restock_threshold_hint')"
+                    type="number"
+                    step="1"
+                    min="0"
+                    outlined
+                    dense
+                    hide-bottom-space
+                    data-testid="product-restock-threshold"
+                    :rules="[
+                      (v) => parseRestockQuantity(v) !== undefined || $t('inventory.qty_rule'),
+                    ]"
+                  />
+                  <q-input
+                    v-model="form.restock_target"
+                    :label="$t('product_form.restock_target')"
+                    :hint="$t('product_form.restock_target_hint')"
+                    type="number"
+                    step="1"
+                    min="0"
+                    outlined
+                    dense
+                    hide-bottom-space
+                    data-testid="product-restock-target"
+                    :rules="[
+                      (v) =>
+                        restockTargetValid(form.restock_threshold, v) ||
+                        $t('product_form.restock_target_rule'),
+                    ]"
+                  />
+                </div>
               </div>
             </section>
 
@@ -1205,6 +1239,7 @@ import {
 import { useDialogGuard } from '@/composables/useUnsavedGuard';
 import ProductVariantsPanel from '@/components/ProductVariantsPanel.vue';
 import { variantsOptionalNotice } from '@/utils/variants';
+import { parseRestockQuantity, restockTargetValid } from '@/utils/restock';
 import { useProductsStore, type ProductPublic } from '@/stores/products';
 import { useShopConfigStore } from '@/stores/shopConfig';
 
@@ -1305,6 +1340,9 @@ interface FormState {
   supplier_quantity: string;
   /** Stock entrepôt — pas un champ produit : enregistré par un ajustement d'inventaire. */
   local_quantity: string;
+  /** Restock rule of the warehouse stock: blank = the shop's default / twice the threshold. */
+  restock_threshold: string;
+  restock_target: string;
   pricing_mode: PricingMode;
   availability_mode: AvailabilityMode;
   /** Lot C: sold directly, or on quote only (« from » price, or none). */
@@ -1369,6 +1407,8 @@ function emptyForm(): FormState {
     ean: '',
     supplier_quantity: '0',
     local_quantity: '0',
+    restock_threshold: '',
+    restock_target: '',
     pricing_mode: isSimpleShop.value ? 'fixed' : 'import',
     availability_mode: 'stock',
     sale_mode: 'direct',
@@ -1507,6 +1547,12 @@ function setService(on: boolean): void {
  * no supplier it is the only sellable stock. Saved through the audited
  * inventory adjustment (a stock movement is written), not as a product field.
  */
+/** Restock rule: products holding stock (not a service, not a parent only
+ *  sold through its variants). */
+const restockApplies = computed(
+  () => !form.is_service && !(props.product?.has_variants && !form.variants_optional),
+);
+
 const localStockHint = computed(() =>
   form.supplier_name || props.product?.is_supplier_managed
     ? t('product_form.local_hint_supplier')
@@ -1948,6 +1994,8 @@ function loadFromProduct(p: ProductPublic | null, asCopy = false) {
     base.ean = str(rec.ean);
     base.supplier_quantity = str(rec.supplier_quantity) || '0';
     base.local_quantity = formatQty(rec.local_quantity);
+    base.restock_threshold = str(rec.restock_threshold);
+    base.restock_target = str(rec.restock_target);
     const mode = str(rec.pricing_mode);
     base.pricing_mode = mode === 'domestic' || mode === 'fixed' ? mode : 'import';
     const availability = str(rec.availability_mode);
@@ -2015,6 +2063,9 @@ function buildPayload(): Record<string, unknown> {
       out[key] = form.features.map((f) => f.trim()).filter(Boolean);
     } else if (MONEY_FIELDS.includes(key as (typeof MONEY_FIELDS)[number])) {
       out[key] = str(value).trim() || '0.00';
+    } else if (key === 'restock_threshold' || key === 'restock_target') {
+      // Blank: the default applies (null); the field rules refuse the rest.
+      out[key] = parseRestockQuantity(value) ?? null;
     } else if (QUANTITY_FIELDS.includes(key as (typeof QUANTITY_FIELDS)[number])) {
       out[key] = str(value).trim() || '0';
     } else if (NULLABLE_RATE_FIELDS.includes(key as (typeof NULLABLE_RATE_FIELDS)[number])) {

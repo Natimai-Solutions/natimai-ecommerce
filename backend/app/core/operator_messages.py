@@ -248,6 +248,13 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "{hidden} citent des produits qui ne sont plus affichés, {review} sont "
         "à relire, {stale} ont une traduction à revoir. {url}",
     ),
+    # --- Restock of the warehouse stock -----------------------------------
+    "inventory.restock_digest": (
+        "Restock: {count} product(s) newly at or below their threshold "
+        "({total} to restock in all). {url}",
+        "Réassort : {count} article(s) viennent de passer sous leur seuil "
+        "({total} à réapprovisionner en tout). {url}",
+    ),
     # --- Quote requests sent to the support address -----------------------
     "quote.subtitle_account": (
         "Request sent from a customer's cart.",

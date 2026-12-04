@@ -30,6 +30,9 @@ LOCK_EXEMPT_FIELDS = frozenset(
         "published_without_enrichment",
         # Back-office only (R9 / T3): no supplier feed ever writes it.
         "translations",
+        # Restock rule of the warehouse: no supplier feed writes it.
+        "restock_threshold",
+        "restock_target",
     }
 )
 

@@ -1,0 +1,1 @@
+[Restock] {{ new_count }} product{% if new_count > 1 %}s{% endif %} below the stock threshold

@@ -1,0 +1,12 @@
+Réassort du stock local
+
+{{ new_count }} article{% if new_count > 1 %}s viennent de passer à leur{% else %} vient de passer à son{% endif %} seuil de réassort ou en dessous ({{ total }} à réapprovisionner en tout) :
+
+{% for line in lines %}- {{ line.name }} : stock local {{ line.local }}, seuil {{ line.threshold }}, objectif {{ line.target }}, à commander {{ line.to_order }}, ventes 90 j {{ line.sold_90d }}
+{% endfor %}{% if more %}… et {{ more }} autre(s).
+{% endif %}
+{% if admin_url %}La liste complète, dans l'administration (Inventaire → À réapprovisionner) :
+{{ admin_url }}
+{% endif %}
+Chaque article n'est signalé qu'une fois par passage sous son seuil.
+Message interne — {{ shop_name }}

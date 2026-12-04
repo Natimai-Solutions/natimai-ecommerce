@@ -57,6 +57,7 @@ from app.tasks.pricing_tasks import (
     refresh_sale_prices_task,
     scheduled_sale_price_refresh_task,
 )
+from app.tasks.restock_tasks import get_restock_cron_jobs, restock_digest_task
 from app.tasks.retention_tasks import get_retention_cron_jobs, purge_journals_task
 from app.tasks.stock_alert_tasks import (
     get_stock_alert_cron_jobs,
@@ -189,6 +190,8 @@ class WorkerSettings:
         close_due_departures_task,
         # Alertes « me prévenir »
         notify_stock_alerts_task,
+        # Réassort du stock local : récapitulatif quotidien aux préparateurs
+        restock_digest_task,
         # Rétention du journal d'audit des administrateurs
         purge_audit_log_task,
         purge_journals_task,
@@ -223,6 +226,7 @@ class WorkerSettings:
         + get_cart_abandonment_cron_jobs()
         + get_departure_cron_jobs()
         + get_stock_alert_cron_jobs()
+        + get_restock_cron_jobs()
         + get_audit_cron_jobs()
         + get_payment_cron_jobs()
         + get_retention_cron_jobs()

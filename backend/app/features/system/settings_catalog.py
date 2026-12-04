@@ -615,6 +615,22 @@ register(
         extra={"unit": "unités"},
     ),
     SettingSpec(
+        "restock_default_threshold",
+        "int",
+        "orders",
+        "Seuil de réassort par défaut (stock local)",
+        "Un article tenu en stock à l'entrepôt est à réapprovisionner quand "
+        "son stock local descend à ce nombre d'unités ou moins (liste "
+        "« À réapprovisionner » de l'inventaire, e-mail quotidien aux "
+        "préparateurs). Le seuil saisi sur un article l'emporte. 0 = aucune "
+        "règle par défaut.",
+        default=0,
+        minimum=ZERO,
+        maximum=_d(1_000_000),
+        order=16,
+        extra={"unit": "unités"},
+    ),
+    SettingSpec(
         "cart_abandonment_reminder_delay_hours",
         "int",
         "orders",

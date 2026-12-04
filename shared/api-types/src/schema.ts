@@ -2387,6 +2387,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/inventory/restock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Restock Items
+         * @description Products whose local stock is at or below their restock threshold.
+         */
+        get: operations["admin-inventory-list_restock_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/inventory/restock/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count Restock Items
+         * @description How many products to restock (the menu badge).
+         */
+        get: operations["admin-inventory-count_restock_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/inventory": {
         parameters: {
             query?: never;
@@ -11834,6 +11874,61 @@ export interface components {
             context_name?: string | null;
             /** Context Url */
             context_url?: string | null;
+        };
+        /** AdminRestockCount */
+        AdminRestockCount: {
+            /** Count */
+            count: number;
+        };
+        /**
+         * AdminRestockItem
+         * @description A product whose local stock is at or below its restock threshold.
+         *
+         *     Quantities only: no cost, price or margin (preparers read it).
+         */
+        AdminRestockItem: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Name */
+            product_name: string;
+            /** Supplier Name */
+            supplier_name?: string | null;
+            /** Local Quantity */
+            local_quantity: string;
+            /** Threshold */
+            threshold: number;
+            /** Threshold Is Default */
+            threshold_is_default: boolean;
+            /** Target */
+            target: number;
+            /** Target Is Default */
+            target_is_default: boolean;
+            /** On Order */
+            on_order: string;
+            /** To Order */
+            to_order: string;
+            /** Sold 90D */
+            sold_90d: number;
+            /** Alerted At */
+            alerted_at?: string | null;
+        };
+        /**
+         * AdminRestockList
+         * @description Paginated list of the products to restock.
+         */
+        AdminRestockList: {
+            /** Data */
+            data: components["schemas"]["AdminRestockItem"][];
+            /** Count */
+            count: number;
+            /**
+             * Sales Window Days
+             * @default 90
+             */
+            sales_window_days: number;
         };
         /**
          * AdminReviewBody
@@ -22348,6 +22443,16 @@ export interface components {
             icecat_images?: {
                 [key: string]: unknown;
             }[] | null;
+            /**
+             * Restock Threshold
+             * @description Restock when local stock falls to this quantity (None: shop default, 0: never)
+             */
+            restock_threshold?: number | null;
+            /**
+             * Restock Target
+             * @description Local stock to restock up to (None: twice the threshold)
+             */
+            restock_target?: number | null;
             /** Category Id */
             category_id?: string | null;
         };
@@ -22889,6 +22994,16 @@ export interface components {
                 [key: string]: unknown;
             }[] | null;
             /**
+             * Restock Threshold
+             * @description Restock when local stock falls to this quantity (None: shop default, 0: never)
+             */
+            restock_threshold?: number | null;
+            /**
+             * Restock Target
+             * @description Local stock to restock up to (None: twice the threshold)
+             */
+            restock_target?: number | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -23340,6 +23455,16 @@ export interface components {
             icecat_images?: {
                 [key: string]: unknown;
             }[] | null;
+            /**
+             * Restock Threshold
+             * @description Restock when local stock falls to this quantity (None: shop default, 0: never)
+             */
+            restock_threshold?: number | null;
+            /**
+             * Restock Target
+             * @description Local stock to restock up to (None: twice the threshold)
+             */
+            restock_target?: number | null;
             /** Category Id */
             category_id?: string | null;
         };
@@ -32516,6 +32641,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-inventory-list_restock_items": {
+        parameters: {
+            query?: {
+                search?: string | null;
+                skip?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRestockList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-inventory-count_restock_items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRestockCount"];
                 };
             };
         };
