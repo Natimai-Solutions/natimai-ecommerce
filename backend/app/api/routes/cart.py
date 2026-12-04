@@ -131,6 +131,7 @@ from app.features.place.models import NODE_PLACE_TYPES, Place
 from app.features.product.models.product import (
     BACKORDER_MODES,
     AvailabilityMode,
+    PricingMode,
     Product,
     is_service_product,
 )
@@ -392,14 +393,17 @@ async def _import_route_ids(
     """Ids of the routes among ``routes`` that cross the customs border.
 
     A route is an import leg when its destination clears customs
-    (``Place.customs_clearance``). Its variable freight already sits inside the
-    product's CAF unit price (see product/services/pricing.py), so billing it
-    again as a cart shipping fee would charge the import twice.
+    (``Place.customs_clearance``) — never a route to the customer: an in-store
+    pickup at the customs warehouse is a last leg, billed as one. Its variable
+    freight already sits inside the product's CAF unit price (see
+    product/services/pricing.py), so billing it again as a cart shipping fee
+    would charge the import twice.
     """
-    if not routes:
+    legs = [route for route in routes if not route.is_to_customer]
+    if not legs:
         return set()
 
-    to_place_ids = {route.to_place_id for route in routes}
+    to_place_ids = {route.to_place_id for route in legs}
     result = await session.exec(
         select(col(Place.id)).where(
             col(Place.id).in_(to_place_ids),
@@ -407,7 +411,7 @@ async def _import_route_ids(
         )
     )
     customs_place_ids = set(result.all())
-    return {route.id for route in routes if route.to_place_id in customs_place_ids}
+    return {route.id for route in legs if route.to_place_id in customs_place_ids}
 
 
 async def _customs_declaration_fees(
@@ -1548,9 +1552,12 @@ def _build_cart_detail(
     cart: Cart,
     items: list[CartItem],
     unavailable: Mapping[uuid.UUID, str] | None = None,
+    import_priced: Mapping[uuid.UUID, bool] | None = None,
 ) -> CartDetailPublic:
     """Build cart detail; ``unavailable``: ``product_id → reason`` of the
-    lines that cannot be ordered as they stand (see ``_cart_detail``)."""
+    lines that cannot be ordered as they stand (see ``_cart_detail``);
+    ``import_priced``: ``product_id → `` whether the price follows the
+    import mode (see ``_import_priced``)."""
     item_details = [
         CartItemDetail(
             id=item.id,
@@ -1560,6 +1567,7 @@ def _build_cart_detail(
             line_total=quantize_amount(item.unit_price * item.quantity, cart.currency),
             import_service_level=getattr(item, "import_service_level", None),
             unavailable_code=(unavailable or {}).get(item.product_id),
+            import_priced=(import_priced or {}).get(item.product_id, True),
         )
         for item in items
     ]
@@ -1645,13 +1653,38 @@ async def _unavailable_lines(
     }
 
 
+async def _import_priced(
+    session: SessionDep, items: list[CartItem]
+) -> dict[uuid.UUID, bool]:
+    """``product_id → `` whether the line's price follows the import mode.
+
+    Every line carries a mode (the default route's when none was chosen), but
+    only an imported article is priced on it: the effective pricing mode is
+    ``import`` (an article of a domestic supplier prices as ``domestic``, a
+    service or a fixed price never imports). The storefront offers the mode
+    choice only when one line at least is.
+    """
+    ids = {item.product_id for item in items}
+    if not ids:
+        return {}
+    products = (
+        await session.exec(select(Product).where(col(Product.id).in_(ids)))
+    ).all()
+    context = await PricingContext.for_session(session)
+    return {
+        product.id: context.effective_mode(product) is PricingMode.IMPORT
+        for product in products
+    }
+
+
 async def _cart_detail(
     session: SessionDep, cart: Cart, items: list[CartItem]
 ) -> CartDetailPublic:
     """``_build_cart_detail`` with the unavailable lines marked."""
     quoted = await _quoted_unit_prices(session, cart.user_id)
     unavailable = await _unavailable_lines(session, items, quoted)
-    return _build_cart_detail(cart, items, unavailable)
+    priced = await _import_priced(session, items)
+    return _build_cart_detail(cart, items, unavailable, priced)
 
 
 async def _mirror_line(
@@ -2888,7 +2921,9 @@ async def accept_my_quote(
     cart = await crud_cart.get_or_create_active_cart(
         session=session, user_id=current_user.id
     )
-    return _build_cart_detail(cart, items)
+    return _build_cart_detail(
+        cart, items, import_priced=await _import_priced(session, items)
+    )
 
 
 @router.post(

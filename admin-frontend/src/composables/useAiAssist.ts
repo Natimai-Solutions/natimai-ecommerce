@@ -247,6 +247,12 @@ export function useAiAssist(entityType: string) {
       draft.value = null;
       return true;
     } catch (err) {
+      // Already settled elsewhere (the review queue, another tab): it is out
+      // of the way, which is what rejecting wanted.
+      if (apiErrorCode(err) === 'ai.draft.closed') {
+        draft.value = null;
+        return true;
+      }
       error.value = extractApiError(err) ?? t('common.network_error');
       return false;
     } finally {

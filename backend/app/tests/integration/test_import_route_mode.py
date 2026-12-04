@@ -114,3 +114,35 @@ async def test_an_old_route_without_mode_is_listed_and_can_be_switched_off(
         db_session, id=legacy_id, data=ShippingRouteUpdate(is_active=False), user=None
     )
     assert await status() == ("done", 0)
+
+
+@pytest.mark.asyncio
+async def test_a_route_to_the_customer_takes_no_mode(db_session: AsyncSession) -> None:
+    """A last leg is never an import route: an in-store pickup at the customs
+    warehouse needs no mode, and one is refused on it."""
+    _hub, papeete, _shop = await _places(db_session)
+
+    pickup = await crud_route.create(
+        db_session,
+        data=_route(papeete, papeete, is_to_customer=True),
+        user=None,
+    )
+    pickup_id = pickup.id
+
+    with pytest.raises(AppError) as refused:
+        await crud_route.update(
+            db_session,
+            id=pickup_id,
+            data=ShippingRouteUpdate(service_level="rapide"),
+            user=None,
+        )
+    assert refused.value.code == "shipping_route.import_mode_on_last_leg"
+    await db_session.rollback()
+
+    with pytest.raises(AppError) as created:
+        await crud_route.create(
+            db_session,
+            data=_route(papeete, papeete, is_to_customer=True, service_level="rapide"),
+            user=None,
+        )
+    assert created.value.code == "shipping_route.import_mode_on_last_leg"

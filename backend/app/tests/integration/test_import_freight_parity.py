@@ -21,7 +21,7 @@ from app.api.routes.cart import add_cart_item, replace_my_cart_items
 from app.api.routes.product_catalog import get_product_shipping_modes
 from app.features.cart.models.cart import CartItemAddRequest, CartReplaceRequest
 from app.features.place.models import Place
-from app.features.product.models.product import Product
+from app.features.product.models.product import PricingMode, Product
 from app.features.product.services.pricing import PricingContext, calculate_sale_price
 from app.features.shipping.models.route import ShippingRoute
 from app.features.user.models.user import User
@@ -317,3 +317,114 @@ async def test_one_freight_from_the_product_page_to_the_invoice(
     assert invoice.total_incl_tax == order_total
     invoiced = invoice.snapshot["lines"][0]
     assert Decimal(str(invoiced["quantity"])) == Decimal("2")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pickup_is_default", [True, False])
+async def test_a_last_leg_left_with_a_mode_is_not_an_import_route(
+    db_session: AsyncSession, pickup_is_default: bool
+) -> None:
+    """December 2026: an in-store pickup route left marked « rapide » (and
+    first by priority) priced the product page on it — no freight — while
+    the catalogue and the cart billed the plane."""
+    from app.api.routes.cart import list_import_modes
+
+    user_id, product_id = await _seed(db_session)
+    papeete = (
+        await db_session.exec(select(Place).where(col(Place.name) == "Papeete"))
+    ).first()
+    assert papeete is not None
+    pickup = ShippingRoute(
+        from_place_id=papeete.id,
+        to_place_id=papeete.id,
+        name="Retrait",
+        mode="pickup",
+        is_to_customer=True,
+        last_leg_delivery_type="pickup",
+        service_level="rapide",
+        customer_label="Retrait en boutique",
+        is_default_import=pickup_is_default,
+        priority=0,
+        price_per_kg=Decimal("0"),
+    )
+    db_session.add(pickup)
+    pickup_id = pickup.id
+    await db_session.commit()
+
+    page, default_mode = await _page_prices(db_session, product_id)
+    assert default_mode == "rapide"
+    assert set(page) == {"rapide", "economique"}
+    modes = await get_product_shipping_modes(product_id, db_session, None)
+    # One entry per mode, the plane first; the pickup is not one of them.
+    assert [m.service_level for m in modes.shipping_modes] == ["rapide", "economique"]
+    assert str(pickup_id) not in {m.route_id for m in modes.shipping_modes}
+    assert modes.shipping_modes[0].customer_label == "Rapide"
+
+    product = await db_session.get(Product, product_id)
+    assert product is not None
+    # The page, the listing and the cart: one price, the plane's.
+    assert await calculate_sale_price(db_session, product) == page["rapide"]
+    assert page["rapide"] == Decimal("11400")  # 10 000 + 2 kg × 700
+    user = await db_session.get(User, user_id)
+    assert user is not None
+    cart = await add_cart_item(
+        session=db_session,
+        current_user=user,
+        payload=CartItemAddRequest(product_id=product_id, quantity=1),
+    )
+    assert cart.items[0].unit_price == page["rapide"]
+    # The cart's mode list does not offer the pickup either.
+    offered = await list_import_modes(db_session)
+    assert [m.label for m in offered] == ["Rapide", "Economique"]
+
+
+@pytest.mark.asyncio
+async def test_only_an_imported_line_follows_the_import_mode(
+    db_session: AsyncSession,
+) -> None:
+    """Every line carries a mode, but an article whose price ignores it (a
+    fixed price, a domestic supplier) is not ``import_priced``: the cart
+    offers the mode choice only for imported lines."""
+    user_id, imported_id = await _seed(db_session)
+    papeete = (
+        await db_session.exec(select(Place).where(col(Place.name) == "Papeete"))
+    ).first()
+    assert papeete is not None
+    fixed = Product(
+        name="Câble",
+        base_price=Decimal("1500"),
+        pricing_mode=PricingMode.FIXED,
+        weight=0.1,
+    )
+    local = Product(
+        name="Clavier",
+        base_price=Decimal("5000"),
+        cost_amount=Decimal("4000"),
+        cost_currency="XPF",
+        weight=1.0,
+        customs_rate_pct=Decimal("0"),
+        margin_rate_pct=Decimal("0"),
+        supplier_place_id=papeete.id,
+    )
+    db_session.add_all([fixed, local])
+    await db_session.flush()
+    fixed_id, local_id = fixed.id, local.id
+    await db_session.commit()
+    user = await db_session.get(User, user_id)
+    assert user is not None
+
+    cart = await replace_my_cart_items(
+        session=db_session,
+        current_user=user,
+        payload=CartReplaceRequest(
+            items=[
+                CartItemAddRequest(product_id=pid, quantity=1)
+                for pid in (imported_id, fixed_id, local_id)
+            ]
+        ),
+    )
+
+    priced = {line.product_id: line.import_priced for line in cart.items}
+    assert priced == {imported_id: True, fixed_id: False, local_id: False}
+    # The lines still carry the default mode; only the flag tells them apart.
+    assert {line.import_service_level for line in cart.items} == {"rapide"}

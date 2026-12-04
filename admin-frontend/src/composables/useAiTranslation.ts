@@ -12,7 +12,7 @@ import {
   type AiDraft,
   type AiEntityType,
 } from '@/api/ai';
-import { extractApiError } from '@/api/errors';
+import { apiErrorCode, extractApiError } from '@/api/errors';
 import { currentLocale } from '@/i18n/global';
 
 import type { AiFields } from './useAiDraft';
@@ -125,6 +125,12 @@ export function useAiTranslation(entityType: AiEntityType) {
       draft.value = null;
       return true;
     } catch (err) {
+      // Already settled elsewhere (the review queue, another tab): it is out
+      // of the way, which is what rejecting wanted.
+      if (apiErrorCode(err) === 'ai.draft.closed') {
+        draft.value = null;
+        return true;
+      }
       error.value = extractApiError(err) ?? t('common.network_error');
       return false;
     } finally {

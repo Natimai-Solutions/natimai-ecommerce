@@ -170,7 +170,7 @@
         <!-- Imported articles are priced freight included, on one import
              mode: the customer chooses it here, for the whole cart. -->
         <q-select
-          v-if="importModes.length > 1"
+          v-if="importModes.length > 1 && importedItems.length > 0"
           :model-value="currentImportMode"
           :options="importModeOptions"
           :label="$t('cart.import_mode')"
@@ -344,10 +344,15 @@ const importModeOptions = computed(() =>
         : mode.label,
   })),
 );
-/** The mode every line is priced on; null when the lines differ. */
+/** The lines whose price follows the import mode: an article of the shop's
+ * warehouse, a domestic one, a fixed price or a service has no mode to choose. */
+const importedItems = computed(() =>
+  cartStore.items.filter((item) => cartStore.isImportPriced(item.product_id)),
+);
+/** The mode every imported line is priced on; null when they differ. */
 const currentImportMode = computed<string | null>(() => {
   const fallback = importModes.value[0]?.service_level ?? null;
-  const levels = new Set(cartStore.items.map((item) => item.import_service_level ?? fallback));
+  const levels = new Set(importedItems.value.map((item) => item.import_service_level ?? fallback));
   return levels.size === 1 ? ([...levels][0] ?? null) : null;
 });
 async function changeImportMode(level: string | null) {

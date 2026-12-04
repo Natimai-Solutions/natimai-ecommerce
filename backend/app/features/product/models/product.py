@@ -742,6 +742,7 @@ PRODUCT_INTERNAL_FIELDS: frozenset[str] = frozenset(
         # The back-office edits them; the storefront gets the resolved texts.
         "translations",
         "translation_status",
+        "storefront_blockers",
     }
 )
 
@@ -782,6 +783,10 @@ class ProductPublic(ProductBase, BasePublic):
     last_supplier_sync: datetime | None = None
     supplier_missing_since: datetime | None = None
     is_supplier_managed: bool = False
+    #: Admin listing only: why the storefront does not show the product
+    #: (``publication.storefront_blockers``), empty when it does; ``None`` =
+    #: not computed by this endpoint.
+    storefront_blockers: list[str] | None = None
     #: Search listings group the same physical item sold by several
     #: suppliers behind its cheapest offer: how many offers this entry stands
     #: for (1 = no sibling).
