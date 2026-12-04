@@ -70,6 +70,34 @@
   }
 }
 
+// The HTML editor (long descriptions, pages, blog): Quasar's typography
+// makes an <h2> 3.75rem and an <h3> 3rem, far larger than the storefront
+// shows them. Sized like the text they head.
+.q-editor__content {
+  h2 {
+    margin: 1.2em 0 0.4em;
+    font-size: 1.35rem;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+
+  h3 {
+    margin: 1em 0 0.35em;
+    font-size: 1.12rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  p {
+    margin: 0 0 0.75em;
+  }
+
+  > :first-child {
+    margin-top: 0;
+  }
+}
+
 // Sous-titre de section dans une page longue ou un dialogue.
 .admin-subtitle {
   margin: 0 0 10px;
