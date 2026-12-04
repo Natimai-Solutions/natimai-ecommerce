@@ -230,7 +230,11 @@
             unelevated
             color="primary"
             class="full-width"
-            :label="$t('catalogue.see_results', { label: resultLabel })"
+            :label="
+              facetsCurrent
+                ? $t('catalogue.see_results', { label: resultLabel })
+                : $t('catalogue.apply')
+            "
             @click="filtersOpen = false"
           />
         </div>
@@ -422,9 +426,14 @@ const selectedManufacturer = ref<string | null>(null);
 const selectedCategory = ref<string | null>(null);
 // null = new and refurbished together.
 const selectedCondition = ref<'new' | 'refurbished' | null>(null);
+// Facets and count of the search for this category and words only: another
+// category shows none while it loads (store.currentFacets).
+const facetsCurrent = computed(() => store.facetsCurrent);
+const currentFacets = computed(() => store.currentFacets);
+
 // Counts of the current results (facets); null on « all » options.
 const conditionOptions = computed(() => {
-  const counts = store.facets?.conditions ?? {};
+  const counts = currentFacets.value?.conditions ?? {};
   return [
     { label: t('catalogue.new_and_refurbished'), value: null, count: null },
     { label: t('catalogue.new'), value: 'new' as const, count: counts['new'] ?? null },
@@ -450,7 +459,7 @@ const STOCK_LABELS = computed<Record<StockLocation, string>>(() => ({
   supplier: t('catalogue.stock_supplier'),
 }));
 const stockOptions = computed(() => {
-  const counts = store.facets?.stock ?? {};
+  const counts = currentFacets.value?.stock ?? {};
   return [
     { label: t('catalogue.all_items'), value: null, count: null },
     { label: STOCK_LABELS.value.local, value: 'local' as const, count: counts['local'] ?? null },
@@ -543,7 +552,7 @@ const resultLabel = computed(() =>
 );
 
 const manufacturerOptions = computed(() => {
-  const mfrs = store.facets?.manufacturers ?? {};
+  const mfrs = currentFacets.value?.manufacturers ?? {};
   return Object.entries(mfrs)
     .sort((a, b) => b[1] - a[1])
     .map(([value, count]) => ({ value, count }));
@@ -718,8 +727,13 @@ async function onCategoryChange(catId: string | null) {
   // Spec facets are per-category — reset any previous spec selection.
   enumSelections.value = {};
   numericMin.value = {};
-  await store.loadSpecFacets(catId);
-  await store.applyFilters({ category_id: catId, specs: {} });
+  // Together: the search shows its skeleton at once. Run one after the
+  // other, the previous category's products stayed under the new title for
+  // the time of the spec-filters request.
+  await Promise.all([
+    store.loadSpecFacets(catId),
+    store.applyFilters({ category_id: catId, specs: {} }),
+  ]);
   syncQueryParams();
 }
 
@@ -845,24 +859,29 @@ function initFromQuery(query: LocationQuery = route.query) {
 
 async function loadCatalogueData() {
   initFromQuery();
-  await store.loadCategories();
-  await store.loadSpecFacets(selectedCategory.value);
-  // One search, on the page of the URL (two used to run: page 1 flashed).
+  // One search, on the page of the URL (two used to run: page 1 flashed),
+  // started with the categories and spec filters rather than after them: a
+  // category picked in the menu showed the previous products under its
+  // title until those requests answered.
   const urlPage = Number(route.query['page']);
-  await store.applyFilters(
-    {
-      q: searchQuery.value || null,
-      manufacturer: selectedManufacturer.value,
-      category_id: selectedCategory.value,
-      condition: selectedCondition.value,
-      stock: selectedStock.value,
-      sort: selectedSort.value,
-      price_min: priceMin.value === '' ? null : priceMin.value,
-      price_max: priceMax.value === '' ? null : priceMax.value,
-      specs: buildSpecs(),
-    },
-    Number.isInteger(urlPage) && urlPage > 1 ? urlPage : 1,
-  );
+  await Promise.all([
+    store.loadCategories(),
+    store.loadSpecFacets(selectedCategory.value),
+    store.applyFilters(
+      {
+        q: searchQuery.value || null,
+        manufacturer: selectedManufacturer.value,
+        category_id: selectedCategory.value,
+        condition: selectedCondition.value,
+        stock: selectedStock.value,
+        sort: selectedSort.value,
+        price_min: priceMin.value === '' ? null : priceMin.value,
+        price_max: priceMax.value === '' ? null : priceMax.value,
+        specs: buildSpecs(),
+      },
+      Number.isInteger(urlPage) && urlPage > 1 ? urlPage : 1,
+    ),
+  ]);
 }
 
 // La recherche de l'en-tête (ou un lien) change l'URL : on recharge alors le
