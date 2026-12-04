@@ -104,6 +104,8 @@ takes a tag as its `ref`.
 
 ### Security
 
+- Storefront: DOMPurify raised to 3.5 (CVE-2026-144292, a
+  `SAFE_FOR_TEMPLATES` bypass reported HIGH by the image scan).
 - Back-office HTML is cleaned server-side at save time with nh3 (new
   dependency, `app/core/html_clean.py`), in addition to DOMPurify on the
   storefront: content pages, brand long texts, configuration descriptions,
