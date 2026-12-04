@@ -873,6 +873,28 @@ register(
         order=80,
     ),
     SettingSpec(
+        "ai_web_research",
+        "bool",
+        "ai",
+        "Lire le site officiel des marques",
+        "Avant de rédiger la page d'une marque dont le site officiel est "
+        "renseigné, Claude lit ce site et seulement lui ; chaque fait retenu "
+        "est cité avec sa page. Environ 0,05 à 0,30 USD de plus par page.",
+        default=True,
+        order=85,
+    ),
+    SettingSpec(
+        "ai_web_model",
+        "str",
+        "ai",
+        "Modèle de la lecture du site",
+        "Modèle qui lit le site officiel de la marque avant la rédaction "
+        "(claude-sonnet-5-5 : bon compromis).",
+        default="claude-sonnet-5-5",
+        choices=MODEL_CHOICES,
+        order=86,
+    ),
+    SettingSpec(
         "ai_style_notes",
         "text",
         "ai",

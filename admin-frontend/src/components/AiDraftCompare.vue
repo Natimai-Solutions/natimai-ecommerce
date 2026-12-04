@@ -9,6 +9,9 @@
     <AppNotice v-if="sheetSuspicious" tone="warning" dense>
       {{ $t('ai.warning.source_suspicious') }}
     </AppNotice>
+    <AppNotice v-if="webUnavailable" tone="info" dense data-testid="ai-web-unavailable">
+      {{ $t('ai.warning.web_unavailable') }}
+    </AppNotice>
 
     <p class="admin-hint q-mb-sm">{{ meta }}</p>
 
@@ -108,6 +111,14 @@
         <ul>
           <li v-for="fact in draft.facts" :key="fact.id">
             <strong>{{ fact.id }}</strong> {{ fact.label }} : {{ fact.value }}
+            <a
+              v-if="fact.source === 'web' && fact.url"
+              :href="fact.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="ai-compare__source"
+              >{{ $t('ai.fact_source') }}</a
+            >
           </li>
         </ul>
       </q-expansion-item>
@@ -241,6 +252,11 @@ const accepting = computed(() => canAccept(reviews.value, props.draft.warnings))
 const sheetSuspicious = computed(() =>
   props.draft.warnings.some((w) => w.field === '_sheet' && w.code === 'source_suspicious'),
 );
+/** The brand's website was to be read and brought nothing (draft from the
+ *  catalogue alone). */
+const webUnavailable = computed(() =>
+  props.draft.warnings.some((w) => w.field === '_sheet' && w.code === 'web_unavailable'),
+);
 const meta = computed(() =>
   t('ai.meta', {
     model: props.draft.model_served ?? '—',
@@ -363,5 +379,10 @@ function shown(field: AiDraftField, value: string): string {
 }
 .ai-compare__actions {
   justify-content: flex-end;
+}
+
+.ai-compare__source {
+  margin-left: 6px;
+  font-size: 12px;
 }
 </style>

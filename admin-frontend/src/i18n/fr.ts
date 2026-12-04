@@ -1492,6 +1492,16 @@ const fr = {
     ai_facts_hint:
       'Garantie, SAV local, statut de revendeur… : la seule source admise pour ces sujets. Sans eux, le texte laisse « [à compléter : …] ».',
     ai_force: 'Rien de cette marque en vente : proposer quand même un résumé',
+    ai_web_on:
+      'Le site officiel ({domain}) sera lu avant la rédaction : chaque fait retenu y est cité avec sa page.',
+    ai_web_off:
+      'La lecture du site officiel est désactivée (Réglages → IA) : le texte part du seul catalogue.',
+    ai_web_none:
+      'Renseignez le site officiel de la marque (onglet Fiche) : Claude pourra s’en servir pour un texte plus riche.',
+    ai_generating_web: 'Lecture du site officiel puis rédaction (1 à 3 minutes)…',
+    website: 'Site officiel',
+    website_hint:
+      'Facultatif. Le seul site que la rédaction IA peut lire ; il n’est pas affiché sur la boutique.',
     ai_hook: 'Proposer une accroche',
     ai_hook_save_first: 'Enregistrez d’abord la sélection.',
     ai_hook_title: 'Accroche proposée (IA)',
@@ -2348,6 +2358,7 @@ const fr = {
     title: 'Groupes tarifaires',
   },
   product_form: {
+    hidden_notice: 'Cet article n’apparaît pas sur la vitrine :',
     sale_mode: 'Mode de vente',
     sale_mode_hint:
       'Sur devis : la vitrine propose « Demander un devis » à la place d’« Ajouter au panier » ; l’article n’arrive dans un panier que par un devis accepté.',
@@ -2572,6 +2583,17 @@ const fr = {
     width: 'Larg. (cm)',
   },
   products: {
+    blocker: {
+      inactive: 'Désactivé',
+      not_enriched: "En attente d'enrichissement Icecat (ou « Publier tel quel »)",
+      draft: 'Brouillon à publier',
+      weight_missing: 'Poids manquant : le prix import ne peut pas inclure le fret',
+      customs_rate_unresolved: 'Taux de douane manquant (sur l’article ou sa catégorie)',
+      fixed_price_missing: 'Prix fixe à 0',
+      currency_rate_missing:
+        'Pas de taux de change pour la devise du coût : listé, mais sa page et le panier le refusent',
+      parent_hidden: 'Son produit parent est masqué : aucune page n’y mène',
+    },
     f_content: 'Contenu',
     fc_ai_draft: 'Brouillon IA à relire',
     fc_no_long_text: 'Sans texte long',
@@ -2611,7 +2633,7 @@ const fr = {
     f_all: 'Tous',
     f_drafts: 'Brouillons (à publier)',
     f_enriched: 'Enrichis',
-    f_hidden: 'Masqués (en attente d’enrichissement)',
+    f_hidden: 'Masqués de la vitrine',
     f_inactive: 'Inactifs',
     f_sale_mode: 'Mode de vente',
     fsm_all: 'Tous les modes',
@@ -3440,6 +3462,7 @@ const fr = {
     regenerate_hint: 'Consigne pour la nouvelle proposition',
     missing_facts: 'Faits manquants',
     facts_used: 'Faits cités',
+    fact_source: 'voir la page',
     facts_changed:
       'Les données du produit ont changé depuis la génération : relisez avec attention ou régénérez.',
     meta: 'Modèle {model} · {cost} USD · {date}',
@@ -3504,6 +3527,8 @@ const fr = {
       unknown_fact: 'Cite des faits inconnus : {detail}',
       source_suspicious:
         'Une source contient un texte qui ressemble à des instructions : vérifiez la proposition.',
+      web_unavailable:
+        'Le site officiel n’a rien apporté (illisible, inaccessible ou sans information utile) : le texte part du seul catalogue.',
       number_mismatch: 'Nombres différents du texte français : {detail}',
       reference_mismatch: 'Références différentes du texte français : {detail}',
       glossary_term_missing: 'Terme à garder tel quel absent : {detail}',
