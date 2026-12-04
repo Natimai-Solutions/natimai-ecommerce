@@ -93,214 +93,26 @@
       </template>
       <template #body-cell-actions="props">
         <q-td :props="props" align="right">
-          <q-btn
-            v-if="props.row.is_document"
-            flat
-            dense
-            no-caps
-            icon="ph:file-text"
-            :label="$t('payments.documents')"
-            @click="openAttachments(props.row)"
-          />
-          <q-btn
-            flat
-            dense
-            no-caps
-            icon="ph:check"
-            color="positive"
-            :label="props.row.is_document ? $t('payments.approve') : $t('payments.collect')"
-            data-testid="payment-approve"
-            @click="props.row.is_document ? openApprove(props.row) : openReceipt(props.row)"
-          />
-          <q-btn
-            flat
-            dense
-            no-caps
-            icon="ph:x"
-            color="negative"
-            :label="$t('payments.reject')"
-            @click="openReject(props.row)"
-          />
+          <PaymentDecisionActions :payment="props.row" @done="onDone" />
         </q-td>
       </template>
     </q-table>
-
-    <!-- Encaisser un paiement manuel (en une ou plusieurs fois) -->
-    <ReceiptDialog
-      v-model="receiptDialog"
-      :target="current ? { paymentId: current.payment_id } : null"
-      :remaining="current ? current.amount - (current.received_amount ?? 0) : 0"
-      :currency="current?.currency ?? shopConfig.currency"
-      :default-method="defaultReceiptMethod(current?.provider_code)"
-      :title="
-        $t('payments.collect_title', { provider: providerLabel(current?.provider_code ?? '') })
-      "
-      confirm-testid="payment-approve-confirm"
-      @done="onReceipt"
-    />
-
-    <!-- Approve (bon de commande) -->
-    <q-dialog v-model="approveDialog">
-      <q-card class="app-dialog">
-        <q-card-section class="app-dialog__head">
-          <h2 class="app-dialog__title">{{ $t('payments.approve_title') }}</h2>
-          <p class="app-dialog__text">
-            {{ providerLabel(current?.provider_code ?? '') }} —
-            <strong class="font-mono">{{
-              current ? formatMoney(current.amount, current.currency) : ''
-            }}</strong>
-          </p>
-        </q-card-section>
-        <q-card-section class="q-gutter-sm">
-          <AppNotice v-if="dialogError" tone="error" dense>{{ dialogError }}</AppNotice>
-          <q-input
-            v-if="!current?.is_document"
-            v-model="approveForm.reference"
-            :label="$t('payments.reference')"
-            outlined
-            dense
-          />
-          <p v-else class="admin-hint q-mb-none">
-            {{ $t('payments.po_hint') }}
-          </p>
-          <q-input
-            v-model="approveForm.comment"
-            :label="$t('payments.comment')"
-            outlined
-            dense
-            type="textarea"
-            autogrow
-          />
-        </q-card-section>
-        <q-card-actions align="right" class="app-dialog__actions">
-          <q-btn flat no-caps :label="$t('common.cancel')" v-close-popup />
-          <q-btn
-            color="primary"
-            unelevated
-            no-caps
-            :label="$t('payments.approve')"
-            :loading="saving"
-            data-testid="payment-approve-confirm"
-            @click="submitApprove"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
-
-    <!-- Reject -->
-    <q-dialog v-model="rejectDialog">
-      <q-card class="app-dialog">
-        <q-card-section class="app-dialog__head">
-          <h2 class="app-dialog__title">{{ $t('payments.reject_title') }}</h2>
-        </q-card-section>
-        <q-form @submit.prevent="submitReject">
-          <q-card-section class="q-gutter-sm">
-            <AppNotice v-if="dialogError" tone="error" dense>{{ dialogError }}</AppNotice>
-            <q-input
-              v-model="rejectReason"
-              :label="$t('payments.reason')"
-              outlined
-              dense
-              type="textarea"
-              autogrow
-              :rules="[(v) => (!!v && v.trim().length > 0) || $t('payments.reason_rule')]"
-            />
-          </q-card-section>
-          <q-card-actions align="right" class="app-dialog__actions">
-            <q-btn flat no-caps :label="$t('common.cancel')" v-close-popup />
-            <q-btn
-              type="submit"
-              color="negative"
-              unelevated
-              no-caps
-              :label="$t('payments.reject')"
-              :loading="saving"
-            />
-          </q-card-actions>
-        </q-form>
-      </q-card>
-    </q-dialog>
-
-    <!-- Attachments (BC documents) -->
-    <q-dialog v-model="attachmentsDialog">
-      <q-card class="app-dialog">
-        <q-card-section class="app-dialog__head">
-          <h2 class="app-dialog__title">{{ $t('payments.po_title') }}</h2>
-        </q-card-section>
-        <q-card-section>
-          <AppNotice v-if="dialogError" tone="error" dense class="q-mb-sm">{{
-            dialogError
-          }}</AppNotice>
-          <div v-if="loadingAttachments" class="text-center q-pa-md">
-            <q-spinner size="1.5em" />
-          </div>
-          <div v-else-if="attachments.length === 0" class="text-subtle text-body2">
-            {{ $t('payments.no_attachment') }}
-          </div>
-          <q-list v-else separator>
-            <q-item v-for="att in attachments" :key="att.id">
-              <q-item-section avatar><q-icon name="ph:file-text" /></q-item-section>
-              <q-item-section>
-                <q-item-label>{{ att.filename }}</q-item-label>
-                <q-item-label caption>{{ att.mimetype }}</q-item-label>
-              </q-item-section>
-              <q-item-section side>
-                <StatusTag
-                  :label="avLabel(att)"
-                  :tone="avTone(att)"
-                  :icon="toneIcon(avTone(att))"
-                />
-              </q-item-section>
-              <q-item-section side>
-                <q-btn
-                  :aria-label="$t('payments.download')"
-                  flat
-                  round
-                  dense
-                  icon="ph:download-simple"
-                  :loading="downloadingId === att.id"
-                  :disable="att.av_scanned && att.av_clean === false"
-                  @click="download(att)"
-                >
-                  <q-tooltip>{{ $t('payments.download') }}</q-tooltip>
-                </q-btn>
-              </q-item-section>
-            </q-item>
-          </q-list>
-        </q-card-section>
-        <q-card-actions align="right" class="app-dialog__actions">
-          <q-btn flat no-caps :label="$t('common.close')" v-close-popup />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
   </q-page>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import ReceiptDialog from '@/components/ReceiptDialog.vue';
+import PaymentDecisionActions from '@/components/PaymentDecisionActions.vue';
 import { providerLabel } from '@/utils/payments';
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
-import StatusTag from '@app/ui/StatusTag.vue';
-import { toneIcon, type StatusTone } from '@app/ui/statusTone';
 import { formatMoney as money } from '@app/utils';
 import { useShopConfigStore } from '@/stores/shopConfig';
 import PageHeader from '@/components/PageHeader.vue';
 import HelpPanel from '@/components/HelpPanel.vue';
 import { paymentHelp } from '@/utils/helpTopics';
-import {
-  approvePayment,
-  type ReceiptMethod,
-  type ReceiptResult,
-  getAttachmentDownloadUrl,
-  listPaymentAttachments,
-  listPendingValidation,
-  rejectPayment,
-  type PaymentAttachment,
-  type PendingPayment,
-} from '@/api/paymentValidations';
+import { listPendingValidation, type PendingPayment } from '@/api/paymentValidations';
 import { extractApiError } from '@/api/errors';
 
 const { t } = useI18n();
@@ -345,132 +157,9 @@ async function load() {
   }
 }
 
-// --- Approve / Reject ---
-const current = ref<PendingPayment | null>(null);
-const saving = ref(false);
-const dialogError = ref<string | null>(null);
-
-const approveDialog = ref(false);
-const approveForm = reactive({ reference: '', comment: '' });
-
-function openApprove(p: PendingPayment) {
-  dialogError.value = null;
-  current.value = p;
-  approveForm.reference = '';
-  approveForm.comment = '';
-  approveDialog.value = true;
-}
-
-// --- Encaisser (paiements manuels) ---
-const receiptDialog = ref(false);
-
-function openReceipt(p: PendingPayment) {
-  current.value = p;
-  receiptDialog.value = true;
-}
-
-function defaultReceiptMethod(code: string | undefined): ReceiptMethod {
-  if (code === 'manual_check') return 'check';
-  if (code === 'manual_transfer') return 'transfer';
-  return 'cash';
-}
-
-async function onReceipt(result: ReceiptResult) {
-  notice.value = result.payment_settled
-    ? t('payments.collected')
-    : t('payments.partial', { amount: formatMoney(Number(result.remaining_amount)) });
+async function onDone(message: string) {
+  notice.value = message;
   await load();
-}
-
-async function submitApprove() {
-  if (!current.value) return;
-  saving.value = true;
-  dialogError.value = null;
-  try {
-    await approvePayment(current.value.payment_id, {
-      reference: approveForm.reference || null,
-      comment: approveForm.comment || null,
-    });
-    approveDialog.value = false;
-    notice.value = t('payments.approved');
-    await load();
-  } catch (err) {
-    dialogError.value = extractApiError(err) ?? t('payments.approve_failed');
-  } finally {
-    saving.value = false;
-  }
-}
-
-const rejectDialog = ref(false);
-const rejectReason = ref('');
-
-function openReject(p: PendingPayment) {
-  dialogError.value = null;
-  current.value = p;
-  rejectReason.value = '';
-  rejectDialog.value = true;
-}
-
-async function submitReject() {
-  if (!current.value || !rejectReason.value.trim()) return;
-  saving.value = true;
-  dialogError.value = null;
-  try {
-    await rejectPayment(current.value.payment_id, rejectReason.value.trim());
-    rejectDialog.value = false;
-    notice.value = t('payments.rejected');
-    await load();
-  } catch (err) {
-    dialogError.value = extractApiError(err) ?? t('payments.reject_failed');
-  } finally {
-    saving.value = false;
-  }
-}
-
-// --- Attachments (BC) ---
-const attachmentsDialog = ref(false);
-const attachments = ref<PaymentAttachment[]>([]);
-const loadingAttachments = ref(false);
-const downloadingId = ref<string | null>(null);
-
-async function openAttachments(p: PendingPayment) {
-  dialogError.value = null;
-  current.value = p;
-  attachments.value = [];
-  attachmentsDialog.value = true;
-  loadingAttachments.value = true;
-  try {
-    attachments.value = await listPaymentAttachments(p.payment_id);
-  } catch (err) {
-    dialogError.value = extractApiError(err) ?? t('payments.docs_failed');
-  } finally {
-    loadingAttachments.value = false;
-  }
-}
-
-async function download(att: PaymentAttachment) {
-  if (!current.value) return;
-  downloadingId.value = att.id;
-  dialogError.value = null;
-  try {
-    const url = await getAttachmentDownloadUrl(current.value.payment_id, att.id);
-    window.open(url, '_blank', 'noopener');
-  } catch (err) {
-    dialogError.value = extractApiError(err) ?? t('payments.download_failed');
-  } finally {
-    downloadingId.value = null;
-  }
-}
-
-function avLabel(att: PaymentAttachment): string {
-  if (!att.av_scanned) return t('payments.av_scanning');
-  if (att.av_clean) return t('payments.av_clean');
-  return t('payments.av_infected');
-}
-function avTone(att: PaymentAttachment): StatusTone {
-  if (!att.av_scanned) return 'warn';
-  if (att.av_clean) return 'ok';
-  return 'danger';
 }
 
 onMounted(load);

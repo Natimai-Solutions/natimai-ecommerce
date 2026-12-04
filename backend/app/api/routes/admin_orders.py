@@ -48,6 +48,8 @@ from app.features.payment.models.refund import Refund
 from app.features.payment.providers import provider_supports_in_app_refund
 from app.features.payment.providers.manual import MANUAL_STATUS_AWAITING_VALIDATION
 from app.features.payment.services.deposit import PLAN_DEPOSIT, balance_amount
+from app.features.payment.services.document_payment import DOCUMENT_PROVIDER_CODES
+from app.features.payment.services.pending_validation import awaits_admin_decision
 from app.features.payment.services.receipts import (
     next_part_due,
     order_payment_summary,
@@ -173,6 +175,11 @@ class AdminOrderPaymentItem(BaseModel):
     received_amount: float = 0.0
     #: The admin can record instalments on it (pending manual payment).
     accepts_receipts: bool = False
+    #: Validated on a document (purchase order) rather than by receipts.
+    is_document: bool = False
+    #: Waits for an admin decision (approve / collect, or reject), as listed
+    #: in « Validation paiements ».
+    awaiting_validation: bool = False
 
 
 class AdminOrderPackDiscount(BaseModel):
@@ -893,6 +900,12 @@ async def get_order_detail(
                 accepts_receipts=(
                     (p.provider_code or "").startswith("manual_")
                     and payment_status_name == MANUAL_STATUS_AWAITING_VALIDATION
+                ),
+                is_document=(p.provider_code or "") in DOCUMENT_PROVIDER_CODES,
+                awaiting_validation=awaits_admin_decision(
+                    p.provider_code,
+                    payment_status_name,
+                    is_admin_active=p.is_admin_active,
                 ),
             )
         )
