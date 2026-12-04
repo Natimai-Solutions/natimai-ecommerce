@@ -108,6 +108,10 @@ export interface AdminOrderPaymentItem {
   received_amount?: number;
   /** A pending manual payment: the admin can record instalments on it. */
   accepts_receipts?: boolean;
+  /** Validated on a purchase order rather than by receipts. */
+  is_document: boolean;
+  /** Waits for an admin decision (approve / collect, or reject). */
+  awaiting_validation: boolean;
 }
 
 export const PAYMENT_KIND_LABELS: Record<string, string> = labels({

@@ -11488,6 +11488,16 @@ export interface components {
              * @default false
              */
             accepts_receipts: boolean;
+            /**
+             * Is Document
+             * @default false
+             */
+            is_document: boolean;
+            /**
+             * Awaiting Validation
+             * @default false
+             */
+            awaiting_validation: boolean;
         };
         /**
          * AdminOrdersPage

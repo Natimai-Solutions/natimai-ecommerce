@@ -185,15 +185,10 @@
                   </td>
                   <td class="text-left">{{ formatDate(p.created_at) }}</td>
                   <td v-if="canCollect" class="text-right">
-                    <q-btn
-                      v-if="p.accepts_receipts"
-                      flat
-                      dense
-                      no-caps
-                      icon="ph:hand-coins"
-                      :label="$t('order.collect')"
-                      data-testid="order-payment-receipt"
-                      @click="openPaymentReceipt(p)"
+                    <PaymentDecisionActions
+                      v-if="p.awaiting_validation"
+                      :payment="p"
+                      @done="onDecisionDone"
                     />
                     <q-btn
                       v-if="canCapture(p)"
@@ -1048,6 +1043,7 @@ import {
   type ReceiptResult,
 } from '@/api/paymentValidations';
 import ReceiptDialog from '@/components/ReceiptDialog.vue';
+import PaymentDecisionActions from '@/components/PaymentDecisionActions.vue';
 import {
   advanceTracking,
   deliverTracking,
@@ -1195,12 +1191,10 @@ function methodForProvider(code: string | null): ReceiptMethod {
   return 'cash';
 }
 
-function openPaymentReceipt(p: AdminOrderPaymentItem) {
-  receiptTarget.value = { paymentId: p.payment_id };
-  receiptRemaining.value = p.amount - (p.received_amount ?? 0);
-  receiptMethod.value = methodForProvider(p.provider_code);
-  receiptTitle.value = t('order.collect_provider', { provider: providerLabel(p.provider_code) });
-  receiptDialog.value = true;
+/** Approved, collected or rejected from the payments table (shared buttons). */
+async function onDecisionDone(message: string) {
+  refundNotice.value = message;
+  await load();
 }
 
 function openCounterPayment() {
