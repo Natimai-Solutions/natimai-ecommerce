@@ -36,6 +36,7 @@ from app.features.product.services.publication import (
 )
 from app.features.product.services.sale_mode import quote_condition
 from app.features.shipping.models.route import ShippingRoute
+from app.features.shipping.services.import_routes import import_route_conditions
 from app.features.system.legal_identity import (
     load_legal_identity,
     missing_for_invoicing,
@@ -198,10 +199,7 @@ async def _build(
     # with none, an imported article's price holds no freight at all, and the
     # checkout skips the import leg as « already in the price » — the freight
     # was billed nowhere, without a word (review of 17/11/2026).
-    import_route_on = (
-        col(ShippingRoute.is_active).is_(True),
-        col(ShippingRoute.service_level).is_not(None),
-    )
+    import_route_on = import_route_conditions()
     imported_count = await _count(session, Product, *imported)
     import_routes_count = await _count(session, ShippingRoute, *import_route_on)
     items.append(
@@ -222,6 +220,7 @@ async def _build(
         ShippingRoute,
         col(ShippingRoute.is_active).is_(True),
         col(ShippingRoute.service_level).is_(None),
+        col(ShippingRoute.is_to_customer).is_(False),
         col(ShippingRoute.to_place_id).in_(customs_place_ids),
     )
     items.append(

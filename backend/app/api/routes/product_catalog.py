@@ -91,8 +91,10 @@ from app.features.product.services.variants import (
     rolls_up_variants,
     variant_conditions,
 )
-from app.features.shipping.models.route import ShippingRoute
-from app.features.shipping.services.import_routes import default_import_route
+from app.features.shipping.services.import_routes import (
+    default_import_route,
+    import_routes,
+)
 from app.features.user.crud.user_preference import get_preference_for_user
 from app.features.user.models.user import User
 
@@ -227,29 +229,16 @@ async def get_product_shipping_modes(
                 },
             )
 
-    # Load import routes ordered by priority asc (highest priority first = lowest number)
-    route_stmt = (
-        select(ShippingRoute)
-        .where(
-            col(ShippingRoute.service_level).is_not(None),
-            # A route switched off is not on offer: the cart would price the
-            # line on the default one instead.
-            col(ShippingRoute.is_active).is_(True),
-        )
-        .order_by(
-            col(ShippingRoute.priority).asc(),
-            col(ShippingRoute.is_default_import).desc(),
-        )
-    )
-    route_result = await session.exec(route_stmt)
-    import_routes = list(route_result.all())
+    # The routes the cart prices on, in its order (the default first): the
+    # product page and the cart never disagree on a mode's route.
+    routes_on_offer = await import_routes(session)
 
     # Sold on quote with no computable price (published all the same,
     # decision of 01/12/2026): no mode has a price to show — the quote sets
     # the price and the delivery.
     # A service article ships nothing: no import mode, its price is fixed.
     if (
-        not import_routes
+        not routes_on_offer
         or product.is_service
         or (not is_admin and await price_blockers(session, product))
     ):
@@ -261,7 +250,7 @@ async def get_product_shipping_modes(
 
     group = await resolve_default_price_group(session)
     mode_prices = await calculate_price_by_mode(
-        session, product, import_routes, group=group
+        session, product, routes_on_offer, group=group
     )
     # The reference price of each mode, then the customer's group price.
     group_pricing = await pricing_for_user(session, current_user, [product.id])
