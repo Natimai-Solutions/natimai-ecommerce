@@ -1,35 +1,49 @@
 #!/usr/bin/env bash
-# Redémarre les conteneurs du projet que Docker déclare « unhealthy », et
-# prévient (ALERT_WEBHOOK_URL).
+# Restarts the project's containers that Docker reports « unhealthy », and
+# posts each restart to ALERT_WEBHOOK_URL.
 #
-# Docker relance un conteneur dont le processus s'arrête (restart:
-# unless-stopped), pas un conteneur seulement « unhealthy ». Le worker se
-# termine lui-même quand il est bloqué (app/core/worker_watchdog.py) ; ce
-# script rattrape le reste — un processus figé en entier, un autre service
-# dont le healthcheck échoue (décision du 18/11/2026, Z3).
+# Docker restarts a container whose process exits (restart: unless-stopped),
+# not one that is only « unhealthy ». The worker ends itself when stuck
+# (app/core/worker_watchdog.py); this script catches the rest — a process
+# frozen as a whole, another service whose health check fails (decision of
+# 18/11/2026, Z3).
 #
-# À planifier toutes les 5 minutes : voir ecommerce-autoheal.cron.
+# Installed like the nightly backup: one line in the crontab of the user who
+# owns the repository (in the docker group), every 5 minutes —
+# docs/DEPLOYMENT.md §12.1, scripts/ops/ecommerce-autoheal.cron.
 #
-# Variables surchargeables par l'environnement :
-#   COMPOSE_PROJECT_NAME  projet compose surveillé (défaut : nom du dépôt)
-#   ALERT_WEBHOOK_URL     webhook notifié à chaque redémarrage (même valeur que
-#                         l'application, cf. app/core/alerting.py)
-#   MAX_RESTARTS_PER_HOUR au-delà, le conteneur n'est plus redémarré (une
-#                         boucle de redémarrages cache la panne) — alerte seule
-#   STATE_DIR             où compter les redémarrages (défaut /var/tmp)
-#   DRY_RUN               "true" : n'affiche que ce qui serait fait
+# Settings: the environment first, then the root .env (only the keys below
+# are read from it, it is never executed):
+#   ALERT_WEBHOOK_URL     webhook told of each restart (the application's)
+#   COMPOSE_PROJECT_NAME  compose project watched (default: the repository
+#                         directory's name, as docker compose derives it)
+# Environment only:
+#   MAX_RESTARTS_PER_HOUR past it, the container is no longer restarted (a
+#                         restart loop hides the failure): one alert per hour
+#   STATE_DIR             where restarts and alerts are counted (default logs/)
+#   DRY_RUN               "true": only prints what it would do
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-PROJECT="${COMPOSE_PROJECT_NAME:-$(basename "$PWD")}"
-ALERT_WEBHOOK_URL="${ALERT_WEBHOOK_URL:-}"
+# shellcheck source=scripts/lib/dotenv.sh
+. scripts/lib/dotenv.sh
+
+ALERT_WEBHOOK_URL="${ALERT_WEBHOOK_URL:-$(dotenv_get ALERT_WEBHOOK_URL .env)}"
+PROJECT="${COMPOSE_PROJECT_NAME:-$(dotenv_get COMPOSE_PROJECT_NAME .env)}"
+if [ -z "$PROJECT" ]; then
+  # Compose's default: the directory name, lower case, [a-z0-9_-] only.
+  PROJECT="$(basename "$PWD" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')"
+fi
 MAX_RESTARTS_PER_HOUR="${MAX_RESTARTS_PER_HOUR:-3}"
-STATE_DIR="${STATE_DIR:-/var/tmp}"
+STATE_DIR="${STATE_DIR:-logs}"
 DRY_RUN="${DRY_RUN:-false}"
-STATE_FILE="$STATE_DIR/ecommerce-autoheal-$PROJECT.log"
+RESTARTS="$STATE_DIR/autoheal-restarts"
+ALERTS="$STATE_DIR/autoheal-alerts"
+
+log() { echo "[$(date -Is)] $1"; }
 
 alert() {
-  echo "[$(date -Is)] $1"
+  log "$1"
   if [ -n "$ALERT_WEBHOOK_URL" ] && [ "$DRY_RUN" != "true" ]; then
     local text=${1//\"/\'}
     curl -fsS --max-time 10 -H 'Content-Type: application/json' \
@@ -38,12 +52,14 @@ alert() {
   fi
 }
 
-mkdir -p "$STATE_DIR"
-touch "$STATE_FILE"
 now=$(date +%s)
-# Only the last hour of restarts is kept.
-awk -v limit=$((now - 3600)) '$1 >= limit' "$STATE_FILE" > "$STATE_FILE.tmp" || true
-mv "$STATE_FILE.tmp" "$STATE_FILE"
+# Each state file holds "<epoch> <container>" lines; only the last hour counts.
+mkdir -p "$STATE_DIR"
+for file in "$RESTARTS" "$ALERTS"; do
+  touch "$file"
+  awk -v limit=$((now - 3600)) '$1 >= limit' "$file" > "$file.tmp" || true
+  mv "$file.tmp" "$file"
+done
 
 unhealthy=$(docker ps \
   --filter "label=com.docker.compose.project=$PROJECT" \
@@ -53,17 +69,23 @@ unhealthy=$(docker ps \
 [ -z "$unhealthy" ] && exit 0
 
 for name in $unhealthy; do
-  recent=$(awk -v n="$name" '$2 == n' "$STATE_FILE" | wc -l)
+  recent=$(awk -v n="$name" '$2 == n' "$RESTARTS" | wc -l)
   if [ "$recent" -ge "$MAX_RESTARTS_PER_HOUR" ]; then
+    # Said once an hour per container, not every 5 minutes.
+    if awk -v n="$name" '$2 == n { found = 1 } END { exit !found }' "$ALERTS"; then
+      log "$name still unhealthy, not restarted (already alerted this hour)"
+      continue
+    fi
     alert "Conteneur $name toujours unhealthy après $recent redémarrages en une heure : NON redémarré, intervention nécessaire."
+    if [ "$DRY_RUN" != "true" ]; then echo "$now $name" >> "$ALERTS"; fi
     continue
   fi
   if [ "$DRY_RUN" = "true" ]; then
-    echo "[$(date -Is)] (DRY_RUN) redémarrerait $name"
+    log "(DRY_RUN) would restart $name"
     continue
   fi
   if docker restart "$name" >/dev/null; then
-    echo "$now $name" >> "$STATE_FILE"
+    echo "$now $name" >> "$RESTARTS"
     alert "Conteneur $name unhealthy : redémarré automatiquement ($((recent + 1)) en une heure)."
   else
     alert "Conteneur $name unhealthy : le redémarrage a ÉCHOUÉ."

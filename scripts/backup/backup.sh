@@ -23,7 +23,8 @@
 #   OFFSITE_RETENTION_DAYS  days kept off the server (default 90; 0 keeps all)
 #   RETENTION_DAYS          days kept in BACKUP_DIR (default 14)
 #   BACKUP_DIR              local folder (default ./backups)
-#   ALERT_WEBHOOK_URL       every failure is posted there
+#   ALERT_WEBHOOK_URL       every failure is posted there; read from the
+#                           root .env when not set (the application's)
 #   BACKUP_HEARTBEAT_URL    called after each successful run
 #   RETENTION_LOCAL_ONLY    "true" rotates BACKUP_DIR even without a remote
 #   COMPOSE_CMD             default "docker compose"
@@ -44,7 +45,9 @@ OFFSITE_RCLONE_REMOTE="${OFFSITE_RCLONE_REMOTE%/}"
 STORAGE_RCLONE_SOURCE="${STORAGE_RCLONE_SOURCE:-}"
 BACKUP_HEARTBEAT_URL="${BACKUP_HEARTBEAT_URL:-}"
 RETENTION_LOCAL_ONLY="${RETENTION_LOCAL_ONLY:-false}"
-ALERT_WEBHOOK_URL="${ALERT_WEBHOOK_URL:-}"
+# shellcheck source=scripts/lib/dotenv.sh
+. "$(dirname "$0")/../lib/dotenv.sh"
+ALERT_WEBHOOK_URL="${ALERT_WEBHOOK_URL:-$(dotenv_get ALERT_WEBHOOK_URL "$(dirname "$0")/../../.env")}"
 
 STAMP="$(date +%Y%m%d_%H%M%S)"
 DAY="$(date +%Y-%m-%d)"
