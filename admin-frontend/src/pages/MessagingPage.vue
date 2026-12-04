@@ -357,6 +357,15 @@
           </div>
         </q-form>
       </section>
+      <section
+        v-else-if="threadLoading"
+        class="messaging__detail messaging__detail--empty"
+        data-testid="conversation-loading"
+      >
+        <div class="app-empty">
+          <q-spinner size="28px" color="primary" />
+        </div>
+      </section>
       <section v-else class="messaging__detail messaging__detail--empty gt-sm">
         <div class="app-empty">
           <q-icon name="ph:chat-circle-text" size="28px" class="text-subtle" />
@@ -425,6 +434,10 @@ const meId = ref<string | null>(null);
 const draft = ref('');
 const composeKind = ref<'message' | 'note'>('message');
 const sending = ref(false);
+/** A conversation other than the one shown is being fetched. */
+const threadLoading = ref(false);
+/** Bumped by each openThread, so only the latest selection is applied. */
+let threadRun = 0;
 let threadTimer: ReturnType<typeof setInterval> | null = null;
 let queueTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -529,19 +542,37 @@ async function pollThread() {
 }
 
 async function openThread(id: string | null) {
+  const run = ++threadRun;
   stopThread();
   error.value = null;
-  if (!id) {
+  if (id !== current.value?.id) {
+    // Another conversation: drop the previous one (and its unsent reply) at
+    // once, so nothing typed or clicked meanwhile acts on it. A refresh of
+    // the same conversation keeps it on screen.
     current.value = null;
+    team.value = [];
+    draft.value = '';
+    pendingFile.value = null;
+    composeKind.value = 'message';
+  }
+  if (!id) {
+    threadLoading.value = false;
     return;
   }
+  threadLoading.value = !current.value;
   try {
-    current.value = await getConversation(id);
+    const conversation = await getConversation(id);
+    if (run !== threadRun) return;
+    current.value = conversation;
+    threadLoading.value = false;
     await readConversation(id);
+    if (run !== threadRun) return;
     void counters.refresh();
     threadTimer = setInterval(() => void pollThread(), THREAD_POLL_MS);
   } catch (err) {
+    if (run !== threadRun) return;
     current.value = null;
+    threadLoading.value = false;
     error.value = extractApiError(err) ?? t('common.load_failed');
   }
 }
@@ -556,15 +587,23 @@ function isConflict(err: unknown): boolean {
   return code === 'messaging.already_claimed' || code === 'messaging.held_by_other';
 }
 
+/** An action's answer, shown only if its conversation is still the one open:
+ *  switching to another before it answered put the first one back on screen. */
+function showIfOpen(detail: StaffConversationDetail): boolean {
+  if (detail.id !== selectedId.value) return false;
+  current.value = detail;
+  return true;
+}
+
 /** An action on a conversation someone else holds asks before forcing. */
 async function withForce(run: (force: boolean) => Promise<StaffConversationDetail>): Promise<void> {
   error.value = null;
   try {
-    current.value = await run(false);
+    showIfOpen(await run(false));
   } catch (err) {
     if (isConflict(err) && (await ask({ title: extractApiError(err) ?? '', destructive: false }))) {
       try {
-        current.value = await run(true);
+        showIfOpen(await run(true));
       } catch (again) {
         error.value = extractApiError(again) ?? t('common.save_failed');
       }
@@ -591,7 +630,7 @@ async function onMove(topic: string) {
   const option = topicOptions.value.find((o) => o.value === topic);
   if (!conversation || !option) return;
   try {
-    current.value = await moveConversation(conversation.id, option.channel, topic);
+    showIfOpen(await moveConversation(conversation.id, option.channel, topic));
     void loadQueue();
   } catch (err) {
     error.value = extractApiError(err) ?? t('common.save_failed');
@@ -647,12 +686,15 @@ async function onSend() {
   sending.value = true;
   error.value = null;
   try {
-    current.value = pendingFile.value
+    const sent = pendingFile.value
       ? await postStaffFile(conversation.id, pendingFile.value, draft.value, composeKind.value)
       : await postStaffMessage(conversation.id, draft.value, composeKind.value);
-    pendingFile.value = null;
-    draft.value = '';
-    composeKind.value = 'message';
+    // The draft is the sent conversation's: kept if another one is open now.
+    if (showIfOpen(sent)) {
+      pendingFile.value = null;
+      draft.value = '';
+      composeKind.value = 'message';
+    }
     void loadQueue();
     void counters.refresh();
   } catch (err) {

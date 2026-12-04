@@ -210,11 +210,17 @@
               @click="loadDeliveryOptions()"
             />
           </AppNotice>
-          <section v-if="deliveryOptions.length > 0" class="step">
+          <section v-if="hasDeliveryStep" class="step">
             <h2 class="step__title">
               <span class="step__num font-mono">2</span>{{ $t('checkout.step_delivery') }}
             </h2>
+            <!-- Another address: its modes are being priced, the previous
+                 destination's ones are no longer shown. -->
+            <div v-if="deliveryOptions.length === 0" aria-busy="true">
+              <q-skeleton v-for="n in 2" :key="n" height="60px" class="checkout__skeleton" />
+            </div>
             <ChoiceList
+              v-else
               v-model="selectedDeliveryKey"
               :label="$t('checkout.delivery_mode')"
               :options="deliveryChoices"
@@ -242,8 +248,9 @@
 
           <section v-if="quote?.deposit_available" class="step">
             <h2 class="step__title">
-              <span class="step__num font-mono">{{ stepNumber('plan') }}</span
-              >{{ $t('checkout.step_plan') }}
+              <span class="step__num font-mono">{{ stepNumber('plan') }}</span>{{
+                $t('checkout.step_plan')
+              }}
             </h2>
             <AppNotice
               v-if="quote.deposit_required"
@@ -263,8 +270,9 @@
 
           <section class="step">
             <h2 class="step__title">
-              <span class="step__num font-mono">{{ stepNumber('payment') }}</span
-              >{{ $t('checkout.step_payment') }}
+              <span class="step__num font-mono">{{ stepNumber('payment') }}</span>{{
+                $t('checkout.step_payment')
+              }}
             </h2>
             <div
               v-if="quote && hasFee(quote.store_credit_available)"
@@ -430,7 +438,10 @@
             </div>
             <!-- Two rows: what the promo code takes off, what the configurations
                  bought whole take off (each line goes to the larger). -->
-            <div v-if="quote.discount_code && hasFee(codeDiscountAmount)" class="app-kv app-kv--credit">
+            <div
+              v-if="quote.discount_code && hasFee(codeDiscountAmount)"
+              class="app-kv app-kv--credit"
+            >
               <span>{{ $t('checkout.discount', { code: quote.discount_code }) }}</span>
               <span class="font-mono" data-testid="checkout-quote-discount"
                 >−{{ formatMoney(codeDiscountAmount) }}</span
@@ -709,6 +720,9 @@ const deliveryOptions = ref<DeliveryChoice[]>([]);
 /** The delivery modes could not be read: the order is not payable without
  * them (the API asks for one), and the customer can ask again. */
 const deliveryLoadFailed = ref(false);
+/** The modes of the selected address are being read. */
+const deliveryLoading = ref(false);
+const hasDeliveryStep = computed(() => deliveryOptions.value.length > 0 || deliveryLoading.value);
 const selectedDeliveryKey = ref<string | null>(null);
 const selectedDelivery = computed(
   () => deliveryOptions.value.find((d) => d.value === selectedDeliveryKey.value) ?? null,
@@ -1066,7 +1080,7 @@ const methodChoices = computed<ChoiceOption[]>(() =>
 /** Numéro d'étape : la livraison et le règlement n'apparaissent pas toujours. */
 function stepNumber(step: 'plan' | 'payment'): number {
   let n = 1;
-  if (deliveryOptions.value.length > 0) n += 1;
+  if (hasDeliveryStep.value) n += 1;
   if (step === 'plan') return n + 1;
   if (quote.value?.deposit_available) n += 1;
   return n + 1;
@@ -1082,6 +1096,7 @@ const summaryOpen = ref(false);
 const payBlocker = computed<string | null>(() => {
   if (!selectedAddressId.value) return t('checkout.blocker_address');
   if (deliveryLoadFailed.value) return t('checkout.delivery_load_failed');
+  if (deliveryLoading.value) return t('checkout.blocker_quote_loading');
   if (deliveryOptions.value.length > 0 && !selectedDelivery.value) {
     return t('checkout.blocker_delivery');
   }
@@ -1191,9 +1206,17 @@ async function prepareCheckout() {
 
 // Delivery modes depend on the destination (île → archipel → pays) of the
 // selected address: reload them whenever the customer picks another address.
-async function loadDeliveryOptions() {
+// Only the latest call is applied: picking addresses quickly, an older answer
+// arriving last would offer the modes of the wrong destination. Returns
+// whether this call was still the latest one.
+let latestDelivery = 0;
+
+async function loadDeliveryOptions(): Promise<boolean> {
+  const call = ++latestDelivery;
+  deliveryLoading.value = true;
   try {
     const res = await getLastLegOptions(selectedAddressId.value);
+    if (call !== latestDelivery) return false;
     customsDeclarationFee.value = String(res.customs_declaration_fee ?? '0');
     deliveryOptions.value = res.options.map((o) => ({
       value: o.pickup_place ? `${o.delivery_type}@${o.pickup_place.place_id}` : o.delivery_type,
@@ -1210,6 +1233,7 @@ async function loadDeliveryOptions() {
     }
     deliveryLoadFailed.value = false;
   } catch {
+    if (call !== latestDelivery) return false;
     // Blocking, with a retry: the section used to disappear, « Payer » stayed
     // enabled and the API answered « choisissez un mode de livraison » with
     // nothing to choose (relecture du 17/11/2026).
@@ -1217,12 +1241,23 @@ async function loadDeliveryOptions() {
     selectedDeliveryKey.value = null;
     customsDeclarationFee.value = '0';
     deliveryLoadFailed.value = true;
+  } finally {
+    if (call === latestDelivery) deliveryLoading.value = false;
   }
+  return true;
 }
 
 watch(selectedAddressId, async () => {
   if (!isAuthenticated.value) return;
-  await loadDeliveryOptions();
+  // Another destination: the modes, prices and recap of the previous one
+  // must not stay on screen (nor be paid) while the new ones are computed.
+  // The current mode key is kept, to be re-chosen if still offered.
+  deliveryOptions.value = [];
+  deliveryLoadFailed.value = false;
+  quote.value = null;
+  latestQuote += 1; // a quote in flight for the previous address is dropped
+  quoteLoading.value = true;
+  if (!(await loadDeliveryOptions())) return; // a newer address took over
   await loadQuote();
 });
 watch(selectedDeliveryKey, () => {
