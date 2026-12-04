@@ -121,17 +121,23 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /** Load the spec facets (CPU, RAM…) for a category, or clear them when null. */
+  /** The category `specFacets` belong to. */
+  let specFacetsFor: string | null = null;
+
+  /** Load the spec facets (CPU, RAM…) for a category, or clear them when null.
+   *  Another category's filters are cleared at once, never shown while the
+   *  new ones load; only the answer for the latest category is kept. */
   async function loadSpecFacets(categoryId: string | null) {
-    if (!categoryId) {
+    if (categoryId !== specFacetsFor) {
       specFacets.value = [];
-      return;
+      specFacetsFor = categoryId;
     }
+    if (!categoryId) return;
     try {
       const resp = await getCategorySpecFacets(categoryId);
-      specFacets.value = resp.specs ?? [];
+      if (specFacetsFor === categoryId) specFacets.value = resp.specs ?? [];
     } catch {
-      specFacets.value = [];
+      if (specFacetsFor === categoryId) specFacets.value = [];
     }
   }
 

@@ -718,8 +718,13 @@ async function onCategoryChange(catId: string | null) {
   // Spec facets are per-category — reset any previous spec selection.
   enumSelections.value = {};
   numericMin.value = {};
-  await store.loadSpecFacets(catId);
-  await store.applyFilters({ category_id: catId, specs: {} });
+  // Together: the search shows its skeleton at once. Run one after the
+  // other, the previous category's products stayed under the new title for
+  // the time of the spec-filters request.
+  await Promise.all([
+    store.loadSpecFacets(catId),
+    store.applyFilters({ category_id: catId, specs: {} }),
+  ]);
   syncQueryParams();
 }
 
@@ -845,24 +850,29 @@ function initFromQuery(query: LocationQuery = route.query) {
 
 async function loadCatalogueData() {
   initFromQuery();
-  await store.loadCategories();
-  await store.loadSpecFacets(selectedCategory.value);
-  // One search, on the page of the URL (two used to run: page 1 flashed).
+  // One search, on the page of the URL (two used to run: page 1 flashed),
+  // started with the categories and spec filters rather than after them: a
+  // category picked in the menu showed the previous products under its
+  // title until those requests answered.
   const urlPage = Number(route.query['page']);
-  await store.applyFilters(
-    {
-      q: searchQuery.value || null,
-      manufacturer: selectedManufacturer.value,
-      category_id: selectedCategory.value,
-      condition: selectedCondition.value,
-      stock: selectedStock.value,
-      sort: selectedSort.value,
-      price_min: priceMin.value === '' ? null : priceMin.value,
-      price_max: priceMax.value === '' ? null : priceMax.value,
-      specs: buildSpecs(),
-    },
-    Number.isInteger(urlPage) && urlPage > 1 ? urlPage : 1,
-  );
+  await Promise.all([
+    store.loadCategories(),
+    store.loadSpecFacets(selectedCategory.value),
+    store.applyFilters(
+      {
+        q: searchQuery.value || null,
+        manufacturer: selectedManufacturer.value,
+        category_id: selectedCategory.value,
+        condition: selectedCondition.value,
+        stock: selectedStock.value,
+        sort: selectedSort.value,
+        price_min: priceMin.value === '' ? null : priceMin.value,
+        price_max: priceMax.value === '' ? null : priceMax.value,
+        specs: buildSpecs(),
+      },
+      Number.isInteger(urlPage) && urlPage > 1 ? urlPage : 1,
+    ),
+  ]);
 }
 
 // La recherche de l'en-tête (ou un lien) change l'URL : on recharge alors le

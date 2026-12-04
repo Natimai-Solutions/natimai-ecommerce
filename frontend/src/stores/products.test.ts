@@ -1,8 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 
-const { searchProducts } = vi.hoisted(() => ({ searchProducts: vi.fn() }));
-vi.mock('@/api/products', () => ({ searchProducts, getCategories: vi.fn() }));
+const { searchProducts, getCategorySpecFacets } = vi.hoisted(() => ({
+  searchProducts: vi.fn(),
+  getCategorySpecFacets: vi.fn(),
+}));
+vi.mock('@/api/products', () => ({
+  searchProducts,
+  getCategories: vi.fn(),
+  getCategorySpecFacets,
+}));
 vi.mock('@/i18n/global', () => ({ gt: (key: string) => key, currentLocale: () => 'fr' }));
 
 import { useProductsStore } from './products';
@@ -82,5 +89,40 @@ describe('catalogue search (audit 2026-11, F2 / U2)', () => {
     expect(store.error).toBe('stores.catalogue_unavailable');
     expect(store.filteredBrandPage).toBeNull();
     expect(store.brandPage).toBeNull();
+  });
+});
+
+describe('category change', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    searchProducts.mockReset();
+    getCategorySpecFacets.mockReset();
+  });
+
+  it('shows the skeleton at once, not the previous products under the new title', () => {
+    searchProducts.mockReturnValue(new Promise(() => {}));
+    const store = useProductsStore();
+    void store.applyFilters({ category_id: 'printers' });
+    expect(store.loading).toBe(true);
+  });
+
+  it('clears the previous category’s spec filters while the next ones load', async () => {
+    let answerPrinters!: (value: unknown) => void;
+    getCategorySpecFacets
+      .mockResolvedValueOnce({ specs: [{ key: 'cpu' }] })
+      .mockReturnValueOnce(new Promise((resolve) => (answerPrinters = resolve)));
+    const store = useProductsStore();
+
+    await store.loadSpecFacets('laptops');
+    expect(store.specFacets).toEqual([{ key: 'cpu' }]);
+
+    const printers = store.loadSpecFacets('printers');
+    expect(store.specFacets).toEqual([]);
+    // Back to laptops before the printers answer: theirs is dropped.
+    getCategorySpecFacets.mockResolvedValueOnce({ specs: [{ key: 'cpu' }] });
+    await store.loadSpecFacets('laptops');
+    answerPrinters({ specs: [{ key: 'ppm' }] });
+    await printers;
+    expect(store.specFacets).toEqual([{ key: 'cpu' }]);
   });
 });
