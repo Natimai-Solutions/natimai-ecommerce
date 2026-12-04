@@ -2,7 +2,8 @@
 
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are git tags
-`vMAJOR.MINOR.PATCH` with a matching GitHub release. The **Deploy** workflow
+`vMAJOR.MINOR.PATCH` with a matching GitHub release. Changes not yet released
+are also in [`changelog.d/`](changelog.d/README.md), one file per pull request. The **Deploy** workflow
 takes a tag as its `ref`.
 
 ## [Unreleased]

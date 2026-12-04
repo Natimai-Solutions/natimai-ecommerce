@@ -42,9 +42,11 @@ issues or its pull requests.
 
 - Talk to the owner in French. Code, comments, CHANGELOG, tests: English;
   commit messages, the work plan and the audits: French.
-- Every change updates `CHANGELOG.md` (Unreleased) and, when it closes or opens
-  an item, `docs/internal/ecommerce/PLAN_DE_TRAVAIL.md` (it lists only what is left;
-  private repository, see above).
+- Every change adds its changelog entry as a file `changelog.d/<topic>.md`
+  (Keep a Changelog sections, see `changelog.d/README.md`), never by editing
+  `CHANGELOG.md`: it is folded in at release. When it closes or opens an item,
+  it also updates `docs/internal/ecommerce/PLAN_DE_TRAVAIL.md` (it lists only
+  what is left; private repository, see above).
 - A schema change comes with its Alembic migration (check it upgrades and
   downgrades) and `pnpm gen:types` (commit `shared/api-types/src/schema.ts`).
 - Tests on a real database for anything touching orders, payments or stock

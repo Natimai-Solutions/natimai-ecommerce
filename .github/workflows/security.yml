@@ -2,8 +2,9 @@
 # analyse statique, images Docker.
 #
 # Quand (18/11/2026) :
-# - sur une PR prête (pas en brouillon) : gitleaks, CodeQL, la construction
-#   des images et Trivy à chaque fois ; les audits de dépendances quand un
+# - sur une PR prête (pas en brouillon) : gitleaks à chaque fois ; CodeQL, la
+#   construction des images et Trivy dès qu'elle touche autre chose que de la
+#   documentation ; les audits de dépendances quand un
 #   manifeste ou un verrou change ; gitleaks et les audits dans un seul job ;
 # - tout au passage hebdomadaire (les bases de vulnérabilités évoluent sans
 #   qu'une ligne du dépôt ne change) et à la demande ; plus de passage à la
@@ -52,8 +53,25 @@ jobs:
     outputs:
       python: ${{ steps.filter.outputs.python }}
       javascript: ${{ steps.filter.outputs.javascript }}
+      code: ${{ steps.code.outputs.code }}
     steps:
       - uses: actions/checkout@v7
+      # Une PR qui ne touche que de la documentation (Markdown, docs/,
+      # changelog.d/) ne construit pas les images et ne relance pas CodeQL
+      # (04/12/2026) ; gitleaks tourne toujours (un secret peut se glisser
+      # dans un document).
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
+        id: code
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!docs/**'
+              - '!changelog.d/**'
+              - '!.claude/**'
+              - '!LICENSE'
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         id: filter
         with:
@@ -148,7 +166,8 @@ jobs:
     needs: changes
     # Sur une PR prête (le job `changes` est sauté sur un brouillon).
     if: >-
-      !cancelled() && (github.event_name != 'pull_request' || needs.changes.result == 'success')
+      !cancelled() && (github.event_name != 'pull_request'
+      || (needs.changes.result == 'success' && needs.changes.outputs.code == 'true'))
       && (github.event.repository.visibility == 'public' || vars.CODEQL_ENABLED == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -175,10 +194,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: changes
-    # Sur chaque PR prête : le code copié dans l'image compte aussi (Trivy lit
-    # les dépendances installées, pas seulement l'image de base).
+    # Sur chaque PR prête qui touche du code : le code copié dans l'image
+    # compte aussi (Trivy lit les dépendances installées, pas seulement l'image
+    # de base). Pas pour une PR de documentation seule.
     if: >-
-      !cancelled() && (github.event_name != 'pull_request' || needs.changes.result == 'success')
+      !cancelled() && (github.event_name != 'pull_request'
+      || (needs.changes.result == 'success' && needs.changes.outputs.code == 'true'))
     strategy:
       fail-fast: false
       matrix:
@@ -195,10 +216,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-      # Jour UTC : invalide chaque jour la couche « apk/apt upgrade » du cache
-      # (ARG SECURITY_UPDATES_DATE des Dockerfile).
+      # Heure UTC : invalide chaque heure la couche « apk/apt upgrade » du cache
+      # (ARG SECURITY_UPDATES_DATE des Dockerfile). Au jour, un correctif
+      # publié dans la journée (OpenSSL, 04/12/2026) n'arrivait que le
+      # lendemain : la couche du matin était resservie et Trivy bloquait.
       - id: today
-        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+        run: echo "date=$(date -u +%FT%H)" >> "$GITHUB_OUTPUT"
       # Même recette que le déploiement (deploy.yml), sans publication : une
       # image qui ne se construit plus est détectée sur la PR, pas le jour du
       # déploiement.

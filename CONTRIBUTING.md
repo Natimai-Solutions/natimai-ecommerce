@@ -139,7 +139,9 @@ private reporting, never a public issue: [`SECURITY.md`](SECURITY.md).
 ## Releases
 
 - Versions are git tags `vMAJOR.MINOR.PATCH` with a matching GitHub release
-  and an entry in [`CHANGELOG.md`](CHANGELOG.md) (Keep a Changelog).
+  and an entry in [`CHANGELOG.md`](CHANGELOG.md) (Keep a Changelog). A pull
+  request adds its entry as a file under [`changelog.d/`](changelog.d/README.md),
+  folded into `CHANGELOG.md` at release.
 - The **Deploy** workflow takes a tag as its `ref`; deployments should target
   tags, not arbitrary commits (`docs/DEPLOYMENT.md`).
 - The API image on GHCR is tagged `main` and `sha-<commit>` by
