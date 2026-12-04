@@ -2301,6 +2301,8 @@ const fr = {
     received: 'déjà reçu',
     reference: 'Référence (n° de chèque, réf. virement…)',
     reject: 'Rejeter',
+    reject_blocked:
+      'Des versements ont été reçus : annulez-les d’abord (fiche commande, « Versements reçus »).',
     reject_failed: 'Rejet impossible.',
     reject_hint:
       'Le client est prévenu par e-mail. Une commande encore en attente de son paiement passe en « Paiement refusé » et son stock est libéré.',

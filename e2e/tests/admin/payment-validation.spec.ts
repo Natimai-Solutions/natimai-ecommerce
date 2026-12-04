@@ -103,6 +103,11 @@ test('a transfer is rejected from the order and the order fails', async ({ page,
 
   await test.step('it is no longer among the payments to validate', async () => {
     await openAdmin(page, '/payment-validations')
+    // Wait for the list itself (empty state or a row): before it loads, the
+    // count is 0 anyway and the check would prove nothing.
+    await expect(
+      page.locator('.app-empty').or(page.getByTestId('payment-order').first()),
+    ).toBeVisible()
     await expect(row).toHaveCount(0)
   })
 })

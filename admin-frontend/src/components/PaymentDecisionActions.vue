@@ -20,16 +20,23 @@
       data-testid="payment-approve"
       @click="payment.is_document ? openApprove() : (receiptDialog = true)"
     />
-    <q-btn
-      flat
-      dense
-      no-caps
-      icon="ph:x"
-      color="negative"
-      :label="$t('payments.reject')"
-      data-testid="payment-reject"
-      @click="openReject"
-    />
+    <!-- The API refuses to reject a manual payment with instalments in
+         (payment.receipt.exists): they are cancelled first. A disabled
+         button gets no events, hence the tooltip on its wrapper. -->
+    <span class="payment-decision__reject">
+      <q-btn
+        flat
+        dense
+        no-caps
+        icon="ph:x"
+        color="negative"
+        :label="$t('payments.reject')"
+        :disable="rejectBlocked"
+        data-testid="payment-reject"
+        @click="openReject"
+      />
+      <q-tooltip v-if="rejectBlocked">{{ $t('payments.reject_blocked') }}</q-tooltip>
+    </span>
 
     <!-- Encaisser un paiement manuel (en une ou plusieurs fois) -->
     <ReceiptDialog
@@ -231,6 +238,11 @@ function defaultReceiptMethod(code: string | null): ReceiptMethod {
   if (code === 'manual_transfer') return 'transfer';
   return 'cash';
 }
+
+/** Instalments received on a manual payment: cancel them before rejecting. */
+const rejectBlocked = computed(
+  () => !props.payment.is_document && (props.payment.received_amount ?? 0) > 0,
+);
 
 const saving = ref(false);
 const dialogError = ref<string | null>(null);
