@@ -39,6 +39,7 @@ from app.features.integrations.models.supplier_order import (
     SupplierOrderStatus,
 )
 from app.features.order.crud.order_line_crud import crud_order_line
+from app.features.order.services.fulfillment import supplier_quantity
 from app.features.product.models.product import Product
 from app.features.shipping.services.origin import get_main_warehouse
 from app.services.suppliers import (
@@ -140,9 +141,18 @@ async def get_existing_supplier_order(
 async def lines_by_supplier(
     session: AsyncSession, order_id: uuid.UUID
 ) -> dict[str, list[PurchaseOrderLine]]:
-    """The order's lines that come from a supplier reference, per supplier."""
+    """The order's lines that come from a supplier reference, per supplier.
+
+    Only the units the supplier has to provide: those the checkout served
+    from the shop's own stock are not bought again (:func:`supplier_quantity`).
+    A line served entirely from local stock is left out, and a supplier left
+    with no line gets no purchase order.
+    """
     grouped: dict[str, list[PurchaseOrderLine]] = defaultdict(list)
     for order_line in await crud_order_line.get_by_order(session, order_id=order_id):
+        quantity = supplier_quantity(order_line)
+        if quantity <= 0:
+            continue
         product = await session.get(Product, order_line.product_id)
         if (
             product is None
@@ -155,7 +165,7 @@ async def lines_by_supplier(
         grouped[product.supplier_name].append(
             PurchaseOrderLine(
                 supplier_sku=product.supplier_sku,
-                quantity=int(order_line.quantity),
+                quantity=quantity,
                 unit_price=Decimal(str(price)) if price and price > 0 else None,
                 vendor_part_number=product.vendor_part_number,
             )

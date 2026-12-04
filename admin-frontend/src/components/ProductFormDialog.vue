@@ -1369,7 +1369,9 @@ function emptyForm(): FormState {
     ean: '',
     supplier_quantity: '0',
     local_quantity: '0',
-    pricing_mode: isSimpleShop.value ? 'fixed' : 'import',
+    // No supplier yet: the shop's own goods, priced locally (no import
+    // freight nor customs); choosing an importing supplier switches to import.
+    pricing_mode: isSimpleShop.value ? 'fixed' : 'domestic',
     availability_mode: 'stock',
     sale_mode: 'direct',
     quote_price_hint: 'from',
@@ -1513,13 +1515,29 @@ const localStockHint = computed(() =>
     : t('product_form.local_hint_own'),
 );
 
+/** Supplier the form held before the last change (to tell its warehouse
+ *  from an origin place set by hand when the supplier is removed). */
+let lastSupplierCode: string | null = null;
+
 /**
  * Choosing a supplier pre-fills what the supplier decides: its origin
  * warehouse (first logistics leg) and its customs regime (pricing mode).
- * Both stay editable — the admin has the last word.
+ * Both stay editable — the admin has the last word. Removing it prices an
+ * imported article locally (see below).
  */
 function onSupplierChange(code: string | null) {
+  const previous = suppliers.value.find((s) => s.code === lastSupplierCode);
+  lastSupplierCode = code;
   const supplier = suppliers.value.find((s) => s.code === code);
+  if (!code) {
+    // Supplier removed: the shop's own goods, priced locally — unless an
+    // origin place set by hand (not the old supplier's warehouse) says they
+    // come from abroad. Same rule as the server.
+    const handSetPlace =
+      !!form.supplier_place_id && form.supplier_place_id !== previous?.origin_place_id;
+    if (form.pricing_mode === 'import' && !handSetPlace) form.pricing_mode = 'domestic';
+    return;
+  }
   if (!supplier) return;
   if (supplier.origin_place_id) form.supplier_place_id = supplier.origin_place_id;
   if (form.pricing_mode !== 'fixed') {
@@ -1998,6 +2016,7 @@ function loadFromProduct(p: ProductPublic | null, asCopy = false) {
     base.featured_position = null;
   }
   Object.assign(form, base);
+  lastSupplierCode = base.supplier_name;
   // Deep copy: the gallery is an array the form mutates in place.
   original = { ...base, gallery_urls: [...base.gallery_urls], features: [...base.features] };
   content.reset();

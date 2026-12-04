@@ -83,6 +83,60 @@ def apply_supplier_defaults(data: dict[str, Any], supplier: Supplier | None) -> 
         )
 
 
+def apply_no_supplier_default(data: dict[str, Any]) -> None:
+    """A new product with no supplier is priced domestic when the payload is silent.
+
+    No supplier means the shop's own goods, already on its customs territory:
+    cost + margin + tax, no import freight nor customs (owner's decision,
+    12/2026). Left alone:
+
+    - an explicit ``pricing_mode`` (the admin has the last word);
+    - a service article, always ``fixed`` (``resolve_pricing_mode``);
+    - a product given an origin place by hand (``supplier_place_id``): the
+      place decides, as for a supplier's product — a place on the shop's
+      customs territory prices it domestic, a foreign one keeps the import
+      formula. Defaulting to domestic there would silently drop the freight
+      and customs of goods the admin said come from abroad.
+    """
+    if data.get("supplier_name") or "pricing_mode" in data:
+        return
+    if data.get("is_service") or data.get("supplier_place_id") is not None:
+        return
+    data["pricing_mode"] = PricingMode.DOMESTIC
+
+
+async def apply_supplier_removed_default(
+    session: AsyncSession, product: Product, changed: dict[str, Any]
+) -> None:
+    """Removing the supplier of a manual import product prices it domestic.
+
+    Same rule as :func:`apply_no_supplier_default`, on update: only when the
+    payload sets no ``pricing_mode``, only from ``import`` (a ``fixed`` or
+    ``domestic`` choice stays), never for a service. The origin place the old
+    supplier filled in does not count as one set by hand (it is the
+    supplier's warehouse); a place set by hand — in this payload, or kept and
+    different from the old supplier's — still decides.
+    """
+    if "pricing_mode" in changed or changed.get("supplier_name"):
+        return
+    if product.is_supplier_managed or changed.get("is_service", product.is_service):
+        return
+    if product.pricing_mode != PricingMode.IMPORT:
+        return
+    place_id = changed.get("supplier_place_id", product.supplier_place_id)
+    if place_id is not None:
+        if "supplier_place_id" in changed:
+            return
+        old = (
+            await load_supplier(session, product.supplier_name, include_inactive=True)
+            if product.supplier_name
+            else None
+        )
+        if old is None or old.origin_place_id != place_id:
+            return
+    changed["pricing_mode"] = PricingMode.DOMESTIC
+
+
 def product_translations(
     data: dict[str, Any], *, previous: dict[str, Any] | None, source: dict[str, Any]
 ) -> dict[str, Any]:
@@ -200,6 +254,8 @@ async def apply_product_update(
         # and customs regime along, unless the same payload sets them.
         if not product.is_supplier_managed:
             apply_supplier_defaults(changed, supplier)
+            if supplier is None:
+                await apply_supplier_removed_default(session, product, changed)
     merged = merge_locks(product.overridden_fields, changed)
 
     if product.parent_product_id is not None and (
@@ -235,8 +291,10 @@ async def apply_product_update(
 
 
 __all__ = [
+    "apply_no_supplier_default",
     "apply_product_update",
     "apply_supplier_defaults",
+    "apply_supplier_removed_default",
     "clean_features",
     "pass_service_to_variants",
     "product_translations",
