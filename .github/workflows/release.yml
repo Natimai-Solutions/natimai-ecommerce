@@ -1,0 +1,194 @@
+# Publication d'une version : à chaque tag `vX.Y.Z`, construit les images
+# api, frontend et admin, les pousse sur GHCR et les signe (cosign, sans clé),
+# puis crée la release GitHub si elle n'existe pas encore.
+#
+#   ghcr.io/<owner>/<repo>/api:X.Y.Z
+#   ghcr.io/<owner>/<repo>/frontend:X.Y.Z
+#   ghcr.io/<owner>/<repo>/admin:X.Y.Z
+#
+# Rien ne part en production ici : sur le serveur,
+# `./scripts/deploy/deploy.sh vX.Y.Z` tire ces images, vérifie leur signature
+# (identité = ce workflow sur un tag), migre et bascule (docs/DEPLOYMENT.md §8.1).
+#
+# Les frontends embarquent VITE_API_URL au build : les variables viennent de
+# l'environnement GitHub `production` (les mêmes que deploy.yml). Une image
+# publiée ici ne sert donc que la production.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+# Aucun droit par défaut ; chaque job reçoit le strict nécessaire.
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+# Pas d'enregistrement de build (artefact par image) : il compte dans le
+# quota de stockage des artefacts, qui a déjà été atteint.
+env:
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
+
+jobs:
+  check:
+    name: Tag et CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      image_prefix: ${{ steps.tag.outputs.image_prefix }}
+    steps:
+      # Le motif `v*.*.*` laisse passer `v1.2.3-rc1` ou `v1.2.3.4` : le script
+      # de déploiement n'accepte que vX.Y.Z, on ne publie rien d'autre.
+      - name: Le tag est bien formé
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag invalide : vX.Y.Z attendu"; exit 1; }
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          # GHCR n'accepte que des noms en minuscules.
+          echo "image_prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      # Même règle que deploy.yml pour la production : une CI verte sur le
+      # commit du tag, ou sur le dernier commit de la PR qui l'a produit.
+      - name: Vérifier que la CI est verte
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          green() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$1&status=success" \
+              --jq '.total_count'
+          }
+          if [[ "$(green "$SHA")" != "0" ]]; then
+            echo "CI verte sur $SHA."
+            exit 0
+          fi
+          heads="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" \
+            --jq '.[] | select(.merged_at != null) | .head.sha')"
+          for head in $heads; do
+            if [[ "$(green "$head")" != "0" ]]; then
+              echo "CI verte sur $head, dernier commit de la PR fusionnée en $SHA."
+              exit 0
+            fi
+          done
+          echo "::error::Aucune CI verte pour $SHA ni pour la PR qui l'a produit. Lancer la CI sur ce commit (Actions → CI → Run workflow), puis relancer ce workflow."
+          exit 1
+
+  images:
+    name: Image ${{ matrix.image }} → GHCR
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # Variables VITE_* de la production. Si l'environnement exige une
+    # approbation, elle est demandée ici, à la publication.
+    environment: production
+    permissions:
+      contents: read
+      packages: write # GHCR
+      id-token: write # signature cosign sans clé (OIDC GitHub)
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - image: api
+            context: ./backend
+            file: ./backend/Dockerfile
+          - image: frontend
+            context: .
+            file: ./frontend/Dockerfile
+          - image: admin
+            context: .
+            file: ./admin-frontend/Dockerfile
+    env:
+      IMAGE: ${{ needs.check.outputs.image_prefix }}/${{ matrix.image }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Vérifier VITE_API_URL
+        if: matrix.image != 'api'
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+        run: |
+          if [[ "$VITE_API_URL" != https://* ]]; then
+            echo "::error::Variable VITE_API_URL de l'environnement production absente ou pas en https (ex. https://api.exemple.pf)."
+            exit 1
+          fi
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      # Jour UTC : invalide chaque jour la couche « apk/apt upgrade » du cache
+      # (ARG SECURITY_UPDATES_DATE des Dockerfile).
+      - id: today
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        id: build
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          # --pull : les images de base sont des tags flottants.
+          pull: true
+          build-args: |
+            VITE_API_URL=${{ vars.VITE_API_URL }}
+            VITE_PUBLIC_SITE_URL=${{ vars.VITE_PUBLIC_SITE_URL }}
+            VITE_SENTRY_DSN=${{ vars.VITE_SENTRY_DSN }}
+            VITE_SENTRY_ENVIRONMENT=production
+            VITE_APP_RELEASE=${{ github.ref_name }}
+            SECURITY_UPDATES_DATE=${{ steps.today.outputs.date }}
+          tags: ${{ env.IMAGE }}:${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+          # Même cache que deploy.yml en production : rien n'est reconstruit
+          # deux fois.
+          cache-from: type=gha,scope=production-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=production-${{ matrix.image }}
+          provenance: false
+
+      # Signature sans clé (Sigstore / Fulcio, identité = ce workflow sur un
+      # tag), de l'empreinte poussée et non du tag, qui peut être déplacé.
+      # Le serveur la vérifie avant de déployer (scripts/deploy/deploy.sh).
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Signer l'image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+  release:
+    name: Release GitHub
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # Une release créée à la main sur GitHub (qui pose le tag) est gardée
+      # telle quelle ; un tag poussé seul reçoit des notes générées.
+      - name: Créer la release si elle manque
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG déjà publiée."
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          fi

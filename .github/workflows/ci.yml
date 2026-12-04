@@ -55,6 +55,7 @@ jobs:
       api_types: ${{ steps.filter.outputs.api_types }}
       frontend: ${{ steps.filter.outputs.frontend }}
       stack: ${{ steps.filter.outputs.stack }}
+      scripts: ${{ steps.filter.outputs.scripts }}
     steps:
       # Sur un push, l'action compare par git local ; sur une PR, par l'API.
       - uses: actions/checkout@v7
@@ -95,6 +96,26 @@ jobs:
               - 'pnpm-lock.yaml'
               - '.env.example'
               - '.github/workflows/ci.yml'
+            scripts:
+              - 'scripts/**'
+              - '.github/workflows/ci.yml'
+
+  # Scripts d'exploitation lancés sur le serveur : shellcheck, et le test du
+  # déploiement par tag (faux docker/cosign/curl, vrai git).
+  scripts:
+    name: Scripts serveur — shellcheck & déploiement
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: changes
+    if: >-
+      !cancelled() && (github.event_name != 'pull_request'
+      || (needs.changes.result == 'success' && needs.changes.outputs.scripts == 'true'))
+    steps:
+      - uses: actions/checkout@v7
+      - name: shellcheck
+        run: shellcheck --severity=warning scripts/deploy/*.sh scripts/release/*.sh scripts/backup/*.sh scripts/ops/*.sh scripts/tests/*.sh
+      - name: Déploiement par tag
+        run: scripts/tests/test_deploy.sh
 
   backend:
     name: Backend — lint, typecheck, tests & coverage

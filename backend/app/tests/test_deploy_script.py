@@ -105,10 +105,8 @@ def test_a_deploy_dumps_then_migrates_then_starts(shop: Path) -> None:
     dumps = list((shop / "backups").glob("pre_deploy_newsha123456_*.dump"))
     assert len(dumps) == 1 and dumps[0].read_text().startswith("PGDMP")
     # The dump, then the migrations, then the new code.
-    assert _index(calls, "exec -T postgres") < _index(
-        calls, "run --rm --no-build migrate"
-    )
-    assert _index(calls, "run --rm --no-build migrate") < _index(calls, " up -d ")
+    assert _index(calls, "exec -T postgres") < _index(calls, "run --rm migrate")
+    assert _index(calls, "run --rm migrate") < _index(calls, " up -d ")
     assert any("healthz/ready" in call for call in calls)
 
 
