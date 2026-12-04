@@ -11,14 +11,14 @@
       {% endif %}
       <div class="summary">
         <table>
-          <tr><td>Événement</td><td>{{ event_type }}</td></tr>
-          <tr><td>Paiement</td><td>{{ payment_id | short_ref }}</td></tr>
           <tr><td>Commande</td><td>{% if order_number %}{{ order_number }}{% else %}{{ order_id | short_ref }}{% endif %}</td></tr>
-          <tr><td>Moyen de paiement</td><td>{{ provider_code }}</td></tr>
-          {% if amount %}<tr><td>Montant</td><td>{{ amount }} {{ currency }}</td></tr>{% endif %}
+          <tr><td>Moyen de paiement</td><td>{{ method_label }}</td></tr>
+          {% if amount %}<tr><td>Montant</td><td>{{ money(amount, currency) }}</td></tr>{% endif %}
+          <tr><td>Paiement</td><td>{{ payment_id | short_ref }}</td></tr>
           {% if reference %}<tr><td>Référence</td><td>{{ reference }}</td></tr>{% endif %}
-          {% if reason %}<tr><td>Motif</td><td>{{ reason }}</td></tr>{% endif %}
+          {% if reason %}<tr><td>{% if refused %}Motif du refus{% else %}Commentaire{% endif %}</td><td>{{ reason }}</td></tr>{% endif %}
         </table>
       </div>
+      {% if admin_url %}<p><a href="{{ admin_url }}" style="display:inline-block;background:#1976d2;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:6px;">{% if new_order %}Ouvrir la validation des paiements{% else %}Ouvrir les paiements{% endif %}</a></p>{% endif %}
 {% endblock %}
 {% block footer %}Message interne — destiné à l'équipe {{ shop_name }}.{% endblock %}

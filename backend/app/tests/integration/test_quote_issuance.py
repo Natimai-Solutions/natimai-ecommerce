@@ -154,7 +154,7 @@ async def test_issuing_freezes_the_quote_numbers_it_and_mails_the_pdf(
     assert snapshot["buyer"]["name"] == "Alice Tama"
     assert issued.email_sent
     message = sent[-1]
-    assert "DEV-2026-00001" in message.subject and "229000" in message.subject
+    assert "DEV-2026-00001" in message.subject and "229\u202f000 XPF" in message.subject
     assert message.recipient == seed.buyer.email
     assert message.attachments and message.attachments[0][0] == "DEV-2026-00001.pdf"
     assert message.attachments[0][1][:4] == b"%PDF"

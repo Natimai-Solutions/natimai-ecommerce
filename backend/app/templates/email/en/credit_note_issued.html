@@ -12,8 +12,8 @@
           <tr><td>Credit note number</td><td>{{ credit_note_number }}</td></tr>
           {% if invoice_number %}<tr><td>Invoice corrected</td><td>{{ invoice_number }}</td></tr>{% endif %}
           <tr><td>Order number</td><td>{{ order_ref or (order_id | short_ref) }}</td></tr>
-          <tr><td>Amount credited</td><td>{{ total_incl_tax }} {{ currency }}</td></tr>
-          <tr><td>of which taxes</td><td>{{ total_tax }} {{ currency }}</td></tr>
+          <tr><td>Amount credited</td><td>{{ money(total_incl_tax, currency) }}</td></tr>
+          <tr><td>of which taxes</td><td>{{ money(total_tax, currency) }}</td></tr>
           {% if reason %}<tr><td>Reason</td><td>{{ reason }}</td></tr>{% endif %}
         </table>
       </div>

@@ -186,7 +186,7 @@ def test_order_email_repeats_how_to_pay(fmt: str) -> None:
     )
     body = email.text if fmt == "text" else email.html
     assert "Pour régler votre commande" in body
-    assert "15000 XPF maintenant" in body
+    assert "15\u202f000 XPF maintenant" in body
     if fmt == "html":
         # Admin-entered text is escaped in the HTML part.
         assert "Bureau &lt;Natimai&gt;" in body

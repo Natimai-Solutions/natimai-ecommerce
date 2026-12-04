@@ -2,8 +2,8 @@ Bonjour {{ full_name }},
 
 Un avoir {{ credit_note_number }} a été émis pour la commande {{ order_ref or (order_id | short_ref) }}{% if invoice_number %}, en correction de la facture {{ invoice_number }}{% endif %}.
 
-Montant crédité : {{ total_incl_tax }} {{ currency }}
-dont taxes : {{ total_tax }} {{ currency }}
+Montant crédité : {{ money(total_incl_tax, currency) }}
+dont taxes : {{ money(total_tax, currency) }}
 {% if reason %}Motif : {{ reason }}
 {% endif %}
 Ce montant vous est remboursé par le moyen de paiement utilisé lors de la commande.

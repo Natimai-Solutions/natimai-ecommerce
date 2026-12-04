@@ -90,7 +90,7 @@ async def test_the_credit_note_is_emailed_with_its_references(send: AsyncMock) -
     kwargs = send.await_args.kwargs
     assert "AV-2026-00003" in kwargs["subject"]
     assert "FAC-2026-00042" in kwargs["text"]
-    assert "11300.00" in kwargs["text"]
+    assert "11\u202f300 XPF" in kwargs["text"]
     assert "Article retourné" in kwargs["text"]
     assert "/mon-compte" in kwargs["text"]
     assert kwargs["event_type"] == "credit_note.issued"

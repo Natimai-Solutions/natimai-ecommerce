@@ -4,12 +4,13 @@
 (Paiements → Validation des paiements) : paiement à rapprocher ou bon de
 commande à recevoir, puis à valider.{% else %}Un événement de paiement vient d'être enregistré.{% endif %}
 
-Événement   : {{ event_type }}
-Paiement    : {{ payment_id | short_ref }}
 Commande    : {% if order_number %}{{ order_number }}{% else %}{{ order_id | short_ref }}{% endif %}
-Moyen       : {{ provider_code }}
-{% if amount %}Montant     : {{ amount }} {{ currency }}
-{% endif %}{% if reference %}Référence   : {{ reference }}
-{% endif %}{% if reason %}Motif       : {{ reason }}
+Moyen       : {{ method_label }}
+{% if amount %}Montant     : {{ money(amount, currency) }}
+{% endif %}Paiement    : {{ payment_id | short_ref }}
+{% if reference %}Référence   : {{ reference }}
+{% endif %}{% if reason %}{% if refused %}Motif       : {% else %}Commentaire : {% endif %}{{ reason }}
+{% endif %}{% if admin_url %}
+{{ admin_url }}
 {% endif %}
 Notification automatique — {{ shop_name }}

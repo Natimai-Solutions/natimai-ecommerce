@@ -2,8 +2,8 @@ Hello {{ full_name }},
 
 Credit note {{ credit_note_number }} has been issued for order {{ order_ref or (order_id | short_ref) }}{% if invoice_number %}, correcting invoice {{ invoice_number }}{% endif %}.
 
-Amount credited: {{ total_incl_tax }} {{ currency }}
-of which taxes: {{ total_tax }} {{ currency }}
+Amount credited: {{ money(total_incl_tax, currency) }}
+of which taxes: {{ money(total_tax, currency) }}
 {% if reason %}Reason: {{ reason }}
 {% endif %}
 This amount is refunded with the payment method used for the order.

@@ -11,8 +11,8 @@
       <div class="summary">
         <table>
           <tr><td>Numéro de commande</td><td>{{ order_ref or (order_id | short_ref) }}</td></tr>
-          <tr><td>Acompte reçu</td><td>{{ total_amount }} {{ currency }}</td></tr>
-          <tr><td>Solde à régler à la réception</td><td>{{ balance_amount }} {{ currency }}</td></tr>
+          <tr><td>Acompte reçu</td><td>{{ money(total_amount, currency) }}</td></tr>
+          <tr><td>Solde à régler à la réception</td><td>{{ money(balance_amount, currency) }}</td></tr>
         </table>
       </div>
       {% elif payment_kind == 'balance' %}
@@ -20,7 +20,7 @@
       <div class="summary">
         <table>
           <tr><td>Numéro de commande</td><td>{{ order_ref or (order_id | short_ref) }}</td></tr>
-          <tr><td>Solde reçu</td><td>{{ total_amount }} {{ currency }}</td></tr>
+          <tr><td>Solde reçu</td><td>{{ money(total_amount, currency) }}</td></tr>
         </table>
       </div>
       {% else %}
@@ -28,7 +28,7 @@
       <div class="summary">
         <table>
           <tr><td>Numéro de commande</td><td>{{ order_ref or (order_id | short_ref) }}</td></tr>
-          <tr><td>Montant débité</td><td>{{ total_amount }} {{ currency }}</td></tr>
+          <tr><td>Montant débité</td><td>{{ money(total_amount, currency) }}</td></tr>
         </table>
       </div>
       {% endif %}

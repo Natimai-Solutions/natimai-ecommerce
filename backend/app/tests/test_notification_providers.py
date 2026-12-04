@@ -129,6 +129,28 @@ async def test_mailgun_provider_accepts_display_name_from_email(
 
 
 @pytest.mark.anyio
+async def test_mailgun_sender_name_defaults_to_the_shop_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Without a name of its own, the sender is the shop, not the
+    template's ``PROJECT_NAME`` (« FastAPI Ecommerce »)."""
+    from app.core import runtime_settings
+
+    monkeypatch.setattr(settings, "MAILGUN_API_KEY", "key-invalid-but-shaped")
+    monkeypatch.setattr(settings, "MAILGUN_DOMAIN", "mg.example.com")
+    monkeypatch.setattr(settings, "MAILGUN_FROM_EMAIL", "sender@example.com")
+    monkeypatch.setattr(settings, "MAILGUN_FROM_NAME", None)
+    monkeypatch.setattr(settings, "EMAILS_FROM_NAME", None)
+    monkeypatch.setattr(
+        runtime_settings,
+        "peek",
+        lambda key: "Natimai" if key == "shop_name" else None,
+    )
+
+    assert MailgunNotificationProvider()._build_from() == "Natimai <sender@example.com>"
+
+
+@pytest.mark.anyio
 async def test_slack_provider_returns_error_when_webhook_missing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

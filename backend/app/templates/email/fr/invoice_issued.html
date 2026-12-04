@@ -11,8 +11,8 @@
         <table>
           <tr><td>Numéro de facture</td><td>{{ invoice_number }}</td></tr>
           <tr><td>Numéro de commande</td><td>{{ order_ref or (order_id | short_ref) }}</td></tr>
-          <tr><td>Montant total</td><td>{{ total_incl_tax }} {{ currency }}</td></tr>
-          <tr><td>dont taxes</td><td>{{ total_tax }} {{ currency }}</td></tr>
+          <tr><td>Montant total</td><td>{{ money(total_incl_tax, currency) }}</td></tr>
+          <tr><td>dont taxes</td><td>{{ money(total_tax, currency) }}</td></tr>
         </table>
       </div>
       <p>Vous pouvez la télécharger depuis votre espace client, rubrique « Mes commandes » :<br>
