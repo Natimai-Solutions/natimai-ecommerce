@@ -42,6 +42,9 @@ jobs:
   # Un job sauté compte comme réussi pour les vérifications requises de la
   # branche (`if:` posé sur le job, pas sur ses étapes). Si ce job échoue, les
   # autres sont sautés et la CI est rouge : jamais un vert par défaut.
+  # Une PR qui ne touche que de la documentation (Markdown, docs/, les
+  # fragments changelog.d/) ne lance rien d'autre (`code` faux, 04/12/2026).
+  # Ce job vérifie aussi que les fragments du CHANGELOG se replient sans perte.
   changes:
     name: Périmètre des changements
     runs-on: ubuntu-latest
@@ -56,9 +59,26 @@ jobs:
       frontend: ${{ steps.filter.outputs.frontend }}
       stack: ${{ steps.filter.outputs.stack }}
       scripts: ${{ steps.filter.outputs.scripts }}
+      code: ${{ steps.code.outputs.code }}
     steps:
       # Sur un push, l'action compare par git local ; sur une PR, par l'API.
       - uses: actions/checkout@v7
+      - name: Fragments du CHANGELOG
+        run: python3 scripts/release/changelog.py check
+      # Un fichier compte comme du code s'il n'est pas de la documentation
+      # (tous les motifs doivent correspondre : `every`).
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
+        id: code
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!docs/**'
+              - '!changelog.d/**'
+              - '!.claude/**'
+              - '!LICENSE'
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         id: filter
         with:
@@ -109,13 +129,16 @@ jobs:
     needs: changes
     if: >-
       !cancelled() && (github.event_name != 'pull_request'
-      || (needs.changes.result == 'success' && needs.changes.outputs.scripts == 'true'))
+      || (needs.changes.result == 'success' && needs.changes.outputs.code == 'true'
+          && needs.changes.outputs.scripts == 'true'))
     steps:
       - uses: actions/checkout@v7
       - name: shellcheck
         run: shellcheck --severity=warning scripts/deploy/*.sh scripts/release/*.sh scripts/backup/*.sh scripts/ops/*.sh scripts/tests/*.sh
       - name: Déploiement par tag
         run: scripts/tests/test_deploy.sh
+      - name: Fragments du CHANGELOG (script de release)
+        run: python3 scripts/tests/test_changelog.py
 
   backend:
     name: Backend — lint, typecheck, tests & coverage
@@ -123,7 +146,8 @@ jobs:
     needs: changes
     if: >-
       !cancelled() && (github.event_name != 'pull_request'
-      || (needs.changes.result == 'success' && needs.changes.outputs.backend == 'true'))
+      || (needs.changes.result == 'success' && needs.changes.outputs.code == 'true'
+          && needs.changes.outputs.backend == 'true'))
     timeout-minutes: 40
     # Point the app settings (engine, alembic, initial_data) at the CI services:
     # the defaults ("db", "redis") are docker-compose hostnames that do not
@@ -287,7 +311,7 @@ jobs:
     needs: changes
     if: >-
       !cancelled() && (github.event_name != 'pull_request'
-      || (needs.changes.result == 'success'
+      || (needs.changes.result == 'success' && needs.changes.outputs.code == 'true'
           && (needs.changes.outputs.frontend == 'true' || needs.changes.outputs.api_types == 'true')))
     timeout-minutes: 25
     env:
@@ -386,7 +410,8 @@ jobs:
     needs: changes
     if: >-
       !cancelled() && (github.event_name != 'pull_request'
-      || (needs.changes.result == 'success' && needs.changes.outputs.stack == 'true'))
+      || (needs.changes.result == 'success' && needs.changes.outputs.code == 'true'
+          && needs.changes.outputs.stack == 'true'))
     timeout-minutes: 40
     # Vitrine : catalogue → panier → checkout → commande, puis l'espace client.
     # Admin : accès, tableau de bord, chaque écran du menu, validation d'un
@@ -485,7 +510,7 @@ jobs:
     name: CI verte
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [changes, backend, frontend, e2e]
+    needs: [changes, scripts, backend, frontend, e2e]
     # Rien sur un brouillon : un statut requis sauté compte comme réussi, et la
     # fusion attend que la PR soit prête (ce qui relance tout).
     if: always() && !(github.event_name == 'pull_request' && github.event.pull_request.draft)

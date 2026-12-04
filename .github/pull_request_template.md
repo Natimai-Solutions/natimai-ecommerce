@@ -16,4 +16,5 @@
 - [ ] A migration was added → `alembic heads` shows a single head
 - [ ] User-facing text → both `i18n/fr.ts` and `i18n/en.ts` were updated
 - [ ] Tests cover the change (or explain why not)
+- [ ] A changelog fragment was added (`changelog.d/<topic>.md`, not `CHANGELOG.md`)
 - [ ] Docs updated where behaviour or configuration changed (`README.md`, `docs/`, `.env.example`)
