@@ -13,6 +13,17 @@ from app.features.notification.providers.base import (
 )
 
 
+def _shop_name() -> str | None:
+    """The shop's name (Réglages → Boutique): the sender customers know."""
+    from app.core import runtime_settings
+
+    try:
+        name = runtime_settings.peek("shop_name")
+    except Exception:  # noqa: BLE001 - no snapshot yet: the next fallback
+        return None
+    return (name.strip() or None) if isinstance(name, str) else None
+
+
 class MailgunNotificationProvider(NotificationProvider):
     """Represents mailgun notification provider."""
 
@@ -40,6 +51,7 @@ class MailgunNotificationProvider(NotificationProvider):
             settings.MAILGUN_FROM_NAME
             or parsed_name
             or settings.EMAILS_FROM_NAME
+            or _shop_name()
             or settings.PROJECT_NAME
         )
         return sender_name, sender_email

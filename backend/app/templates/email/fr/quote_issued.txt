@@ -2,7 +2,7 @@ Bonjour {{ full_name }},
 
 Veuillez trouver ci-joint votre devis {{ quote_number }}.
 
-Montant total TTC : {{ total_amount }} {{ currency }}
+Montant total TTC : {{ money(total_amount, currency) }}
 Valable jusqu'au : {{ valid_until }}
 {% if customer_message %}
 {{ customer_message }}

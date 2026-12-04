@@ -1,1 +1,1 @@
-Votre devis {{ quote_number }} — {{ total_amount }} {{ currency }}, valable jusqu'au {{ valid_until }}
+Votre devis {{ quote_number }} — {{ money(total_amount, currency) }}, valable jusqu'au {{ valid_until }}

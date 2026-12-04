@@ -177,6 +177,13 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "New order to handle — purchase order expected",
         "Nouvelle commande à traiter — bon de commande attendu",
     ),
+    # Payment types, when the payment's method has no name of its own.
+    "notify.method.payzen": ("Card (PayZen)", "Carte bancaire (PayZen)"),
+    "notify.method.paypal": ("PayPal", "PayPal"),
+    "notify.method.manual_cash": ("Cash", "Espèces"),
+    "notify.method.manual_check": ("Cheque", "Chèque"),
+    "notify.method.manual_transfer": ("Bank transfer", "Virement bancaire"),
+    "notify.method.po_public": ("Purchase order", "Bon de commande"),
     # --- Messaging: a customer message waits for the team -------------------
     "messaging.staff_subject": (
         "New customer message — {number} ({channel})",

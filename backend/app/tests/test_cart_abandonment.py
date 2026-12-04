@@ -119,7 +119,7 @@ async def test_reminder_lists_the_lines_and_links_to_the_cart(send: AsyncMock) -
     assert send.await_args is not None
     kwargs = send.await_args.kwargs
     assert "Clavier sans fil" in kwargs["text"]
-    assert "25900.00" in kwargs["text"]
+    assert "25\u202f900 XPF" in kwargs["text"]
     assert "/panier" in kwargs["text"]
     assert kwargs["event_type"] == "cart.abandoned"
 

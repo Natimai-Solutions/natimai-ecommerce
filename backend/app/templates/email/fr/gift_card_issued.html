@@ -10,7 +10,7 @@
       <div class="summary">
         <table>
           {% for card in cards %}
-          <tr><td><span class="code">{{ card.code }}</span>{% if card.expires_at %}<br><small>valable jusqu'au {{ date(card.expires_at) }}</small>{% endif %}</td><td>{{ card.amount }} {{ card.currency }}</td></tr>
+          <tr><td><span class="code">{{ card.code }}</span>{% if card.expires_at %}<br><small>valable jusqu'au {{ date(card.expires_at) }}</small>{% endif %}</td><td>{{ money(card.amount, card.currency) }}</td></tr>
           {% endfor %}
         </table>
       </div>

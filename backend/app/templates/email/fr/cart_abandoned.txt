@@ -2,10 +2,10 @@ Bonjour {{ full_name }},
 
 Vous avez laissé des articles dans votre panier :
 {% for item in items %}
-- {{ item.name }} × {{ item.quantity }} — {% if item.on_quote %}Sur devis{% else %}{{ item.line_total }} {{ currency }}{% endif %}
+- {{ item.name }} × {{ item.quantity }} — {% if item.on_quote %}Sur devis{% else %}{{ money(item.line_total, currency) }}{% endif %}
 {%- endfor %}
 
-Total : {{ total_amount }} {{ currency }}
+Total : {{ money(total_amount, currency) }}
 
 Ils sont toujours disponibles. Retrouvez votre panier ici :
 {{ cart_url }}
