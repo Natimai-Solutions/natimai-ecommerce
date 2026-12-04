@@ -13627,6 +13627,11 @@ export interface components {
             line_total: string;
             /** Import Service Level */
             import_service_level?: string | null;
+            /**
+             * Import Priced
+             * @default true
+             */
+            import_priced: boolean;
             /** Unavailable Code */
             unavailable_code?: string | null;
         };
