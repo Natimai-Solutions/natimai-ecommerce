@@ -38,9 +38,11 @@ Use ``publication_conditions()`` to filter storefront queries, and
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy import false, not_
 from sqlalchemy import select as sa_select
 from sqlmodel import and_, col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -63,6 +65,8 @@ DRAFT = "draft"
 INACTIVE = "inactive"
 #: A synced row with no content yet: waiting for Icecat, not published as is.
 NOT_ENRICHED = "not_enriched"
+#: A variant whose parent the storefront does not list: no page reaches it.
+PARENT_HIDDEN = "parent_hidden"
 
 
 def customs_rate_condition() -> Any:
@@ -152,13 +156,67 @@ def price_ready_condition() -> Any:
 
 
 def storefront_visible_condition() -> Any:
-    """SQL: the storefront lists the product (all of its gates at once)."""
+    """SQL: the storefront catalogue lists the product (its query's gates,
+    the ``parent_product_id IS NULL`` of the listing apart)."""
     return and_(
         col(Product.is_active).is_(True),
         col(Product.is_admin_active).is_(True),
         content_ready_condition(),
         *publication_conditions(),
     )
+
+
+def parent_listed_condition() -> Any:
+    """SQL: the product has no parent, or the storefront lists its parent
+    (a variant is only reached through its parent's page)."""
+    listed_parents = (
+        select(col(Product.id)).where(storefront_visible_condition()).correlate(None)
+    )
+    return or_(
+        col(Product.parent_product_id).is_(None),
+        col(Product.parent_product_id).in_(listed_parents),
+    )
+
+
+def currency_rate_missing_condition(known_currencies: Collection[str]) -> Any:
+    """SQL: the cost is in a currency with no rate in ``known_currencies``
+    (the reference currency and the rates in force), so the price of a
+    non-fixed product cannot be computed. The catalogue still lists it; its
+    page and the cart refuse it."""
+    from app.features.product.services.sale_mode import quote_condition
+
+    return and_(
+        not_(quote_condition()),
+        col(Product.is_service).is_not(True),
+        col(Product.pricing_mode) != PricingMode.FIXED.value,
+        col(Product.cost_amount).is_not(None),
+        col(Product.cost_currency).is_not(None),
+        col(Product.cost_currency) != "",
+        col(Product.cost_currency).not_in(list(known_currencies)),
+    )
+
+
+def storefront_ready_condition(known_currencies: Collection[str]) -> Any:
+    """SQL: a customer can find the product and buy it — the condition
+    :func:`storefront_blockers` names the failures of (the admin's
+    « Vitrine » column and its « Masqués » filter)."""
+    return and_(
+        storefront_visible_condition(),
+        parent_listed_condition(),
+        not_(currency_rate_missing_condition(known_currencies)),
+    )
+
+
+async def known_currencies(session: AsyncSession) -> set[str] | None:
+    """The currencies a cost can be converted from (reference + rates in
+    force), ``None`` when the referential cannot be read."""
+    from app.features.product.services.pricing import PricingContext
+
+    try:
+        context = await PricingContext.for_session(session)
+    except Exception:  # noqa: BLE001 - never blocks the listing on a referential
+        return None
+    return {context.reference_currency, *context.fx_rates}
 
 
 def publication_conditions() -> list[Any]:
@@ -266,22 +324,23 @@ async def publication_blockers(
 async def storefront_blockers(
     session: AsyncSession, products: list[Product]
 ) -> dict[Any, list[str]]:
-    """Why the storefront does not list each product — empty when it does.
+    """Why a customer cannot find or buy each product — empty when they can.
 
-    The admin listing's « Vitrine » column: the very gates of the storefront
-    query (:func:`storefront_visible_condition`), each named, plus a cost in a
-    currency without a rate (the price cannot be computed). Two queries for
-    the whole page, whatever its size.
+    The admin listing's « Vitrine » column: each gate of
+    :func:`storefront_ready_condition` named. One query for the whole page,
+    whatever its size, plus the rates referential.
     """
-    from app.features.product.services.pricing import (
-        PricingContext,
-        resolve_pricing_mode,
-    )
     from app.features.product.services.sale_mode import quote_condition
 
     ids = [p.id for p in products]
     if not ids:
         return {}
+    currencies = await known_currencies(session)
+    currency_missing = (
+        currency_rate_missing_condition(currencies)
+        if currencies is not None
+        else false()
+    )
     # sqlalchemy.select: sqlmodel's typed select stops at four columns.
     rows = (
         await session.execute(
@@ -291,14 +350,12 @@ async def storefront_blockers(
                 price_ready_condition().label("price_ready"),
                 customs_rate_condition().label("customs_ok"),
                 weight_condition().label("weight_ok"),
+                parent_listed_condition().label("parent_ok"),
+                currency_missing.label("currency_missing"),
             ).where(col(Product.id).in_(ids))
         )
     ).all()
     flags = {row[0]: tuple(bool(v) for v in row[1:]) for row in rows}
-    try:
-        context: PricingContext | None = await PricingContext.for_session(session)
-    except Exception:  # noqa: BLE001 - never blocks the listing on a referential
-        context = None
 
     out: dict[Any, list[str]] = {}
     for product in products:
@@ -309,29 +366,21 @@ async def storefront_blockers(
             blockers.append(NOT_ENRICHED)
         if product.is_draft:
             blockers.append(DRAFT)
-        on_quote, price_ready, customs_ok, weight_ok = flags.get(
-            product.id, (False, True, True, True)
+        on_quote, price_ready, customs_ok, weight_ok, parent_ok, no_rate = flags.get(
+            product.id, (False, True, True, True, True, False)
         )
-        if not on_quote:
+        if not on_quote and not price_ready:
             # The storefront query's own test (the stored pricing mode).
-            if not price_ready:
-                if product.pricing_mode == PricingMode.FIXED.value:
-                    blockers.append(FIXED_PRICE_MISSING)
-                else:
-                    if not customs_ok:
-                        blockers.append(CUSTOMS_RATE_UNRESOLVED)
-                    if not weight_ok:
-                        blockers.append(WEIGHT_MISSING)
-            # Listed, but its page and the cart refuse it: no price.
-            currency = product.cost_currency
-            if (
-                context is not None
-                and resolve_pricing_mode(product) is not PricingMode.FIXED
-                and product.cost_amount is not None
-                and currency
-                and currency != context.reference_currency
-                and currency not in context.fx_rates
-            ):
-                blockers.append(CURRENCY_RATE_MISSING)
+            if product.pricing_mode == PricingMode.FIXED.value:
+                blockers.append(FIXED_PRICE_MISSING)
+            else:
+                if not customs_ok:
+                    blockers.append(CUSTOMS_RATE_UNRESOLVED)
+                if not weight_ok:
+                    blockers.append(WEIGHT_MISSING)
+        if no_rate:
+            blockers.append(CURRENCY_RATE_MISSING)
+        if not parent_ok:
+            blockers.append(PARENT_HIDDEN)
         out[product.id] = blockers
     return out

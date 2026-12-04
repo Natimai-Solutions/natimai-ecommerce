@@ -2558,7 +2558,9 @@ const en: MessageSchema = {
       weight_missing: 'Weight missing: the import price cannot include the freight',
       customs_rate_unresolved: 'Customs rate missing (on the article or its category)',
       fixed_price_missing: 'Fixed price at 0',
-      currency_rate_missing: 'No exchange rate for the cost currency',
+      currency_rate_missing:
+        'No exchange rate for the cost currency: listed, but its page and the cart refuse it',
+      parent_hidden: 'Its parent product is hidden: no page leads to it',
     },
     f_content: 'Content',
     fc_ai_draft: 'AI draft to review',

@@ -31,9 +31,11 @@ from app.features.product.models.product import (
 from app.features.product.services.publication import (
     content_ready_condition,
     has_storefront_content,
+    known_currencies,
     publication_blockers,
     publication_conditions,
     storefront_blockers,
+    storefront_ready_condition,
     storefront_visible_condition,
 )
 from app.features.product.services.sale_mode import quote_condition
@@ -179,7 +181,14 @@ class ProductRouter(
                     # (no content yet, draft, no computable price…): the
                     # « Vitrine » column says which (storefront_blockers).
                     conditions.append(col(Product.is_active).is_(True))
-                    conditions.append(not_(storefront_visible_condition()))
+                    currencies = await known_currencies(session)
+                    conditions.append(
+                        not_(
+                            storefront_ready_condition(currencies)
+                            if currencies is not None
+                            else storefront_visible_condition()
+                        )
+                    )
                 elif status == "draft":
                     conditions.append(col(Product.is_draft).is_(True))
                 if sale_mode is not None:

@@ -17,8 +17,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.features.product.models.product import PricingMode, Product
 from app.features.product.services.publication import (
+    known_currencies,
     storefront_blockers,
-    storefront_visible_condition,
+    storefront_ready_condition,
 )
 
 
@@ -66,7 +67,16 @@ async def test_each_hidden_product_says_why(db_session: AsyncSession) -> None:
         ),
         "off": _product("Désactivé", is_admin_active=False),
         "quote": _product("Sur devis", sale_mode="quote", weight=None),
+        "no_rate": _product("Coût en devise inconnue", cost_currency="ZZZ"),
+        "draft_parent": _product("Parent brouillon", is_draft=True),
+        "listed_parent": _product("Parent listé"),
     }
+    products["orphan_variant"] = _product(
+        "Variante d'un brouillon", parent_product_id=products["draft_parent"].id
+    )
+    products["variant"] = _product(
+        "Variante d'un parent listé", parent_product_id=products["listed_parent"].id
+    )
     db_session.add_all(products.values())
     ids = {key: p.id for key, p in products.items()}
     await db_session.commit()
@@ -85,31 +95,25 @@ async def test_each_hidden_product_says_why(db_session: AsyncSession) -> None:
         "domestic": [],
         "off": ["inactive"],
         "quote": [],
+        "no_rate": ["currency_rate_missing"],
+        "draft_parent": ["draft"],
+        "listed_parent": [],
+        "orphan_variant": ["parent_hidden"],
+        "variant": [],
     }
 
-    # The very rule of the storefront query: listed ⇔ nothing to say.
-    visible = set(
+    # The admin's « Masqués » filter reads the same rule as the column:
+    # findable and buyable ⇔ nothing to say.
+    currencies = await known_currencies(db_session)
+    assert currencies is not None
+    ready = set(
         (
             await db_session.exec(
                 select(col(Product.id)).where(
                     col(Product.id).in_(list(ids.values())),
-                    storefront_visible_condition(),
+                    storefront_ready_condition(currencies),
                 )
             )
         ).all()
     )
-    assert visible == {i for i in ids.values() if not blockers[i]}
-
-
-@pytest.mark.asyncio
-async def test_a_cost_in_a_currency_without_rate_is_said(
-    db_session: AsyncSession,
-) -> None:
-    product = _product("Coût en devise inconnue", cost_currency="ZZZ")
-    db_session.add(product)
-    product_id = product.id
-    await db_session.commit()
-    blockers = await storefront_blockers(
-        db_session, await _load(db_session, [product_id])
-    )
-    assert blockers[product_id] == ["currency_rate_missing"]
+    assert ready == {i for i in ids.values() if not blockers[i]}

@@ -2578,7 +2578,9 @@ const fr = {
       weight_missing: 'Poids manquant : le prix import ne peut pas inclure le fret',
       customs_rate_unresolved: 'Taux de douane manquant (sur l’article ou sa catégorie)',
       fixed_price_missing: 'Prix fixe à 0',
-      currency_rate_missing: 'Pas de taux de change pour la devise du coût',
+      currency_rate_missing:
+        'Pas de taux de change pour la devise du coût : listé, mais sa page et le panier le refusent',
+      parent_hidden: 'Son produit parent est masqué : aucune page n’y mène',
     },
     f_content: 'Contenu',
     fc_ai_draft: 'Brouillon IA à relire',

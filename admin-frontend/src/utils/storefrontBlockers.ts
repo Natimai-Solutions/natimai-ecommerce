@@ -13,6 +13,7 @@ export const STOREFRONT_BLOCKERS = [
   'customs_rate_unresolved',
   'fixed_price_missing',
   'currency_rate_missing',
+  'parent_hidden',
 ] as const;
 
 export type StorefrontBlocker = (typeof STOREFRONT_BLOCKERS)[number];
