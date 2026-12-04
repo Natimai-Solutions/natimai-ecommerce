@@ -1538,13 +1538,22 @@ function specOptions(row: SpecFormRow): string[] {
   return row.suggestions.filter((s) => !needle || s.toLowerCase().includes(needle));
 }
 
+// Bumped by every loadSpecs call: an older answer (previous product, or the
+// duplicate call fired by the category watcher) never overwrites a newer one.
+let specsCall = 0;
+// The product whose characteristics fill the form: the one edited, or the
+// source of a duplicate as long as its category is kept.
+let specsSeed: { id: string; categoryId: string | null } | null = null;
+
 async function loadSpecs(productId: string | null, categoryId: string | null) {
+  const call = ++specsCall;
   if (!specsOn.value || (!productId && !categoryId)) {
     specRows.value = [];
     return;
   }
   try {
     const response = await getSpecForm({ productId, categoryId });
+    if (call !== specsCall) return;
     specRows.value = response.specs;
     // Keep what the admin already typed for a key the new category still has.
     const typed = { ...specValues };
@@ -1557,7 +1566,7 @@ async function loadSpecs(productId: string | null, categoryId: string | null) {
         kept !== undefined && kept !== specOriginal[row.key] ? kept : (specOriginal[row.key] ?? '');
     }
   } catch {
-    specRows.value = [];
+    if (call === specsCall) specRows.value = [];
   }
 }
 
@@ -1675,7 +1684,10 @@ watch(
   () => form.category_id,
   (categoryId, previous) => {
     if (categoryId === previous) return;
-    void loadSpecs(isEdit.value ? (props.product?.id ?? null) : null, categoryId);
+    // A duplicate still in its source's category keeps the source's values:
+    // this call wins over the one the dialog opened with.
+    const seedId = specsSeed && specsSeed.categoryId === categoryId ? specsSeed.id : null;
+    void loadSpecs(isEdit.value ? (props.product?.id ?? null) : seedId, categoryId);
   },
 );
 
@@ -2107,7 +2119,11 @@ watch(
       managedAfterLink.value = null;
       lockedFields.value = [...(props.product?.overridden_fields ?? [])];
       loadFromProduct(seed, isDuplicate.value);
+      // Another product: drop the previous one's characteristics at once.
       for (const key of Object.keys(specValues)) delete specValues[key];
+      specRows.value = [];
+      specOriginal = {};
+      specsSeed = seed?.id ? { id: seed.id, categoryId: seed.category_id ?? null } : null;
       void loadSpecs(seed?.id ?? null, seed?.category_id ?? null);
       // Linked articles are edited on an existing product only.
       void loadLinks(props.product?.id ?? null);

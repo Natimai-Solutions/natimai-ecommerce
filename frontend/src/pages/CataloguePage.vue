@@ -230,7 +230,11 @@
             unelevated
             color="primary"
             class="full-width"
-            :label="$t('catalogue.see_results', { label: resultLabel })"
+            :label="
+              facetsCurrent
+                ? $t('catalogue.see_results', { label: resultLabel })
+                : $t('catalogue.apply')
+            "
             @click="filtersOpen = false"
           />
         </div>
@@ -422,9 +426,14 @@ const selectedManufacturer = ref<string | null>(null);
 const selectedCategory = ref<string | null>(null);
 // null = new and refurbished together.
 const selectedCondition = ref<'new' | 'refurbished' | null>(null);
+// Facets and count of the search for this category and words only: another
+// category shows none while it loads (store.currentFacets).
+const facetsCurrent = computed(() => store.facetsCurrent);
+const currentFacets = computed(() => store.currentFacets);
+
 // Counts of the current results (facets); null on « all » options.
 const conditionOptions = computed(() => {
-  const counts = store.facets?.conditions ?? {};
+  const counts = currentFacets.value?.conditions ?? {};
   return [
     { label: t('catalogue.new_and_refurbished'), value: null, count: null },
     { label: t('catalogue.new'), value: 'new' as const, count: counts['new'] ?? null },
@@ -450,7 +459,7 @@ const STOCK_LABELS = computed<Record<StockLocation, string>>(() => ({
   supplier: t('catalogue.stock_supplier'),
 }));
 const stockOptions = computed(() => {
-  const counts = store.facets?.stock ?? {};
+  const counts = currentFacets.value?.stock ?? {};
   return [
     { label: t('catalogue.all_items'), value: null, count: null },
     { label: STOCK_LABELS.value.local, value: 'local' as const, count: counts['local'] ?? null },
@@ -543,7 +552,7 @@ const resultLabel = computed(() =>
 );
 
 const manufacturerOptions = computed(() => {
-  const mfrs = store.facets?.manufacturers ?? {};
+  const mfrs = currentFacets.value?.manufacturers ?? {};
   return Object.entries(mfrs)
     .sort((a, b) => b[1] - a[1])
     .map(([value, count]) => ({ value, count }));

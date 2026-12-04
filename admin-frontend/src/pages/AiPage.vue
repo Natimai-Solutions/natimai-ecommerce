@@ -633,6 +633,10 @@ async function select(index: number) {
     detail.value = null;
     return;
   }
+  // Another draft: drop the previous one at once so its fields never show
+  // (or get accepted) under this item's title. The same draft reloading
+  // (the queue refreshed) stays on screen.
+  if (detail.value?.id !== item.id) detail.value = null;
   detailLoading.value = true;
   try {
     const full = await getAiDraft(item.id);
@@ -645,6 +649,11 @@ async function select(index: number) {
   } finally {
     if (mine === detailRun) detailLoading.value = false;
   }
+}
+
+/** The draft on screen is the selected queue item (not a previous one still loading). */
+function detailIsCurrent(): boolean {
+  return !!detail.value && detail.value.id === queue.value[current.value]?.id;
 }
 
 /** The reviewed draft leaves the queue; the next one shows. */
@@ -661,7 +670,7 @@ async function onAccept(
   force: boolean,
   translate = false,
 ) {
-  if (!detail.value) return;
+  if (!detail.value || !detailIsCurrent()) return;
   deciding.value = true;
   reviewError.value = null;
   try {
@@ -682,7 +691,7 @@ async function onAccept(
 }
 
 async function onReject() {
-  if (!detail.value) return;
+  if (!detail.value || !detailIsCurrent()) return;
   deciding.value = true;
   reviewError.value = null;
   try {
@@ -699,7 +708,7 @@ async function onReject() {
 /** A new proposal one by one: it replaces this draft once written. */
 async function onRegenerate(instructions: string) {
   const item = queue.value[current.value];
-  if (!detail.value || !item) return;
+  if (!detail.value || !item || !detailIsCurrent()) return;
   const task = (item.task as AiTask | null) ?? 'product_sheet';
   // A blog assist answers the article form and leaves no draft here.
   if (task === 'blog_assist') return;

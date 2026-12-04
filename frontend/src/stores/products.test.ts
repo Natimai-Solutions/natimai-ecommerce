@@ -126,3 +126,38 @@ describe('category change', () => {
     expect(store.specFacets).toEqual([{ key: 'cpu' }]);
   });
 });
+
+describe('facets of the current category', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    searchProducts.mockReset();
+  });
+
+  it('hides the previous category’s facets while the next one loads', async () => {
+    searchProducts.mockResolvedValueOnce({
+      data: [],
+      count: 3,
+      facets: { manufacturers: { HP: 3 } },
+    });
+    const store = useProductsStore();
+    await store.applyFilters({ category_id: 'printers' });
+    expect(store.currentFacets?.manufacturers).toEqual({ HP: 3 });
+
+    searchProducts.mockReturnValueOnce(new Promise(() => {}));
+    void store.applyFilters({ category_id: 'laptops' });
+    expect(store.currentFacets).toBeNull();
+  });
+
+  it('keeps them for another filter within the same category', async () => {
+    searchProducts.mockResolvedValueOnce({
+      data: [],
+      count: 3,
+      facets: { manufacturers: { HP: 3 } },
+    });
+    const store = useProductsStore();
+    await store.applyFilters({ category_id: 'printers' });
+    searchProducts.mockReturnValueOnce(new Promise(() => {}));
+    void store.applyFilters({ manufacturer: 'HP' });
+    expect(store.currentFacets?.manufacturers).toEqual({ HP: 3 });
+  });
+});
