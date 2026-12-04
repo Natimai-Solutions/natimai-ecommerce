@@ -36,8 +36,11 @@
             <span v-if="option.pickup_place" class="text-subtle">
               · {{ option.pickup_place.name }}
             </span>
-            <span v-if="option.eta_days" class="text-subtle">
-              · {{ $t('ship_estimate.eta', { n: option.eta_days }, option.eta_days) }}
+            <span v-if="optionEtaDays(option)" class="text-subtle">
+              ·
+              {{
+                $t('ship_estimate.eta', { n: optionEtaDays(option) }, optionEtaDays(option) ?? 0)
+              }}
             </span>
           </span>
           <span class="font-mono">{{ money(option.amount) }}</span>
@@ -67,6 +70,7 @@ import {
 import { getGeoTree, type PlaceTreeNode } from '@/api/addresses';
 import { useAuthStore } from '@/stores/auth';
 import { deliveryModeLabel } from '@/utils/deliveryMode';
+import { optionEtaDays } from '@/utils/deliveryEstimate';
 import { currentGuestToken, useCartStore } from '@/stores/cart';
 import { useCurrencyStore } from '@/stores/currency';
 import { useShopModulesStore } from '@/stores/shopModules';

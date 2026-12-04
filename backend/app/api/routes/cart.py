@@ -139,6 +139,11 @@ from app.features.product.services.group_pricing import (
     customer_price,
     resolve_customer_group,
 )
+from app.features.product.services.lead_times import (
+    EstimateLine,
+    order_upstream_days,
+    with_last_leg,
+)
 from app.features.product.services.pack_discounts import (
     PackDiscounts,
     cart_pack_discounts,
@@ -3802,6 +3807,14 @@ async def _priced_last_leg_options(
         total_weight_kg=total_weight_kg,
         currency=cart.currency,
         destination_chain=destination_chain,
+        estimate_lines=[
+            EstimateLine(
+                product=products_by_id[item.product_id],
+                quantity=item.quantity,
+                service_level=getattr(item, "import_service_level", None),
+            )
+            for item in items
+        ],
     )
 
 
@@ -3837,8 +3850,14 @@ async def _price_last_legs(
     total_weight_kg: Decimal,
     currency: str,
     destination_chain: list[uuid.UUID],
+    estimate_lines: list[EstimateLine] | None = None,
 ) -> LastLegOptionsResponse:
-    """Price every delivery mode serving the destination for this shipment."""
+    """Price every delivery mode serving the destination for this shipment.
+
+    With ``estimate_lines`` each option also carries the order's delivery
+    estimate (``order_eta_days``, see ``lead_times``): the slowest line's
+    upstream days plus that option's own delay.
+    """
     # Delivery modes are driven by the admin's configured last-leg routes, not a
     # fixed enum: any mode whose route serves this destination appears.
     offers = await resolve_last_leg_options(
@@ -3851,6 +3870,11 @@ async def _price_last_legs(
 
     # Services only: nothing ships, every mode is free (as at the checkout).
     ships_nothing = bool(products) and all(is_service_product(p) for p in products)
+    upstream = (
+        await order_upstream_days(session, estimate_lines)
+        if estimate_lines and not ships_nothing
+        else None
+    )
     options: list[LastLegOption] = []
     for offer in offers:
         route = offer.route
@@ -3867,6 +3891,7 @@ async def _price_last_legs(
                 amount=summary.total_fee,
                 currency=currency,
                 eta_days=route.eta_days,
+                order_eta_days=with_last_leg(upstream, route.eta_days),
                 route_name=route.name,
                 pickup_place=_pickup_place_info(route),
             )
@@ -3989,6 +4014,9 @@ async def estimate_product_shipping(
         total_weight_kg=(weight * quantity) if weight > 0 else Decimal("0"),
         currency=settings.REFERENCE_CURRENCY,
         destination_chain=await _destination_chain_for_place(session, place_id),
+        estimate_lines=[
+            EstimateLine(product=product, quantity=quantity, service_level=None)
+        ],
     )
 
 

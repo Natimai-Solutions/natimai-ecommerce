@@ -18028,6 +18028,11 @@ export interface components {
             currency: string;
             /** Eta Days */
             eta_days?: number | null;
+            /**
+             * Order Eta Days
+             * @description Estimated days for the whole order with this delivery mode: the slowest line, where a line local stock covers takes this mode's delay only and a line ordered from the supplier (wholly or in part) adds the supplier's lead time and its import mode's transit. Null when nothing ships or a delay is unknown.
+             */
+            order_eta_days?: number | null;
             /** Route Name */
             route_name?: string | null;
             /** @description For pickup modes (route mode 'pickup' ending at a shop, warehouse or address): the place and address shown to the customer at checkout. A pickup mode with several points yields one option per point; send its place_id as pickup_place_id. Null for home deliveries. */
@@ -23097,6 +23102,11 @@ export interface components {
              * @default 0
              */
             supplier_lead_days: number;
+            /**
+             * From Local Stock
+             * @default false
+             */
+            from_local_stock: boolean;
         };
         /**
          * ProductSuggestResponse

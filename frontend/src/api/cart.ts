@@ -203,7 +203,11 @@ export interface LastLegOption {
   label: string | null;
   amount: string;
   currency: string;
+  /** The delivery mode's own delay (last leg). */
   eta_days: number | null;
+  /** The whole order with this mode: the slowest line (local stock: the
+   * mode's delay only; supplier: its lead time + import transit + the mode). */
+  order_eta_days?: number | null;
   route_name: string | null;
   /** Pickup modes only: the place (and its address) shown to the customer. */
   pickup_place?: PickupPlaceInfo | null;

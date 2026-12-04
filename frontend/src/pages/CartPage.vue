@@ -175,7 +175,11 @@
           :options="importModeOptions"
           :label="$t('cart.import_mode')"
           :hint="
-            currentImportMode === null ? $t('cart.import_mode_mixed') : $t('cart.import_mode_hint')
+            currentImportMode === null
+              ? $t('cart.import_mode_mixed')
+              : importedFromLocalStock
+                ? $t('cart.import_mode_local_hint')
+                : $t('cart.import_mode_hint')
           "
           outlined
           dense
@@ -268,6 +272,7 @@ import { useCurrencyStore } from '@/stores/currency';
 import ProductImage from '@/components/ProductImage.vue';
 import ProductCard from '@/components/ProductCard.vue';
 import ShippingEstimate from '@/components/ShippingEstimate.vue';
+import { coveredByLocalStock } from '@/utils/deliveryEstimate';
 import { getRelatedToProducts } from '@/api/products';
 import { listImportModes, type ImportMode } from '@/api/cart';
 import QuoteRequestDialog from '@/components/QuoteRequestDialog.vue';
@@ -335,19 +340,29 @@ async function loadCart() {
 
 // --- Import mode of the cart (rapide, économique…) -------------------------
 const importModes = ref<ImportMode[]>([]);
-const importModeOptions = computed(() =>
-  importModes.value.map((mode) => ({
-    value: mode.service_level,
-    label:
-      mode.eta_days != null
-        ? t('cart.import_mode_option', { label: mode.label, days: mode.eta_days })
-        : mode.label,
-  })),
-);
 /** The lines whose price follows the import mode: an article of the shop's
  * warehouse, a domestic one, a fixed price or a service has no mode to choose. */
 const importedItems = computed(() =>
   cartStore.items.filter((item) => cartStore.isImportPriced(item.product_id)),
+);
+/** Every imported line is in our warehouse already: the mode still sets its
+ * price, not its delay (it travels on no import route). */
+const importedFromLocalStock = computed(() =>
+  coveredByLocalStock(
+    importedItems.value,
+    Object.fromEntries(
+      cartStore.detailedItems.map(({ item, product }) => [item.product_id, product ?? undefined]),
+    ),
+  ),
+);
+const importModeOptions = computed(() =>
+  importModes.value.map((mode) => ({
+    value: mode.service_level,
+    label:
+      mode.eta_days != null && !importedFromLocalStock.value
+        ? t('cart.import_mode_option', { label: mode.label, days: mode.eta_days })
+        : mode.label,
+  })),
 );
 /** The mode every imported line is priced on; null when they differ. */
 const currentImportMode = computed<string | null>(() => {
