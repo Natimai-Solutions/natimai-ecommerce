@@ -55,6 +55,21 @@ takes a tag as its `ref`.
 
 ### Fixed
 
+- Import modes: a route to the customer (pickup, delivery) left with a
+  service level was taken for an import route. An in-store pickup marked
+  « rapide » and first by priority priced the product page with no freight
+  (« Prix en livraison retrait en boutique »), while the catalogue and the
+  cart billed the plane. Import routes are
+  now the active routes with a service level that do not reach the
+  customer, one per level, in one order for the product page, the catalogue
+  and the cart. Saving a service level on a route to the customer is refused
+  (`shipping_route.import_mode_on_last_leg`), and the route form no longer
+  offers it there. An in-store pickup at the customs warehouse no longer
+  needs a mode, and the checkout bills it as the last leg it is instead of
+  leaving it out as « already in the price ». A migration clears the service
+  level left on such routes; where a pickup route was the default import
+  route, the catalogue prices follow at the nightly refresh (or
+  `POST /api/v1/suppliers/admin/refresh-prices`).
 - Deploy workflow (`scripts/release/deploy.sh`): migrations ran
   `docker compose run --no-build`, a flag `run` does not have, so every
   deploy stopped at the migration step.

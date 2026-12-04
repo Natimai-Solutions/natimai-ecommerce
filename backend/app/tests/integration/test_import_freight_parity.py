@@ -320,6 +320,65 @@ async def test_one_freight_from_the_product_page_to_the_invoice(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("pickup_is_default", [True, False])
+async def test_a_last_leg_left_with_a_mode_is_not_an_import_route(
+    db_session: AsyncSession, pickup_is_default: bool
+) -> None:
+    """December 2026: an in-store pickup route left marked « rapide » (and
+    first by priority) priced the product page on it — no freight — while
+    the catalogue and the cart billed the plane."""
+    from app.api.routes.cart import list_import_modes
+
+    user_id, product_id = await _seed(db_session)
+    papeete = (
+        await db_session.exec(select(Place).where(col(Place.name) == "Papeete"))
+    ).first()
+    assert papeete is not None
+    pickup = ShippingRoute(
+        from_place_id=papeete.id,
+        to_place_id=papeete.id,
+        name="Retrait",
+        mode="pickup",
+        is_to_customer=True,
+        last_leg_delivery_type="pickup",
+        service_level="rapide",
+        customer_label="Retrait en boutique",
+        is_default_import=pickup_is_default,
+        priority=0,
+        price_per_kg=Decimal("0"),
+    )
+    db_session.add(pickup)
+    pickup_id = pickup.id
+    await db_session.commit()
+
+    page, default_mode = await _page_prices(db_session, product_id)
+    assert default_mode == "rapide"
+    assert set(page) == {"rapide", "economique"}
+    modes = await get_product_shipping_modes(product_id, db_session, None)
+    # One entry per mode, the plane first; the pickup is not one of them.
+    assert [m.service_level for m in modes.shipping_modes] == ["rapide", "economique"]
+    assert str(pickup_id) not in {m.route_id for m in modes.shipping_modes}
+    assert modes.shipping_modes[0].customer_label == "Rapide"
+
+    product = await db_session.get(Product, product_id)
+    assert product is not None
+    # The page, the listing and the cart: one price, the plane's.
+    assert await calculate_sale_price(db_session, product) == page["rapide"]
+    assert page["rapide"] == Decimal("11400")  # 10 000 + 2 kg × 700
+    user = await db_session.get(User, user_id)
+    assert user is not None
+    cart = await add_cart_item(
+        session=db_session,
+        current_user=user,
+        payload=CartItemAddRequest(product_id=product_id, quantity=1),
+    )
+    assert cart.items[0].unit_price == page["rapide"]
+    # The cart's mode list does not offer the pickup either.
+    offered = await list_import_modes(db_session)
+    assert [m.label for m in offered] == ["Rapide", "Economique"]
+
+
+@pytest.mark.asyncio
 async def test_only_an_imported_line_follows_the_import_mode(
     db_session: AsyncSession,
 ) -> None:

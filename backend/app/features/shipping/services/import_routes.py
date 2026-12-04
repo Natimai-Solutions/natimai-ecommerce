@@ -13,6 +13,13 @@ The import freight was billed nowhere.
 
 One rule now: no route given means the **default import route**; a line that
 carries a service level is priced on that level's route.
+
+An import route is an active route **with a service level that does not
+reach the customer**: a last leg (pickup, home delivery) is never one, even
+when a service level was left on it (December 2026: a « Retrait » route
+marked « rapide » priced the product page with no freight while the cart
+billed the plane). One route per level: the first one wins, the one the cart
+prices on.
 """
 
 from __future__ import annotations
@@ -46,6 +53,7 @@ class ImportRoute:
     #: Fixed cost of one shipment and the weight it is spread over.
     base_price: Decimal = Decimal("0")
     fixed_basis_kg: Decimal | None = None
+    carbon_footprint_kg_co2e: float | None = None
 
 
 def _snapshot(route: ShippingRoute) -> ImportRoute:
@@ -64,7 +72,17 @@ def _snapshot(route: ShippingRoute) -> ImportRoute:
             if route.import_fixed_basis_kg is not None
             else None
         ),
+        carbon_footprint_kg_co2e=route.carbon_footprint_kg_co2e,
     )
+
+
+def import_route_conditions() -> list[Any]:
+    """SQL: the routes that are import legs (see the module docstring)."""
+    return [
+        col(ShippingRoute.service_level).is_not(None),
+        col(ShippingRoute.is_active).is_(True),
+        col(ShippingRoute.is_to_customer).is_(False),
+    ]
 
 
 def fixed_cost_per_kg(route: Any) -> Decimal:
@@ -88,9 +106,9 @@ def import_freight_rate(route: Any) -> Decimal:
 async def import_routes(session: AsyncSession) -> list[ImportRoute]:
     """The import routes on offer, the default one first.
 
-    Active routes with a service level; the flagged default first, then by
-    priority — the order the product page lists them in. Kept on the session
-    for the request.
+    Active routes with a service level that are not a last leg, one per
+    level; the flagged default first, then by priority — the order the
+    product page lists them in. Kept on the session for the request.
     """
     info = getattr(session, "info", None)
     if isinstance(info, dict):
@@ -100,10 +118,7 @@ async def import_routes(session: AsyncSession) -> list[ImportRoute]:
     rows = (
         await session.exec(
             select(ShippingRoute)
-            .where(
-                col(ShippingRoute.service_level).is_not(None),
-                col(ShippingRoute.is_active).is_(True),
-            )
+            .where(*import_route_conditions())
             .order_by(
                 col(ShippingRoute.is_default_import).desc(),
                 col(ShippingRoute.priority).asc(),
@@ -111,7 +126,13 @@ async def import_routes(session: AsyncSession) -> list[ImportRoute]:
             )
         )
     ).all()
-    routes = [_snapshot(row) for row in rows if isinstance(row, ShippingRoute)]
+    routes: list[ImportRoute] = []
+    levels: set[str] = set()
+    for row in rows:
+        if not isinstance(row, ShippingRoute) or row.service_level in levels:
+            continue
+        levels.add(str(row.service_level))
+        routes.append(_snapshot(row))
     if isinstance(info, dict):
         info[_SESSION_KEY] = routes
     return routes

@@ -3,6 +3,7 @@ from __future__ import annotations
 import inspect
 import logging
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -584,7 +585,7 @@ async def calculate_sale_price(
 async def calculate_price_by_mode(
     session: AsyncSession,
     product: Product,
-    import_routes: list[ShippingRoute],
+    import_routes: Sequence[ShippingRoute | ImportRoute],
     *,
     group: PriceGroup | None = None,
     territory: str | None = None,
