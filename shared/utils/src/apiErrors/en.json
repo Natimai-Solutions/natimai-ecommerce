@@ -417,6 +417,8 @@
   "shipping.route.unknown_or_inactive": "This delivery mode is no longer available: choose another one.",
   "shipping.tracking.invalid_transition": "This tracking step is not allowed now.",
   "shipping.tracking.not_found": "Tracking not found.",
+  "shipping_route.billing_basis_invalid": "Freight is billed on the actual weight, or on the greater of the weight and the volume.",
+  "shipping_route.dim_factor_invalid": "The weight counted per cubic metre must be a positive number.",
   "shipping_route.import_mode_on_last_leg": "A route to the customer is not an import route: it takes no mode (fast, economy…).",
   "shipping_route.import_mode_required": "A route into a customs clearance place is an import route: choose its mode (fast, economy…).",
   "signup.email_exists": "An account already exists with this e-mail.",

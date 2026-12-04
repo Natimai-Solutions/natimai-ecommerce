@@ -62,6 +62,8 @@ export interface ShippingRoute {
   import_fixed_basis_kg?: string | null;
   weight_bands: WeightBand[] | null;
   free_shipping_threshold: string | null;
+  /** Free-form; the freight reads `billing_basis` and `dim_factor_kg_per_m3`. */
+  route_metadata?: Record<string, unknown> | null;
   is_to_customer: boolean;
   last_leg_delivery_type: string | null;
   always_available: boolean;
@@ -83,6 +85,7 @@ export interface ShippingRouteCreate {
   import_fixed_basis_kg?: string | null;
   weight_bands?: WeightBand[] | null;
   free_shipping_threshold?: string | null;
+  route_metadata?: Record<string, unknown> | null;
   is_to_customer?: boolean;
   last_leg_delivery_type?: string | null;
   always_available?: boolean;
