@@ -64,6 +64,16 @@ takes a tag as its `ref`.
 - Deploy workflow (`scripts/release/deploy.sh`): migrations ran
   `docker compose run --no-build`, a flag `run` does not have, so every
   deploy stopped at the migration step.
+- Cart: the « Import mode » select showed for a cart whose articles are not
+  priced on it (an article of the shop's warehouse or of a domestic supplier,
+  a fixed price, a service). Every cart line carries a mode (the default
+  route's), so the storefront could not tell. Each line of a cart now says
+  whether its price follows the import mode (`CartItemDetail.import_priced`,
+  the effective pricing mode is `import`); the select shows only when one
+  line does, and the current mode is read from those lines only.
+- Dialogs: on a short screen, a long form (the address asked at a checkout
+  without account) could scroll its « Save / Cancel » buttons out of reach.
+  The actions of an `app-dialog` stay pinned at the bottom of the card.
 - AI review: a draft already settled elsewhere (from the brand or product
   form, or in another tab) stayed in a stale « To review » list, and
   rejecting it only answered « This draft was already reviewed or

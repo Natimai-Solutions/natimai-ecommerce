@@ -21,7 +21,7 @@ from app.api.routes.cart import add_cart_item, replace_my_cart_items
 from app.api.routes.product_catalog import get_product_shipping_modes
 from app.features.cart.models.cart import CartItemAddRequest, CartReplaceRequest
 from app.features.place.models import Place
-from app.features.product.models.product import Product
+from app.features.product.models.product import PricingMode, Product
 from app.features.product.services.pricing import PricingContext, calculate_sale_price
 from app.features.shipping.models.route import ShippingRoute
 from app.features.user.models.user import User
@@ -376,3 +376,55 @@ async def test_a_last_leg_left_with_a_mode_is_not_an_import_route(
     # The cart's mode list does not offer the pickup either.
     offered = await list_import_modes(db_session)
     assert [m.label for m in offered] == ["Rapide", "Economique"]
+
+
+@pytest.mark.asyncio
+async def test_only_an_imported_line_follows_the_import_mode(
+    db_session: AsyncSession,
+) -> None:
+    """Every line carries a mode, but an article whose price ignores it (a
+    fixed price, a domestic supplier) is not ``import_priced``: the cart
+    offers the mode choice only for imported lines."""
+    user_id, imported_id = await _seed(db_session)
+    papeete = (
+        await db_session.exec(select(Place).where(col(Place.name) == "Papeete"))
+    ).first()
+    assert papeete is not None
+    fixed = Product(
+        name="Câble",
+        base_price=Decimal("1500"),
+        pricing_mode=PricingMode.FIXED,
+        weight=0.1,
+    )
+    local = Product(
+        name="Clavier",
+        base_price=Decimal("5000"),
+        cost_amount=Decimal("4000"),
+        cost_currency="XPF",
+        weight=1.0,
+        customs_rate_pct=Decimal("0"),
+        margin_rate_pct=Decimal("0"),
+        supplier_place_id=papeete.id,
+    )
+    db_session.add_all([fixed, local])
+    await db_session.flush()
+    fixed_id, local_id = fixed.id, local.id
+    await db_session.commit()
+    user = await db_session.get(User, user_id)
+    assert user is not None
+
+    cart = await replace_my_cart_items(
+        session=db_session,
+        current_user=user,
+        payload=CartReplaceRequest(
+            items=[
+                CartItemAddRequest(product_id=pid, quantity=1)
+                for pid in (imported_id, fixed_id, local_id)
+            ]
+        ),
+    )
+
+    priced = {line.product_id: line.import_priced for line in cart.items}
+    assert priced == {imported_id: True, fixed_id: False, local_id: False}
+    # The lines still carry the default mode; only the flag tells them apart.
+    assert {line.import_service_level for line in cart.items} == {"rapide"}
