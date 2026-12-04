@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.core.logging_config import mask_email
 from app.core.operator_messages import MESSAGES as OPERATOR_MESSAGES
 from app.core.operator_messages import operator_locale, operator_text
+from app.features.messaging.notify import admin_link
 from app.features.notification.email_renderer import render_email
 from app.features.notification.mailer import send_email
 from app.features.notification.providers import (
@@ -21,6 +22,8 @@ from app.features.notification.providers import (
     get_notification_provider,
 )
 from app.features.order.models.order import Order
+from app.features.payment.models.payment import Payment
+from app.features.payment.models.payment_method import PaymentMethod
 from app.features.user.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -92,28 +95,72 @@ def _build_notification_subject(event_type: str, payload: dict[str, Any]) -> str
     return f"[Payment] {event_type} - {payment_id}"
 
 
+def _method_type_label(provider_code: str | None) -> str:
+    """The payment type in the operator's language (``notify.method.<code>``);
+    the code itself when not listed."""
+    if not provider_code:
+        return "—"
+    key = f"notify.method.{provider_code}"
+    return operator_text(key) if key in OPERATOR_MESSAGES else provider_code
+
+
 def _build_admin_email_context(
-    event_type: str, payload: dict[str, Any], *, order_number: str | None = None
+    event_type: str,
+    payload: dict[str, Any],
+    *,
+    order_number: str | None = None,
+    method_name: str | None = None,
 ) -> dict[str, Any]:
-    """Context for the admin_payment_event email template (shared visual style)."""
+    """Context for the admin_payment_event email template (shared visual style).
+
+    The team reads it, not a developer: the payment method by the name the
+    shop gave it (else its type), no internal identifier twice, and the free
+    text under the label it has for that event (a refusal's reason, a
+    validation's comment). The instructions sent to the customer with a new
+    order are the shop's own text: not repeated."""
+    payment_id = _as_non_empty_str(payload.get("payment_id")) or "—"
+    reference = _as_non_empty_str(payload.get("provider_reference")) or ""
+    new_order = event_type in _NEW_ORDER_EVENTS
     return {
         "event_type": event_type,
         "event_label": _event_label(event_type),
-        "new_order": event_type in _NEW_ORDER_EVENTS,
+        "new_order": new_order,
         "order_number": order_number or "",
-        "payment_id": _as_non_empty_str(payload.get("payment_id")) or "—",
+        "payment_id": payment_id,
         "order_id": _as_non_empty_str(payload.get("order_id")) or "—",
         "provider_code": _as_non_empty_str(payload.get("provider_code")) or "—",
+        "method_label": method_name
+        or _method_type_label(_as_non_empty_str(payload.get("provider_code"))),
         # Payment events carry ``total_amount``; ``amount`` is the older key.
         "amount": _as_non_empty_str(
             payload.get("total_amount") or payload.get("amount")
         )
         or "",
         "currency": _as_non_empty_str(payload.get("currency")) or "",
-        "reference": _as_non_empty_str(payload.get("provider_reference")) or "",
-        "reason": _as_non_empty_str(payload.get("reason")) or "",
+        # A manual payment's reference is its own id until the team records
+        # the bank's: shown only once it says something new.
+        "reference": "" if reference == payment_id else reference,
+        "reason": "" if new_order else _as_non_empty_str(payload.get("reason")) or "",
+        "refused": event_type == "payment.rejected",
+        "admin_url": admin_link("/payment-validations" if new_order else "/payments"),
         "shop_name": runtime_settings.peek("shop_name"),
     }
+
+
+async def _resolve_method_name(
+    session: AsyncSession, payload: dict[str, Any]
+) -> str | None:
+    """The name the shop gave the payment's method (« Virement BNP »)."""
+    try:
+        payment_uuid = uuid.UUID(str(payload.get("payment_id")))
+    except ValueError:
+        return None
+    payment = await session.get(Payment, payment_uuid)
+    method_id = getattr(payment, "payment_method_id", None)
+    if not isinstance(method_id, uuid.UUID):
+        return None
+    method = await session.get(PaymentMethod, method_id)
+    return _as_non_empty_str(getattr(method, "name", None))
 
 
 async def _resolve_order_number(
@@ -245,6 +292,7 @@ async def _send_email_notifications(
             event_type,
             payload,
             order_number=await _resolve_order_number(session, payload),
+            method_name=await _resolve_method_name(session, payload),
         ),
     )
 

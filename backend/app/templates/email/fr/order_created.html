@@ -7,7 +7,7 @@
       <div class="summary">
         <table>
           <tr><td>Numéro de commande</td><td>{{ order_ref or (order_id | short_ref) }}</td></tr>
-          <tr><td>Montant total</td><td>{{ total_amount }} {{ currency }}</td></tr>
+          <tr><td>Montant total</td><td>{{ money(total_amount, currency) }}</td></tr>
           <tr><td>Nombre d'articles</td><td>{{ item_count }}</td></tr>
           {% if delivery_label %}<tr><td>Livraison</td><td>{{ delivery_label }}</td></tr>{% endif %}
           {% if pickup_place %}<tr><td>Lieu de retrait</td><td>{{ pickup_place }}</td></tr>{% endif %}
@@ -19,13 +19,13 @@
       {% if lines %}
       <div class="summary">
         <table>
-          {% for line in lines %}<tr><td>{{ line.quantity }} × {{ line.name }}{% if line.import_mode %} <span style="color:#666">(import : {{ line.import_mode }})</span>{% endif %}</td><td>{{ line.line_total }} {{ currency }}</td></tr>
+          {% for line in lines %}<tr><td>{{ line.quantity }} × {{ line.name }}{% if line.import_mode %} <span style="color:#666">(import : {{ line.import_mode }})</span>{% endif %}</td><td>{{ money(line.line_total, currency) }}</td></tr>
           {% endfor %}
         </table>
       </div>
       {% endif %}
       {% if payment_instructions %}
-      <p><strong>Pour régler votre commande</strong>{% if amount_due_now and amount_due_now != total_amount %} ({{ amount_due_now }} {{ currency }} maintenant){% endif %} :</p>
+      <p><strong>Pour régler votre commande</strong>{% if amount_due_now and amount_due_now != total_amount %} ({{ money(amount_due_now, currency) }} maintenant){% endif %} :</p>
       <p style="white-space: pre-line">{{ payment_instructions }}</p>
       {% endif %}
       {% if tracking_url %}<p><a href="{{ tracking_url }}">Suivre ma commande</a></p>{% endif %}

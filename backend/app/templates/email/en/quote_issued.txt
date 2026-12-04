@@ -2,7 +2,7 @@ Hello {{ full_name }},
 
 Please find attached your quote {{ quote_number }}.
 
-Total amount incl. tax: {{ total_amount }} {{ currency }}
+Total amount incl. tax: {{ money(total_amount, currency) }}
 Valid until: {{ valid_until }}
 {% if customer_message %}
 {{ customer_message }}

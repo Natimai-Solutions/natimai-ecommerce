@@ -242,13 +242,6 @@ class Settings(BaseSettings):
     EMAILS_API_URL: HttpUrl | None = None
     EMAILS_API_KEY: str | None = None
 
-    @model_validator(mode="after")
-    def _set_default_emails_from(self) -> Self:
-        """Set default emails from."""
-        if not self.EMAILS_FROM_NAME:
-            self.EMAILS_FROM_NAME = self.PROJECT_NAME
-        return self
-
     EMAIL_RESET_TOKEN_EXPIRE_HOURS: int = 48
 
     @computed_field  # type: ignore[prop-decorator]

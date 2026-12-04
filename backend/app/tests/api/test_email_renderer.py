@@ -75,10 +75,13 @@ _SAMPLE_CONTEXT: dict[str, dict[str, Any]] = {
         "payment_id": "pay_1",
         "order_id": "ord_1",
         "provider_code": "payzen",
+        "method_label": "Carte bancaire (PayZen)",
         "amount": "1000",
         "currency": "XPF",
         "reference": "ref-9",
         "reason": "",
+        "refused": False,
+        "admin_url": "https://admin.example.pf/#/payments",
         "shop_name": "Natimai",
     },
     "quote_request": {
@@ -117,7 +120,7 @@ def test_context_values_are_interpolated() -> None:
     assert "ORD-1" in email.subject
     assert "Alice" in email.text
     assert "ORD-1" in email.html
-    assert "1000 XPF" in email.text
+    assert "1\u202f000 XPF" in email.text
 
 
 def test_html_autoescapes_but_text_does_not() -> None:
@@ -205,6 +208,7 @@ def test_the_order_confirmation_lists_lines_address_and_departure() -> None:
             payment_rejected_url="",
         )
         for body in (email.text, email.html):
-            assert "Écran 27″" in body and "64000" in body
+            amount = "64\u202f000" if lang == "fr" else "64,000"
+            assert "Écran 27″" in body and amount in body
             assert "Papeete" in body and "Avion du 20/11" in body
             assert "02/12/2026" in body

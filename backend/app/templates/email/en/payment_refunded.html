@@ -7,7 +7,7 @@
       <p>A refund has been issued for your order <strong>{{ order_ref or (order_id | short_ref) }}</strong>.</p>
       <div class="summary">
         <table>
-          <tr><td>Amount refunded</td><td>{{ amount }} {{ currency }}</td></tr>
+          <tr><td>Amount refunded</td><td>{{ money(amount, currency) }}</td></tr>
           <tr><td>Type</td><td>{% if fully_refunded %}Full refund{% else %}Partial refund{% endif %}</td></tr>
         </table>
       </div>

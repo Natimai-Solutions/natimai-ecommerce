@@ -36,13 +36,13 @@
               </tr></table>
             </td>
             <td class="num">{{ it.quantity }}</td>
-            <td class="num">{{ it.unit_price }} {{ currency }}</td>
-            <td class="num">{{ it.line_total }} {{ currency }}</td>
+            <td class="num">{{ money(it.unit_price, currency) }}</td>
+            <td class="num">{{ money(it.line_total, currency) }}</td>
           </tr>
           {% endfor %}
           <tr>
             <td colspan="3" class="num"><strong>Sous-total</strong></td>
-            <td class="num"><strong>{{ subtotal }} {{ currency }}</strong></td>
+            <td class="num"><strong>{{ money(subtotal, currency) }}</strong></td>
           </tr>
         </tbody>
       </table>

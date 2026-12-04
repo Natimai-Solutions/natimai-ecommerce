@@ -79,7 +79,7 @@ async def test_invoice_is_emailed_to_the_customer(send: AsyncMock) -> None:
     kwargs = send.await_args.kwargs
     assert "FAC-2026-00007" in kwargs["subject"]
     assert "FAC-2026-00007" in kwargs["text"]
-    assert "119000.00" in kwargs["text"]
+    assert "119\u202f000 XPF" in kwargs["text"]
 
 
 @pytest.mark.anyio

@@ -7,7 +7,7 @@
       <p>Please find attached your quote <strong>{{ quote_number }}</strong>.</p>
       <div class="summary">
         <table>
-          <tr><td>Total amount incl. tax</td><td>{{ total_amount }} {{ currency }}</td></tr>
+          <tr><td>Total amount incl. tax</td><td>{{ money(total_amount, currency) }}</td></tr>
           <tr><td>Valid until</td><td>{{ valid_until }}</td></tr>
         </table>
       </div>
