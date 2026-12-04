@@ -10896,6 +10896,8 @@ export interface components {
             quote_title?: string | null;
             /** Quote Text */
             quote_text?: string | null;
+            /** Website Url */
+            website_url?: string | null;
             /**
              * Ai Pending
              * @default {}
@@ -12116,6 +12118,8 @@ export interface components {
              * @default false
              */
             budget_reached: boolean;
+            /** Web Domain */
+            web_domain?: string | null;
         };
         /**
          * AiUsage
@@ -13371,6 +13375,8 @@ export interface components {
             quote_title?: string | null;
             /** Quote Text */
             quote_text?: string | null;
+            /** Website Url */
+            website_url?: string | null;
         };
         /**
          * BrandingIcon
@@ -16137,6 +16143,10 @@ export interface components {
             label: string;
             /** Value */
             value: string;
+            /** Source */
+            source?: string | null;
+            /** Url */
+            url?: string | null;
         };
         /**
          * FailedEvent

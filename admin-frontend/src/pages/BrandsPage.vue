@@ -213,7 +213,7 @@
                 data-testid="brand-ai-translate"
                 @click="generateTranslation()"
               />
-              <span v-if="translationAi.busy.value" class="admin-hint">{{
+              <span v-if="translationAi.busy.value" class="text-caption text-subtle">{{
                 $t('ai.generating')
               }}</span>
             </div>
@@ -223,10 +223,10 @@
           </q-card-section>
           <q-card-section
             v-if="aiOn && editingId && tab !== 'picks' && content.isSource.value"
-            class="brands__ai q-gutter-sm"
+            class="brands__ai"
             data-testid="brand-ai"
           >
-            <div class="row items-center q-gutter-sm">
+            <div class="brands__ai-bar">
               <q-btn
                 outline
                 no-caps
@@ -249,8 +249,11 @@
                 />
               </template>
             </div>
-            <div v-if="aiPanel" class="q-gutter-sm">
-              <p class="admin-hint q-mb-none">{{ $t('brands.ai_hint') }}</p>
+            <div v-if="aiPanel" class="brands__ai-panel">
+              <p class="admin-hint q-ma-none">{{ $t('brands.ai_hint') }}</p>
+              <p v-if="webHint" class="admin-hint q-ma-none" data-testid="brand-ai-web">
+                <q-icon name="ph:globe" class="q-mr-xs" />{{ webHint }}
+              </p>
               <q-input
                 v-model="aiInstructions"
                 :label="$t('ai.instructions')"
@@ -275,20 +278,22 @@
                 v-model="aiForce"
                 :label="$t('brands.ai_force')"
               />
-              <p v-if="brandAi.estimateText.value" class="admin-hint q-mb-none">
-                {{ brandAi.estimateText.value }}
+              <p v-if="brandEstimate" class="admin-hint brands__ai-estimate q-ma-none">
+                {{ brandEstimate }}
               </p>
-              <div class="row items-center q-gutter-sm">
+              <div class="brands__ai-bar">
                 <q-btn
                   unelevated
                   no-caps
                   color="primary"
                   :label="$t('ai.generate')"
-                  :loading="brandAi.busy.value"
+                  :disable="brandAi.busy.value"
                   data-testid="brand-ai-generate"
                   @click="generateBrand()"
                 />
-                <span v-if="brandAi.busy.value" class="admin-hint">{{ $t('ai.generating') }}</span>
+                <span v-if="brandAi.busy.value" class="brands__ai-busy text-caption text-subtle">
+                  <q-spinner size="16px" color="primary" />{{ generatingText }}
+                </span>
               </div>
             </div>
             <AppNotice v-if="brandAi.error.value && !reviewOpen" tone="error" dense>
@@ -464,7 +469,7 @@
                   </template>
                   <span
                     v-if="hookAi.busy.value && hookAi.target.value === pick.id"
-                    class="admin-hint"
+                    class="text-caption text-subtle"
                     >{{ $t('ai.generating') }}</span
                   >
                 </div>
@@ -511,6 +516,16 @@
               prefix="/marque/"
               :label="$t('brands.slug')"
               :hint="$t('brands.slug_hint')"
+            />
+            <q-input
+              v-if="content.isSource.value"
+              v-model="form.website_url"
+              outlined
+              dense
+              maxlength="300"
+              :label="$t('brands.website')"
+              :hint="$t('brands.website_hint')"
+              data-testid="brand-website"
             />
             <q-input
               v-model="texts.description"
@@ -730,6 +745,8 @@ interface BrandForm {
   translations: Translations;
   quote_title: string;
   quote_text: string;
+  /** The official website: the only site the AI drafting may read. */
+  website_url: string;
   name: string;
   slug: string;
   description: string;
@@ -745,6 +762,7 @@ const form = reactive<BrandForm>({
   translations: {},
   quote_title: '',
   quote_text: '',
+  website_url: '',
   name: '',
   slug: '',
   description: '',
@@ -826,6 +844,7 @@ function bodyOf(brand: AdminBrand) {
     hero_media_id: brand.hero_media_id ?? null,
     quote_title: brand.quote_title ?? null,
     quote_text: brand.quote_text ?? null,
+    website_url: brand.website_url ?? null,
     media_id: brand.media_id ?? null,
     aliases: brand.aliases ?? [],
     is_validated: brand.is_validated,
@@ -849,6 +868,7 @@ function openEdit(brand: AdminBrand | null) {
   form.hero_media_id = brand?.hero_media_id ?? null;
   form.quote_title = brand?.quote_title ?? '';
   form.quote_text = brand?.quote_text ?? '';
+  form.website_url = brand?.website_url ?? '';
   formHero.value = brand?.hero?.src ?? null;
   void loadPicks(brand);
   form.aliases = [...(brand?.aliases ?? [])];
@@ -1066,6 +1086,7 @@ async function submit() {
         hero_media_id: form.hero_media_id,
         quote_title: form.quote_title.trim() || null,
         quote_text: form.quote_text.trim() || null,
+        website_url: form.website_url.trim() || null,
         aliases: form.aliases,
         is_validated: form.is_validated,
         is_active: form.is_active,
@@ -1191,8 +1212,37 @@ function resetAi() {
 }
 
 watch(aiPanel, (open) => {
-  if (open) void brandAi.loadEstimate();
+  if (!open) return;
+  void brandAi.loadEstimate();
+  // The cost of this brand's draft (its website read first, or not).
+  if (editingId.value) void brandAi.loadPreview(editingId.value);
 });
+
+/** Whether the official website is read before the draft, and which one. */
+const webHint = computed(() => {
+  const preview = brandAi.preview.value;
+  if (preview?.web_domain) return t('brands.ai_web_on', { domain: preview.web_domain });
+  if (!editingBrand.value?.website_url) return t('brands.ai_web_none');
+  // Until the preview is in, whether the site will be read is not known.
+  return preview ? t('brands.ai_web_off') : '';
+});
+
+/** « Au plus … USD »: this brand's own estimate once the preview is in. */
+const brandEstimate = computed(() => {
+  const e = brandAi.estimate.value;
+  const own = brandAi.preview.value?.estimated_usd;
+  if (!e) return '';
+  return t('ai.estimate', {
+    cost: Number(own ?? e.estimated_usd).toFixed(2),
+    spent: Number(Number(e.spent_usd) + Number(e.reserved_usd)).toFixed(2),
+    budget: Number(e.budget_usd).toFixed(2),
+  });
+});
+
+/** Reading the website first takes longer. */
+const generatingText = computed(() =>
+  brandAi.preview.value?.web_domain ? t('brands.ai_generating_web') : t('ai.generating'),
+);
 watch(dialog, (open) => {
   if (!open) resetAi();
 });
@@ -1355,7 +1405,38 @@ onMounted(load);
 }
 
 .brands__ai {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 20px;
   border-bottom: 1px solid var(--n-line);
+}
+
+.brands__ai-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--n-tile);
+}
+
+.brands__ai-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.brands__ai-busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+// The facts' field ends with its hint and counter: room before the cost.
+.brands__ai-estimate {
+  margin-top: 4px;
 }
 
 .brands__search {

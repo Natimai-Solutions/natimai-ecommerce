@@ -109,7 +109,7 @@
                   data-testid="product-ai-translate"
                   @click="onTranslationGenerate()"
                 />
-                <span v-if="translationAi.busy.value" class="admin-hint">{{
+                <span v-if="translationAi.busy.value" class="text-caption text-subtle">{{
                   $t('ai.generating')
                 }}</span>
               </div>

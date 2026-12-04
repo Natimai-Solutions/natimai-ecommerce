@@ -308,6 +308,12 @@ class BaseAdapter:
         the entity's when ``None``)."""
         raise NotImplementedError(self.entity_type)
 
+    def web_url(self, entity: Any) -> str | None:
+        """The official website a fill may read first (web_research.py):
+        none but a brand's."""
+        del entity
+        return None
+
     def estimate_input(self, sheet: FactSheet | None = None) -> tuple[int, int]:
         """``(input, output)`` tokens reserved for one fill."""
         from app.features.ai_writing import costs

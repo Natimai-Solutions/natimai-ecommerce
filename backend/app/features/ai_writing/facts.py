@@ -192,6 +192,8 @@ class Fact:
     variant: bool = False
     #: Identity line (name, brand, MPN…): not counted as content.
     identity: bool = False
+    #: Page a ``web`` fact was read on (the brand's official website).
+    url: str | None = None
 
     def render(self) -> str:
         tags = [self.source]
@@ -222,6 +224,9 @@ class FactSheet:
     kind: str = "product"
     #: Brand sheet: the products of the brand on sale.
     catalogue_size: int | None = None
+    #: The ``W`` lines read on the brand's official website for one request
+    #: (kept on the generation, like the ``H`` lines; web_research.py).
+    web: list[Fact] = field(default_factory=list)
 
     @property
     def content_count(self) -> int:
@@ -234,6 +239,9 @@ class FactSheet:
     def render_human(self) -> str:
         return "\n".join(f.render() for f in self.human)
 
+    def render_web(self) -> str:
+        return "\n".join(f.render() for f in self.web)
+
     @property
     def digest(self) -> str:
         """Fingerprint of the catalogue facts (the H lines typed for one
@@ -241,7 +249,7 @@ class FactSheet:
         return hashlib.sha256(self.render().encode("utf-8")).hexdigest()[:32]
 
     def by_id(self) -> dict[str, Fact]:
-        return {f.id: f for f in (*self.facts, *self.human)}
+        return {f.id: f for f in (*self.facts, *self.human, *self.web)}
 
 
 @dataclass
@@ -1001,7 +1009,7 @@ async def highlight_sheet(
 def cited_facts(sheet: FactSheet, ids: Iterable[str]) -> list[Fact]:
     """The facts behind ``ids`` (unknown ids skipped), in sheet order."""
     wanted = {str(i).upper() for i in ids}
-    return [f for f in (*sheet.facts, *sheet.human) if f.id in wanted]
+    return [f for f in (*sheet.facts, *sheet.human, *sheet.web) if f.id in wanted]
 
 
 __all__ = [

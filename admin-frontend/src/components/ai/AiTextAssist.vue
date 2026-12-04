@@ -126,7 +126,7 @@
             :data-testid="`${testid}-translate`"
             @click="onTranslate()"
           />
-          <span v-if="translationAi.busy.value" class="admin-hint">{{ $t('ai.generating') }}</span>
+          <span v-if="translationAi.busy.value" class="text-caption text-subtle">{{ $t('ai.generating') }}</span>
         </div>
         <AppNotice v-if="translationAi.error.value" tone="error" dense>
           {{ translationAi.error.value }}

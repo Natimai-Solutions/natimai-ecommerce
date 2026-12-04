@@ -103,6 +103,15 @@ takes a tag as its `ref`.
   replaced. » with no way out. On `ai.draft.closed` the review page now says
   so once, drops the draft from the list and refreshes the counter; the
   form panels treat a reject of a settled draft as done.
+- AI writing panel of the brand form: hints, the cost line and the
+  « generating » text were glued to the fields and to the button (`.admin-hint`
+  cancels the gutter margins and adds its own 20px). The panel is a flex
+  column with explicit gaps; the busy text sits beside the button with a
+  spinner; the same inline texts elsewhere use `text-caption text-subtle`.
+- Rich texts: level-2 and level-3 headings were Quasar's display sizes
+  (3.75rem for an `h2`), giant beside the paragraphs, in the admin editor
+  and in the storefront's product and brand descriptions. They now have
+  sizes proportionate to the body text.
 - Start-up checklist: an item « to confirm » (transport insurance rate at 0,
   clearance place without a fee per declaration) could not be settled. It
   now has an « Intended » button (`POST /admin/setup-checklist/{key}/confirm`):
@@ -123,6 +132,24 @@ takes a tag as its `ref`.
 
 ### Added
 
+- Brands: an official website (`Brand.website_url`, migration
+  `b7e3a9c5d2f4`), normalised to `https://host[/path]` (public host name, no
+  IP, port or credentials; error `brand.website_invalid`).
+- AI writing of a brand page: when the brand has a website and the setting
+  `ai_web_research` is on (default), a first call reads that site only
+  (server tools `web_fetch` and `web_search`, restricted to the brand's
+  domain, on the model `ai_web_model`) and returns facts with their source
+  page. Lines sourced elsewhere are dropped; the rest join the sheet as `W`
+  lines, neutralised like any untrusted source, stored on the generation for
+  the review and the acceptance, and shown with a link to their page. The
+  cost is reserved with the draft and counted in it; a site that cannot be
+  read leaves the draft to the catalogue with a `web_unavailable` warning.
+  Without a website, the drafting request is unchanged byte for byte.
+  The reading has its own time limit (150 s) and stops resuming a paused
+  turn once its reservation is spent; what it cost is counted even when it
+  is cut short. Its sources are stored as rebuilt from the checked host
+  (no user info, backslash or port), and `www.` is kept when dropping it
+  would leave a public suffix (`www.co.uk`).
 - File storage on Cloudflare R2 (or any S3-compatible store): the S3 client
   now signs with SigV4, uses path-style URLs and sends checksums only when
   required. `python -m app.scripts.migrate_storage_to_s3` copies the local

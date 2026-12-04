@@ -2016,6 +2016,28 @@ watch(
     max-width: 100%;
     height: auto;
   }
+
+  // Quasar would make an <h2> 3.75rem: sized like the text they head.
+  :deep(h2) {
+    margin: 28px 0 10px;
+    font-size: 21px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    color: var(--n-ink);
+  }
+
+  :deep(h3) {
+    margin: 22px 0 8px;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--n-ink);
+  }
+
+  :deep(> :first-child) {
+    margin-top: 0;
+  }
 }
 
 .product__features {
