@@ -30,7 +30,12 @@
 
         <q-card-section class="product-form__body">
           <div
-            v-if="error || isDuplicate || (isEdit && product?.is_supplier_managed)"
+            v-if="
+              error ||
+              isDuplicate ||
+              (isEdit && product?.is_supplier_managed) ||
+              (isEdit && product?.storefront_blockers?.length)
+            "
             class="admin-notices"
           >
             <AppNotice v-if="error" tone="error" dense>{{ error }}</AppNotice>
@@ -39,6 +44,19 @@
             </AppNotice>
             <AppNotice v-if="isEdit && product?.is_supplier_managed" tone="info" dense>
               {{ $t('product_form.synced_notice') }}
+            </AppNotice>
+            <AppNotice
+              v-if="isEdit && product?.storefront_blockers?.length"
+              tone="warning"
+              dense
+              data-testid="product-storefront-blockers"
+            >
+              {{ $t('product_form.hidden_notice') }}
+              <ul class="q-my-none q-pl-md">
+                <li v-for="code in product.storefront_blockers" :key="code">
+                  {{ storefrontBlockerLabel(t, code) }}
+                </li>
+              </ul>
             </AppNotice>
           </div>
 
@@ -1132,6 +1150,7 @@
 </template>
 
 <script setup lang="ts">
+import { storefrontBlockerLabel } from '@/utils/storefrontBlockers';
 import { useI18n } from 'vue-i18n';
 import { labels } from '@/i18n/global';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';

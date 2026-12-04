@@ -656,6 +656,17 @@ async function dropCurrent() {
   await select(indexAfterRemoval(index, queue.value.length));
 }
 
+/**
+ * The draft was settled elsewhere (brand or product form, another tab): this
+ * queue was stale. Said once, the draft leaves the list, the counter refreshes.
+ */
+async function droppedWhenClosed(err: unknown): Promise<boolean> {
+  if (apiErrorCode(err) !== 'ai.draft.closed') return false;
+  $q.notify({ type: 'info', message: extractApiError(err) ?? t('common.network_error') });
+  await dropCurrent();
+  return true;
+}
+
 async function onAccept(
   fields: Record<string, string | string[] | null>,
   force: boolean,
@@ -674,6 +685,7 @@ async function onAccept(
     }
     await dropCurrent();
   } catch (err) {
+    if (await droppedWhenClosed(err)) return;
     reviewError.value = extractApiError(err) ?? t('common.network_error');
     canForce.value = apiErrorCode(err) === 'ai.draft.conflict';
   } finally {
@@ -690,6 +702,7 @@ async function onReject() {
     $q.notify({ type: 'info', message: t('ai.rejected') });
     await dropCurrent();
   } catch (err) {
+    if (await droppedWhenClosed(err)) return;
     reviewError.value = extractApiError(err) ?? t('common.network_error');
   } finally {
     deciding.value = false;

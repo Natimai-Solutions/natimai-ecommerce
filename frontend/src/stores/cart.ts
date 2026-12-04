@@ -73,6 +73,9 @@ export const useCartStore = defineStore('cart', () => {
    * this store receives; the line stays, the checkout is closed to it.
    */
   const serverUnavailable = ref<Record<string, string>>({});
+  /** `product_id → ` whether the line's price follows the import mode, as the
+   * server last said (an article of the shop's warehouse does not). */
+  const serverImportPriced = ref<Record<string, boolean>>({});
 
   const items = computed(() => cart.value.items);
 
@@ -88,6 +91,19 @@ export const useCartStore = defineStore('cart', () => {
     return productsById.value[productId]?.sale_mode === 'quote' ? QUOTE_ONLY_CODE : null;
   }
 
+  /**
+   * Whether the line's price depends on the import mode (rapide, économique…).
+   * The server says so with each cart it returns; until then, the product's
+   * pricing mode: only an `import` article that is not a service can be.
+   */
+  function isImportPriced(productId: string): boolean {
+    const fromServer = serverImportPriced.value[productId];
+    if (fromServer !== undefined) return fromServer;
+    const product = productsById.value[productId];
+    if (!product) return true;
+    return product.pricing_mode === 'import' && !product.is_service;
+  }
+
   const hasUnavailable = computed(() =>
     items.value.some((item) => unavailableCode(item.product_id) !== null),
   );
@@ -98,6 +114,11 @@ export const useCartStore = defineStore('cart', () => {
       if (item.unavailable_code) marks[item.product_id] = item.unavailable_code;
     }
     serverUnavailable.value = marks;
+    const priced: Record<string, boolean> = {};
+    for (const item of detail.items ?? []) {
+      if (typeof item.import_priced === 'boolean') priced[item.product_id] = item.import_priced;
+    }
+    serverImportPriced.value = priced;
   }
 
   /**
@@ -600,6 +621,7 @@ export const useCartStore = defineStore('cart', () => {
     cart.value = emptyCart(cart.value.currency);
     productsById.value = {};
     serverUnavailable.value = {};
+    serverImportPriced.value = {};
     error.value = null;
     quoteMessage.value = null;
     persistCart(cart.value);
@@ -629,6 +651,7 @@ export const useCartStore = defineStore('cart', () => {
     totalAmount,
     unavailableCode,
     hasUnavailable,
+    isImportPriced,
     seedProduct,
     loadCart,
     addItem,

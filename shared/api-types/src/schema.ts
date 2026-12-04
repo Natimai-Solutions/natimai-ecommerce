@@ -4124,8 +4124,9 @@ export interface paths {
          * Get Product Shipping Modes
          * @description Return per-service-level pricing for a product.
          *
-         *     The response contains one entry per active import route (service_level != null),
-         *     sorted by priority then by is_default_import. The frontend uses this list to
+         *     The response contains one entry per import route on offer (``import_routes``:
+         *     active, with a service level, not a last leg, one per level), the default
+         *     first, then by priority — the cart's order. The frontend uses this list to
          *     build the shipping-mode dropdown and switch sale prices locally without a
          *     refetch. The backend recalculates at checkout (authoritative).
          *
@@ -13633,6 +13634,11 @@ export interface components {
             line_total: string;
             /** Import Service Level */
             import_service_level?: string | null;
+            /**
+             * Import Priced
+             * @default true
+             */
+            import_priced: boolean;
             /** Unavailable Code */
             unavailable_code?: string | null;
         };
@@ -22883,6 +22889,8 @@ export interface components {
             brand_name?: string | null;
             /** Brand Slug */
             brand_slug?: string | null;
+            /** Storefront Blockers */
+            storefront_blockers?: string[] | null;
             /**
              * Offers Count
              * @default 1
