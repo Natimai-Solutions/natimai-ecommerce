@@ -83,6 +83,9 @@ class Brand(BrandBase, table=True):
     #: the storefront shows its generic text (decision of 01/12/2026).
     quote_title: str | None = Field(default=None, max_length=120)
     quote_text: str | None = Field(default=None, max_length=300)
+    #: The brand's official website (``https://www.qnap.com``): the only site
+    #: the AI drafting of the brand page may read (admin only, never shown).
+    website_url: str | None = Field(default=None, max_length=300)
     #: The description in the other offered languages (R9 / T3).
     translations: dict[str, dict[str, Any]] = Field(
         default_factory=dict,

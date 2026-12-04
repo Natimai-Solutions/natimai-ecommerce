@@ -1479,6 +1479,16 @@ const en: MessageSchema = {
     ai_facts_hint:
       'Warranty, local after-sales service, reseller status…: the only accepted source for these topics. Without them, the text leaves “[à compléter : …]”.',
     ai_force: 'Nothing of this brand is on sale: suggest a summary anyway',
+    ai_web_on:
+      'The official website ({domain}) is read before the draft: every fact kept is cited with its page.',
+    ai_web_off:
+      'Reading the official website is turned off (Settings → AI): the text comes from the catalogue alone.',
+    ai_web_none:
+      'Fill in the brand’s official website (Sheet tab): Claude can use it for a richer text.',
+    ai_generating_web: 'Reading the official website, then drafting (1 to 3 minutes)…',
+    website: 'Official website',
+    website_hint:
+      'Optional. The only site the AI drafting may read; it is not shown on the shop.',
     ai_hook: 'Suggest a hook',
     ai_hook_save_first: 'Save the selection first.',
     ai_hook_title: 'Suggested hook (AI)',
@@ -3421,6 +3431,7 @@ const en: MessageSchema = {
     regenerate_hint: 'Instruction for the new suggestion',
     missing_facts: 'Missing facts',
     facts_used: 'Facts cited',
+    fact_source: 'see the page',
     facts_changed: 'The product data changed since the generation: review carefully or regenerate.',
     meta: 'Model {model} · {cost} USD · {date}',
     over_limit: '{n} character(s) too many',
@@ -3483,6 +3494,8 @@ const en: MessageSchema = {
       unknown_fact: 'Cites unknown facts: {detail}',
       source_suspicious:
         'A source contains text that reads like instructions: check the suggestion.',
+      web_unavailable:
+        'The official website brought nothing (unreadable, unreachable or nothing useful): the text comes from the catalogue alone.',
       number_mismatch: 'Numbers differ from the source text: {detail}',
       reference_mismatch: 'References differ from the source text: {detail}',
       glossary_term_missing: 'A term to keep as is is missing: {detail}',

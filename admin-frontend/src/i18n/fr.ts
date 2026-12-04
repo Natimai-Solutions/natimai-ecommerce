@@ -1492,6 +1492,16 @@ const fr = {
     ai_facts_hint:
       'Garantie, SAV local, statut de revendeur… : la seule source admise pour ces sujets. Sans eux, le texte laisse « [à compléter : …] ».',
     ai_force: 'Rien de cette marque en vente : proposer quand même un résumé',
+    ai_web_on:
+      'Le site officiel ({domain}) sera lu avant la rédaction : chaque fait retenu y est cité avec sa page.',
+    ai_web_off:
+      'La lecture du site officiel est désactivée (Réglages → IA) : le texte part du seul catalogue.',
+    ai_web_none:
+      'Renseignez le site officiel de la marque (onglet Fiche) : Claude pourra s’en servir pour un texte plus riche.',
+    ai_generating_web: 'Lecture du site officiel puis rédaction (1 à 3 minutes)…',
+    website: 'Site officiel',
+    website_hint:
+      'Facultatif. Le seul site que la rédaction IA peut lire ; il n’est pas affiché sur la boutique.',
     ai_hook: 'Proposer une accroche',
     ai_hook_save_first: 'Enregistrez d’abord la sélection.',
     ai_hook_title: 'Accroche proposée (IA)',
@@ -3450,6 +3460,7 @@ const fr = {
     regenerate_hint: 'Consigne pour la nouvelle proposition',
     missing_facts: 'Faits manquants',
     facts_used: 'Faits cités',
+    fact_source: 'voir la page',
     facts_changed:
       'Les données du produit ont changé depuis la génération : relisez avec attention ou régénérez.',
     meta: 'Modèle {model} · {cost} USD · {date}',
@@ -3514,6 +3525,8 @@ const fr = {
       unknown_fact: 'Cite des faits inconnus : {detail}',
       source_suspicious:
         'Une source contient un texte qui ressemble à des instructions : vérifiez la proposition.',
+      web_unavailable:
+        'Le site officiel n’a rien apporté (illisible, inaccessible ou sans information utile) : le texte part du seul catalogue.',
       number_mismatch: 'Nombres différents du texte français : {detail}',
       reference_mismatch: 'Références différentes du texte français : {detail}',
       glossary_term_missing: 'Terme à garder tel quel absent : {detail}',

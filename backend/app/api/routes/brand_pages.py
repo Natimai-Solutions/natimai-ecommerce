@@ -42,6 +42,7 @@ from app.features.product.services.brand_update import (
     highlight_translations,
     set_brand_texts,
     set_brand_translations,
+    website_url,
 )
 
 router = APIRouter(prefix="/brands", tags=["brand"])
@@ -149,6 +150,7 @@ class AdminBrand(BrandPagePublic):
     highlight_count: int = 0
     quote_title: str | None = None
     quote_text: str | None = None
+    website_url: str | None = None
     #: An AI draft waits for review (« généré, à relire »), per offered
     #: language: the sheet's own or the hook of one of its selected products.
     ai_pending: dict[str, bool] = {}
@@ -190,6 +192,8 @@ class BrandWrite(BaseModel):
     translations: dict[str, dict[str, Any]] = Field(default_factory=dict)
     quote_title: str | None = Field(default=None, max_length=120)
     quote_text: str | None = Field(default=None, max_length=300)
+    #: The official website (the AI drafting reads it, nothing else).
+    website_url: str | None = Field(default=None, max_length=300)
 
 
 class BrandMerge(BaseModel):
@@ -566,6 +570,7 @@ async def _admin_view(
             highlight_count=highlight_counts.get(b.id, 0),
             quote_title=b.quote_title,
             quote_text=b.quote_text,
+            website_url=b.website_url,
             ai_pending=_pending_flags(pending.get(b.id, set())),
             translation_status=translation_status(
                 b.translations,
@@ -663,6 +668,7 @@ async def _check(
             message="Another brand already uses the address {slug}.",
             details={"slug": slug, "field": "slug"},
         )
+    website_url(body.website_url)  # 422 brand.website_invalid
     for field, media_id in (
         ("media_id", body.media_id),
         ("hero_media_id", body.hero_media_id),
@@ -697,6 +703,7 @@ async def _save(
             message="Invalid translations.",
             details={"field": "translations", "problem": str(exc)},
         ) from exc
+    brand.website_url = website_url(body.website_url)
     brand.media_id = body.media_id
     brand.hero_media_id = body.hero_media_id
     brand.is_validated = body.is_validated

@@ -31,6 +31,7 @@ from app.features.ai_writing.models import (
 from app.features.ai_writing.registry import find_adapter, get_adapter
 from app.features.ai_writing.run import load_entity, not_found
 from app.features.ai_writing.validate import blocking, check_field
+from app.features.ai_writing.web_research import add_web_facts, stored_web_facts
 from app.features.system import audit
 from app.features.user.models.user import User
 
@@ -120,13 +121,18 @@ async def accept_draft(
     # The facts the human typed for the generation still support the text
     # (a warranty on a brand page, a compatibility…).
     human_facts = None
+    web_facts: list[dict[str, Any]] = []
     if draft.generation_id is not None:
         generation = await session.get(AiGeneration, draft.generation_id)
-        human_facts = generation.human_facts if generation is not None else None
+        if generation is not None:
+            human_facts = generation.human_facts
+            # And what its reading of the brand's website found (W lines).
+            web_facts = stored_web_facts(generation.options)
     try:
         sheet = await adapter.sheet(session, entity, human_facts=human_facts)
     except LookupError as exc:  # a selection line whose product went
         raise adapter.not_found(entity.id) from exc
+    add_web_facts(sheet, web_facts)
     for field, value in kept.items():
         issues = check_field(
             field,

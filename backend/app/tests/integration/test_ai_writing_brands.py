@@ -14,11 +14,12 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, cast
 
+import anthropic
 import pytest
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes import brand_pages
+from app.api.routes import admin_ai, brand_pages
 from app.api.routes.brand_pages import (
     BrandHighlightsWrite,
     BrandHighlightWrite,
@@ -40,6 +41,7 @@ from app.features.ai_writing.schemas import (
 from app.features.product.models.brand import Brand, BrandHighlight
 from app.features.product.models.product import PricingMode, Product
 from app.features.system.modules import set_module
+from app.features.system.settings_service import write_setting
 from app.features.user.models.user import User
 from app.tasks.pricing_tasks import refresh_sale_prices
 from app.tests.utils import fake_anthropic as fa
@@ -530,3 +532,159 @@ async def test_brand_without_products_or_facts_is_not_sent(
             admin,
         )
     assert missing.value.code == "brand.highlight_not_found"
+
+
+# --------------------------------------------------------------------------
+# The official website (read before the draft)
+
+
+def _web_reply(text: str, *, searches: int = 1) -> SimpleNamespace:
+    used = fa.usage(input_tokens=30_000, output_tokens=900)
+    used.server_tool_use = SimpleNamespace(
+        web_search_requests=searches, web_fetch_requests=3
+    )
+    return SimpleNamespace(
+        model="claude-sonnet-5-5",
+        stop_reason="end_turn",
+        stop_details=None,
+        usage=used,
+        content=[SimpleNamespace(type="text", text=text)],
+        _request_id="req_web_0001",
+    )
+
+
+async def _with_website(session: AsyncSession, brand_id: uuid.UUID) -> None:
+    brand = await session.get(Brand, brand_id)
+    assert brand is not None
+    brand.website_url = "https://www.qnap.com/fr-fr"
+    session.add(brand)
+    await session.commit()
+
+
+async def test_a_brand_with_a_website_is_drafted_with_what_its_site_says(
+    db_session: AsyncSession, fake: FakeAnthropic
+) -> None:
+    admin = await _admin(db_session)
+    brand, _ = await _seed(db_session)
+    brand_id = brand.id
+    without = await brand_pages_preview(db_session, admin, brand_id)
+    await _with_website(db_session, brand_id)
+    with_site = await brand_pages_preview(db_session, admin, brand_id)
+    assert (without.web_domain, with_site.web_domain) == (None, "qnap.com")
+    assert with_site.estimated_usd > without.estimated_usd
+
+    generation = await request_generation(
+        db_session,
+        GenerationCreate(task="brand_sheet", entity_type="brand", entity_id=brand_id),
+        admin,
+    )
+    assert (generation.options or {})["web_url"] == "https://www.qnap.com/fr-fr"
+    fake.queue(
+        _web_reply(
+            "- QNAP conçoit des NAS depuis 2004 | https://www.qnap.com/fr-fr/about\n"
+            "- Un revendeur le dit | https://reseller.example.com/qnap",
+            searches=2,
+        ),
+        fa.response(
+            _brand_copy(
+                facts_used={
+                    "description": ["F1", "W1"],
+                    "long_description": ["F1"],
+                    "quote_title": ["F1"],
+                    "quote_text": [],
+                }
+            )
+        ),
+    )
+    generation = await run_generation(db_session, generation)
+    draft = await _draft_of(db_session, generation)
+
+    # The research ran first, on the brand's domain only, then the draft
+    # with the W line (only the one sourced on that domain).
+    research, drafting = fake.calls
+    assert all(t["allowed_domains"] == ["qnap.com"] for t in research["tools"])
+    assert "tools" not in drafting
+    user_turn = drafting["messages"][0]["content"]
+    assert "W1" in user_turn and "depuis 2004" in user_turn
+    assert "revendeur" not in user_turn
+    stored = (generation.options or {})["web_facts"]
+    assert stored == [
+        {
+            "text": "QNAP conçoit des NAS depuis 2004",
+            "url": "https://www.qnap.com/fr-fr/about",
+        }
+    ]
+    assert (generation.options or {})["web"]["searches"] == 2
+    # Its tokens and searches are in the generation's cost.
+    assert generation.input_tokens is not None and generation.input_tokens >= 30_000
+    assert generation.cost_usd is not None and generation.cost_usd > Decimal("0.02")
+    assert not any(w["code"] == "web_unavailable" for w in draft.warnings)
+
+    # The review shows the page behind the W line.
+    detail = await admin_ai.read_draft(db_session, admin, draft.id)
+    web_lines = [f for f in (detail.facts or []) if f.id == "W1"]
+    assert [(f.source, f.url) for f in web_lines] == [
+        ("web", "https://www.qnap.com/fr-fr/about")
+    ]
+
+
+async def test_a_website_that_cannot_be_read_leaves_the_draft_to_the_catalogue(
+    db_session: AsyncSession, fake: FakeAnthropic
+) -> None:
+    admin = await _admin(db_session)
+    brand, _ = await _seed(db_session)
+    brand_id = brand.id
+    await _with_website(db_session, brand_id)
+    generation = await request_generation(
+        db_session,
+        GenerationCreate(task="brand_sheet", entity_type="brand", entity_id=brand_id),
+        admin,
+    )
+    fake.queue(
+        fa.api_error(anthropic.BadRequestError, 400),
+        fa.response(_brand_copy()),
+    )
+    generation = await run_generation(db_session, generation)
+    draft = await _draft_of(db_session, generation)
+
+    assert generation.status == "succeeded"
+    assert (generation.options or {})["web_facts"] == []
+    assert (generation.options or {})["web"]["error"] == "ai.web_unavailable"
+    assert {
+        "field": "_sheet",
+        "code": "web_unavailable",
+        "blocking": False,
+        "detail": "ai.web_unavailable",
+    } in draft.warnings
+    assert "W1" not in fake.calls[1]["messages"][0]["content"]
+
+
+async def test_the_website_is_not_read_when_the_setting_is_off(
+    db_session: AsyncSession, fake: FakeAnthropic
+) -> None:
+    admin = await _admin(db_session)
+    brand, _ = await _seed(db_session)
+    brand_id = brand.id
+    await _with_website(db_session, brand_id)
+    await write_setting(db_session, "ai_web_research", "false")
+
+    generation = await request_generation(
+        db_session,
+        GenerationCreate(task="brand_sheet", entity_type="brand", entity_id=brand_id),
+        admin,
+    )
+    assert "web_url" not in (generation.options or {})
+    fake.queue(fa.response(_brand_copy()))
+    generation = await run_generation(db_session, generation)
+    assert len(fake.calls) == 1
+    assert "web_facts" not in (generation.options or {})
+
+
+async def brand_pages_preview(
+    session: AsyncSession, admin: User, brand_id: uuid.UUID
+) -> Any:
+    return await admin_ai.preview(
+        session,
+        admin,
+        GenerationCreate(task="brand_sheet", entity_type="brand", entity_id=brand_id),
+    )

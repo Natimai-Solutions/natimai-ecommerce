@@ -95,7 +95,13 @@ class BrandAdapter(BaseAdapter):
             human_facts=sheet.render_human(),
             instructions=instructions,
             forced=forced,
+            web_facts=sheet.render_web(),
         )
+
+    def web_url(self, entity: Any) -> str | None:
+        """The brand's official website: the research reads it before the
+        draft (web_research.py)."""
+        return getattr(entity, "website_url", None) or None
 
     async def save(
         self, session: AsyncSession, entity: Any, kept: dict[str, Any], actor: User

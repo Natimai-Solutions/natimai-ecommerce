@@ -10,8 +10,10 @@ revoir » by its digest, as after a manual edit).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -20,6 +22,7 @@ from app.core.content_i18n import (
     BRAND_HIGHLIGHT_FIELDS,
     clean_translations,
 )
+from app.core.errors import AppError
 from app.core.html_clean import clean_html, clean_html_translations
 from app.features.product.models.brand import Brand, BrandHighlight
 
@@ -138,3 +141,75 @@ __all__ = [
     "update_brand_texts",
     "update_highlight_texts",
 ]
+
+
+#: One label of a host name (letters, digits, inner hyphens).
+_HOST_LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+
+
+def website_url(value: str | None) -> str | None:
+    """The brand's official website as stored: ``https://host[/path]``.
+
+    Empty → ``None``. A missing scheme means https. Only http(s), a public
+    ASCII host name (labels of letters, digits and hyphens, a dot, a
+    non-numeric top level: no IP address, no ``localhost``), no credentials
+    and no port: the AI drafting gives this host to the web tools as their
+    only allowed domain. The query and the fragment are dropped. Anything
+    else is a 422 ``brand.website_invalid``.
+    """
+    text = (value or "").strip()
+    if not text:
+        return None
+    if "://" not in text:
+        text = f"https://{text}"
+    try:
+        parts = urlsplit(text)
+        port = parts.port
+    except ValueError:
+        parts, port = None, None
+    host = (parts.hostname or "").lower() if parts is not None else ""
+    labels = host.split(".")
+    if (
+        parts is None
+        or parts.scheme not in {"http", "https"}
+        or len(labels) < 2
+        or not all(_HOST_LABEL.match(label) for label in labels)
+        or labels[-1].isdigit()
+        or parts.username
+        or parts.password
+        or port is not None
+        or len(text) > 300
+    ):
+        raise AppError(
+            code="brand.website_invalid",
+            status_code=422,
+            message="Invalid website address.",
+            details={"field": "website_url"},
+        )
+    path = parts.path.rstrip("/")
+    return f"{parts.scheme}://{host}{path}"
+
+
+def website_domain(url: str | None) -> str | None:
+    """The domain the web tools may read for ``url`` (``www.`` dropped, so
+    the brand's other subdomains are allowed too)."""
+    if not url:
+        return None
+    host = (urlsplit(url).hostname or "").lower()
+    if host.startswith("www.") and not _public_suffix(host[4:]):
+        host = host[4:]
+    return host or None
+
+
+#: Second-level labels registries sell names under (``co.uk``, ``com.au``…).
+_SECOND_LEVEL = frozenset({"ac", "co", "com", "edu", "gov", "net", "org", "ne", "or"})
+
+
+def _public_suffix(host: str) -> bool:
+    """``host`` is a top-level domain or a registry's second level
+    (``com``, ``co.uk``): ``www.`` is part of the site's name there, else the
+    tools would read every site under that suffix."""
+    labels = host.split(".")
+    return len(labels) < 2 or (
+        len(labels) == 2 and labels[0] in _SECOND_LEVEL and len(labels[1]) == 2
+    )

@@ -35,7 +35,7 @@ from app.api.deps import (
 from app.core import runtime_settings
 from app.core.errors import AppError
 from app.core.rate_limit import hit_rate_limit
-from app.features.ai_writing import batches, budget, costs, translate
+from app.features.ai_writing import batches, budget, costs, translate, web_research
 from app.features.ai_writing.apply import accept_draft, get_draft, reject_draft
 from app.features.ai_writing.facts import cited_facts
 from app.features.ai_writing.image_assist import preview_image
@@ -61,6 +61,7 @@ from app.features.ai_writing.run import (
     request_ask,
     resolve,
     wanted_fields,
+    web_plan,
 )
 from app.features.ai_writing.schemas import (
     AdviceResult,
@@ -143,6 +144,8 @@ async def _draft_detail(session: SessionDep, draft: AiDraft) -> DraftPublic:
                 entity,
                 # The H lines the draft may cite.
                 human_facts=generation.human_facts if generation else None,
+                # And the W lines read on the brand's website.
+                options=generation.options if generation else None,
             )
         except LookupError:  # a selection line whose product went
             sheet = None
@@ -150,7 +153,7 @@ async def _draft_detail(session: SessionDep, draft: AiDraft) -> DraftPublic:
         public.current_values = {f: sheet.current.get(f) for f in draft.fields}
         ids = {i for ids in draft.facts_used.values() for i in ids}
         public.facts = [
-            FactLine(id=f.id, label=f.label, value=f.value)
+            FactLine(id=f.id, label=f.label, value=f.value, source=f.source, url=f.url)
             for f in cited_facts(sheet, ids)
         ]
         public.facts_changed = sheet.digest != draft.facts_digest and bool(
@@ -228,6 +231,7 @@ async def preview(
     image_tokens = 0
     shown_images: list[PreviewImage] = []
     external = 0
+    web_domain: str | None = None
     if ask.task in IMAGE_TASKS:
         planned = await preview_image(
             session,
@@ -271,6 +275,10 @@ async def preview(
         insufficient = adapter.thin_data(sheet, min_facts) and not ask.force
         read, written = adapter.estimate_input(sheet)
         estimated = costs.estimate(model, input_tokens=read, output_tokens=written)
+        plan = await web_plan(session, adapter, entity)
+        if plan is not None:
+            web_domain = plan[1]
+            estimated += web_research.estimate(plan[2])
     current = await budget.state(session)
     left = max(Decimal(0), current.budget - current.committed)
     return AiPreview(
@@ -296,6 +304,7 @@ async def preview(
         estimated_usd=estimated if superuser else None,
         budget_left_usd=left if superuser else None,
         budget_reached=not insufficient and estimated > left,
+        web_domain=web_domain,
     )
 
 
