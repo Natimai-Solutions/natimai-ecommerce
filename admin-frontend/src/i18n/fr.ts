@@ -1840,6 +1840,16 @@ const fr = {
     parent_hint_node: 'La zone où se trouve ce lieu, ex. sa commune ou son île.',
     parent_hint_zone: 'Ex. commune → île, île → archipel, archipel → pays.',
     per_kg: 'Prix / kg ({currency})',
+    per_m3: 'Prix / m³ ({currency})',
+    per_m3_hint: 'Tarif au m³ (ou à la tonne) : le prix au kg = prix au m³ ÷ kg comptés par m³.',
+    billing_basis: 'Facturation du fret',
+    billing_volumetric: 'Au poids ou au volume (le plus élevé)',
+    billing_actual: 'Au poids réel uniquement',
+    billed_actual: 'poids réel',
+    dim_factor: 'Kg comptés par m³',
+    dim_factor_hint: 'Vide = {kg} kg, la convention de ce transport.',
+    billing_example:
+      'Exemple : un carton de 5 kg et 0,06 m³ est facturé {kg} kg, soit {price} {currency} de fret.',
     pickup_name_hint: 'Nom affiché au client, ex. « Boutique de Taravao ».',
     pickup_no_address:
       "Ce lieu n'a pas d'adresse : renseignez-la dans Lieux pour l'afficher au client.",

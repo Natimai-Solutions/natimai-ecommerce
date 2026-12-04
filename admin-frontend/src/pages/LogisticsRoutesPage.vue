@@ -610,6 +610,60 @@
                 class="col"
               />
             </div>
+            <!-- Fret au poids réel, ou au plus élevé du poids et du volume
+                 (un tarif maritime au m³ / à la tonne) : le prix au m³ se
+                 saisit ici, il donne le prix au kg (÷ kg comptés par m³). -->
+            <div class="row" style="gap: 8px">
+              <q-select
+                v-model="routeForm.billing_basis"
+                :options="billingBasisOptions"
+                :label="$t('logistics.billing_basis')"
+                outlined
+                dense
+                bottom-slots
+                emit-value
+                map-options
+                class="col"
+                data-testid="route-billing-basis"
+              />
+              <template v-if="routeForm.billing_basis === 'volumetric_max'">
+                <q-input
+                  v-model="routeForm.dim_factor"
+                  :label="$t('logistics.dim_factor')"
+                  :placeholder="String(defaultDimFactor)"
+                  :hint="$t('logistics.dim_factor_hint', { kg: defaultDimFactor })"
+                  type="number"
+                  step="1"
+                  min="1"
+                  outlined
+                  dense
+                  bottom-slots
+                  class="col"
+                  data-testid="route-dim-factor"
+                />
+                <q-input
+                  v-model="pricePerM3"
+                  :label="$t('logistics.per_m3', { currency: shopConfig.currency })"
+                  :hint="$t('logistics.per_m3_hint')"
+                  type="number"
+                  step="1"
+                  min="0"
+                  outlined
+                  dense
+                  bottom-slots
+                  class="col"
+                  data-testid="route-price-per-m3"
+                />
+              </template>
+            </div>
+            <AppNotice
+              v-if="billingExample"
+              tone="info"
+              class="q-mb-sm"
+              data-testid="route-billing-example"
+            >
+              {{ billingExample }}
+            </AppNotice>
             <!-- Route d'import : le forfait par expédition est partagé par les
                  commandes du départ ; il est réparti au kilo facturé, sur le
                  poids d'un départ au seuil (décision du 18/11/2026). -->
@@ -766,6 +820,8 @@ function placeTypeLabel(type: string): string {
 
 // Vue affichée (Trajets / Lieux / Zones), mémorisée dans l'URL.
 type LogisticsView = 'routes' | 'places' | 'zones';
+/** How a route bills its freight (`route_metadata.billing_basis`). */
+type BillingBasis = 'volumetric_max' | 'actual_weight';
 const VIEWS: LogisticsView[] = ['routes', 'places', 'zones'];
 const currentRoute = useRoute();
 const router = useRouter();
@@ -1149,6 +1205,9 @@ const routeForm = reactive<{
   import_fixed_basis_kg: string;
   free_shipping_threshold: string;
   is_to_customer: boolean;
+  billing_basis: BillingBasis;
+  /** kg counted per m³; empty = the transport's convention. */
+  dim_factor: string;
 }>({
   name: '',
   from_place_id: null,
@@ -1162,6 +1221,62 @@ const routeForm = reactive<{
   import_fixed_basis_kg: '',
   free_shipping_threshold: '',
   is_to_customer: false,
+  billing_basis: 'volumetric_max',
+  dim_factor: '',
+});
+/** The metadata of the route being edited, kept whole (other keys survive). */
+const routeMetadata = ref<Record<string, unknown>>({});
+
+/** kg counted per m³ when the route does not say: the trade's conventions. */
+const defaultDimFactor = computed(() => (routeForm.mode === 'air' ? 167 : 1000));
+const effectiveDimFactor = computed(() => {
+  const own = Number(routeForm.dim_factor);
+  return own > 0 ? own : defaultDimFactor.value;
+});
+const billingBasisOptions = computed(() => [
+  { value: 'volumetric_max', label: t('logistics.billing_volumetric') },
+  { value: 'actual_weight', label: t('logistics.billing_actual') },
+]);
+/** What the admin typed per m³, kept while it still gives the price per kg
+ * (the kg price is rounded to the cent: re-deriving the m³ price from it
+ * would rewrite the field under their fingers). */
+const perM3Draft = ref<string | null>(null);
+function perKgFromM3(perM3: number): string {
+  return String(Math.round((perM3 / effectiveDimFactor.value) * 100) / 100);
+}
+/** The tariff per m³: price per kg × kg counted per m³, and back. */
+const pricePerM3 = computed<string>({
+  get: () => {
+    const draft = perM3Draft.value;
+    if (draft !== null && draft !== '' && perKgFromM3(Number(draft)) === routeForm.price_per_kg) {
+      return draft;
+    }
+    const perKg = Number(routeForm.price_per_kg);
+    if (routeForm.price_per_kg === '' || !Number.isFinite(perKg)) return '';
+    return String(Math.round(perKg * effectiveDimFactor.value));
+  },
+  set: (value) => {
+    const text = value == null ? '' : String(value);
+    perM3Draft.value = text;
+    const perM3 = Number(text);
+    routeForm.price_per_kg = text === '' || !Number.isFinite(perM3) ? '' : perKgFromM3(perM3);
+  },
+});
+/** One parcel worked through: what the chosen basis bills. */
+const billingExample = computed<string | null>(() => {
+  const perKg = Number(routeForm.price_per_kg || 0);
+  if (!(perKg > 0)) return null;
+  const weight = 5;
+  const volume = 0.06;
+  const billed =
+    routeForm.billing_basis === 'actual_weight'
+      ? weight
+      : Math.max(weight, Math.round(volume * effectiveDimFactor.value * 100) / 100);
+  return t('logistics.billing_example', {
+    kg: billed,
+    price: Math.round(billed * perKg),
+    currency: shopConfig.currency,
+  });
 });
 
 /** What a billable kg of the import route costs once the fixed fee is spread. */
@@ -1204,7 +1319,13 @@ function routeTransportSummary(r: ShippingRoute): string {
 function routePriceSummary(r: ShippingRoute): string {
   const parts: string[] = [];
   if (Number(r.base_price ?? 0) > 0) parts.push(r.base_price ?? '');
-  if (Number(r.price_per_kg ?? 0) > 0) parts.push(`${r.price_per_kg}/kg`);
+  if (Number(r.price_per_kg ?? 0) > 0) {
+    parts.push(
+      r.route_metadata?.billing_basis === 'actual_weight'
+        ? `${r.price_per_kg}/kg (${t('logistics.billed_actual')})`
+        : `${r.price_per_kg}/kg`,
+    );
+  }
   const n = r.weight_bands?.length ?? 0;
   if (n > 0) parts.push(t('delivery_modes.bands', { n }, n));
   return parts.length > 0 ? parts.join(' + ') : t('delivery_modes.free');
@@ -1223,6 +1344,10 @@ function resetRouteForm() {
   routeForm.import_fixed_basis_kg = '';
   routeForm.free_shipping_threshold = '';
   routeForm.is_to_customer = false;
+  routeForm.billing_basis = 'volumetric_max';
+  routeForm.dim_factor = '';
+  routeMetadata.value = {};
+  perM3Draft.value = null;
   routeBands.value = [];
 }
 
@@ -1254,9 +1379,29 @@ function openRouteEdit(r: ShippingRoute) {
   routeForm.import_fixed_basis_kg = r.import_fixed_basis_kg ?? '';
   routeForm.free_shipping_threshold = r.free_shipping_threshold ?? '';
   routeForm.is_to_customer = r.is_to_customer;
+  routeMetadata.value = { ...(r.route_metadata ?? {}) };
+  perM3Draft.value = null;
+  routeForm.billing_basis =
+    routeMetadata.value.billing_basis === 'actual_weight' ? 'actual_weight' : 'volumetric_max';
+  const factor = routeMetadata.value.dim_factor_kg_per_m3;
+  routeForm.dim_factor =
+    typeof factor === 'number' || typeof factor === 'string' ? String(factor) : '';
   routeBands.value = bandRows(r.weight_bands);
   routeSnapshot.take();
   routeDialog.value = true;
+}
+
+/** The route's metadata with the billing keys set (the other keys kept). */
+function routeMetadataPayload(): Record<string, unknown> {
+  const meta: Record<string, unknown> = { ...routeMetadata.value };
+  meta.billing_basis = routeForm.billing_basis;
+  const factor = String(routeForm.dim_factor ?? '').trim();
+  if (routeForm.billing_basis === 'volumetric_max' && factor) {
+    meta.dim_factor_kg_per_m3 = factor;
+  } else if (routeForm.billing_basis === 'volumetric_max') {
+    delete meta.dim_factor_kg_per_m3;
+  }
+  return meta;
 }
 
 async function submitRoute() {
@@ -1292,6 +1437,7 @@ async function submitRoute() {
     // q-input clearable sets null; keep the payload a string or null.
     free_shipping_threshold: (routeForm.free_shipping_threshold ?? '').trim() || null,
     is_to_customer: routeForm.is_to_customer,
+    route_metadata: routeMetadataPayload(),
     last_leg_delivery_type: null,
     always_available: false,
   };

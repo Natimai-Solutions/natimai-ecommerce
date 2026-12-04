@@ -77,6 +77,48 @@ async def _require_mode_into_customs(
         )
 
 
+#: How a route bills its freight (``route_metadata["billing_basis"]``, read by
+#: ``resolve_billable_weight``): the greater of the actual and the volumetric
+#: weight (a sea tariff quoted per m³ / per tonne), or the actual weight alone.
+BILLING_BASES = ("volumetric_max", "actual_weight")
+
+
+def _check_freight_billing(route_metadata: Any) -> None:
+    """Refuse a billing basis or a volumetric factor the freight computation
+    would silently read as its default (an unknown basis bills by volume, a
+    non-numeric factor falls back to 167 / 1000 kg per m³)."""
+    from decimal import Decimal, InvalidOperation
+
+    from app.core.errors import AppError
+
+    if not isinstance(route_metadata, dict):
+        return
+    basis = route_metadata.get("billing_basis")
+    if basis is not None and basis not in BILLING_BASES:
+        raise AppError(
+            code="shipping_route.billing_basis_invalid",
+            status_code=400,
+            message=(
+                "Freight is billed on the actual weight, or on the greater of the weight and the volume."
+            ),
+            details={"field": "billing_basis"},
+        )
+    factor = route_metadata.get("dim_factor_kg_per_m3")
+    if factor is None:
+        return
+    try:
+        value = Decimal(str(factor))
+    except (InvalidOperation, ValueError):
+        value = Decimal("0")
+    if not value.is_finite() or value <= 0:
+        raise AppError(
+            code="shipping_route.dim_factor_invalid",
+            status_code=400,
+            message="The weight counted per cubic metre must be a positive number.",
+            details={"field": "dim_factor_kg_per_m3"},
+        )
+
+
 class ShippingRouteCrud(
     CrudBase[ShippingRoute, ShippingRouteCreate, ShippingRouteUpdate]
 ):
@@ -89,6 +131,7 @@ class ShippingRouteCrud(
     async def before_create(
         self, session: AsyncSession, *, data: Any, user: Any = None
     ) -> None:
+        _check_freight_billing(getattr(data, "route_metadata", None))
         await _require_mode_into_customs(
             session,
             to_place_id=getattr(data, "to_place_id", None),
@@ -108,6 +151,8 @@ class ShippingRouteCrud(
     ) -> None:
         current = record or (await session.get(ShippingRoute, id) if id else None)
         sent = data.model_dump(exclude_unset=True) if data is not None else {}
+        if "route_metadata" in sent:
+            _check_freight_billing(sent["route_metadata"])
         await _require_mode_into_customs(
             session,
             to_place_id=sent.get("to_place_id", getattr(current, "to_place_id", None)),

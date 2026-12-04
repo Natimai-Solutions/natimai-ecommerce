@@ -416,6 +416,8 @@
   "shipping.route.unknown_or_inactive": "Ce mode de livraison n'est plus disponible : choisissez-en un autre.",
   "shipping.tracking.invalid_transition": "Cette étape de suivi n'est pas permise maintenant.",
   "shipping.tracking.not_found": "Suivi introuvable.",
+  "shipping_route.billing_basis_invalid": "Le fret se facture au poids réel, ou au plus élevé du poids et du volume.",
+  "shipping_route.dim_factor_invalid": "Le poids compté par mètre cube doit être un nombre positif.",
   "shipping_route.import_mode_on_last_leg": "Une route vers le client n'est pas une route d'import : elle ne prend pas de mode (rapide, économique…).",
   "shipping_route.import_mode_required": "Une route vers un lieu de dédouanement est une route d'import : choisissez son mode (rapide, économique…).",
   "signup.email_exists": "Un compte existe déjà avec cet e-mail.",

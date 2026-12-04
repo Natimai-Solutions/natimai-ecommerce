@@ -9,6 +9,15 @@ takes a tag as its `ref`.
 
 ### Added
 
+- Logistics routes: the route form says how the freight is billed, by weight
+  or volume (the greater) or by actual weight only. By volume, the kg
+  counted per m³ can be set (empty = 167 by air, 1 000 otherwise), and the
+  tariff can be entered per m³: it gives the price per kg (÷ kg per m³). A
+  worked example shows what a 5 kg, 0.06 m³ parcel is billed. Stored in
+  `route_metadata` (`billing_basis`, `dim_factor_kg_per_m3`), which the
+  freight already read; an unknown basis or a factor that is not a positive
+  number is refused at save time (`shipping_route.billing_basis_invalid`,
+  `shipping_route.dim_factor_invalid`).
 - Admin products: a product hidden from the storefront now says why. The
   admin list returns `storefront_blockers` (inactive, not enriched, draft,
   weight missing, customs rate unresolved, fixed price missing, currency rate

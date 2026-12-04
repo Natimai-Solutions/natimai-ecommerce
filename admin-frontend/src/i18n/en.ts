@@ -1826,6 +1826,16 @@ const en: MessageSchema = {
     parent_hint_node: 'The zone this place is in, e.g. its municipality or island.',
     parent_hint_zone: 'E.g. municipality → island, island → archipelago, archipelago → country.',
     per_kg: 'Price / kg ({currency})',
+    per_m3: 'Price / m³ ({currency})',
+    per_m3_hint: 'Tariff per m³ (or per tonne): price per kg = price per m³ ÷ kg counted per m³.',
+    billing_basis: 'Freight billing',
+    billing_volumetric: 'By weight or volume (the greater)',
+    billing_actual: 'By actual weight only',
+    billed_actual: 'actual weight',
+    dim_factor: 'Kg counted per m³',
+    dim_factor_hint: 'Empty = {kg} kg, the convention for this transport.',
+    billing_example:
+      'Example: a 5 kg, 0.06 m³ parcel is billed {kg} kg, i.e. {price} {currency} of freight.',
     pickup_name_hint: 'Name shown to the customer, e.g. “Taravao shop”.',
     pickup_no_address:
       'This place has no address: fill it in under Places to show it to the customer.',
