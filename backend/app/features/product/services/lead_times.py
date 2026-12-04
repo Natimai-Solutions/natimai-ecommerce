@@ -13,7 +13,10 @@ in local stock):
   supplier lead time;
 * **otherwise** (no local stock, or a partial split: the supplier part
   decides) — the supplier's ``lead_time_days`` + the import route's
-  ``eta_days`` + the last leg.
+  ``eta_days`` + the last leg. An article whose effective pricing mode is
+  ``domestic`` (a supplier of the same customs territory) travels on no
+  import route: only its supplier's lead time is counted before the last
+  leg.
 
 Before the checkout the last leg is not chosen yet: the product page and the
 configurations count the days **before** the last leg (the "upstream" days),
@@ -56,6 +59,25 @@ def with_last_leg(upstream: int | None, last_leg_eta_days: int | None) -> int | 
     if upstream is None or last_leg_eta_days is None:
         return None
     return upstream + last_leg_eta_days
+
+
+async def _domestic_ids(
+    session: AsyncSession, products: Sequence[Any]
+) -> set[uuid.UUID]:
+    """Ids of the products whose effective pricing mode is ``domestic``:
+    they never cross the customs border, so no import transit is counted for
+    them (the same test as the cart's ``import_priced``)."""
+    from app.features.product.models.product import PricingMode
+    from app.features.product.services.pricing import PricingContext
+
+    if not products:
+        return set()
+    context = await PricingContext.for_session(session)
+    return {
+        product.id
+        for product in products
+        if context.effective_mode(product) is PricingMode.DOMESTIC
+    }
 
 
 def _wanted(quantities: Mapping[uuid.UUID, Any] | None, product_id: uuid.UUID) -> int:
@@ -122,13 +144,14 @@ async def delivery_days(
     import_eta = route.eta_days if route is not None else None
     local = await local_quantities(session, [p.id for p in shipped])
     leads = await supplier_lead_days(session, shipped, quantities)
+    domestic = await _domestic_ids(session, shipped)
     out: dict[uuid.UUID, int] = {}
     for product in shipped:
         days = upstream_days(
             from_local_stock=local.get(product.id, 0)
             >= _wanted(quantities, product.id),
             supplier_lead_days=leads.get(product.id, 0),
-            import_eta_days=import_eta,
+            import_eta_days=0 if product.id in domestic else import_eta,
         )
         if days is None:
             # A supplier line with no import delay: no honest estimate for
@@ -154,7 +177,9 @@ async def order_upstream_days(
     """The slowest line's upstream days (see :func:`upstream_days`) for an
     order, allocated as the checkout reserves: local stock first, line after
     line (two lines of one product share its local stock), the supplier for
-    the rest — a partial split waits for the supplier part.
+    the rest — a partial split waits for the supplier part. A line travels
+    on its own import mode (the default route when it has none); a
+    ``domestic`` article on none.
 
     None when nothing ships (services only, no line) or when a line that
     needs the import route has no delay to count."""
@@ -177,6 +202,7 @@ async def order_upstream_days(
             if getattr(line.product, "supplier_name", None)
         },
     )
+    domestic = await _domestic_ids(session, [line.product for line in shipped])
     slowest = 0
     for line in shipped:
         product_id = line.product.id
@@ -185,7 +211,9 @@ async def order_upstream_days(
         local[product_id] = max(Decimal("0"), available - wanted)
         from_local = available >= wanted
         import_eta: int | None = None
-        if not from_local:
+        if not from_local and product_id in domestic:
+            import_eta = 0
+        elif not from_local:
             route = await import_route_for_level(session, line.service_level)
             import_eta = route.eta_days if route is not None else None
         days = upstream_days(

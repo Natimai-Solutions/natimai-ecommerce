@@ -400,6 +400,7 @@
               !quoteWithoutWeight
             "
             :product-id="effectiveProduct.id"
+            :service-level="selectedModeKey"
             class="product__ship"
           />
         </div>

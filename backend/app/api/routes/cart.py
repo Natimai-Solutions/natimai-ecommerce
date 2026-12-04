@@ -3981,10 +3981,20 @@ async def estimate_product_shipping(
         default=None, description="Destination zone (island) picked by the visitor"
     ),
     quantity: int = Query(default=1, ge=1, le=99),
+    service_level: str | None = Query(
+        default=None,
+        max_length=50,
+        description=(
+            "Import mode picked on the product page; the default route when "
+            "empty or unknown"
+        ),
+    ),
 ) -> LastLegOptionsResponse:
     """The delivery price of one product to an island, from its page, before
     anything is in the cart: priced like the cart estimate, at the reference
-    price (the checkout bills the real shipment)."""
+    price (the checkout bills the real shipment). The delay counts the
+    import mode picked on the page (``service_level``), as the cart line
+    added from it will."""
     product, quote_only = await _resolve_product(
         session, product_id=product_id, allow_quote_only=True
     )
@@ -4015,7 +4025,12 @@ async def estimate_product_shipping(
         currency=settings.REFERENCE_CURRENCY,
         destination_chain=await _destination_chain_for_place(session, place_id),
         estimate_lines=[
-            EstimateLine(product=product, quantity=quantity, service_level=None)
+            EstimateLine(
+                product=product,
+                quantity=quantity,
+                # Called directly (tests), the default is the Query marker.
+                service_level=service_level if isinstance(service_level, str) else None,
+            )
         ],
     )
 

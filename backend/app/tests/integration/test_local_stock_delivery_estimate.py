@@ -4,8 +4,9 @@ Goods already in the main warehouse (the ``Inventory`` row with no place)
 travel on no import route and wait for no supplier: their estimate is the
 last leg only. An article ordered from the supplier — wholly, or the part
 local stock does not cover — waits for the supplier's lead time, then the
-import transit of its line's mode, then the last leg. The order takes its
-slowest line (``lead_times``).
+import transit of its line's mode, then the last leg; a ``domestic`` article
+crosses no border and has no import transit. The order takes its slowest
+line (``lead_times``).
 """
 
 from __future__ import annotations
@@ -78,8 +79,9 @@ def _product(name: str, **fields: Any) -> Product:
 
 
 async def _seed(session: AsyncSession) -> dict[str, Product]:
-    """Two import modes, one home delivery, a supplier, three articles:
-    ``local`` (4 in local stock), ``supplier`` (none), ``service``."""
+    """Two import modes, one home delivery, a supplier, four articles:
+    ``local`` (4 in local stock), ``supplier`` (none), ``domestic`` (none,
+    priced ``domestic``), ``service``."""
     code = f"sup-{uuid.uuid4().hex[:6]}"
     session.add(Supplier(code=code, name="Wholesaler", lead_time_days=LEAD))
     origin = Place(name="Hub", type="warehouse", is_warehouse=True, country="FR")
@@ -126,8 +128,9 @@ async def _seed(session: AsyncSession) -> dict[str, Product]:
     )
     local = _product("Router", supplier_name=code)
     supplier = _product("Access point", supplier_name=code)
+    domestic = _product("Cable", supplier_name=code, pricing_mode=PricingMode.DOMESTIC)
     service = _product("Installation", supplier_name=None, is_service=True)
-    session.add_all([local, supplier, service])
+    session.add_all([local, supplier, domestic, service])
     await session.flush()
     session.add(
         Inventory(
@@ -135,7 +138,12 @@ async def _seed(session: AsyncSession) -> dict[str, Product]:
         )
     )
     await session.commit()
-    products = {"local": local, "supplier": supplier, "service": service}
+    products = {
+        "local": local,
+        "supplier": supplier,
+        "domestic": domestic,
+        "service": service,
+    }
     for product in products.values():
         await session.refresh(product)
     return products
@@ -238,11 +246,56 @@ async def test_product_estimate_endpoint_carries_the_order_estimate(
 ) -> None:
     products = await _seed(db_session)
     local_id, supplier_id = products["local"].id, products["supplier"].id
-    covered = await estimate_product_shipping(db_session, local_id, None, 2)
+    covered = await estimate_product_shipping(db_session, local_id, None, 2, None)
     assert [o.order_eta_days for o in covered.options] == [HOME]
-    short = await estimate_product_shipping(db_session, local_id, None, 9)
+    short = await estimate_product_shipping(db_session, local_id, None, 9, None)
     assert [o.order_eta_days for o in short.options] == [LEAD + RAPIDE + HOME]
-    ordered = await estimate_product_shipping(db_session, supplier_id, None, 1)
+    ordered = await estimate_product_shipping(db_session, supplier_id, None, 1, None)
     assert [o.order_eta_days for o in ordered.options] == [LEAD + RAPIDE + HOME]
     # The last leg's own delay is unchanged.
     assert [o.eta_days for o in ordered.options] == [HOME]
+
+
+async def test_product_estimate_counts_the_mode_picked_on_the_page(
+    db_session: AsyncSession,
+) -> None:
+    products = await _seed(db_session)
+    local_id, supplier_id = products["local"].id, products["supplier"].id
+    eco = await estimate_product_shipping(
+        db_session, supplier_id, None, 1, "economique"
+    )
+    assert [o.order_eta_days for o in eco.options] == [LEAD + ECO + HOME]
+    # An unknown mode falls back on the default route, as a cart line does.
+    unknown = await estimate_product_shipping(
+        db_session, supplier_id, None, 1, "withdrawn"
+    )
+    assert [o.order_eta_days for o in unknown.options] == [LEAD + RAPIDE + HOME]
+    # Covered by local stock: the mode does not matter.
+    covered = await estimate_product_shipping(
+        db_session, local_id, None, 1, "economique"
+    )
+    assert [o.order_eta_days for o in covered.options] == [HOME]
+
+
+async def test_domestic_article_has_no_import_transit(
+    db_session: AsyncSession,
+) -> None:
+    """A ``domestic`` article out of local stock waits for its supplier only,
+    then the last leg — whatever mode the line carries."""
+    products = await _seed(db_session)
+    domestic = products["domestic"]
+    for level in (None, "economique"):
+        lines = [EstimateLine(domestic, 1, level)]
+        assert await order_upstream_days(db_session, lines) == LEAD
+        assert await _options_eta(db_session, lines) == {"home_delivery": LEAD + HOME}
+    assert await delivery_days(db_session, [domestic]) == {domestic.id: LEAD}
+    page = await estimate_product_shipping(
+        db_session, domestic.id, None, 1, "economique"
+    )
+    assert [o.order_eta_days for o in page.options] == [LEAD + HOME]
+    # In a mixed order the imported line still decides.
+    mixed = [
+        EstimateLine(domestic, 1, None),
+        EstimateLine(products["supplier"], 1, "economique"),
+    ]
+    assert await order_upstream_days(db_session, mixed) == LEAD + ECO

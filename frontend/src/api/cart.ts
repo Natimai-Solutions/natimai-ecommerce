@@ -250,14 +250,21 @@ export async function getGuestLastLegOptions(
   return data;
 }
 
-/** The delivery price of one product to an island, from its page (no cart). */
+/** The delivery price of one product to an island, from its page (no cart).
+ * `serviceLevel`: the import mode picked on the page (its transit counts in
+ * the delay); the default route when null. */
 export async function estimateProductShipping(
   productId: string,
   placeId: string,
   quantity = 1,
+  serviceLevel: string | null = null,
 ): Promise<LastLegOptionsResponse> {
   const { data } = await api.get<LastLegOptionsResponse>(`/cart/estimate/product/${productId}`, {
-    params: { place_id: placeId, quantity },
+    params: {
+      place_id: placeId,
+      quantity,
+      ...(serviceLevel ? { service_level: serviceLevel } : {}),
+    },
   });
   return data;
 }

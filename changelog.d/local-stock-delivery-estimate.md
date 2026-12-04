@@ -16,7 +16,11 @@
   - Checkout and shipping estimates: each delivery option carries
     `order_eta_days`, the whole order's estimate with that mode (its slowest
     line, allocated as the checkout reserves: local first, line after line),
-    shown instead of the delivery mode's own delay.
+    shown instead of the delivery mode's own delay. On the product page the
+    estimate counts the import mode picked there (new optional
+    `service_level` parameter of `/cart/estimate/product/{id}`).
+  - An article priced `domestic` (it never crosses the customs border)
+    counts its supplier's lead time but no import transit.
   - Cart: when local stock covers every imported line, the import-mode
     selector no longer shows each mode's transit and says the mode changes
     the price, not the delay. Prices still follow the import mode.

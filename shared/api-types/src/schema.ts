@@ -5084,7 +5084,9 @@ export interface paths {
          * Estimate Product Shipping
          * @description The delivery price of one product to an island, from its page, before
          *     anything is in the cart: priced like the cart estimate, at the reference
-         *     price (the checkout bills the real shipment).
+         *     price (the checkout bills the real shipment). The delay counts the
+         *     import mode picked on the page (``service_level``), as the cart line
+         *     added from it will.
          */
         get: operations["cart-estimate_product_shipping"];
         put?: never;
@@ -37313,6 +37315,8 @@ export interface operations {
                 /** @description Destination zone (island) picked by the visitor */
                 place_id?: string | null;
                 quantity?: number;
+                /** @description Import mode picked on the product page; the default route when empty or unknown */
+                service_level?: string | null;
             };
             header?: never;
             path: {
