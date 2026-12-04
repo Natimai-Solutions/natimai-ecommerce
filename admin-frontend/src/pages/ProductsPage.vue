@@ -345,9 +345,16 @@
               {{ $t('products.shown_as_is') }}
             </q-tooltip>
           </span>
-          <span v-else>
+          <span v-else data-testid="product-storefront-hidden">
             <StatusTag :label="$t('products.hidden')" tone="neutral" icon="ph:eye-slash" />
-            <q-tooltip>
+            <div
+              v-for="reason in hiddenReasons(props.row)"
+              :key="reason"
+              class="text-caption text-subtle"
+            >
+              {{ reason }}
+            </div>
+            <q-tooltip v-if="!props.row.storefront_blockers">
               {{ $t('products.pending_hint') }}
             </q-tooltip>
           </span>
@@ -482,6 +489,7 @@
 </template>
 
 <script setup lang="ts">
+import { storefrontBlockerLabel } from '@/utils/storefrontBlockers';
 import { extractApiError } from '@/api/errors';
 import { useI18n } from 'vue-i18n';
 import { labels } from '@/i18n/global';
@@ -695,13 +703,22 @@ const publishing = ref(false);
 const publishingIds = ref(new Set<string>());
 const notice = ref<string | null>(null);
 
-/** Same rule as the storefront: enriched, or manual, or published as it stands. */
+/**
+ * Listed on the storefront: the API names what hides it (`storefront_blockers`,
+ * the storefront's own gates); without them, the content rule alone.
+ */
 function isVisible(product: ProductPublic): boolean {
+  if (product.storefront_blockers) return product.storefront_blockers.length === 0;
   return (
     Boolean(product.is_enriched) ||
     !product.is_supplier_managed ||
     Boolean(product.published_without_enrichment)
   );
+}
+
+/** What hides the product, in words (empty when the API did not say). */
+function hiddenReasons(product: ProductPublic): string[] {
+  return (product.storefront_blockers ?? []).map((code) => storefrontBlockerLabel(t, code));
 }
 
 async function publishSelected(published: boolean) {
