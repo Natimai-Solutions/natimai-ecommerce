@@ -59,6 +59,12 @@ takes a tag as its `ref`.
 - Dialogs: on a short screen, a long form (the address asked at a checkout
   without account) could scroll its « Save / Cancel » buttons out of reach.
   The actions of an `app-dialog` stay pinned at the bottom of the card.
+- AI review: a draft already settled elsewhere (from the brand or product
+  form, or in another tab) stayed in a stale « To review » list, and
+  rejecting it only answered « This draft was already reviewed or
+  replaced. » with no way out. On `ai.draft.closed` the review page now says
+  so once, drops the draft from the list and refreshes the counter; the
+  form panels treat a reject of a settled draft as done.
 - Start-up checklist: an item « to confirm » (transport insurance rate at 0,
   clearance place without a fee per declaration) could not be settled. It
   now has an « Intended » button (`POST /admin/setup-checklist/{key}/confirm`):
