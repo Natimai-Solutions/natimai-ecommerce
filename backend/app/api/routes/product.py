@@ -33,6 +33,8 @@ from app.features.product.services.publication import (
     has_storefront_content,
     publication_blockers,
     publication_conditions,
+    storefront_blockers,
+    storefront_visible_condition,
 )
 from app.features.product.services.sale_mode import quote_condition
 
@@ -173,10 +175,11 @@ class ProductRouter(
                 elif status == "inactive":
                     conditions.append(col(Product.is_active).is_(False))
                 elif status == "hidden":
-                    # Active but invisible on the storefront: waiting for
-                    # Icecat, and not published as it stands by the admin.
+                    # Active but not on the storefront, whatever the reason
+                    # (no content yet, draft, no computable price…): the
+                    # « Vitrine » column says which (storefront_blockers).
                     conditions.append(col(Product.is_active).is_(True))
-                    conditions.append(not_(content_ready_condition()))
+                    conditions.append(not_(storefront_visible_condition()))
                 elif status == "draft":
                     conditions.append(col(Product.is_draft).is_(True))
                 if sale_mode is not None:
@@ -226,14 +229,18 @@ class ProductRouter(
                 include_archived=include_archived,
                 user=current_user,
             )
-            return ProductsPublic(
-                data=await publish_with_availability(
-                    session,
-                    result["data"],
-                    customer=STAFF if is_admin else current_user,
-                ),
-                count=result["count"],
+            published = await publish_with_availability(
+                session,
+                result["data"],
+                customer=STAFF if is_admin else current_user,
             )
+            if is_admin:
+                blockers = await storefront_blockers(
+                    session, cast(list[Product], result["data"])
+                )
+                for public in published:
+                    public.storefront_blockers = blockers.get(public.id, [])
+            return ProductsPublic(data=published, count=result["count"])
 
         read_multi.__name__ = "get_multiple_products"
         return read_multi

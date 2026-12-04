@@ -9,6 +9,13 @@ takes a tag as its `ref`.
 
 ### Added
 
+- Admin products: a product hidden from the storefront now says why. The
+  admin list returns `storefront_blockers` (inactive, not enriched, draft,
+  weight missing, customs rate unresolved, fixed price missing, currency rate
+  missing); the « Masqué » tag lists them and the product form shows them in
+  a notice. The « Vitrine » column and the « Masqués » filter follow the
+  storefront's full rule (content, publication and price), no longer the
+  content rule alone.
 - Release by tag (DEPLOYMENT.md §8.1): pushing `vX.Y.Z` runs
   `.github/workflows/release.yml`, which checks the CI is green on the
   commit, builds the `api`, `frontend` and `admin` images with the

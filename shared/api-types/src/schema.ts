@@ -22873,6 +22873,8 @@ export interface components {
             brand_name?: string | null;
             /** Brand Slug */
             brand_slug?: string | null;
+            /** Storefront Blockers */
+            storefront_blockers?: string[] | null;
             /**
              * Offers Count
              * @default 1
