@@ -152,3 +152,22 @@ async def test_a_basis_the_freight_would_misread_is_refused(
             user=None,
         )
     assert refused_update.value.code == code
+
+
+@pytest.mark.asyncio
+async def test_a_factor_by_actual_weight_is_not_read(db_session: AsyncSession) -> None:
+    """Billed on the actual weight, a stale factor never blocks a save."""
+    hub, papeete = await _places(db_session)
+    route = await crud_route.create(
+        db_session,
+        data=_sea(
+            hub,
+            papeete,
+            {"billing_basis": "actual_weight", "dim_factor_kg_per_m3": "0"},
+        ),
+        user=None,
+    )
+    assert route.route_metadata == {
+        "billing_basis": "actual_weight",
+        "dim_factor_kg_per_m3": "0",
+    }

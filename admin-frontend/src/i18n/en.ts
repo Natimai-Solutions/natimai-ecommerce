@@ -1827,7 +1827,9 @@ const en: MessageSchema = {
     parent_hint_zone: 'E.g. municipality → island, island → archipelago, archipelago → country.',
     per_kg: 'Price / kg ({currency})',
     per_m3: 'Price / m³ ({currency})',
-    per_m3_hint: 'Tariff per m³ (or per tonne): price per kg = price per m³ ÷ kg counted per m³.',
+    per_m3_hint: 'Tariff per m³: price per kg = price per m³ ÷ kg counted per m³.',
+    per_m3_rounded:
+      'Price per kg rounded to the cent: {per_kg} {currency}/kg, i.e. {per_m3} {currency}/m³ billed.',
     billing_basis: 'Freight billing',
     billing_volumetric: 'By weight or volume (the greater)',
     billing_actual: 'By actual weight only',

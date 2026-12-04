@@ -612,8 +612,10 @@
             </div>
             <!-- Fret au poids réel, ou au plus élevé du poids et du volume
                  (un tarif maritime au m³ / à la tonne) : le prix au m³ se
-                 saisit ici, il donne le prix au kg (÷ kg comptés par m³). -->
-            <div class="row" style="gap: 8px">
+                 saisit ici, il donne le prix au kg (÷ kg comptés par m³).
+                 Seul le prix d'un article importé compte le volume : le
+                 réglage n'est proposé que sur une route d'import. -->
+            <div v-if="isImportRouteForm" class="row" style="gap: 8px">
               <q-select
                 v-model="routeForm.billing_basis"
                 :options="billingBasisOptions"
@@ -657,7 +659,7 @@
               </template>
             </div>
             <AppNotice
-              v-if="billingExample"
+              v-if="isImportRouteForm && billingExample"
               tone="info"
               class="q-mb-sm"
               data-testid="route-billing-example"
@@ -1262,21 +1264,41 @@ const pricePerM3 = computed<string>({
     routeForm.price_per_kg = text === '' || !Number.isFinite(perM3) ? '' : perKgFromM3(perM3);
   },
 });
-/** One parcel worked through: what the chosen basis bills. */
+/** An import route: the price of an imported article bills its freight,
+ * the only computation that counts the volume. */
+const isImportRouteForm = computed(() => !!routeForm.service_level && !routeForm.is_to_customer);
+/** One parcel worked through: what the chosen basis bills (price per kg
+ * plus the spread fixed fee, as the article price does). */
 const billingExample = computed<string | null>(() => {
   const perKg = Number(routeForm.price_per_kg || 0);
-  if (!(perKg > 0)) return null;
+  const fixed = Number(routeForm.base_price || 0);
+  const basis = Number(routeForm.import_fixed_basis_kg || 0);
+  const rate = perKg + (fixed > 0 && basis > 0 ? fixed / basis : 0);
+  if (!(rate > 0)) return null;
   const weight = 5;
   const volume = 0.06;
   const billed =
     routeForm.billing_basis === 'actual_weight'
       ? weight
       : Math.max(weight, Math.round(volume * effectiveDimFactor.value * 100) / 100);
-  return t('logistics.billing_example', {
+  const example = t('logistics.billing_example', {
     kg: billed,
-    price: Math.round(billed * perKg),
+    price: Math.round(billed * rate * 100) / 100,
     currency: shopConfig.currency,
   });
+  // The price per kg is kept to the cent: say what a typed m³ tariff became.
+  const draft = perM3Draft.value;
+  if (routeForm.billing_basis === 'volumetric_max' && draft !== null && draft !== '') {
+    const stored = Math.round(perKg * effectiveDimFactor.value * 100) / 100;
+    if (stored !== Number(draft)) {
+      return `${example} ${t('logistics.per_m3_rounded', {
+        per_kg: routeForm.price_per_kg,
+        per_m3: stored,
+        currency: shopConfig.currency,
+      })}`;
+    }
+  }
+  return example;
 });
 
 /** What a billable kg of the import route costs once the fixed fee is spread. */
@@ -1394,6 +1416,7 @@ function openRouteEdit(r: ShippingRoute) {
 /** The route's metadata with the billing keys set (the other keys kept). */
 function routeMetadataPayload(): Record<string, unknown> {
   const meta: Record<string, unknown> = { ...routeMetadata.value };
+  if (!isImportRouteForm.value) return meta;
   meta.billing_basis = routeForm.billing_basis;
   const factor = String(routeForm.dim_factor ?? '').trim();
   if (routeForm.billing_basis === 'volumetric_max' && factor) {

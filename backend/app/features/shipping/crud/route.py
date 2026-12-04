@@ -104,7 +104,8 @@ def _check_freight_billing(route_metadata: Any) -> None:
             details={"field": "billing_basis"},
         )
     factor = route_metadata.get("dim_factor_kg_per_m3")
-    if factor is None:
+    if factor is None or basis == "actual_weight":
+        # Billed on the actual weight, the factor is never read.
         return
     try:
         value = Decimal(str(factor))

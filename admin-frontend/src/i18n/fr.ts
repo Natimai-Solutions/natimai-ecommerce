@@ -1841,7 +1841,9 @@ const fr = {
     parent_hint_zone: 'Ex. commune → île, île → archipel, archipel → pays.',
     per_kg: 'Prix / kg ({currency})',
     per_m3: 'Prix / m³ ({currency})',
-    per_m3_hint: 'Tarif au m³ (ou à la tonne) : le prix au kg = prix au m³ ÷ kg comptés par m³.',
+    per_m3_hint: 'Tarif au m³ : le prix au kg = prix au m³ ÷ kg comptés par m³.',
+    per_m3_rounded:
+      'Prix au kg arrondi au centime : {per_kg} {currency}/kg, soit {per_m3} {currency}/m³ facturés.',
     billing_basis: 'Facturation du fret',
     billing_volumetric: 'Au poids ou au volume (le plus élevé)',
     billing_actual: 'Au poids réel uniquement',
