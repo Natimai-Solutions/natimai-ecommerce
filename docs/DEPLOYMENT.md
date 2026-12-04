@@ -1449,12 +1449,22 @@ not one that is only « unhealthy ». Two layers close that gap:
   reports unhealthy, every 5 minutes, and posts each restart to
   `ALERT_WEBHOOK_URL`. Past 3 restarts of the same container in an hour
   (`MAX_RESTARTS_PER_HOUR`) it stops restarting it and alerts « intervention
-  nécessaire » — once per container and hour, not at every run: a restart
-  loop would hide the failure.
+  nécessaire » — once per container and hour, not at every run (a post the
+  webhook refuses is tried again at the next run): a restart loop would hide
+  the failure.
 
 It is installed like the nightly backup (§12, *Every night*): as the user who
 owns the repository — the one in the `docker` group that runs the backup,
 never root.
+
+**Upgrading from the former install** (a file `/etc/cron.d/ecommerce-autoheal`):
+remove it before adding the crontab line below, otherwise two autoheals run
+with separate counts — up to twice `MAX_RESTARTS_PER_HOUR` restarts an hour
+and repeated alerts:
+
+```bash
+sudo rm -f /etc/cron.d/ecommerce-autoheal /var/log/ecommerce-autoheal.log /var/tmp/ecommerce-autoheal-*.log
+```
 
 1. **Try it**, from the repository directory. Nothing is restarted or posted:
 

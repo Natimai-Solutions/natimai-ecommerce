@@ -42,13 +42,18 @@ ALERTS="$STATE_DIR/autoheal-alerts"
 
 log() { echo "[$(date -Is)] $1"; }
 
+# Logs, then posts to the webhook. Fails (status 1) only when the post
+# failed; no webhook configured counts as delivered (the log is all there is).
 alert() {
   log "$1"
   if [ -n "$ALERT_WEBHOOK_URL" ] && [ "$DRY_RUN" != "true" ]; then
     local text=${1//\"/\'}
-    curl -fsS --max-time 10 -H 'Content-Type: application/json' \
+    if ! curl -fsS --max-time 10 -H 'Content-Type: application/json' \
       -d "{\"text\":\"[$(hostname)] $text\"}" \
-      "$ALERT_WEBHOOK_URL" >/dev/null 2>&1 || true
+      "$ALERT_WEBHOOK_URL" >/dev/null 2>&1; then
+      log "webhook post failed"
+      return 1
+    fi
   fi
 }
 
@@ -76,8 +81,11 @@ for name in $unhealthy; do
       log "$name still unhealthy, not restarted (already alerted this hour)"
       continue
     fi
-    alert "Conteneur $name toujours unhealthy après $recent redémarrages en une heure : NON redémarré, intervention nécessaire."
-    if [ "$DRY_RUN" != "true" ]; then echo "$now $name" >> "$ALERTS"; fi
+    # Recorded only once delivered: a failed post is tried again next run.
+    if alert "Conteneur $name toujours unhealthy après $recent redémarrages en une heure : NON redémarré, intervention nécessaire." \
+      && [ "$DRY_RUN" != "true" ]; then
+      echo "$now $name" >> "$ALERTS"
+    fi
     continue
   fi
   if [ "$DRY_RUN" = "true" ]; then
@@ -86,8 +94,8 @@ for name in $unhealthy; do
   fi
   if docker restart "$name" >/dev/null; then
     echo "$now $name" >> "$RESTARTS"
-    alert "Conteneur $name unhealthy : redémarré automatiquement ($((recent + 1)) en une heure)."
+    alert "Conteneur $name unhealthy : redémarré automatiquement ($((recent + 1)) en une heure)." || true
   else
-    alert "Conteneur $name unhealthy : le redémarrage a ÉCHOUÉ."
+    alert "Conteneur $name unhealthy : le redémarrage a ÉCHOUÉ." || true
   fi
 done

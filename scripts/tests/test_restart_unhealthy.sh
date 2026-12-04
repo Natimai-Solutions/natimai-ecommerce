@@ -5,7 +5,8 @@
 # the repository with its own .env.
 #
 # Covers: an unhealthy container is restarted and alerted; past the limit,
-# one « intervention nécessaire » alert per container and hour, then nothing;
+# one « intervention nécessaire » alert per container and hour, then nothing,
+# but tried again at the next run while the webhook post fails;
 # the webhook and the compose project are read from .env (quotes, comments,
 # `export`), the environment wins; DRY_RUN restarts and posts nothing; no
 # unhealthy container says nothing. Also scripts/lib/dotenv.sh's parsing.
@@ -33,6 +34,7 @@ FAKE
 cat >"$WORK/bin/curl" <<'FAKE'
 #!/usr/bin/env bash
 echo "curl $*" >>"$FAKE_LOG"
+exit "${FAKE_CURL_EXIT:-0}"
 FAKE
 chmod +x "$WORK/bin/"*
 export PATH="$WORK/bin:$PATH"
@@ -127,6 +129,22 @@ done
 : >"$FAKE_LOG"
 FAKE_UNHEALTHY=shop-worker-1 run >/dev/null
 [ "$(count '^docker restart shop-worker-1$')" = 1 ] || fail "limit: not restarted an hour later"
+
+# 4b. The webhook fails: the « intervention nécessaire » alert is not
+# recorded and is tried again at each run until it goes through.
+reset
+mkdir -p "$repo/logs"
+for _ in 1 2 3; do echo "$(date +%s) shop-worker-1" >>"$repo/logs/autoheal-restarts"; done
+for _ in 1 2 3; do FAKE_CURL_EXIT=7 FAKE_UNHEALTHY=shop-worker-1 run >/dev/null || fail "webhook down: exit"; done
+[ "$(count '^curl')" = 3 ] || fail "webhook down: $(count '^curl') attempts instead of 3"
+[ ! -s "$repo/logs/autoheal-alerts" ] || fail "webhook down: undelivered alert recorded"
+: >"$FAKE_LOG"
+for _ in 1 2; do FAKE_UNHEALTHY=shop-worker-1 run >/dev/null; done
+[ "$(count '^curl')" = 1 ] || fail "webhook back: $(count '^curl') alerts instead of one"
+# A failed post of a restart alert does not stop the script.
+reset
+FAKE_CURL_EXIT=7 FAKE_UNHEALTHY="shop-api-1 shop-web-1" run >/dev/null || fail "webhook down on restart: exit"
+[ "$(count '^docker restart')" = 2 ] || fail "webhook down on restart: not both restarted"
 
 # 5. DRY_RUN: no restart, no webhook, no state written.
 reset
