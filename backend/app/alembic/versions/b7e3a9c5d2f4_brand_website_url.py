@@ -1,7 +1,7 @@
 """Marques : site officiel
 
 Revision ID: b7e3a9c5d2f4
-Revises: a6d2f8b4c3e1
+Revises: b7e3c9d1f4a2
 Create Date: 2026-12-03 10:00:00.000000
 
 Site officiel d'une marque, facultatif : le seul site que la rédaction IA de
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "b7e3a9c5d2f4"
-down_revision = "a6d2f8b4c3e1"
+down_revision = "b7e3c9d1f4a2"
 branch_labels = None
 depends_on = None
 
