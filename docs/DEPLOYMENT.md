@@ -854,6 +854,16 @@ there; all run the same migrations and the same compose files.
 
 ### 8.1 Release by tag, deploy on the server (recommended)
 
+**Changelog.** First fold the pending entries into `CHANGELOG.md`, in a pull
+request merged before the tag:
+
+```bash
+python3 scripts/release/changelog.py release X.Y.Z
+```
+
+It moves the « [Unreleased] » entries and the `changelog.d/` fragments under
+`## [X.Y.Z] - <date>` and deletes the fragments (`changelog.d/README.md`).
+
 **Publish.** Push a tag `vX.Y.Z` on a commit whose CI is green (or create the
 release on GitHub, which creates the tag):
 
