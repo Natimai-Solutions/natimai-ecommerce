@@ -29,6 +29,23 @@ PENDING_VALIDATION_STATUS_NAMES: tuple[str, ...] = (
 )
 
 
+def awaits_admin_decision(
+    provider_code: str | None, status_name: str | None, *, is_admin_active: bool = True
+) -> bool:
+    """Whether one payment waits for an admin decision.
+
+    The in-memory twin of :func:`pending_validation_conditions`, for a payment
+    already loaded (the order detail shows the same approve / reject actions
+    as the « Validation paiements » list).
+    """
+    code = provider_code or ""
+    return (
+        is_admin_active
+        and status_name in PENDING_VALIDATION_STATUS_NAMES
+        and (code.startswith("manual_") or code in DOCUMENT_PROVIDER_CODES)
+    )
+
+
 async def pending_validation_conditions(session: AsyncSession) -> list[Any] | None:
     """WHERE clauses selecting the payments awaiting manual/document validation.
 

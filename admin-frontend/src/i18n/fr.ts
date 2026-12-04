@@ -2106,8 +2106,6 @@ const fr = {
     carrier_h: 'Transporteur',
     change_status: 'Changer le statut',
     chosen_mode: 'Mode choisi par le client : {mode}',
-    collect: 'Encaisser',
-    collect_provider: 'Encaisser — {provider}',
     collected: 'Encaissé',
     collections: 'Encaissements',
     cost: 'Coût',
@@ -2325,7 +2323,11 @@ const fr = {
     received: 'déjà reçu',
     reference: 'Référence (n° de chèque, réf. virement…)',
     reject: 'Rejeter',
+    reject_blocked:
+      'Des versements ont été reçus : annulez-les d’abord (fiche commande, « Versements reçus »).',
     reject_failed: 'Rejet impossible.',
+    reject_hint:
+      'Le client est prévenu par e-mail. Une commande encore en attente de son paiement passe en « Paiement refusé » et son stock est libéré.',
     reject_title: 'Rejeter le paiement',
     rejected: 'Paiement rejeté.',
     title: 'Validation des paiements',

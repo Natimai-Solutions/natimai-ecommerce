@@ -202,6 +202,8 @@ async def test_cash_in_instalments_pays_the_order_on_the_last_one(
     assert (detail.next_part_kind, detail.next_part_due) == ("full", 30000.0)
     assert detail.payments[0].received_amount == 20000.0
     assert detail.payments[0].accepts_receipts is True
+    assert detail.payments[0].awaiting_validation is True
+    assert detail.payments[0].is_document is False
 
     last = await _receipt(db_session, seed, "30000")
     assert last.settled is True and last.remaining == 0
@@ -214,6 +216,7 @@ async def test_cash_in_instalments_pays_the_order_on_the_last_one(
     assert (detail.next_part_kind, detail.next_part_due) == (None, 0.0)
     assert [r.amount for r in detail.receipts] == [Decimal("20000"), Decimal("30000")]
     assert detail.payments[0].accepts_receipts is False
+    assert detail.payments[0].awaiting_validation is False
 
     # A settled payment takes no more receipt.
     with pytest.raises(AppError) as settled:

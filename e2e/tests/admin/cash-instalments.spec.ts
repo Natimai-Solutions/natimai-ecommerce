@@ -46,9 +46,9 @@ test('a cash order is paid in two instalments at the office', async ({ page, bro
     const first = Math.floor(total / 2)
 
     await test.step('a first instalment leaves the order partly paid', async () => {
-      await page.getByTestId('order-payment-receipt').click()
+      await page.getByTestId('payment-approve').click()
       await page.getByTestId('receipt-amount').fill(String(first))
-      await page.getByTestId('receipt-confirm').click()
+      await page.getByTestId('payment-approve-confirm').click()
       await expect
         .poll(async () => amountOf(await page.getByTestId('order-amount-paid').textContent()))
         .toBe(first)

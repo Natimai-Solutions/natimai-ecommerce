@@ -2088,8 +2088,6 @@ const en: MessageSchema = {
     carrier_h: 'Carrier',
     change_status: 'Change the status',
     chosen_mode: 'Mode chosen by the customer: {mode}',
-    collect: 'Collect',
-    collect_provider: 'Collect — {provider}',
     collected: 'Collected',
     collections: 'Collections',
     cost: 'Cost',
@@ -2305,7 +2303,11 @@ const en: MessageSchema = {
     received: 'already received',
     reference: 'Reference (cheque no., transfer ref.…)',
     reject: 'Reject',
+    reject_blocked:
+      'Instalments were received: cancel them first (order detail, « Instalments received »).',
     reject_failed: 'Rejection failed.',
+    reject_hint:
+      'The customer is told by e-mail. An order still waiting for this payment becomes « Payment refused » and its stock is released.',
     reject_title: 'Reject the payment',
     rejected: 'Payment rejected.',
     title: 'Payment validation',
