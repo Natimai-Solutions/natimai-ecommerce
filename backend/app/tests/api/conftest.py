@@ -35,3 +35,6 @@ def _no_unavailable_line(monkeypatch: pytest.MonkeyPatch) -> None:
     # Nor the customer's open quotes (their quoted prices keep a line of an
     # accepted quote orderable): integration/test_quote_only_products.py.
     monkeypatch.setattr(cart_routes, "_quoted_unit_prices", none)
+    # Nor whether each line follows the import mode (every line does, by
+    # default): integration/test_import_freight_parity.py.
+    monkeypatch.setattr(cart_routes, "_import_priced", none)
