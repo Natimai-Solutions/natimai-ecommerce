@@ -8,9 +8,9 @@
           {{ crumb.label }}
         </router-link>
       </template>
-      <template v-if="product">
+      <template v-if="currentProduct">
         <q-icon name="ph:caret-right" size="12px" />
-        <span aria-current="page" class="product__crumb-current">{{ product.name }}</span>
+        <span aria-current="page" class="product__crumb-current">{{ currentProduct.name }}</span>
       </template>
     </nav>
 
@@ -716,6 +716,11 @@ const { product, variants } = storeToRefs(productDetail);
 const loading = computed(
   () => productDetail.loading || (!productDetail.error && product.value?.id !== route.params.id),
 );
+// The product only when it is this route's one: what sits outside the
+// skeleton (breadcrumb, tab title) must not show the previous fiche.
+const currentProduct = computed(() =>
+  product.value?.id === route.params.id ? product.value : null,
+);
 const error = computed(() => {
   const raw = productDetail.error;
   if (!raw) return null;
@@ -820,11 +825,18 @@ const wishSaving = ref(false);
 
 async function refreshWishlistState() {
   if (!authStore.isAuthenticated || !product.value) return;
+  const productId = product.value.id;
+  // Read against the route: the store keeps the previous product while the
+  // next one loads, so `product` alone would let its answer through.
+  const isShown = () => route.params.id === productId && product.value?.id === productId;
+  if (!isShown()) return;
   try {
     const wishlist = await getMyWishlist();
-    inWishlist.value = wishlist.items.some((item) => item.product_id === product.value?.id);
+    // Another product opened meanwhile: its own refresh answers for it.
+    if (!isShown()) return;
+    inWishlist.value = wishlist.items.some((item) => item.product_id === productId);
   } catch {
-    inWishlist.value = false;
+    if (isShown()) inWishlist.value = false;
   }
 }
 
@@ -1042,7 +1054,7 @@ const promotionEnds = computed(() => {
 
 // « Catalogue › Réseau › WiFi › Point d'accès » : the category's lineage.
 const categoryCrumbs = computed(() =>
-  categoryLineage(productsStore.categories, product.value?.category_id ?? null).map((c) => ({
+  categoryLineage(productsStore.categories, currentProduct.value?.category_id ?? null).map((c) => ({
     id: c.id,
     label: c.title ?? c.name,
   })),
@@ -1209,13 +1221,13 @@ useMeta(() => {
   // The SEO title / description written in the back office win (lot 1 of
   // the AI writing); otherwise the name and the summary. In English the API
   // leaves them empty when they have no English text of their own.
-  const seoTitle = product.value?.seo_title?.trim();
-  const title = product.value
-    ? t('product.meta_title', { name: seoTitle || product.value.name, shop: shopName })
+  const shown = currentProduct.value;
+  const seoTitle = shown?.seo_title?.trim();
+  const title = shown
+    ? t('product.meta_title', { name: seoTitle || shown.name, shop: shopName })
     : t('product.meta_title_default', { shop: shopName });
   const description =
-    product.value?.seo_description?.trim() ||
-    plainDescription.value ||
+    (shown && (shown.seo_description?.trim() || plainDescription.value)) ||
     t('product.meta_description');
   const meta: Record<string, { name?: string; property?: string; content: string }> = {
     description: {
@@ -1253,7 +1265,7 @@ useMeta(() => {
   }
   // R8 / U6 : structured data for the engines (rich results, breadcrumb).
   if (productJsonLd.value) script['ldProduct'] = jsonLd(productJsonLd.value);
-  if (product.value) {
+  if (shown) {
     const crumbs = [
       { name: t('layout.home'), path: '/' },
       { name: t('layout.catalogue'), path: '/catalogue' },
@@ -1261,7 +1273,7 @@ useMeta(() => {
     for (const crumb of categoryCrumbs.value) {
       crumbs.push({ name: crumb.label, path: `/catalogue?cat=${crumb.id}` });
     }
-    crumbs.push({ name: product.value.name, path: route.path });
+    crumbs.push({ name: shown.name, path: route.path });
     const breadcrumb = breadcrumbList(crumbs);
     if (breadcrumb) script['ldBreadcrumb'] = jsonLd(breadcrumb);
   }
@@ -1283,6 +1295,9 @@ function preselectVariant() {
 
 async function loadProduct() {
   selectedImage.value = null;
+  // Another product: never its predecessor's heart. The same product
+  // reloading (language switch) keeps its state, nothing refreshes it then.
+  if (product.value?.id !== route.params.id) inWishlist.value = false;
   cartError.value = null;
   alertNotice.value = null;
   quantity.value = 1;

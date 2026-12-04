@@ -1193,7 +1193,25 @@ const skuColumns = computed<QTableColumn[]>(() => [
   },
 ]);
 
+/** Whether an answer for departure `id` still belongs to the selected one. */
+const isCurrent = (id: string) => selected.value?.id === id;
+
 function select(row: Departure) {
+  if (row.id !== selected.value?.id) {
+    // Another departure: drop the previous one's blocks at once instead of
+    // showing them until each request returns.
+    orders.value = [];
+    sku.value = [];
+    selectedOrders.value = [];
+    applyReception(null);
+    board.value = null;
+    Object.assign(costs, { freight_cost: '', customs_cost: '', other_costs: '' });
+    reminders.value = [];
+    ordersLoading.value = true;
+    skuLoading.value = true;
+    receptionLoading.value = true;
+    remindersLoading.value = true;
+  }
   selected.value = row;
   showUnassigned.value = false;
   void loadReminders();
@@ -1272,40 +1290,42 @@ const fulfilmentLabel = (s: string) => FULFILMENT_LABELS[s] ?? s;
 const fulfilmentTone = (s: string): StatusTone =>
   s === 'served' ? 'ok' : s === 'partial' ? 'warn' : 'neutral';
 
-function applyReception(report: ReceiptReport) {
+function applyReception(report: ReceiptReport | null) {
   reception.value = report;
   for (const key of Object.keys(receiptEdits)) delete receiptEdits[key];
 }
 
 async function loadReception() {
   if (!selected.value) return;
+  const id = selected.value.id;
   receptionLoading.value = true;
   try {
-    applyReception(await getReception(selected.value.id));
+    const report = await getReception(id);
+    if (isCurrent(id)) applyReception(report);
   } catch (err) {
-    error.value = extractApiError(err) ?? t('departures.reception_failed');
+    if (isCurrent(id)) error.value = extractApiError(err) ?? t('departures.reception_failed');
   } finally {
-    receptionLoading.value = false;
+    if (isCurrent(id)) receptionLoading.value = false;
   }
 }
 
 async function saveReceipt(row: ReceiptLine) {
   if (!selected.value) return;
+  const id = selected.value.id;
   const edit = receiptEdit(row);
   savingReceipt.value = row.product_id;
   error.value = null;
   try {
-    applyReception(
-      await saveReceiptLine(selected.value.id, row.product_id, {
-        quantity_received: Number(edit.quantity_received) || 0,
-        quantity_damaged: Number(edit.quantity_damaged) || 0,
-        serial_numbers: edit.serials
-          .split(/[,;\n]/)
-          .map((s) => s.trim())
-          .filter(Boolean),
-        notes: row.notes,
-      }),
-    );
+    const report = await saveReceiptLine(id, row.product_id, {
+      quantity_received: Number(edit.quantity_received) || 0,
+      quantity_damaged: Number(edit.quantity_damaged) || 0,
+      serial_numbers: edit.serials
+        .split(/[,;\n]/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+      notes: row.notes,
+    });
+    if (isCurrent(id)) applyReception(report);
     notice.value = t('departures.checked_in', { name: row.product_name });
     void loadDashboard();
   } catch (err) {
@@ -1365,15 +1385,19 @@ const tiles = computed(() => {
 async function loadDashboard() {
   // The margin and the real costs: administrators only (rôles fins, §4).
   if (!selected.value || !isAdmin.value) return;
+  const id = selected.value.id;
   try {
-    board.value = await getDashboard(selected.value.id);
+    const dashboard = await getDashboard(id);
+    // An answer for a departure that is no longer selected is dropped.
+    if (!selected.value || !isCurrent(id)) return;
+    board.value = dashboard;
     Object.assign(costs, {
       freight_cost: selected.value.freight_cost ?? '',
       customs_cost: selected.value.customs_cost ?? '',
       other_costs: selected.value.other_costs ?? '',
     });
   } catch (err) {
-    error.value = extractApiError(err) ?? t('departures.board_failed');
+    if (isCurrent(id)) error.value = extractApiError(err) ?? t('departures.board_failed');
   }
 }
 
@@ -1398,19 +1422,36 @@ async function saveCosts() {
   }
 }
 
+/** Key of the orders list on screen (departure or "unassigned"). */
+let ordersKey = '';
+
 async function loadOrders() {
   if (!selected.value) return;
+  const query = filters.value;
+  const key = JSON.stringify(query);
+  if (key !== ordersKey) {
+    // Another list (departure or "unassigned" toggle): do not show the old one.
+    orders.value = [];
+    sku.value = [];
+    ordersKey = key;
+  }
+  const isLatest = () => ordersKey === key && JSON.stringify(filters.value) === key;
   ordersLoading.value = true;
   skuLoading.value = true;
   selectedOrders.value = [];
   try {
-    orders.value = await listOrders(filters.value);
-    sku.value = showUnassigned.value ? [] : await skuSummary(filters.value);
+    const rows = await listOrders(query);
+    const summary = query.unassigned ? [] : await skuSummary(query);
+    if (!isLatest()) return;
+    orders.value = rows;
+    sku.value = summary;
   } catch (err) {
-    error.value = extractApiError(err) ?? t('departures.orders_failed');
+    if (isLatest()) error.value = extractApiError(err) ?? t('departures.orders_failed');
   } finally {
-    ordersLoading.value = false;
-    skuLoading.value = false;
+    if (isLatest()) {
+      ordersLoading.value = false;
+      skuLoading.value = false;
+    }
   }
 }
 
@@ -1592,13 +1633,15 @@ const reminderTone = (s: string): StatusTone =>
 
 async function loadReminders() {
   if (!selected.value) return;
+  const id = selected.value.id;
   remindersLoading.value = true;
   try {
-    reminders.value = await listReminders(selected.value.id);
+    const rows = await listReminders(id);
+    if (isCurrent(id)) reminders.value = rows;
   } catch (err) {
-    error.value = extractApiError(err) ?? t('departures.reminders_failed');
+    if (isCurrent(id)) error.value = extractApiError(err) ?? t('departures.reminders_failed');
   } finally {
-    remindersLoading.value = false;
+    if (isCurrent(id)) remindersLoading.value = false;
   }
 }
 
