@@ -1,6 +1,6 @@
 #!/bin/sh
 # Mise à jour à la main sur le serveur, en construisant les images sur place
-# (docs/DEPLOYMENT.md §8.2). POSIX sh : tourne sous ash (BusyBox), dash, bash.
+# (docs/DEPLOYMENT.md §8.3). POSIX sh : tourne sous ash (BusyBox), dash, bash.
 #
 # Étapes : git pull (avance rapide seulement) → aperçu des commits et des
 # migrations → confirmation → sauvegarde de la base → build --pull →
@@ -163,6 +163,10 @@ docker image prune -f >/dev/null
 ls -1t backups/pre_deploy_*.dump 2>/dev/null | tail -n +6 | while read -r old; do
   rm -f "$old"
 done
+
+# Les images en service sont celles construites ici : un retour arrière de
+# scripts/deploy/deploy.sh ne doit pas viser la dernière version de GHCR.
+rm -f .deployed_tag
 
 echo
 echo "✓ Déployé : $SHORT (précédent : $(echo "$PREVIOUS" | cut -c1-12))"
