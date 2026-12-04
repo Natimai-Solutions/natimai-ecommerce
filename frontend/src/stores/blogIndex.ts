@@ -22,9 +22,18 @@ export const useBlogIndexStore = defineStore('blogIndex', () => {
   let latest = 0;
 
   async function load(kind: BlogPostKind | null, page: number, locale: string): Promise<void> {
-    const key = `${kind ?? ''}|${page}|${locale}`;
+    const list = `${kind ?? ''}|${page}`;
+    const key = `${list}|${locale}`;
     if (loadedKey.value === key && !loading.value && !error.value) return;
     const call = ++latest;
+    // Another kind or page: never show the previous list's cards (nor its
+    // total in the pagination) under the new chip while it loads — the
+    // skeleton shows instead. The same list in another language stays.
+    if (loadedKey.value !== null && !loadedKey.value.startsWith(`${list}|`)) {
+      posts.value = [];
+      total.value = 0;
+      loadedKey.value = null;
+    }
     loading.value = true;
     error.value = null;
     try {

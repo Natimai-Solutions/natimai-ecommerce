@@ -18,6 +18,11 @@ type SpecFacet = components['schemas']['SpecFacet'];
 
 const PAGE_SIZE = 24;
 
+/** The set of products a search's facets describe: its category and words. */
+function facetsKeyOf(f: { category_id?: string | null; q?: string | null }): string {
+  return JSON.stringify([f.category_id ?? null, f.q ?? null]);
+}
+
 export const useProductsStore = defineStore('products', () => {
   const items = ref<ProductPublic[]>([]);
   const count = ref(0);
@@ -51,6 +56,19 @@ export const useProductsStore = defineStore('products', () => {
     sort: 'relevance',
   });
   const currentPage = ref(1);
+  /** The category and words `facets` and `count` describe, set when a search
+   *  answers (null after a failure). In the store, so the server render sends
+   *  it with the facets. */
+  const facetsFor = ref<string | null>(null);
+  /** Whether `facets`/`count` describe the current category and words. The
+   *  previous answer stays while the next one loads: another category showed
+   *  the previous one's manufacturers and counts under its title. Another
+   *  filter, page, sort or language within it keeps them on screen (the option
+   *  just clicked does not vanish while the search runs). */
+  const facetsCurrent = computed(
+    () => facetsFor.value !== null && facetsFor.value === facetsKeyOf(filters.value),
+  );
+  const currentFacets = computed(() => (facetsCurrent.value ? facets.value : null));
 
   const totalPages = computed(() => Math.ceil(count.value / PAGE_SIZE));
   /** The brand link to show: only the one resolved for the current filter,
@@ -82,6 +100,7 @@ export const useProductsStore = defineStore('products', () => {
       items.value = resp.data ?? [];
       count.value = resp.count;
       facets.value = resp.facets ?? null;
+      facetsFor.value = facetsKeyOf(req);
       approximate.value = resp.approximate ?? false;
       brandPage.value = resp.brand_page ?? null;
       brandPageFor.value = req.manufacturer ?? null;
@@ -89,6 +108,7 @@ export const useProductsStore = defineStore('products', () => {
       if (call !== latestSearch) return;
       brandPage.value = null;
       brandPageFor.value = null;
+      facetsFor.value = null;
       // Never axios' English « Request failed with status code 503 » (U2).
       error.value = apiErrorMessage(e) ?? gt('stores.catalogue_unavailable');
     } finally {
@@ -121,17 +141,23 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /** Load the spec facets (CPU, RAM…) for a category, or clear them when null. */
+  /** The category `specFacets` belong to. */
+  let specFacetsFor: string | null = null;
+
+  /** Load the spec facets (CPU, RAM…) for a category, or clear them when null.
+   *  Another category's filters are cleared at once, never shown while the
+   *  new ones load; only the answer for the latest category is kept. */
   async function loadSpecFacets(categoryId: string | null) {
-    if (!categoryId) {
+    if (categoryId !== specFacetsFor) {
       specFacets.value = [];
-      return;
+      specFacetsFor = categoryId;
     }
+    if (!categoryId) return;
     try {
       const resp = await getCategorySpecFacets(categoryId);
-      specFacets.value = resp.specs ?? [];
+      if (specFacetsFor === categoryId) specFacets.value = resp.specs ?? [];
     } catch {
-      specFacets.value = [];
+      if (specFacetsFor === categoryId) specFacets.value = [];
     }
   }
 
@@ -143,6 +169,9 @@ export const useProductsStore = defineStore('products', () => {
     brandPage,
     brandPageFor,
     filteredBrandPage,
+    facetsFor,
+    facetsCurrent,
+    currentFacets,
     categories,
     specFacets,
     loading,
