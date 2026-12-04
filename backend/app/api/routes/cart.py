@@ -393,14 +393,17 @@ async def _import_route_ids(
     """Ids of the routes among ``routes`` that cross the customs border.
 
     A route is an import leg when its destination clears customs
-    (``Place.customs_clearance``). Its variable freight already sits inside the
-    product's CAF unit price (see product/services/pricing.py), so billing it
-    again as a cart shipping fee would charge the import twice.
+    (``Place.customs_clearance``) — never a route to the customer: an in-store
+    pickup at the customs warehouse is a last leg, billed as one. Its variable
+    freight already sits inside the product's CAF unit price (see
+    product/services/pricing.py), so billing it again as a cart shipping fee
+    would charge the import twice.
     """
-    if not routes:
+    legs = [route for route in routes if not route.is_to_customer]
+    if not legs:
         return set()
 
-    to_place_ids = {route.to_place_id for route in routes}
+    to_place_ids = {route.to_place_id for route in legs}
     result = await session.exec(
         select(col(Place.id)).where(
             col(Place.id).in_(to_place_ids),
@@ -408,7 +411,7 @@ async def _import_route_ids(
         )
     )
     customs_place_ids = set(result.all())
-    return {route.id for route in routes if route.to_place_id in customs_place_ids}
+    return {route.id for route in legs if route.to_place_id in customs_place_ids}
 
 
 async def _customs_declaration_fees(
