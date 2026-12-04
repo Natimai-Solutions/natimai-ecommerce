@@ -48,7 +48,7 @@
         :data-testid="`${testid}-generate`"
         @click="onGenerate"
       />
-      <span v-if="assist.busy.value" class="admin-hint">{{ $t('ai.generating') }}</span>
+      <span v-if="assist.busy.value" class="text-caption text-subtle">{{ $t('ai.generating') }}</span>
     </div>
   </div>
 
@@ -126,7 +126,7 @@
           :data-testid="`${testid}-generate`"
           @click="onImages"
         />
-        <span v-if="assist.busy.value" class="admin-hint">{{ $t('ai.generating') }}</span>
+        <span v-if="assist.busy.value" class="text-caption text-subtle">{{ $t('ai.generating') }}</span>
       </div>
       <AppNotice v-if="assist.error.value" tone="error" dense :data-testid="`${testid}-error`">
         {{ assist.error.value }}

@@ -708,6 +708,10 @@ class FactLine(BaseModel):
     id: str
     label: str
     value: str
+    #: ``catalogue`` / ``icecat`` / ``admin`` / ``human`` / ``web``…
+    source: str | None = None
+    #: The page a ``web`` fact was read on (the brand's official website).
+    url: str | None = None
 
 
 class DraftPublic(BaseModel):
@@ -919,6 +923,9 @@ class AiPreview(BaseModel):
     budget_left_usd: Decimal | None = None
     #: The estimate does not fit what is left of the month's budget.
     budget_reached: bool = False
+    #: The official website read before the draft (a brand's, when the
+    #: setting ``ai_web_research`` is on): its domain, ``None`` otherwise.
+    web_domain: str | None = None
 
 
 class DraftAccept(BaseModel):
