@@ -2326,6 +2326,7 @@ const en: MessageSchema = {
     title: 'Price groups',
   },
   product_form: {
+    hidden_notice: 'This article is not shown on the storefront:',
     sale_mode: 'Sale mode',
     sale_mode_hint:
       'On quote: the shop offers « Request a quote » instead of « Add to cart »; the item reaches a cart only through an accepted quote.',
@@ -2550,6 +2551,17 @@ const en: MessageSchema = {
     width: 'Width (cm)',
   },
   products: {
+    blocker: {
+      inactive: 'Switched off',
+      not_enriched: 'Waiting for Icecat enrichment (or « Publish as is »)',
+      draft: 'Draft to publish',
+      weight_missing: 'Weight missing: the import price cannot include the freight',
+      customs_rate_unresolved: 'Customs rate missing (on the article or its category)',
+      fixed_price_missing: 'Fixed price at 0',
+      currency_rate_missing:
+        'No exchange rate for the cost currency: listed, but its page and the cart refuse it',
+      parent_hidden: 'Its parent product is hidden: no page leads to it',
+    },
     f_content: 'Content',
     fc_ai_draft: 'AI draft to review',
     fc_no_long_text: 'No long text',
@@ -2588,7 +2600,7 @@ const en: MessageSchema = {
     f_all: 'All',
     f_drafts: 'Drafts (to publish)',
     f_enriched: 'Enriched',
-    f_hidden: 'Hidden (awaiting enrichment)',
+    f_hidden: 'Hidden from the storefront',
     f_inactive: 'Inactive',
     f_sale_mode: 'Sale mode',
     fsm_all: 'All modes',

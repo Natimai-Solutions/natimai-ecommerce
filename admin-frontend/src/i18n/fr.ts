@@ -2346,6 +2346,7 @@ const fr = {
     title: 'Groupes tarifaires',
   },
   product_form: {
+    hidden_notice: 'Cet article n’apparaît pas sur la vitrine :',
     sale_mode: 'Mode de vente',
     sale_mode_hint:
       'Sur devis : la vitrine propose « Demander un devis » à la place d’« Ajouter au panier » ; l’article n’arrive dans un panier que par un devis accepté.',
@@ -2570,6 +2571,17 @@ const fr = {
     width: 'Larg. (cm)',
   },
   products: {
+    blocker: {
+      inactive: 'Désactivé',
+      not_enriched: "En attente d'enrichissement Icecat (ou « Publier tel quel »)",
+      draft: 'Brouillon à publier',
+      weight_missing: 'Poids manquant : le prix import ne peut pas inclure le fret',
+      customs_rate_unresolved: 'Taux de douane manquant (sur l’article ou sa catégorie)',
+      fixed_price_missing: 'Prix fixe à 0',
+      currency_rate_missing:
+        'Pas de taux de change pour la devise du coût : listé, mais sa page et le panier le refusent',
+      parent_hidden: 'Son produit parent est masqué : aucune page n’y mène',
+    },
     f_content: 'Contenu',
     fc_ai_draft: 'Brouillon IA à relire',
     fc_no_long_text: 'Sans texte long',
@@ -2609,7 +2621,7 @@ const fr = {
     f_all: 'Tous',
     f_drafts: 'Brouillons (à publier)',
     f_enriched: 'Enrichis',
-    f_hidden: 'Masqués (en attente d’enrichissement)',
+    f_hidden: 'Masqués de la vitrine',
     f_inactive: 'Inactifs',
     f_sale_mode: 'Mode de vente',
     fsm_all: 'Tous les modes',

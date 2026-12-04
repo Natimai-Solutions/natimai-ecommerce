@@ -32,6 +32,7 @@ async def _require_mode_into_customs(
     to_place_id: Any,
     service_level: str | None,
     is_active: bool | None = True,
+    is_to_customer: bool | None = False,
 ) -> None:
     """A route into a customs clearance place is an import route: it needs a
     mode (rapide, économique…).
@@ -42,10 +43,26 @@ async def _require_mode_into_customs(
     its freight was billed nowhere (review of 17/11/2026, decision of
     18/11/2026: refuse it when it is saved).
     """
+    from app.core.errors import AppError
+
+    if is_to_customer:
+        # A last leg (pickup, delivery) is never an import route, even one
+        # ending at the customs warehouse (in-store pickup there): a mode on
+        # it made the product page price « rapide » on it, with no freight
+        # (December 2026).
+        if service_level:
+            raise AppError(
+                code="shipping_route.import_mode_on_last_leg",
+                status_code=400,
+                message=(
+                    "A route to the customer is not an import route: it takes no mode (fast, economy…)."
+                ),
+                details={"field": "service_level"},
+            )
+        return
     # An inactive route carries nothing: switching an old one off stays possible.
     if service_level or to_place_id is None or is_active is False:
         return
-    from app.core.errors import AppError
     from app.features.place.models import Place
 
     place = await session.get(Place, to_place_id)
@@ -77,6 +94,7 @@ class ShippingRouteCrud(
             to_place_id=getattr(data, "to_place_id", None),
             service_level=getattr(data, "service_level", None),
             is_active=getattr(data, "is_active", True),
+            is_to_customer=getattr(data, "is_to_customer", False),
         )
 
     async def before_update(
@@ -97,6 +115,9 @@ class ShippingRouteCrud(
                 "service_level", getattr(current, "service_level", None)
             ),
             is_active=sent.get("is_active", getattr(current, "is_active", True)),
+            is_to_customer=sent.get(
+                "is_to_customer", getattr(current, "is_to_customer", False)
+            ),
         )
 
     async def create(self, session: AsyncSession, **kwargs: Any) -> ShippingRoute:

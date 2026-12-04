@@ -114,6 +114,9 @@ export const useProductsStore = defineStore('products', () => {
     try {
       await api.put(`/product/${product.id}`, { is_admin_active: next });
       product.is_admin_active = next;
+      // The « Vitrine » column reads the server's verdict (storefront_blockers):
+      // reload it, as for the variants this toggle hides or shows.
+      void fetchPage();
     } catch (err: unknown) {
       error.value = extractApiError(err) ?? gt('common.save_failed');
     } finally {

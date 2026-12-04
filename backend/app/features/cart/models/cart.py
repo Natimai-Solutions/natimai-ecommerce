@@ -254,6 +254,10 @@ class CartItemDetail(SQLModel):
     line_total: Decimal
     #: Import mode the unit price is computed on (None: not an import).
     import_service_level: str | None = None
+    #: The unit price depends on the import mode (an imported article). False
+    #: for an article of the shop's warehouse or of a domestic supplier, a
+    #: fixed price or a service: the storefront offers no mode for it.
+    import_priced: bool = True
     #: Why the line cannot be ordered as it stands (an error code of the
     #: shared catalogue, e.g. ``cart.item.quote_only``: the article went on
     #: quote after it was added — kept at no price, for a quote request).
