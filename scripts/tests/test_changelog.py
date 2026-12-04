@@ -95,6 +95,8 @@ class ReleaseTest(unittest.TestCase):
             "empty section": "### Added\n\n### Fixed\n\n- X.\n",
             "no entry": "\n",
             "not a list": "### Added\n\nA paragraph.\n",
+            "other heading level": "### Added\n\n- X.\n## Notes\nmore\n",
+            "deeper heading": "### Added\n\n- X.\n#### Detail\n",
         }
         for label, text in cases.items():
             with self.subTest(label):
@@ -106,6 +108,18 @@ class ReleaseTest(unittest.TestCase):
                 # Nothing written, nothing deleted.
                 self.assertEqual(ws.changelog.read_text(encoding="utf-8"), before)
                 self.assertTrue((ws.directory / "bad.md").exists())
+
+    def test_a_misnamed_fragment_is_refused(self) -> None:
+        for name in ("x.markdown", "x.MD", "x.txt", "x"):
+            with self.subTest(name):
+                ws = Workspace("", {"ok.md": "### Added\n\n- A.\n", name: "### Added\n\n- B.\n"})
+                self.addCleanup(ws.close)
+                with self.assertRaises(changelog.FragmentError):
+                    ws.release()
+                self.assertTrue((ws.directory / "ok.md").exists())
+        ws = Workspace("", {".gitkeep": "", "ok.md": "### Added\n\n- A.\n"})
+        self.addCleanup(ws.close)
+        self.assertEqual([p.name for p in ws.release()], ["ok.md"])
 
     def test_a_bad_version_or_a_released_one_is_refused(self) -> None:
         ws = Workspace("", {"x.md": "### Added\n\n- X.\n"})

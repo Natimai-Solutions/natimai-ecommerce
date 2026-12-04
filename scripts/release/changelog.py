@@ -35,6 +35,7 @@ FRAGMENTS = ROOT / "changelog.d"
 SECTIONS = ("Added", "Changed", "Deprecated", "Removed", "Fixed", "Security")
 UNRELEASED = "## [Unreleased]"
 _HEADING = re.compile(r"^### (.+?)\s*$")
+_OTHER_HEADING = re.compile(r"^#{1,6}(\s|$)")
 _VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 
 
@@ -46,9 +47,20 @@ def fragment_paths(directory: Path = FRAGMENTS) -> list[Path]:
     """The fragments, in file-name order (README.md is the directory's help)."""
     if not directory.is_dir():
         return []
-    return sorted(
-        p for p in directory.glob("*.md") if p.name.lower() != "readme.md"
-    )
+    paths = []
+    for path in sorted(directory.iterdir()):
+        if path.name.startswith(".") or path.name.lower() == "readme.md":
+            continue
+        # Anything else is meant as a fragment: a misnamed one (« .markdown »,
+        # « .MD », no extension, a sub-directory) would be skipped silently by
+        # « check » and left out of the release notes.
+        if not path.is_file() or not path.name.endswith(".md"):
+            raise FragmentError(
+                f"{path.relative_to(directory.parent)}: a fragment is a "
+                "« <topic>.md » file directly in changelog.d/"
+            )
+        paths.append(path)
+    return paths
 
 
 def parse_sections(text: str, source: str) -> dict[str, list[str]]:
@@ -82,6 +94,12 @@ def parse_sections(text: str, source: str) -> dict[str, list[str]]:
             current = name
             sections.setdefault(current, [])
             continue
+        if _OTHER_HEADING.match(line):
+            # Kept as an entry's continuation it would land in CHANGELOG.md
+            # as a heading of its own and cut the version's notes in two.
+            raise FragmentError(
+                f"{source}:{number}: only « ### Section » headings are allowed"
+            )
         if not line.strip():
             if entry:
                 entry.append("")
