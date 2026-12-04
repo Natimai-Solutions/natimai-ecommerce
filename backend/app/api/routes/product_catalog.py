@@ -188,8 +188,9 @@ async def get_product_shipping_modes(
 ) -> ProductShippingModesResponse:
     """Return per-service-level pricing for a product.
 
-    The response contains one entry per active import route (service_level != null),
-    sorted by priority then by is_default_import. The frontend uses this list to
+    The response contains one entry per import route on offer (``import_routes``:
+    active, with a service level, not a last leg, one per level), the default
+    first, then by priority — the cart's order. The frontend uses this list to
     build the shipping-mode dropdown and switch sale prices locally without a
     refetch. The backend recalculates at checkout (authoritative).
 

@@ -103,6 +103,21 @@ async def test_flags_routes_landing_on_a_customs_place() -> None:
 
 
 @pytest.mark.anyio
+async def test_a_pickup_at_the_customs_warehouse_is_a_last_leg() -> None:
+    """In-store pickup at the customs warehouse: billed as a last leg, never
+    left out as « already in the price »."""
+    papeete = uuid4()
+    import_leg = _route(to_place_id=papeete, name="France → Papeete")
+    pickup = _route(to_place_id=papeete, name="Retrait", is_to_customer=True)
+
+    flagged = await _import_route_ids(
+        _session(customs_place_ids={papeete}), [import_leg, pickup]
+    )
+
+    assert flagged == {import_leg.id}
+
+
+@pytest.mark.anyio
 async def test_no_routes_means_no_query() -> None:
     session = _session(customs_place_ids=set())
 
