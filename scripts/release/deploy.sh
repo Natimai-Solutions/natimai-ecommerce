@@ -104,7 +104,7 @@ rollback() {
 echo "→ Migrations et données initiales"
 # Toujours AVANT le nouveau code (alembic upgrade head + initial_data,
 # idempotents).
-"${COMPOSE[@]}" run --rm --no-build migrate
+"${COMPOSE[@]}" run --rm migrate
 
 echo "→ Mise en service"
 # Une API qui ne démarre pas fait échouer « up » lui-même (les frontends en

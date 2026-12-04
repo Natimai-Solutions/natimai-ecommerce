@@ -849,10 +849,92 @@ in-memory access token. Inactive users are rejected with `?oauth_error=user_inac
 
 ## 8. Deployment chain — docker compose on the server
 
-The stack runs on the server with docker compose. Two ways to get the images
-there; both run the same migrations and the same compose files.
+The stack runs on the server with docker compose. Three ways to get the images
+there; all run the same migrations and the same compose files.
 
-### 8.1 GitHub Actions — manual deploy from GHCR images (recommended)
+### 8.1 Release by tag, deploy on the server (recommended)
+
+**Publish.** Push a tag `vX.Y.Z` on a commit whose CI is green (or create the
+release on GitHub, which creates the tag):
+
+```bash
+git tag v1.4.0 && git push origin v1.4.0
+```
+
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) then:
+
+1. refuses a tag that is not exactly `vX.Y.Z`, or a commit without a green CI
+   (same rule as §8.2);
+2. builds `api`, `frontend` and `admin` with the variables of the `production`
+   GitHub environment (`VITE_API_URL`, `VITE_PUBLIC_SITE_URL`,
+   `VITE_SENTRY_DSN`, see §8.2), pushes them to
+   `ghcr.io/<owner>/<repo>/<image>:X.Y.Z`, and signs each pushed digest with
+   cosign, keyless (the signature names this workflow, the tag and the commit);
+3. creates the GitHub release with generated notes, unless it already exists.
+
+If the `production` environment has *Required reviewers*, the build waits for
+an approval. Nothing is deployed by this workflow.
+
+**Deploy.** On the server, as the `deploy` user:
+
+```bash
+cd /home/deploy/natimai-ecommerce && ./scripts/deploy/deploy.sh v1.4.0
+```
+
+[`scripts/deploy/deploy.sh`](../scripts/deploy/deploy.sh) (POSIX sh, runs
+under BusyBox `ash`):
+
+1. fetches the tags and shows the commits, the new migrations and a warning
+   when `.env.example`, compose files or the Caddyfile changed, then asks for
+   confirmation (`-y` skips it);
+2. checks the repository out at the tag (detached HEAD), pulls every image of
+   the stack and verifies, with `cosign verify`, that each of the three
+   application images, by the digest just pulled, was signed by `release.yml`
+   for this tag and this commit. A missing or wrong signature stops here: the
+   repository goes back to where it was and nothing in service changes;
+3. dumps the database (`backups/pre_deploy_<version>_<stamp>.dump`, the 5
+   latest are kept), runs `migrate`, then `up -d --no-build` with
+   `docker-compose.images.yml`. Going back to an older tag skips `migrate`:
+   the database keeps the newer schema, which the older code ignores
+   (migrations are additive);
+4. waits for `/api/v1/healthz/ready` (on `API_URL`, else `VITE_API_URL` from
+   `.env`, else from inside the `api` container). After 5 minutes without it,
+   the previous version goes back in service: the version the `api`
+   container was running when the script started (a GHCR tag, or the images
+   built on the server by `update.sh`, §8.3). `AUTO_ROLLBACK=false` keeps the
+   new one. The schema stays migrated: restore the dump if it must go back
+   (`./scripts/backup/restore.sh --production <dump>`). Ctrl-C or a dropped
+   SSH session is handled the same way: before the switch the repository goes
+   back to where it was, after it the previous version is restored;
+5. records the version in `.deployed_tag`.
+
+The repository stays on the tag. To go back to `update.sh`, run
+`git checkout main` first. To roll back by hand, deploy the previous tag
+(`./scripts/deploy/deploy.sh v1.3.0`): its images are still on GHCR, and its
+migrations are skipped (step 3). If its code cannot run on the newer schema,
+restore the pre-deploy dump of the version you are leaving.
+
+**Server setup (once)**, in addition to §8.2's:
+
+```bash
+# cosign 3 or later (release.yml signs in cosign 3's bundle format, which
+# cosign 2 does not find). Check what the distribution ships:
+apk add cosign && cosign version
+# If it says v2.x, install the release binary instead (as root, pick the
+# latest v3 on github.com/sigstore/cosign/releases and check its checksum):
+#   wget -O /usr/local/bin/cosign \
+#     https://github.com/sigstore/cosign/releases/download/v3.X.Y/cosign-linux-amd64
+#   chmod +x /usr/local/bin/cosign
+# Read access to the packages: a GitHub token (classic) with only
+# read:packages, from an account that can read the repository.
+docker login ghcr.io -u <github-user>
+```
+
+`docker login` stores the token in `~/.docker/config.json` of the `deploy`
+user; cosign reads it there too. The repository must have `origin` on GitHub
+(`git remote -v`); otherwise pass `REPO=<owner>/<repo>`.
+
+### 8.2 GitHub Actions — manual deploy from GHCR images
 
 `.github/workflows/deploy.yml` is triggered **by hand** (Actions → *Deploy* →
 *Run workflow*: a branch, tag or sha, and `staging` or `production`). It:
@@ -903,7 +985,7 @@ user in the `docker` group, the repository cloned in `APP_DIR` (deploy key
 with read access for a private repository), the root `.env` filled in
 (§2, §3, §9 prerequisites), DNS and ports 80/443 (§9), backups (§12).
 
-### 8.2 By hand — build on the server
+### 8.3 By hand — build on the server
 
 Without GitHub Actions (or to debug a deploy), build on the server.
 [`scripts/release/update.sh`](../scripts/release/update.sh) runs the steps

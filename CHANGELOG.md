@@ -7,8 +7,28 @@ takes a tag as its `ref`.
 
 ## [Unreleased]
 
+### Added
+
+- Release by tag (DEPLOYMENT.md §8.1): pushing `vX.Y.Z` runs
+  `.github/workflows/release.yml`, which checks the CI is green on the
+  commit, builds the `api`, `frontend` and `admin` images with the
+  `production` environment variables, pushes them to GHCR as `X.Y.Z`, signs
+  each digest with cosign (keyless) and creates the GitHub release if it is
+  missing.
+- `scripts/deploy/deploy.sh vX.Y.Z`, run on the server: checks the tag out,
+  pulls the images and verifies their signature (release workflow, this tag,
+  this commit), dumps the database, migrates, switches and waits for the
+  health check; on failure, Ctrl-C or a dropped SSH session it puts back the
+  version the `api` container was running (a GHCR tag, or the images built
+  on the server). Going back to an older tag skips the migrations. Requires
+  cosign 3. Tested by `scripts/tests/test_deploy.sh`, run with shellcheck by
+  a new CI job when `scripts/` changes.
+
 ### Changed
 
+- `scripts/release/update.sh` forgets `.deployed_tag` after a build on the
+  server, so a failed run of the Deploy workflow no longer rolls back to an
+  older GHCR tag instead of the images in service.
 - Backups (`scripts/backup/backup.sh`): the off-server copy is organised by
   day (`<remote>/<YYYY-MM-DD>/db_….dump`); the files bucket is mirrored to
   `<remote>/files`, a file deleted or replaced in it moving to
@@ -26,6 +46,9 @@ takes a tag as its `ref`.
 
 ### Fixed
 
+- Deploy workflow (`scripts/release/deploy.sh`): migrations ran
+  `docker compose run --no-build`, a flag `run` does not have, so every
+  deploy stopped at the migration step.
 - Start-up checklist: an item « to confirm » (transport insurance rate at 0,
   clearance place without a fee per declaration) could not be settled. It
   now has an « Intended » button (`POST /admin/setup-checklist/{key}/confirm`):
