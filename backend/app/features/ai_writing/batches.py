@@ -380,7 +380,7 @@ async def create_batch(
     await session.commit()  # releases the budget lock, reservation visible
     await session.refresh(batch)
     try:
-        from app.core.arq_worker import get_redis_pool
+        from app.core.arq_pool import get_redis_pool
 
         redis = await get_redis_pool()
         await redis.enqueue_job(
