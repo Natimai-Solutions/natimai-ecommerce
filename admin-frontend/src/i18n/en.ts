@@ -2564,7 +2564,7 @@ const en: MessageSchema = {
     specs_define: 'Define the characteristics of this category',
     specs_no_category: 'Pick a category first to see its characteristics.',
     supplier: 'Supplier',
-    supplier_hint: 'Empty = item from your warehouse, no supplier',
+    supplier_hint: 'Empty = item from your warehouse, no supplier: priced locally by default',
     supplier_ref: 'Reference at the supplier',
     supplier_stock: 'Stock available at the supplier',
     supplier_stock_hint: 'Kept up to date by hand (or by file import) — 0 = unavailable',

@@ -32,6 +32,7 @@ from app.features.integrations.services.checkout_availability import (
 from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine
 from app.features.order.models.order_status import OrderStatus
+from app.features.order.services.fulfillment import supplier_quantity
 from app.features.order.services.status import DEPARTURE_FOLLOWER_STATUSES
 from app.features.product.models.product import Product
 
@@ -93,7 +94,9 @@ async def find_shortages(session: AsyncSession, orders: list[Order]) -> list[Sho
     products whose live quantity does not cover the total ordered.
 
     Only products the supplier actually answered for are compared (a product
-    reserved from a lot or a local stock has no live quantity to check).
+    reserved from a lot or a local stock has no live quantity to check), and
+    only the units the supplier has to provide: those served from the shop's
+    own stock at checkout are not asked of it.
     """
     if not orders:
         return []
@@ -113,7 +116,10 @@ async def find_shortages(session: AsyncSession, orders: list[Order]) -> list[Sho
     ordered: dict[uuid.UUID, int] = {}
     by_product_orders: dict[uuid.UUID, set[uuid.UUID]] = {}
     for line in lines:
-        ordered[line.product_id] = ordered.get(line.product_id, 0) + int(line.quantity)
+        quantity = supplier_quantity(line)
+        if quantity <= 0:
+            continue
+        ordered[line.product_id] = ordered.get(line.product_id, 0) + quantity
         by_product_orders.setdefault(line.product_id, set()).add(line.order_id)
     if not ordered:
         return []
@@ -185,8 +191,9 @@ async def close_departure(
     if followers:
         units = int(
             sum(
-                int(line.quantity)
-                # The units that travel: a service article ships nothing.
+                # The units that travel: a service article ships nothing, and
+                # units served from local stock are already here.
+                supplier_quantity(line)
                 for line in (
                     await session.exec(
                         select(OrderLine)

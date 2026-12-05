@@ -2585,7 +2585,7 @@ const fr = {
     specs_define: 'Définir les caractéristiques de cette catégorie',
     specs_no_category: "Choisissez d'abord une catégorie pour voir ses caractéristiques.",
     supplier: 'Fournisseur',
-    supplier_hint: 'Vide = article de votre entrepôt, sans fournisseur',
+    supplier_hint: 'Vide = article de votre entrepôt, sans fournisseur : prix local par défaut',
     supplier_ref: 'Référence chez le fournisseur',
     supplier_stock: 'Stock disponible chez le fournisseur',
     supplier_stock_hint: 'Tenu à jour à la main (ou par import fichier) — 0 = indisponible',

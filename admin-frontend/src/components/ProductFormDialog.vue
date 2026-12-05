@@ -582,6 +582,7 @@
                   <q-option-group
                     v-model="form.pricing_mode"
                     :options="pricingModeOptions"
+                    @update:model-value="onPricingModePicked"
                     inline
                     dense
                   />
@@ -627,6 +628,7 @@
                     hide-bottom-space
                     emit-value
                     map-options
+                    @update:model-value="followNoSupplierDefault"
                   />
                 </div>
                 <div v-if="form.pricing_mode !== 'fixed'" class="product-form__row">
@@ -731,6 +733,7 @@
                     emit-value
                     map-options
                     clearable
+                    @update:model-value="followNoSupplierDefault"
                   />
                   <p v-if="form.is_service" class="product-form__help">
                     {{ $t('product_form.service_logistics') }}
@@ -1184,6 +1187,7 @@
 </template>
 
 <script setup lang="ts">
+import { modeAfterSupplierRemoved, noSupplierDefaultMode } from '@/utils/pricingModeDefault';
 import { storefrontBlockerLabel } from '@/utils/storefrontBlockers';
 import { useI18n } from 'vue-i18n';
 import { labels } from '@/i18n/global';
@@ -1409,7 +1413,9 @@ function emptyForm(): FormState {
     local_quantity: '0',
     restock_threshold: '',
     restock_target: '',
-    pricing_mode: isSimpleShop.value ? 'fixed' : 'import',
+    // No supplier yet: the shop's own goods, priced locally (no import
+    // freight nor customs); choosing an importing supplier switches to import.
+    pricing_mode: isSimpleShop.value ? 'fixed' : 'domestic',
     availability_mode: 'stock',
     sale_mode: 'direct',
     quote_price_hint: 'from',
@@ -1559,19 +1565,64 @@ const localStockHint = computed(() =>
     : t('product_form.local_hint_own'),
 );
 
+/** Supplier the form held before the last change (to tell its warehouse
+ *  from an origin place set by hand when the supplier is removed). */
+let lastSupplierCode: string | null = null;
+
+/** Whether the pricing mode of a new article is still the form's default
+ *  (not picked by the admin): it then follows the no-supplier rule. */
+let pricingModeIsDefault = false;
+
 /**
  * Choosing a supplier pre-fills what the supplier decides: its origin
  * warehouse (first logistics leg) and its customs regime (pricing mode).
- * Both stay editable — the admin has the last word.
+ * Both stay editable — the admin has the last word. Removing it prices an
+ * imported article locally (`modeAfterSupplierRemoved`).
  */
 function onSupplierChange(code: string | null) {
+  const previous = suppliers.value.find((s) => s.code === lastSupplierCode);
+  lastSupplierCode = code;
   const supplier = suppliers.value.find((s) => s.code === code);
+  if (!code) {
+    // Supplier removed: the shop's own goods, priced locally — unless an
+    // origin place set by hand (not the old supplier's warehouse) or a cost
+    // in a foreign currency says they are bought abroad. Same rule as the
+    // server.
+    form.pricing_mode = modeAfterSupplierRemoved({
+      mode: form.pricing_mode,
+      placeId: form.supplier_place_id,
+      previousSupplierPlaceId: previous?.origin_place_id ?? null,
+      costCurrency: form.cost_currency,
+      referenceCurrency: shopConfig.currency,
+    });
+    return;
+  }
   if (!supplier) return;
   if (supplier.origin_place_id) form.supplier_place_id = supplier.origin_place_id;
   if (form.pricing_mode !== 'fixed') {
     form.pricing_mode = supplier.is_domestic ? 'domestic' : 'import';
   }
   if (supplier.price_currency) form.cost_currency = supplier.price_currency;
+}
+
+/**
+ * A new article with no supplier whose mode the admin has not picked follows
+ * the server's rule when its origin place or cost currency changes: a place
+ * set by hand or a cost in a foreign currency keeps the import formula (the
+ * form sends the mode, so the server would not apply the rule itself).
+ */
+function followNoSupplierDefault(): void {
+  if (!pricingModeIsDefault || form.supplier_name || form.is_service) return;
+  if (form.pricing_mode === 'fixed') return;
+  form.pricing_mode = noSupplierDefaultMode({
+    placeId: form.supplier_place_id,
+    costCurrency: form.cost_currency,
+    referenceCurrency: shopConfig.currency,
+  });
+}
+
+function onPricingModePicked(): void {
+  pricingModeIsDefault = false;
 }
 const categoryOptions = ref<{ label: string; value: string }[]>([]);
 // Marques connues (fabricants des produits + marques du catalogue).
@@ -2046,6 +2097,10 @@ function loadFromProduct(p: ProductPublic | null, asCopy = false) {
     base.featured_position = null;
   }
   Object.assign(form, base);
+  lastSupplierCode = base.supplier_name;
+  // Only a blank new article starts from the default mode (a copy keeps the
+  // original's mode, a simple shop always prices `fixed`).
+  pricingModeIsDefault = !p && !isSimpleShop.value;
   // Deep copy: the gallery is an array the form mutates in place.
   original = { ...base, gallery_urls: [...base.gallery_urls], features: [...base.features] };
   content.reset();

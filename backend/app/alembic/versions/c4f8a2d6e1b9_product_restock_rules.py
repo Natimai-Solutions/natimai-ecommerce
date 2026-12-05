@@ -1,7 +1,7 @@
 """Réassort du stock local : seuil et objectif par article
 
 Revision ID: c4f8a2d6e1b9
-Revises: b7e3a9c5d2f4
+Revises: d4a8c2e6f1b9
 Create Date: 2026-12-04 10:00:00.000000
 
 Seuil et objectif de réassort du stock local de chaque article (vide = la
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "c4f8a2d6e1b9"
-down_revision = "b7e3a9c5d2f4"
+down_revision = "d4a8c2e6f1b9"
 branch_labels = None
 depends_on = None
 
