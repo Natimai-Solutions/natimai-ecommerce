@@ -1445,6 +1445,11 @@ not one that is only « unhealthy ». Two layers close that gap:
   event loop blocked for 5 minutes, or Redis unreachable for 3, and the
   process exits; Docker starts a fresh one and arq retries the interrupted
   jobs. `WORKER_WATCHDOG=0` switches it off (debugging only).
+  The outbox health checker is reported unhealthy only when its scheduler
+  loop stops turning (a heartbeat file under `/tmp` older than
+  `HEALTH_CHECK_INTERVAL` + 5 minutes, `app/outbox/heartbeat.py`), never
+  because the outbox itself is unwell: a restart would not fix Redis or the
+  database, and those go to `ALERT_WEBHOOK_URL` on every status change.
 - **A cron on the server** restarts any container of the project Docker
   reports unhealthy, every 5 minutes, and posts each restart to
   `ALERT_WEBHOOK_URL`. Past 3 restarts of the same container in an hour
