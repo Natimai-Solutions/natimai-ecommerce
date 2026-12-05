@@ -120,8 +120,9 @@ jobs:
               - 'scripts/**'
               - '.github/workflows/ci.yml'
 
-  # Scripts d'exploitation lancés sur le serveur : shellcheck, et le test du
-  # déploiement par tag (faux docker/cosign/curl, vrai git).
+  # Scripts d'exploitation lancés sur le serveur : shellcheck, le test du
+  # déploiement par tag (faux docker/cosign/curl, vrai git) et celui de
+  # l'autoheal (faux docker/curl).
   scripts:
     name: Scripts serveur — shellcheck & déploiement
     runs-on: ubuntu-latest
@@ -134,9 +135,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: shellcheck
-        run: shellcheck --severity=warning scripts/deploy/*.sh scripts/release/*.sh scripts/backup/*.sh scripts/ops/*.sh scripts/tests/*.sh
+        run: shellcheck --severity=warning scripts/deploy/*.sh scripts/release/*.sh scripts/backup/*.sh scripts/ops/*.sh scripts/lib/*.sh scripts/tests/*.sh
       - name: Déploiement par tag
         run: scripts/tests/test_deploy.sh
+      - name: Redémarrage des conteneurs unhealthy
+        run: scripts/tests/test_restart_unhealthy.sh
       - name: Fragments du CHANGELOG (script de release)
         run: python3 scripts/tests/test_changelog.py
 
