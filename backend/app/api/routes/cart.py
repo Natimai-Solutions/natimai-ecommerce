@@ -4,7 +4,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from enum import StrEnum
 from time import perf_counter
 from typing import Annotated, Any
 
@@ -99,6 +98,11 @@ from app.features.order.models.order_status import OrderStatus, OrderStatusCreat
 from app.features.order.services.customer_actions import (
     order_line_levels,
     order_lines_to_reorder,
+)
+from app.features.order.services.fulfillment import (
+    FulfillmentAllocation,
+    FulfillmentSegment,
+    format_fulfillment_segments_note,
 )
 from app.features.order.services.order_number import allocate_order_number
 from app.features.payment.crud.payment import crud_payment
@@ -211,32 +215,6 @@ _PENDING_PAYMENT_STATUS = "Pending"
 logger = logging.getLogger(__name__)
 
 
-class FulfillmentSegment(StrEnum):
-    """Where an allocation is served from, and how it reaches the customer.
-
-    Values are frozen: they are written into ``OrderLine.notes``
-    (``fulfillment_segments=…``) and read back by reports and tests.
-    """
-
-    LOCAL = "local"  # own stock in the main warehouse
-    SUPPLIER_DIRECT = "supplier_direct"  # dropshipping: supplier → customer
-    # Supplier goods regrouped at the main warehouse before the last leg.
-    # Historical value: the flow was born on the Polynesia corridor.
-    VIA_MAIN_WAREHOUSE = "consolidation_pf"
-    CONSOLIDATION_PF = "consolidation_pf"  # alias, kept for older call sites
-
-
-@dataclass(frozen=True)
-class FulfillmentAllocation:
-    """Represents fulfillment allocation."""
-
-    segment: FulfillmentSegment
-    quantity: Decimal
-    # Origin place of this allocation (own warehouse for LOCAL, supplier origin
-    # for supplier segments). Drives the first-leg route; None → generic fallback.
-    origin_place_id: uuid.UUID | None = None
-
-
 _FULFILLMENT_SEGMENT_PRIORITY: dict[FulfillmentSegment, int] = {
     FulfillmentSegment.LOCAL: 1,
     FulfillmentSegment.SUPPLIER_DIRECT: 2,
@@ -319,24 +297,7 @@ def _plan_checkout_fulfillment_segments(
     return segments
 
 
-def _format_fulfillment_segments_note(
-    segments: list[FulfillmentAllocation],
-) -> str | None:
-    """Execute format fulfillment segments note."""
-    if not segments:
-        return None
-
-    def _format_quantity(quantity: Decimal) -> str:
-        """Execute format quantity."""
-        if quantity == quantity.to_integral_value():
-            return str(int(quantity))
-        return format(quantity.normalize(), "f")
-
-    serialized_segments = ",".join(
-        f"{segment.segment.value}:{_format_quantity(segment.quantity)}"
-        for segment in segments
-    )
-    return f"fulfillment_segments={serialized_segments}"
+_format_fulfillment_segments_note = format_fulfillment_segments_note
 
 
 def _route_total_cost(
@@ -4385,7 +4346,8 @@ async def checkout_my_cart(
         # module « Départs groupés » éteint), du mode d'import de la commande
         # quand toutes ses lignes en portent un seul (audit fonctionnel, D1).
         # Service articles travel with no departure: an order of services
-        # only is attached to none.
+        # only is attached to none (nor, once the stock is reserved below,
+        # an order served entirely from local stock).
         shipped_items = [
             item
             for item in items
@@ -4576,6 +4538,14 @@ async def checkout_my_cart(
                 ),
                 user=current_user,
             )
+
+        if getattr(order, "grouped_departure_id", None) is not None and all(
+            segment is FulfillmentSegment.LOCAL for segment, _place in segment_totals
+        ):
+            # Served entirely from the shop's own stock: nothing is bought
+            # from the supplier, nothing travels with the departure.
+            order.grouped_departure_id = None
+            session.add(order)
 
         if selected_routes:
             # The journey ends on the chosen last leg (once), whatever the

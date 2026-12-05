@@ -22,13 +22,13 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.routes.cart import (
-    FulfillmentSegment,
     _link_fulfillment_segments_to_tracking,
     _select_checkout_routes_by_preference,
 )
 from app.features.cart.models.cart import CheckoutShippingPreference
 from app.features.order.models.order import Order
 from app.features.order.models.order_status import OrderStatus
+from app.features.order.services.fulfillment import FulfillmentSegment
 from app.features.place.models import Place
 from app.features.shipping.models.route import ShippingRoute
 from app.features.shipping.models.route_tracking import ShippingRouteTracking

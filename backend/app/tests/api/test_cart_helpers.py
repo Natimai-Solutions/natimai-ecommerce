@@ -8,13 +8,15 @@ from uuid import uuid4
 import pytest
 
 from app.api.routes.cart import (
-    FulfillmentAllocation,
-    FulfillmentSegment,
     _format_fulfillment_segments_note,
     _plan_checkout_fulfillment_segments,
     _supplier_segment_for_origin,
 )
 from app.core.errors import AppError
+from app.features.order.services.fulfillment import (
+    FulfillmentAllocation,
+    FulfillmentSegment,
+)
 from app.features.place.models import Place
 from app.features.product.models.product import Product
 

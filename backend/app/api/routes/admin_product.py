@@ -10,6 +10,9 @@ then comes back with the next sync/enrichment, it is not restored on the spot.
 A manual product may be linked to a declared supplier (``supplier_name`` =
 ``Supplier.code``): the supplier's origin warehouse and customs regime then
 fill ``supplier_place_id`` and ``pricing_mode`` unless the payload sets them.
+A product with no supplier (no origin place set by hand, a cost in the
+reference currency) is priced ``domestic`` unless the payload sets the mode
+(``apply_no_supplier_default``).
 """
 
 from __future__ import annotations
@@ -66,6 +69,7 @@ from app.features.product.services.manual_specs import (
 from app.features.product.services.overrides import clean_gallery_urls, release_lock
 from app.features.product.services.pricing import CurrencyRateMissing, PricingContext
 from app.features.product.services.product_update import (
+    apply_no_supplier_default,
     apply_product_update,
     apply_supplier_defaults,
     clean_features,
@@ -313,6 +317,8 @@ async def admin_create_product(
         data["features"] = clean_features(data["features"])
     supplier = await _resolve_supplier(session, data.get("supplier_name"))
     _apply_supplier_defaults(data, supplier)
+    if supplier is None:
+        apply_no_supplier_default(data)
     if "translations" in data:
         data["translations"] = _product_translations(data, previous=None, source=data)
     create_data = ProductCreate.model_validate({**data, "is_supplier_managed": False})
