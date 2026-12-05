@@ -821,7 +821,7 @@ Frontend build env (set per frontend image, not in the root `.env`):
 ```dotenv
 # frontend/.env
 VITE_API_URL=https://api.example.com
-VITE_PUBLIC_SITE_URL=https://shop.example.com
+VITE_PUBLIC_SITE_URL=https://example.com
 # VITE_OAUTH_ENABLED=true   # only once backend OAuth is configured
 
 # admin-frontend/.env
@@ -875,12 +875,33 @@ git tag v1.4.0 && git push origin v1.4.0
 
 1. refuses a tag that is not exactly `vX.Y.Z`, or a commit without a green CI
    (same rule as §8.2);
-2. builds `api`, `frontend` and `admin` with the variables of the `production`
+2. checks the URLs the frontends will bake in
+   ([`scripts/release/check-vite-urls.py`](../scripts/release/check-vite-urls.py)):
+   `VITE_API_URL` must be exactly `https://api.<domain>` (no path, port or
+   trailing `/`), because Caddy serves the API only there (§9: storefront on
+   `<domain>`, admin on `admin.<domain>`). When `VITE_PUBLIC_SITE_URL` is set
+   it must be `https://<domain>` and `VITE_API_URL` must be `https://api.` +
+   that same host. When it is unset the build goes on with a warning: pages
+   carry no canonical link and the sitemap takes the request's host — set it;
+3. builds `api`, `frontend` and `admin` with the variables of the `production`
    GitHub environment (`VITE_API_URL`, `VITE_PUBLIC_SITE_URL`,
    `VITE_SENTRY_DSN`, see §8.2), pushes them to
    `ghcr.io/<owner>/<repo>/<image>:X.Y.Z`, and signs each pushed digest with
    cosign, keyless (the signature names this workflow, the tag and the commit);
-3. creates the GitHub release with generated notes, unless it already exists.
+4. creates the GitHub release with generated notes, unless it already exists.
+
+The frontend images carry the origins they were built with as labels (set by
+their Dockerfiles, so also on images built by `deploy.yml` or on the server):
+`solutions.natimai.vite-api-url` on both, `solutions.natimai.vite-public-site-url`
+on the storefront. The labels are part of the image configuration, hence of
+the signed digest. To read them:
+
+```bash
+docker image inspect --format '{{index .Config.Labels "solutions.natimai.vite-api-url"}}' \
+  ghcr.io/<owner>/<repo>/frontend:X.Y.Z
+```
+
+Images of v1.0.1 and earlier have no such label.
 
 If the `production` environment has *Required reviewers*, the build waits for
 an approval. Nothing is deployed by this workflow.
@@ -901,28 +922,60 @@ under BusyBox `ash`):
    the stack and verifies, with `cosign verify`, that each of the three
    application images, by the digest just pulled, was signed by `release.yml`
    for this tag and this commit. A missing or wrong signature stops here: the
-   repository goes back to where it was and nothing in service changes;
+   repository goes back to where it was and nothing in service changes. Then
+   it compares the `solutions.natimai.vite-api-url` label of the `frontend`
+   and `admin` images with `VITE_API_URL` in the server's `.env`: when they
+   differ it stops the same way, before the dump, the migrations and the
+   switch, and prints both values (fix the GitHub variable and publish a new
+   tag, or fix the `.env` if it is the one that is wrong). An image without
+   the label (older releases) only gets a warning; the storefront check of
+   step 4 covers it;
 3. dumps the database (`backups/pre_deploy_<version>_<stamp>.dump`, the 5
    latest are kept), runs `migrate`, then `up -d --no-build` with
    `docker-compose.images.yml`. Going back to an older tag skips `migrate`:
    the database keeps the newer schema, which the older code ignores
    (migrations are additive);
 4. waits for `/api/v1/healthz/ready` (on `API_URL`, else `VITE_API_URL` from
-   `.env`, else from inside the `api` container). After 5 minutes without it,
-   the previous version goes back in service: the version the `api`
+   `.env`, else from inside the `api` container), then for the storefront
+   `https://<DOMAIN>/` and the admin `https://admin.<DOMAIN>/` (`DOMAIN` from
+   `.env`) to answer through Caddy: 2xx or 3xx, the storefront after
+   redirects (a server-render error is a 500); for the admin a 403 also
+   passes when `ADMIN_ALLOWED_IPS` is set, since the server itself need not
+   be in that list. Last, one of the scripts the storefront home page loads
+   must contain `VITE_API_URL` from `.env` (the API client is loaded at
+   start-up): this catches a storefront built for another API origin even
+   without the label. After 5 minutes without the API, 2 minutes without the
+   storefront or the admin, or at once when the storefront's scripts call
+   another API origin, the previous version goes back in service: the version the `api`
    container was running when the script started (a GHCR tag, or the images
    built on the server by `update.sh`, §8.3). `AUTO_ROLLBACK=false` keeps the
    new one. The schema stays migrated: restore the dump if it must go back
    (`./scripts/backup/restore.sh --production <dump>`). Ctrl-C or a dropped
    SSH session is handled the same way: before the switch the repository goes
    back to where it was, after it the previous version is restored;
-5. records the version in `.deployed_tag`.
+5. records the version in `.deployed_tag` and prints the previous version
+   (`v1.3.0`, or « même version, redéployée » when the same tag was deployed
+   again).
 
 The repository stays on the tag. To go back to `update.sh`, run
 `git checkout main` first. To roll back by hand, deploy the previous tag
 (`./scripts/deploy/deploy.sh v1.3.0`): its images are still on GHCR, and its
 migrations are skipped (step 3). If its code cannot run on the newer schema,
 restore the pre-deploy dump of the version you are leaving.
+
+**A bad release reached production** (the shop is down although `deploy.sh`
+succeeded, e.g. images built with a wrong `VITE_API_URL` by a version that
+predates these checks):
+
+1. deploy the previous good tag: `./scripts/deploy/deploy.sh v1.3.0` (its
+   images are on GHCR, its migrations are skipped);
+2. or, if no good tag exists, rebuild the images on the server from `.env`:
+   `docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.proxy.yml up -d --build`
+   (without `docker-compose.images.yml`; §8.3). The next `deploy.sh` sees
+   images built on the server in service and rolls back to them on failure;
+3. then fix the variable of the `production` GitHub environment
+   (`VITE_API_URL=https://api.<domain>`, and `VITE_PUBLIC_SITE_URL=https://<domain>`)
+   and publish a new tag: a published tag's images never change.
 
 **Server setup (once)**, in addition to §8.2's:
 
@@ -954,7 +1007,9 @@ user; cosign reads it there too. The repository must have `origin` on GitHub
 2. builds `api`, `frontend` and `admin` and pushes them to
    `ghcr.io/<owner>/<repo>/<image>:<environment>-<sha>`. The frontends are
    built with the environment's `VITE_API_URL`, hence the environment in the
-   tag: a staging image never lands in production;
+   tag: a staging image never lands in production. The same URL check as
+   §8.1 runs first (`VITE_API_URL` = `https://api.<domain>`, consistent with
+   `VITE_PUBLIC_SITE_URL`), with the script of the workflow's own commit;
 3. connects over SSH, checks the repository out at that commit and runs
    [`scripts/release/deploy.sh`](../scripts/release/deploy.sh): `pull` →
    database dump (`backups/pre_deploy_<sha>_<stamp>.dump`, the 5 latest are
@@ -980,6 +1035,7 @@ cache otherwise). Migrations do not go down by themselves — see below.
 | Kind | Name | Value |
 |---|---|---|
 | variable | `VITE_API_URL` | `https://api.<domain>` (also used for the health check) |
+| variable | `VITE_PUBLIC_SITE_URL` | `https://<domain>` (recommended: canonical links, sitemap; §4) |
 | variable | `APP_DIR` | repository path on the server (default `/home/deploy/natimai-ecommerce`) |
 | variable | `SSH_PORT` | default `22` |
 | secret | `SSH_HOST`, `SSH_USER` | server address, deploy user |

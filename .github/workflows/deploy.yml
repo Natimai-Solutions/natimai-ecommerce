@@ -139,15 +139,27 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
 
-      - name: Vérifier VITE_API_URL
+      # Le contrôle vient du commit de ce workflow, pas de la référence
+      # déployée : un ancien commit (retour arrière) n'a pas le script.
+      - uses: actions/checkout@v7
+        if: matrix.image != 'api'
+        with:
+          ref: ${{ github.sha }}
+          path: .workflow-checks
+          sparse-checkout: scripts/release/check-vite-urls.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # Caddy ne sert l'API que sur api.<domaine> : une autre origine figée
+      # dans les frontends casse la boutique une fois déployée (v1.0.1, où
+      # VITE_API_URL était l'origine de la vitrine). Règles et messages :
+      # scripts/release/check-vite-urls.py.
+      - name: Vérifier VITE_API_URL et VITE_PUBLIC_SITE_URL
         if: matrix.image != 'api'
         env:
           VITE_API_URL: ${{ vars.VITE_API_URL }}
-        run: |
-          if [[ "$VITE_API_URL" != https://* ]]; then
-            echo "::error::Variable d'environnement GitHub VITE_API_URL absente ou pas en https (ex. https://api.exemple.pf)."
-            exit 1
-          fi
+          VITE_PUBLIC_SITE_URL: ${{ vars.VITE_PUBLIC_SITE_URL }}
+        run: python3 .workflow-checks/scripts/release/check-vite-urls.py
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
@@ -178,6 +190,10 @@ jobs:
             VITE_APP_RELEASE=${{ needs.resolve.outputs.sha }}
             SECURITY_UPDATES_DATE=${{ steps.today.outputs.date }}
           tags: ${{ needs.resolve.outputs.image_prefix }}/${{ matrix.image }}:${{ needs.resolve.outputs.image_tag }}
+          # Les frontends portent en plus, posées par leur Dockerfile, les
+          # origines figées au build (solutions.natimai.vite-api-url,
+          # solutions.natimai.vite-public-site-url) : deploy.sh compare la
+          # première au .env du serveur avant de basculer.
           labels: |
             org.opencontainers.image.revision=${{ needs.resolve.outputs.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

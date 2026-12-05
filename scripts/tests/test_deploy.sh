@@ -15,6 +15,11 @@
 # check, or a hang-up during it, goes back to the version that was running
 # (read on the container, not in a stale `.deployed_tag`), or to the images
 # built on the server; going back to an older tag skips the migrations.
+# Frontend images built for another API origin than the .env's (label) stop
+# the deploy before any migration; images without the label (older releases)
+# go on, and a storefront that does not answer, or whose scripts call another
+# API origin, or an admin that does not answer, is rolled back. Redeploying
+# the running version says so.
 #
 #   scripts/tests/test_deploy.sh
 set -euo pipefail
@@ -75,6 +80,10 @@ if [ "$1" = compose ]; then
   exit 0
 fi
 case "$*" in
+  # The API origin the frontend images were built for (unset: the .env's;
+  # empty: an image without the label, as published before it existed).
+  "image inspect --format {{index .Config.Labels "*)
+    printf '%s\n' "${FAKE_BAKED_API_URL-https://api.example.invalid}" ;;
   "image inspect "*) ref="${*: -1}"; echo "${ref%:*}@sha256:0123abcd" ;;
   "inspect --format {{.Config.Image}} container-api") cat "$state" ;;
 esac
@@ -91,7 +100,24 @@ FAKE
 cat >"$WORK/bin/curl" <<'FAKE'
 #!/usr/bin/env bash
 echo "curl $*" >>"$FAKE_LOG"
-[ "${FAKE_HEALTH:-ok}" = ok ]
+url="${*: -1}" out=""
+while [ $# -gt 0 ]; do
+  case "$1" in -o) out="$2"; shift ;; esac
+  shift
+done
+case "$url" in
+  */api/v1/healthz/ready) [ "${FAKE_HEALTH:-ok}" = ok ] ;;
+  https://admin.*) printf '%s' "${FAKE_ADMIN_CODE:-200}" ;;
+  # The storefront's scripts: the API origin its build baked in.
+  */assets/api-*.js) printf 'const e=Nr({baseUrl:"%s"});' "${FAKE_SITE_API_URL:-https://api.example.invalid}" ;;
+  */assets/*.js) printf 'console.log(1)' ;;
+  https://shop.example.invalid/)
+    [ "${FAKE_SITE:-ok}" = ok ] || exit 22
+    page='<html><head><script type=module crossorigin src=/assets/index-z7YQ.js></script><link rel=modulepreload crossorigin href=/assets/api-Dqvz.js></head></html>'
+    if [ -n "$out" ]; then printf '%s' "$page" >"$out"; else printf '%s' "$page"; fi
+    ;;
+  *) exit 6 ;;
+esac
 FAKE
 chmod +x "$WORK/bin/"*
 export PATH="$WORK/bin:$PATH"
@@ -116,7 +142,7 @@ git clone -q "$origin" "$server"
 git -C "$server" remote set-url origin "https://github.com/Natimai-Solutions/natimai-ecommerce.git"
 git -C "$server" config "url.$origin.insteadOf" "https://github.com/Natimai-Solutions/natimai-ecommerce.git"
 git -C "$server" checkout -q v1.0.0 -B main
-echo "VITE_API_URL=https://api.example.invalid" >"$server/.env"
+printf 'DOMAIN=shop.example.invalid\nVITE_API_URL="https://api.example.invalid" # API\n' >"$server/.env"
 export IMAGE_PREFIX_EXPECTED=ghcr.io/natimai-solutions/natimai-ecommerce
 # In service: v1.0.0 from GHCR; .deployed_tag is stale (another deploy mode).
 echo "$IMAGE_PREFIX_EXPECTED/api:1.0.0" >"$FAKE_STATE/running_api"
@@ -175,6 +201,71 @@ order="$(grep -nE ' (pull|exec -T postgres|run --rm migrate|up -d)' "$FAKE_LOG" 
 [ "$order" = "pull exec -T postgres migrate up -d " ] || fail "deploy: wrong order: $order"
 ls "$server"/backups/pre_deploy_1.1.0_*.dump >/dev/null 2>&1 || fail "deploy: no pre-deploy dump"
 grep -q "^curl .*https://api.example.invalid/api/v1/healthz/ready" "$FAKE_LOG" || fail "deploy: no health check"
+grep -q "^curl .*https://shop.example.invalid/\$" "$FAKE_LOG" || fail "deploy: storefront not checked"
+grep -q "^curl .*https://admin.shop.example.invalid/\$" "$FAKE_LOG" || fail "deploy: admin not checked"
+grep -q "^curl .*https://shop.example.invalid/assets/api-Dqvz.js" "$FAKE_LOG" || fail "deploy: storefront scripts not checked"
+
+# 4b. Redeploying the running version says so.
+: >"$FAKE_LOG"
+out="$(deploy v1.1.0 -y 2>&1)" || fail "redeploy v1.1.0 failed: $out"
+grep -qF "Version en service : v1.1.0" <<<"$out" || fail "redeploy: running version not shown as v1.1.0"
+grep -qF "✓ Déployé : v1.1.0 (même version, redéployée)" <<<"$out" || fail "redeploy: message: $out"
+
+# 4c. Frontend images built for another API origin (v1.0.1): nothing
+# migrates or switches, the repository goes back on its branch.
+git -C "$server" checkout -q main
+: >"$FAKE_LOG"
+rc=0; out="$(FAKE_BAKED_API_URL=https://shop.example.invalid deploy v1.2.0 -y 2>&1)" || rc=$?
+[ "$rc" = 1 ] || fail "label mismatch: exit $rc"
+grep -qF "construite pour l'API https://shop.example.invalid" <<<"$out" || fail "label mismatch: message: $out"
+grep -qF "VITE_API_URL=https://api.example.invalid" <<<"$out" || fail "label mismatch: .env value not shown"
+grep -q " exec -T postgres" "$FAKE_LOG" && fail "label mismatch: dumped"
+grep -q " run --rm migrate" "$FAKE_LOG" && fail "label mismatch: migrated"
+grep -q " up -d" "$FAKE_LOG" && fail "label mismatch: switched"
+[ "$(git -C "$server" rev-parse --abbrev-ref HEAD)" = main ] || fail "label mismatch: not back on main"
+grep -q "$IMAGE_PREFIX_EXPECTED/api:1.1.0" "$FAKE_STATE/running_api" || fail "label mismatch: 1.1.0 no longer running"
+
+# 4d. Same origin written with a trailing slash: goes on.
+: >"$FAKE_LOG"
+FAKE_BAKED_API_URL=https://api.example.invalid/ deploy v1.2.0 -y >/dev/null 2>&1 || fail "label with slash: failed"
+grep -q "$IMAGE_PREFIX_EXPECTED/api:1.2.0" "$FAKE_STATE/running_api" || fail "label with slash: 1.2.0 not running"
+deploy v1.1.0 -y >/dev/null 2>&1 || fail "back to v1.1.0 failed"
+
+# 4e. Images without the label whose storefront calls another origin: the
+# check after the switch catches it and puts v1.1.0 back.
+: >"$FAKE_LOG"
+rc=0; out="$(FAKE_BAKED_API_URL='' FAKE_SITE_API_URL=https://shop.example.invalid deploy v1.2.0 -y 2>&1)" || rc=$?
+[ "$rc" = 1 ] || fail "unlabelled bad origin: exit $rc"
+grep -qF "sans étiquette" <<<"$out" || fail "unlabelled: no warning"
+grep -qF "n'appellent pas https://api.example.invalid" <<<"$out" || fail "unlabelled bad origin: message: $out"
+grep -q "IMAGE_TAG=1.1.0 compose .*-f docker-compose.images.yml up -d --no-build" "$FAKE_LOG" \
+  || fail "unlabelled bad origin: v1.1.0 not put back"
+grep -q "$IMAGE_PREFIX_EXPECTED/api:1.1.0" "$FAKE_STATE/running_api" || fail "unlabelled bad origin: 1.1.0 not running"
+
+# 4f. Storefront down after the switch: rolled back.
+git -C "$server" checkout -q main
+: >"$FAKE_LOG"
+rc=0; out="$(FAKE_SITE=bad deploy v1.2.0 -y 2>&1)" || rc=$?
+[ "$rc" = 1 ] || fail "storefront down: exit $rc"
+grep -qF "La vitrine ne répond pas" <<<"$out" || fail "storefront down: message: $out"
+grep -q "IMAGE_TAG=1.1.0 compose .*-f docker-compose.images.yml up -d --no-build" "$FAKE_LOG" \
+  || fail "storefront down: v1.1.0 not put back"
+[ "$(git -C "$server" rev-parse --abbrev-ref HEAD)" = main ] || fail "storefront down: not back on main"
+
+# 4g. Admin down: rolled back; a 403 only passes when ADMIN_ALLOWED_IPS
+# restricts it (the server need not be in the list).
+: >"$FAKE_LOG"
+rc=0; FAKE_ADMIN_CODE=502 deploy v1.2.0 -y >/dev/null 2>&1 || rc=$?
+[ "$rc" = 1 ] || fail "admin down: exit $rc"
+grep -q "$IMAGE_PREFIX_EXPECTED/api:1.1.0" "$FAKE_STATE/running_api" || fail "admin down: 1.1.0 not running"
+rc=0; FAKE_ADMIN_CODE=403 deploy v1.2.0 -y >/dev/null 2>&1 || rc=$?
+[ "$rc" = 1 ] || fail "admin 403 without ADMIN_ALLOWED_IPS: exit $rc"
+cp "$server/.env" "$WORK/env.bak"
+echo "ADMIN_ALLOWED_IPS=203.0.113.0/24" >>"$server/.env"
+out="$(FAKE_ADMIN_CODE=403 deploy v1.2.0 -y 2>&1)" || fail "admin 403 with ADMIN_ALLOWED_IPS: $out"
+grep -qF "✓ Déployé : v1.2.0 (précédent : v1.1.0)" <<<"$out" || fail "previous version label: $out"
+cp "$WORK/env.bak" "$server/.env"
+deploy v1.1.0 -y >/dev/null 2>&1 || fail "back to v1.1.0 failed"
 
 # 5. Health check fails on v1.2.0: back to v1.1.0 (the running container,
 # not .deployed_tag, says which).
@@ -187,6 +278,7 @@ grep -q "IMAGE_TAG=1.1.0 compose .*-f docker-compose.images.yml up -d --no-build
 [ "$(git -C "$server" rev-parse HEAD)" = "$(head_of v1.1.0)" ] || fail "rollback: HEAD not back on v1.1.0"
 grep -q "IMAGE_TAG=0.9.0" "$FAKE_LOG" && fail "rollback: trusted the stale .deployed_tag"
 grep -q "$IMAGE_PREFIX_EXPECTED/api:1.1.0" "$FAKE_STATE/running_api" || fail "rollback: 1.1.0 not running"
+grep -q "^curl .*https://shop.example.invalid/" "$FAKE_LOG" && fail "rollback: storefront checked before the API was ready"
 
 # 5b. Hang-up (SSH dropped) during the health check: same rollback, no lock left.
 : >"$FAKE_LOG"

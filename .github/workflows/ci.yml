@@ -142,6 +142,8 @@ jobs:
         run: scripts/tests/test_restart_unhealthy.sh
       - name: Fragments du CHANGELOG (script de release)
         run: python3 scripts/tests/test_changelog.py
+      - name: URLs figées dans les frontends (script de release)
+        run: python3 scripts/tests/test_check_vite_urls.py
 
   backend:
     name: Backend — lint, typecheck, tests & coverage
