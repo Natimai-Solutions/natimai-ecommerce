@@ -36,8 +36,11 @@
             <span v-if="option.pickup_place" class="text-subtle">
               · {{ option.pickup_place.name }}
             </span>
-            <span v-if="option.eta_days" class="text-subtle">
-              · {{ $t('ship_estimate.eta', { n: option.eta_days }, option.eta_days) }}
+            <span v-if="optionEtaDays(option)" class="text-subtle">
+              ·
+              {{
+                $t('ship_estimate.eta', { n: optionEtaDays(option) }, optionEtaDays(option) ?? 0)
+              }}
             </span>
           </span>
           <span class="font-mono">{{ money(option.amount) }}</span>
@@ -67,6 +70,7 @@ import {
 import { getGeoTree, type PlaceTreeNode } from '@/api/addresses';
 import { useAuthStore } from '@/stores/auth';
 import { deliveryModeLabel } from '@/utils/deliveryMode';
+import { optionEtaDays } from '@/utils/deliveryEstimate';
 import { currentGuestToken, useCartStore } from '@/stores/cart';
 import { useCurrencyStore } from '@/stores/currency';
 import { useShopModulesStore } from '@/stores/shopModules';
@@ -77,7 +81,11 @@ import { useShopModulesStore } from '@/stores/shopModules';
  * or, with `productId` (product page), for one unit of that product.
  * The island is remembered in the browser for the next visit.
  */
-const props = defineProps<{ productId?: string | null }>();
+const props = defineProps<{
+  productId?: string | null;
+  /** Import mode picked on the product page: the delay counts its transit. */
+  serviceLevel?: string | null;
+}>();
 
 const ISLAND_KEY = 'shipping_estimate_place';
 
@@ -145,7 +153,12 @@ async function loadEstimate() {
   error.value = null;
   try {
     if (props.productId) {
-      estimate.value = await estimateProductShipping(props.productId, placeId.value);
+      estimate.value = await estimateProductShipping(
+        props.productId,
+        placeId.value,
+        1,
+        props.serviceLevel ?? null,
+      );
     } else if (auth.isAuthenticated) {
       estimate.value = await getLastLegOptions(null, placeId.value);
     } else {
@@ -181,11 +194,13 @@ async function loadZones() {
   }
 }
 
-// The weight changes with the cart (or the chosen variant): price again.
+// The weight changes with the cart (or the chosen variant), the delay with
+// the import mode picked on the page: price again.
 watch(
   () =>
-    props.productId ??
-    cartStore.items.map((item) => `${item.product_id}:${item.quantity}`).join(','),
+    props.productId
+      ? `${props.productId}:${props.serviceLevel ?? ''}`
+      : cartStore.items.map((item) => `${item.product_id}:${item.quantity}`).join(','),
   () => void loadEstimate(),
 );
 
