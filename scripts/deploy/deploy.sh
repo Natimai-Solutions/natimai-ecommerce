@@ -2,8 +2,11 @@
 # Déploie une version publiée par .github/workflows/release.yml : images
 # api, frontend et admin tirées de GHCR et vérifiées (signature cosign du
 # workflow sur ce tag et ce commit), dépôt extrait sur le tag, sauvegarde de
-# la base, migrations, mise en service, contrôle de santé. En cas d'échec
-# après la bascule, la version précédente est remise en service.
+# la base, migrations, mise en service, contrôle de santé (API, vitrine et
+# admin par leurs adresses publiques). Avant la bascule, l'origine de l'API
+# figée dans les images des frontends (étiquette) doit être celle du .env.
+# En cas d'échec après la bascule, la version précédente est remise en
+# service.
 # POSIX sh : tourne sous ash (BusyBox), dash, bash.
 #
 #   ./scripts/deploy/deploy.sh v1.4.0        # demande confirmation
@@ -31,7 +34,7 @@ ASSUME_YES=false
 for arg in "$@"; do
   case "$arg" in
     -y|--yes) ASSUME_YES=true ;;
-    -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "✗ Option inconnue : $arg" >&2; exit 2 ;;
     *)
       [ -z "$TAG" ] || { echo "✗ Un seul tag attendu." >&2; exit 2; }
@@ -98,7 +101,7 @@ rollback() {
   else
     back_to_previous_checkout || true
     if [ -n "$PREVIOUS_TAG" ]; then
-      echo "→ Retour à $PREVIOUS_TAG" >&2
+      echo "→ Retour à $(version_label "$PREVIOUS_TAG")" >&2
       IMAGE_TAG="$PREVIOUS_TAG" compose up -d --no-build --remove-orphans >&2 \
         || echo "✗ Le retour arrière a échoué lui aussi : intervention manuelle." >&2
     elif [ -z "$RUNNING_IMAGE" ]; then
@@ -149,6 +152,20 @@ IMAGE_PREFIX="${IMAGE_PREFIX:-ghcr.io/$(printf '%s' "$REPO" | tr '[:upper:]' '[:
 IMAGE_TAG="$VERSION"
 export IMAGE_PREFIX IMAGE_TAG
 
+# Une clé du .env, telle que docker compose la lit pour les cas simples
+# (KEY=valeur, guillemets, commentaire après un espace) ; la dernière gagne.
+env_value() {
+  sed -n "s/^$1=//p" .env | tail -n 1 | sed 's/[[:space:]]#.*//' | tr -d "\"' "
+}
+# Origine sans « / » final, pour comparer deux écritures de la même.
+strip_slash() { printf '%s' "${1%/}"; }
+# Tag d'image GHCR (« 1.0.1 ») affiché comme le tag git (« v1.0.1 ») ; un
+# autre tag (deploy.yml : « production-<sha> ») tel quel.
+version_label() {
+  if printf '%s\n' "$1" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then printf 'v%s' "$1"
+  else printf '%s' "$1"; fi
+}
+
 compose_local() {
   docker compose -f docker-compose.yml -f docker-compose.prod.yml \
     -f docker-compose.proxy.yml "$@"
@@ -184,7 +201,7 @@ if [ "$TARGET" != "$PREVIOUS" ] && git merge-base --is-ancestor "$TARGET" "$PREV
 fi
 
 echo
-if [ -n "$PREVIOUS_TAG" ]; then running_label="$PREVIOUS_TAG"
+if [ -n "$PREVIOUS_TAG" ]; then running_label="$(version_label "$PREVIOUS_TAG")"
 elif [ -n "$RUNNING_IMAGE" ]; then running_label="construite sur le serveur"
 else running_label="aucune"; fi
 echo "Version en service : $running_label (dépôt sur $(echo "$PREVIOUS" | cut -c1-12))"
@@ -247,6 +264,30 @@ for image in api frontend admin; do
   echo "✓ $image"
 done
 
+# Les frontends embarquent l'origine de l'API au build (variable VITE_API_URL
+# de l'environnement GitHub) ; leur Dockerfile la pose en étiquette. Une
+# image construite pour une autre origine casse la boutique : on s'arrête
+# avant toute migration et toute bascule.
+ENV_API_URL="$(env_value VITE_API_URL)"
+echo "→ Origine de l'API figée dans les frontends (.env : ${ENV_API_URL:-absente})"
+for image in frontend admin; do
+  ref="$IMAGE_PREFIX/$image:$IMAGE_TAG"
+  baked="$(docker image inspect --format '{{index .Config.Labels "solutions.natimai.vite-api-url"}}' "$ref" 2>/dev/null || true)"
+  [ "$baked" = "<no value>" ] && baked=""
+  if [ -z "$baked" ]; then
+    echo "⚠ $image : image sans étiquette solutions.natimai.vite-api-url (publiée avant ce contrôle) ; la vitrine est vérifiée après la bascule."
+  elif [ -z "$ENV_API_URL" ]; then
+    echo "⚠ $image : construite pour $baked ; VITE_API_URL absente du .env, rien à comparer."
+  elif [ "$(strip_slash "$baked")" != "$(strip_slash "$ENV_API_URL")" ]; then
+    abort "L'image $image:$IMAGE_TAG a été construite pour l'API $baked, mais le .env du serveur dit VITE_API_URL=$ENV_API_URL.
+  Les navigateurs appelleraient une adresse où l'API n'est pas servie (Caddy la sert sur https://api.<domaine>).
+  Corriger la variable VITE_API_URL de l'environnement GitHub « production », puis publier un nouveau tag ;
+  ou corriger le .env si c'est lui qui se trompe."
+  else
+    echo "✓ $image : $baked"
+  fi
+done
+
 echo "→ Sauvegarde de la base avant migration"
 mkdir -p backups
 DUMP="backups/pre_deploy_${VERSION}_$(date +%Y%m%d_%H%M%S).dump"
@@ -293,7 +334,7 @@ if ! compose up -d --no-build --remove-orphans; then
 fi
 
 if [ -z "${API_URL:-}" ]; then
-  API_URL="$(sed -n 's/^VITE_API_URL=//p' .env | tail -n 1 | tr -d "\"' ")"
+  API_URL="$ENV_API_URL"
 fi
 ready() {
   if [ -n "$API_URL" ]; then
@@ -315,6 +356,73 @@ until ready; do
   sleep "${HEALTH_INTERVAL:-10}"
 done
 echo "✓ API prête"
+
+# L'API prête ne dit rien des frontends : la vitrine et l'admin doivent
+# répondre par leurs adresses publiques (Caddy), et la vitrine appeler l'API
+# du .env (v1.0.1 : images construites pour la mauvaise origine, contrôle de
+# santé vert, boutique hors service).
+DOMAIN="$(env_value DOMAIN)"
+ADMIN_ALLOWED_IPS="$(env_value ADMIN_ALLOWED_IPS)"
+SITE_PAGE="$(mktemp)"
+trap 'rm -f "$SITE_PAGE"; rmdir .deploy.lock 2>/dev/null || true' EXIT
+site_up() {
+  # -L : la page d'accueil peut rediriger (langue) ; une erreur du rendu
+  # serveur répond 500, que -f refuse.
+  curl -fsSL --max-time 10 -o "$SITE_PAGE" "https://$DOMAIN/" 2>/dev/null
+}
+admin_up() {
+  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "https://admin.$DOMAIN/" 2>/dev/null || true)"
+  case "$code" in
+    2??|3??) return 0 ;;
+    # Admin réservée à ADMIN_ALLOWED_IPS : le serveur n'y figure pas
+    # forcément, Caddy répond alors lui-même 403.
+    403) [ -n "$ADMIN_ALLOWED_IPS" ] ;;
+    *) return 1 ;;
+  esac
+}
+# L'origine de l'API est dans le JavaScript chargé par la page (le client
+# d'API est importé au démarrage, donc préchargé par le HTML).
+site_calls_api() {
+  assets="$(grep -oE '/assets/[A-Za-z0-9._-]+\.js' "$SITE_PAGE" | sort -u | head -n 60)"
+  [ -n "$assets" ] || return 2
+  for asset in $assets; do
+    if curl -fsS --max-time 10 "https://$DOMAIN$asset" 2>/dev/null | grep -qF "$API_ORIGIN"; then
+      return 0
+    fi
+  done
+  return 1
+}
+if [ -z "$DOMAIN" ]; then
+  echo "⚠ DOMAIN absent du .env : vitrine et admin non vérifiées."
+else
+  echo "→ Vitrine https://$DOMAIN/ et admin https://admin.$DOMAIN/"
+  attempt=1
+  until site_up && admin_up; do
+    if [ "$attempt" -ge 12 ]; then
+      compose ps >&2 || true
+      compose logs --tail 80 frontend admin-frontend caddy >&2 || true
+      if site_up; then
+        rollback "L'admin ne répond pas sur https://admin.$DOMAIN/ après 2 min."
+      fi
+      rollback "La vitrine ne répond pas sur https://$DOMAIN/ après 2 min (ou répond une erreur)."
+    fi
+    attempt=$((attempt + 1))
+    sleep "${HEALTH_INTERVAL:-10}"
+  done
+  echo "✓ Vitrine et admin répondent"
+  if [ -n "$ENV_API_URL" ]; then
+    # Le bundle porte l'origine sans « / » final (check-vite-urls.py le
+    # refuse dans la variable GitHub) : le .env peut en avoir un.
+    API_ORIGIN="$(strip_slash "$ENV_API_URL")"
+    rc=0; site_calls_api || rc=$?
+    case "$rc" in
+      0) echo "✓ La vitrine appelle $API_ORIGIN" ;;
+      2) echo "⚠ Aucun script /assets/*.js dans la page d'accueil : origine de l'API non vérifiée." ;;
+      *) rollback "Les scripts de la vitrine n'appellent pas $API_ORIGIN (VITE_API_URL du .env) : image construite pour une autre origine.
+  Corriger la variable VITE_API_URL de l'environnement GitHub « production », puis publier un nouveau tag." ;;
+    esac
+  fi
+fi
 STAGE=finished
 
 echo "$IMAGE_TAG" > .deployed_tag
@@ -326,7 +434,13 @@ ls -1t backups/pre_deploy_*.dump 2>/dev/null | tail -n +6 | while read -r old; d
 done
 
 echo
-echo "✓ Déployé : $TAG (précédent : ${PREVIOUS_TAG:-$(echo "$PREVIOUS" | cut -c1-12)})"
+if [ "$PREVIOUS_TAG" = "$IMAGE_TAG" ]; then
+  echo "✓ Déployé : $TAG (même version, redéployée)"
+elif [ -n "$PREVIOUS_TAG" ]; then
+  echo "✓ Déployé : $TAG (précédent : $(version_label "$PREVIOUS_TAG"))"
+else
+  echo "✓ Déployé : $TAG (précédent : $(echo "$PREVIOUS" | cut -c1-12))"
+fi
 echo "  Le dépôt reste sur le tag (HEAD détachée) ; update.sh demande d'abord : git checkout main"
 exit 0
 }

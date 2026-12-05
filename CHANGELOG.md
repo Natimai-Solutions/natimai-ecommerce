@@ -8,6 +8,8 @@ takes a tag as its `ref`.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-05
+
 ### Added
 
 - Admin products: a product hidden from the storefront now says why. The
@@ -33,92 +35,6 @@ takes a tag as its `ref`.
   on the server). Going back to an older tag skips the migrations. Requires
   cosign 3. Tested by `scripts/tests/test_deploy.sh`, run with shellcheck by
   a new CI job when `scripts/` changes.
-
-### Changed
-
-- `scripts/release/update.sh` forgets `.deployed_tag` after a build on the
-  server, so a failed run of the Deploy workflow no longer rolls back to an
-  older GHCR tag instead of the images in service.
-- Backups (`scripts/backup/backup.sh`): the off-server copy is organised by
-  day (`<remote>/<YYYY-MM-DD>/db_….dump`); the files bucket is mirrored to
-  `<remote>/files`, a file deleted or replaced in it moving to
-  `<remote>/files-removed/<YYYY-MM-DD>/`; day folders older than
-  `OFFSITE_RETENTION_DAYS` (90) are deleted. The script asks the `api`
-  container where the files are: with a bucket it no longer archives the
-  (unused) volume, and a missing `STORAGE_RCLONE_SOURCE` fails the run
-  instead of a warning.
-- Backup documentation rewritten (DEPLOYMENT.md §12): one remote, the two
-  bucket names, `no_check_bucket`, a first run by hand, a user crontab, and
-  the restore from the off-server copy. The `/etc/cron.d` file
-  `scripts/backup/ecommerce-backup.cron` is removed. The R2 move (§3.9) uses
-  the root `.env` (not `backend/.env`), notes the EU endpoint, and gains a
-  last step to retire the local volume.
-
-### Fixed
-
-- Import modes: a route to the customer (pickup, delivery) left with a
-  service level was taken for an import route. An in-store pickup marked
-  « rapide » and first by priority priced the product page with no freight
-  (« Prix en livraison retrait en boutique »), while the catalogue and the
-  cart billed the plane. Import routes are
-  now the active routes with a service level that do not reach the
-  customer, one per level, in one order for the product page, the catalogue
-  and the cart. Saving a service level on a route to the customer is refused
-  (`shipping_route.import_mode_on_last_leg`), and the route form no longer
-  offers it there. An in-store pickup at the customs warehouse no longer
-  needs a mode, and the checkout bills it as the last leg it is instead of
-  leaving it out as « already in the price ». A migration clears the service
-  level left on such routes; where a pickup route was the default import
-  route, the catalogue prices follow at the nightly refresh (or
-  `POST /api/v1/suppliers/admin/refresh-prices`).
-- Deploy workflow (`scripts/release/deploy.sh`): migrations ran
-  `docker compose run --no-build`, a flag `run` does not have, so every
-  deploy stopped at the migration step.
-- Cart: the « Import mode » select showed for a cart whose articles are not
-  priced on it (an article of the shop's warehouse or of a domestic supplier,
-  a fixed price, a service). Every cart line carries a mode (the default
-  route's), so the storefront could not tell. Each line of a cart now says
-  whether its price follows the import mode (`CartItemDetail.import_priced`,
-  the effective pricing mode is `import`); the select shows only when one
-  line does, and the current mode is read from those lines only.
-- Dialogs: on a short screen, a long form (the address asked at a checkout
-  without account) could scroll its « Save / Cancel » buttons out of reach.
-  The actions of an `app-dialog` stay pinned at the bottom of the card.
-- AI review: a draft already settled elsewhere (from the brand or product
-  form, or in another tab) stayed in a stale « To review » list, and
-  rejecting it only answered « This draft was already reviewed or
-  replaced. » with no way out. On `ai.draft.closed` the review page now says
-  so once, drops the draft from the list and refreshes the counter; the
-  form panels treat a reject of a settled draft as done.
-- AI writing panel of the brand form: hints, the cost line and the
-  « generating » text were glued to the fields and to the button (`.admin-hint`
-  cancels the gutter margins and adds its own 20px). The panel is a flex
-  column with explicit gaps; the busy text sits beside the button with a
-  spinner; the same inline texts elsewhere use `text-caption text-subtle`.
-- Rich texts: level-2 and level-3 headings were Quasar's display sizes
-  (3.75rem for an `h2`), giant beside the paragraphs, in the admin editor
-  and in the storefront's product and brand descriptions. They now have
-  sizes proportionate to the body text.
-- Start-up checklist: an item « to confirm » (transport insurance rate at 0,
-  clearance place without a fee per declaration) could not be settled. It
-  now has an « Intended » button (`POST /admin/setup-checklist/{key}/confirm`):
-  the confirmation holds for the values confirmed (rate, list of places,
-  stored as `setup_confirmed.<key>` in `system_settings`) and the item asks
-  again when they change. New error code `setup_checklist.not_confirmable`.
-- Places: the fee per customs declaration (`customs_declaration_fee`) had no
-  field in the back office. The place form shows it when « Customs
-  clearance » is on; blank = not set, 0 = none on purpose.
-- AI writing: a draft (product by product) and a batch submission failed at
-  once in the worker (`ai_generate_task() got an unexpected keyword argument
-  '_max_tries'`). arq 0.28 has no `_max_tries` enqueue option and hands
-  unknown keywords to the task. The option is dropped; the AI tasks already
-  run once (`max_tries=1` where the worker registers them). The manual
-  supplier and price jobs passed it too, swallowed by their `**_kwargs`.
-  The test double of the queue now takes exactly arq's options and checks
-  every job against the signature of the registered task.
-
-### Added
-
 - Brands: an official website (`Brand.website_url`, migration
   `b7e3a9c5d2f4`), normalised to `https://host[/path]` (public host name, no
   IP, port or credentials; error `brand.website_invalid`).
@@ -146,180 +62,6 @@ takes a tag as its `ref`.
   in neither place. `docs/DEPLOYMENT.md` gives the procedure step by step:
   bucket, token, CORS for the storefront's purchase-order upload, CSP,
   cutover, rclone backups and rollback.
-
-### Removed
-
-- `docs/internal/` (work plan, audits, chantier documents) left this public
-  repository for the private `Natimai-Solutions/internal-docs`, with its
-  history; it is cloned into `docs/internal/`, now ignored by git. This
-  project's documents are under `ecommerce/` there (`audits/`, `chantiers/`).
-
-### Security
-
-- Storefront: DOMPurify raised to 3.5 (CVE-2026-144292, a
-  `SAFE_FOR_TEMPLATES` bypass reported HIGH by the image scan).
-- Back-office HTML is cleaned server-side at save time with nh3 (new
-  dependency, `app/core/html_clean.py`), in addition to DOMPurify on the
-  storefront: content pages, brand long texts, configuration descriptions,
-  homepage rich text blocks and blog articles, translations included. Allowed:
-  paragraphs, h2–h4, lists, emphasis, links (http, https, mailto, tel or a site
-  path), media-library images with `srcset`, quotes, rules and tables.
-  Scripts, event handlers, `style`, iframes and `javascript:`/`data:` URLs are
-  removed; protocol-relative and backslash paths (`//host`, `/\host`) and
-  values starting with a control character (`&#1;//host`) are refused like
-  the browser reads them; new-tab links get `rel="noopener noreferrer"`.
-  Cleaning alone never marks a stale translation as up to date. Existing rows
-  are cleaned on their next save.
-
-- Préparateur role: the costs of a grouped departure (freight, customs,
-  other costs, supplier order amounts, the dashboard) stay with the
-  administrator — the preparer neither reads nor sets them; the CSV export of
-  orders (purchase costs, margins) is open to the roles that read orders,
-  and the accountant records counter payments and asks for balances (both
-  were refused to it, or open to every role). The accountant reads the
-  transport legs of an order like the other roles.
-
-- Public contact: the captcha is checked before the hourly ceiling (a robot
-  without a captcha used it up for everyone), an address may send 3
-  requests an hour, and a new request joins the open thread of its address
-  only on the same channel, about nothing in particular, under the same
-  name and details (anyone could write into a stranger's thread).
-
-- Back-office team accounts (« service client », « commercial ») can no
-  longer sign in through Google / Microsoft: that path skipped their
-  two-factor authentication and network check (administrators were already
-  refused).
-- The team no longer receives the purchase costs and margins of an order
-  (order detail API and screen); the order actions they cannot use are
-  hidden.
-- The homepage preview token leaves the address as soon as it is read (it
-  stayed in the history and in error reports).
-- A message attachment larger than 50 Mpx is refused from its header,
-  before decoding (one up to 100 Mpx was decoded whole in memory).
-
-- The link of a homepage section (call to action, reassurance pictogram)
-  refuses `/\…`, read by browsers as another site's address, and control
-  characters.
-
-- A quote request made without an account is reached by its e-mail address
-  only from an account whose address is proven (verified, not a guest
-  session): a guest session opened for a visitor's address no longer lists,
-  downloads or orders that visitor's quote, and the list of « my quotes »
-  never matches another account's request by e-mail.
-- The image secret scan (Trivy) reads `trivy-secret.yaml`: the Anthropic SDK's
-  docstrings, which quote `{"type": "service_account"}`, are not taken for a
-  Google key (allowed by path, only for that package).
-- `terser` (build tooling, through Vite) updated to 5.51.4 for GHSA-6jpm-p5cq-9q44.
-- `pnpm audit` ignores GHSA-fc5q-39xc-vjpf (`picomatch` ≤ 4.0.7, ReDoS) until
-  a patched version exists: build tooling only, no fix published. To remove
-  then (see the work plan, §9).
-- An account linked to Google / Microsoft that also has a chosen password
-  needs that password to be erased, a recent sign-in no longer stands for it
-  (`users.has_password`, migration `e1f2a3b4c5d6`; unknown for the accounts
-  older than the column, which keep the previous rule).
-
-### Changed
-
-- Backend tests run in parallel (pytest-xdist, new dev dependency; CI:
-  `coverage run -m pytest -n auto`, then `coverage combine`): the full suite
-  went from about 19 to 8 minutes on 4 CPUs. Each worker uses its own test
-  database (`…_test_gw0`, …, created on first use), and the per-test schema
-  is rebuilt in autocommit, so parallel workers no longer exhaust Postgres'
-  lock table. The AI route tests use a fixed id in their parameters, so every
-  worker collects the same test ids.
-
-- The save logic of configurations (packs), categories, editable pages,
-  homepage sections and SEO, and characteristic definitions moved to services
-  shared by the admin routes and the AI draft acceptance; manual saves behave
-  as before. A configuration's components are now updated in place and keep
-  their ids across saves (`AdminPackItem` and `HomepageSeoPublic` expose `id`).
-  The homepage free-text section uses the rich-text editor.
-
-- Catalogue: the manufacturer filter (`?mfr=`) follows the brand sheet like
-  the « See the brand page » link: the sheet's name, an alias or a spelling
-  with the same key (« HP Inc. », « Hewlett-Packard ») lists the brand's
-  products plus the products not linked to a sheet yet whose supplier
-  spelling has one of its keys; the manufacturer facet counts those under the
-  sheet, so a facet row and its results always agree (the key is computed in
-  SQL, `brand_key_sql`, word for word as `brand_key`). A name with no shown
-  sheet (unknown, awaiting validation or hidden) keeps the previous text
-  match. Texts that merely contain an alias (« HP Inc. Printing ») are no
-  longer pulled in. The name is resolved once per search in a fixed number of
-  queries, and the brand-page link reuses it.
-
-- Admin, wide lists (continued): Users, Logistics routes (zones, places,
-  routes), Grouped departures, Invoices and Credit notes get the « … » menu
-  (with a spinner) and the per-user column chooser. On Users and Logistics the
-  row opens the edit form; on Grouped departures it selects the departure, and
-  an order row of its detail opens the order (Ctrl/Cmd-click: new tab).
-  Invoices and credit notes have no record screen: menu (PDF, order) and
-  columns only.
-- Product form: « The base product stays orderable as is » is shown, checked,
-  when creating a product too (with a note that variants are added once the
-  product exists); the price warning stays for editing.
-
-- Admin, wide lists (Products, Suppliers, Categories, Quote requests, Blog,
-  Orders): the whole row opens the record (checkboxes, image, inline fields,
-  toggles and buttons keep their action; the name is a keyboard link;
-  Ctrl/Cmd-click opens an order in a new tab), secondary actions sit in one
-  « … » menu (with a spinner while one runs), and a « Columns » chooser keeps
-  each staff member's choice in this browser. Products: Origin hidden by
-  default, compact table, image enlarges on click. Shared `useTableView`,
-  `ColumnChooser`, `RowActionsMenu`, `RowLink`.
-- Variants: « The base product stays orderable as is » (`variants_optional`)
-  is on by default for new products (migration `b3d7f1a9c5e2` leaves existing
-  products unchanged). The product form warns when the base product then has
-  no price of its own (it would not be published, nor its variants).
-- Homepage brand strip, automatic mode: validated brands with products on
-  sale, logos first then the brands without a logo shown by their name (also
-  in manual mode); the admin labels the mode « Automatic (validated brands
-  with products on sale) » and explains an empty strip
-  (`GET /admin/brands/showcase-status`).
-- `FRONTEND_HOST` defaults to `http://localhost:3000` (compose storefront)
-  instead of `5173`, where nothing runs; a local value outside `local` is
-  warned about at start-up. The admin's homepage and article preview dialogs
-  show the storefront address and warn when it cannot be right.
-- The admin audit log records the state-changing requests of every
-  back-office user, not only superusers.
-
-- Fewer CI runs: draft pull requests run nothing; a new push cancels the running
-  CI of the same PR; CI and Security no longer run again on the merge to `main`
-  (weekly run and manual runs instead; `deploy.yml` accepts the green CI of the
-  merged PR's head); the API types check runs inside the frontend job;
-  gitleaks, pip-audit and pnpm audit run in one job, the audits only when a
-  manifest or lockfile changed; every job has a
-  `timeout-minutes`; Dependabot opens at most two grouped PRs a month
-  (JavaScript + Python, Docker + actions). The single required status is
-  « CI verte ».
-- Messages to the operator — the alerts posted to `ALERT_WEBHOOK_URL`, the
-  staff notifications of payment events, the quote request e-mailed to the
-  support — are written in the operator's language: the new setting
-  `operator_locale` (Settings → Display; `OPERATOR_LOCALE`), the shop's
-  default language when empty. They were French only. Each message is a key
-  of `app/core/operator_messages.py`, in English and French.
-
-- The API is language-agnostic (decision of 18/11/2026): an error is a code,
-  its details and an English fallback message — every `AppError` message is
-  now the English text of the shared catalogue
-  `shared/utils/src/apiErrors/{en,fr}.json` (357 codes), `{placeholders}`
-  filled from `details`. The server no longer translates (`Accept-Language`
-  no longer changes an error; `app/core/error_messages.py` is gone). The
-  storefront and the admin translate the code from the catalogue
-  (`apiErrorText` in `@app/utils`) and fall back on the server's message;
-  their success texts come from their own i18n files. The API's success
-  texts are English too. Every literal error message is aligned on the
-  catalogue's English text (« No active cart found » → « Your cart is
-  empty. »); runtime texts (`str(exc)`, a provider's answer) are kept. A
-  promo code refusal carries its reason (`details.reason`; the checkout
-  estimate adds `discount_error_code` and `discount_error_details`), and
-  the catalogue has a text per reason (`checkout.discount.refused.expired`…);
-  coupon validation (`POST …/validate-coupon`) answers reason codes too. `signup.guest` answers `signup.email_exists` for an
-  address with a full account. A backend test fails when a raised code is
-  missing from the catalogue, a placeholder is not in the raise's details, or
-  a message is French.
-
-### Added
-
 - **AI writing (`ai_writing` module, off by default, needs `ANTHROPIC_API_KEY`)**: Claude drafts texts that a person reviews before anything is published (never published automatically, marked « generated, to review » in the admin). New `/admin/ai` routes and an « AI writing » admin page.
   - Product sheets: name, summary, long description, highlights (`features`), SEO title and description, drafted only from the supplier, Icecat and characteristic data (no invented specification, compatibility or price). Drafts are reviewed field by field, with warnings, conflict detection and locks against supplier and Icecat overwrites. New product columns `seo_title` / `seo_description`, used by the storefront's `<title>` and meta description.
   - Brand sheets (summary, page text, quote) and the « Notre sélection » hooks.
@@ -329,7 +71,6 @@ takes a tag as its `ref`.
   - AI help in every admin text editor (lot 6): one shared base. On the server, a registry of content types (one adapter per type: allowed facts, fields and limits, prompt, output schema, save through the existing save service, roles) with `GET /admin/ai/content-types` and `POST /admin/ai/preview`. In the admin, one « Proposer un texte (IA) » button and panel with fill and advice modes, review field by field and a translation offer. It covers configurations (packs and their component notes), categories, editable pages, homepage sections and homepage SEO, characteristic labels (translation only), and every rich-text and plain text field (`RichTextEditor`, `AiField`). Products, brands and the blog « Conseils » panel now use it without any change in behaviour.
   - AI help on images (Claude vision; Claude never creates or fetches an image): an alternative text in French and English written from the image itself (a draft that a person accepts), and advice to read: what a product sheet's images lack, a placement plan for a brand page or an article, and a check before publishing. Only media library images are sent, resized server side, and their tokens count in the estimate and the budget. New `media_assets.translations` column (migration `a6d2f8b4c3e1`); the English storefront reads the English alt.
   - New API error codes in both catalogues, including `ai.draft.other_pending` (409).
-
 - Admin media uploads: the browser refuses an image over 40 million pixels
   (the API's `MAX_PIXELS`) before sending it, with a translated message (an
   image whose dimensions cannot be read is left to the server). Images can be
@@ -342,7 +83,6 @@ takes a tag as its `ref`.
   products on sale is linked; the link of a previous filter never lingers
   while a new search runs or after it fails. The lookup reads listed brands
   and aliases only.
-
 - Blog « Conseils » (`docs/internal/CHANTIER_BLOG.md`, lots 1 to 3, module
   `blog`, off by default even in full mode — `ModuleSpec.full_default`):
   - Articles (`blog_posts`, migration `v3a7c9e2b4d6`): section (guide,
@@ -416,7 +156,6 @@ takes a tag as its `ref`.
   (`-y` to skip), pre-deploy database dump (5 kept), `build --pull`,
   migrations, `up -d`, health check on `VITE_API_URL`; on failure it prints
   the previous commit and the dump to restore.
-
 - Quote requests from a page, without a cart (brand and quote chantier, lot
   B): `POST /cart/quote-request/direct`, signed in or not (captcha for a
   visitor), from a brand or a product page, with a need and zero to 50
@@ -475,7 +214,6 @@ takes a tag as its `ref`.
   covers, the larger applies, never both. Not on an issued quote's order.
   The checkout recap lists the configurations (`CheckoutQuoteResponse.packs`)
   and the cart page shows an estimate (`POST /packs/cart-check`).
-
 - Brand and quote chantier, fixes of the verification of 01/12/2026 and the
   rest of the plan:
   - Configuration discounts: each cart line goes to the discount that wins
@@ -579,33 +317,28 @@ takes a tag as its `ref`.
   currency rates, audit log). Each reaches its screens only, server-side by
   allow-list (`CurrentPreparer`, `CurrentAccountant`); neither has the
   messaging, settings, products, prices nor users.
-
 - Homepage, what R2/R3 left: a selection by brand, a carousel layout (one
   row that scrolls sideways) for the product sections, and a chosen
   category with its own image and a label in each language (migration
   `d4e5f6a7b8c0`). The shop's social network pages are a setting
   (`shop_social_links`), given to search engines as the homepage
   `Organization.sameAs`.
-
 - Brand sheets, what was left: the description is translated (admin
   *Marques*, migration `c3d4e5f6a7b9`), the product page names its brand
   and links to its page when the sheet is validated and shown
   (`brand_name`, `brand_slug`; also in the product JSON-LD), and the
   storefront sitemap lists the brand pages (`GET /brands/sitemap`).
-
 - Messaging outside the hours: the customer page and the contact page say
   when the team is back (« We will answer from Monday 08:00 »), computed in
   the shop's zone (`open_now`, `next_opening`, `next_opening_days` of the
   messaging info).
 - The customer service role reads quote requests (list, detail, PDF), as
   the role grid planned; issuing and following up stay with sales.
-
 - Personal homepage sections (chantier accueil et messagerie, lot A5):
   « recently viewed » (kept in the browser only, visitors included), « buy
   again », the wishlist and the order in progress for a signed-in customer
   (never on a visitor's page, never empty); `GET /product/by-ids`. The
   homepage `Organization` JSON-LD names the logo and the contact page.
-
 - Homepage preview, calendar and SEO (chantier accueil et messagerie, lot
   A4): the admin opens the storefront with the drafts, at a simulated date,
   for visitors or customers of a price group, through a 15-minute token of
@@ -615,7 +348,6 @@ takes a tag as its `ref`.
   starting or ending in the next 30 days; the homepage title and
   description for search engines are typed and translated in the admin
   (`/admin/homepage/seo`) and server-rendered.
-
 - Homepage sections of lot A3 (chantier accueil et messagerie, R4 to R7): an
   announcement above the header of every page but the checkout (one at a
   time, closable, remembered in the browser, part of the server render), a
@@ -623,7 +355,6 @@ takes a tag as its `ref`.
   translated), a brand strip (best-stocked validated brands with a logo, or
   hand-picked) and a free text block with an optional image (cleaned by
   DOMPurify). `GET /homepage/announcement`.
-
 - Brand sheets (chantier accueil et messagerie, lot BR): every product is
   linked to a brand (`products.brand_id`) from the supplier's manufacturer
   name; spellings are gathered by a normalized key (case, accents, company
@@ -637,7 +368,6 @@ takes a tag as its `ref`.
   breadcrumb) and `GET /brands/showcase` for the homepage brand strip.
   `preFetch` is enabled on the storefront for pages whose title comes from
   loaded data.
-
 - Messaging between customers and the shop (module *Messagerie*, Admin →
   Modules): a customer writes to customer service, technical support or
   sales from *My account → Messages* (topic → channel, optional order /
@@ -713,7 +443,6 @@ takes a tag as its `ref`.
   marked « priority in the messaging » puts its customers' conversations
   first in « To do », with a badge; a morning digest e-mails each member the
   counters of their channels (never a message). Migration `e9a0b1c2d3e4`.
-
 - Homepage sections: the homepage is an ordered list of sections set in the
   admin (*Site homepage*) — hero, banners, category tiles, « favourites »
   and « most viewed » products — each with an optional title and subtitle
@@ -735,7 +464,6 @@ takes a tag as its `ref`.
   optional label (migration `c7e8f9a0b1c2`, table `homepage_block_items`).
   A selection never shows a product the catalogue hides, nor a product
   already shown higher on the page.
-
 - Tests: the freight from the product page to the invoice (one freight,
   billed once), two checkouts truly in parallel on one cart (two sessions:
   one order), and `scripts/release/deploy.sh` run for real with fake
@@ -885,7 +613,6 @@ takes a tag as its `ref`.
   `ALERT_WEBHOOK_URL`, on the first failure then at most every 6 hours.
 - An e-mail given up after its retries alerts the shop (at most once an
   hour): an expired provider key stopped every e-mail without a sound.
-
 - `docs/internal/CHANTIER_BLOG.md`: plan (delivered on 01/12/2026) for a « Conseils »
   blog: articles citing products and configurations, writer and editor roles
   with review from the first lot, quote requests from an article, SEO, lots;
@@ -897,12 +624,10 @@ takes a tag as its `ref`.
 - `docs/internal/AUDIT_FONCTIONNEL_2026-11.md`: functional audit (are the
   features solid, which ones are missing), three parallel reviews of the
   customer journey, the back office and operations, and the business engine.
-
 - `docs/internal/AUDIT_2026-11.md`: security, functional and UI/UX audit of
   the stack before opening (findings verified against the code, with file,
   scenario and fix). The pre-opening fixes it calls for are tracked in
   `docs/internal/PLAN_DE_TRAVAIL.md`.
-
 - `docs/GUIDE_INTERFACE.md`: the interface rules shared by the storefront and
   the admin, on the model of natimai-paie, and the design skill they override
   (`design-taste-frontend`, frozen copy under `.claude/skills/`, recorded in
@@ -978,20 +703,152 @@ takes a tag as its `ref`.
   shown to the customer at checkout under the delivery choice.
 - Storefront: delivery modes without a customer label are shown with a
   translated label instead of their technical code.
-
-- `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue and pull
-  request templates, `CODEOWNERS`: the repository is ready to be worked on one
-  part at a time.
-- The API image is published on every push to `main`
-  (`ghcr.io/natimai-solutions/natimai-ecommerce/api:main`,
-  `.github/workflows/publish-api-image.yml`).
-- `docker-compose.frontend-dev.yml` and `make dev-front`: work on the
-  storefront or the admin without installing Python; the API runs from the
-  published image, ClamAV stays off.
-- `shared/README.md`; `backend/README.md` now explains how to run the API alone.
+- Logistics routes: an import route's form says how its freight is billed
+  (the price of an imported article is the only computation that counts the
+  volume), by weight or volume (the greater) or by actual weight only. By
+  volume, the kg counted per m³ can be set (empty = 167 by air, 1 000
+  otherwise), and the tariff can be entered per m³: it gives the price per
+  kg (÷ kg per m³). A worked example shows what a 5 kg, 0.06 m³ parcel is
+  billed (the spread fixed fee included), and says when the price per kg,
+  kept to the cent, changes the tariff typed per m³. Stored in
+  `route_metadata` (`billing_basis`, `dim_factor_kg_per_m3`), which the
+  freight already read; an unknown basis or a factor that is not a positive
+  number is refused at save time (not read, so not checked, by actual
+  weight) (`shipping_route.billing_basis_invalid`,
+  `shipping_route.dim_factor_invalid`).
+- Admin order detail: a payment awaiting validation (cheque, transfer, cash,
+  purchase order) can now be rejected from the order, not only approved or
+  collected. The order and « Validation des paiements » share the same
+  buttons and dialogs (`PaymentDecisionActions`: documents, approve /
+  collect, reject); the reject dialog says what follows (customer e-mail,
+  order to « Paiement refusé », stock released); with instalments already
+  received on a manual payment, Reject is disabled and says to cancel them
+  first. The order's payments gain `is_document` and `awaiting_validation`
+  (same rule as the validation list).
+- Restock rules for the warehouse stock: each product may carry a restock
+  threshold and target for its local stock (the shop-wide default threshold
+  is the new setting `restock_default_threshold`, 0 = no rule; a product's
+  own 0 switches it off; the target defaults to twice the threshold, and so
+  does a target not above the threshold that applies). The
+  admin Inventory page gains a « To restock » view (local stock, threshold,
+  target, quantity to order, sales over 90 days of paid orders), the menu
+  shows how many products are due, and the product form edits the threshold
+  and target. A daily e-mail, in the operator's language, tells the
+  preparers and superusers which products newly fell to their threshold —
+  each product once per crossing, again only after its stock went back
+  above it (re-armed at once by a stock adjustment or an order's released
+  reservation, else by the next daily run).
 
 ### Changed
 
+- `scripts/release/update.sh` forgets `.deployed_tag` after a build on the
+  server, so a failed run of the Deploy workflow no longer rolls back to an
+  older GHCR tag instead of the images in service.
+- Backups (`scripts/backup/backup.sh`): the off-server copy is organised by
+  day (`<remote>/<YYYY-MM-DD>/db_….dump`); the files bucket is mirrored to
+  `<remote>/files`, a file deleted or replaced in it moving to
+  `<remote>/files-removed/<YYYY-MM-DD>/`; day folders older than
+  `OFFSITE_RETENTION_DAYS` (90) are deleted. The script asks the `api`
+  container where the files are: with a bucket it no longer archives the
+  (unused) volume, and a missing `STORAGE_RCLONE_SOURCE` fails the run
+  instead of a warning.
+- Backup documentation rewritten (DEPLOYMENT.md §12): one remote, the two
+  bucket names, `no_check_bucket`, a first run by hand, a user crontab, and
+  the restore from the off-server copy. The `/etc/cron.d` file
+  `scripts/backup/ecommerce-backup.cron` is removed. The R2 move (§3.9) uses
+  the root `.env` (not `backend/.env`), notes the EU endpoint, and gains a
+  last step to retire the local volume.
+- Backend tests run in parallel (pytest-xdist, new dev dependency; CI:
+  `coverage run -m pytest -n auto`, then `coverage combine`): the full suite
+  went from about 19 to 8 minutes on 4 CPUs. Each worker uses its own test
+  database (`…_test_gw0`, …, created on first use), and the per-test schema
+  is rebuilt in autocommit, so parallel workers no longer exhaust Postgres'
+  lock table. The AI route tests use a fixed id in their parameters, so every
+  worker collects the same test ids.
+- The save logic of configurations (packs), categories, editable pages,
+  homepage sections and SEO, and characteristic definitions moved to services
+  shared by the admin routes and the AI draft acceptance; manual saves behave
+  as before. A configuration's components are now updated in place and keep
+  their ids across saves (`AdminPackItem` and `HomepageSeoPublic` expose `id`).
+  The homepage free-text section uses the rich-text editor.
+- Catalogue: the manufacturer filter (`?mfr=`) follows the brand sheet like
+  the « See the brand page » link: the sheet's name, an alias or a spelling
+  with the same key (« HP Inc. », « Hewlett-Packard ») lists the brand's
+  products plus the products not linked to a sheet yet whose supplier
+  spelling has one of its keys; the manufacturer facet counts those under the
+  sheet, so a facet row and its results always agree (the key is computed in
+  SQL, `brand_key_sql`, word for word as `brand_key`). A name with no shown
+  sheet (unknown, awaiting validation or hidden) keeps the previous text
+  match. Texts that merely contain an alias (« HP Inc. Printing ») are no
+  longer pulled in. The name is resolved once per search in a fixed number of
+  queries, and the brand-page link reuses it.
+- Admin, wide lists (continued): Users, Logistics routes (zones, places,
+  routes), Grouped departures, Invoices and Credit notes get the « … » menu
+  (with a spinner) and the per-user column chooser. On Users and Logistics the
+  row opens the edit form; on Grouped departures it selects the departure, and
+  an order row of its detail opens the order (Ctrl/Cmd-click: new tab).
+  Invoices and credit notes have no record screen: menu (PDF, order) and
+  columns only.
+- Product form: « The base product stays orderable as is » is shown, checked,
+  when creating a product too (with a note that variants are added once the
+  product exists); the price warning stays for editing.
+- Admin, wide lists (Products, Suppliers, Categories, Quote requests, Blog,
+  Orders): the whole row opens the record (checkboxes, image, inline fields,
+  toggles and buttons keep their action; the name is a keyboard link;
+  Ctrl/Cmd-click opens an order in a new tab), secondary actions sit in one
+  « … » menu (with a spinner while one runs), and a « Columns » chooser keeps
+  each staff member's choice in this browser. Products: Origin hidden by
+  default, compact table, image enlarges on click. Shared `useTableView`,
+  `ColumnChooser`, `RowActionsMenu`, `RowLink`.
+- Variants: « The base product stays orderable as is » (`variants_optional`)
+  is on by default for new products (migration `b3d7f1a9c5e2` leaves existing
+  products unchanged). The product form warns when the base product then has
+  no price of its own (it would not be published, nor its variants).
+- Homepage brand strip, automatic mode: validated brands with products on
+  sale, logos first then the brands without a logo shown by their name (also
+  in manual mode); the admin labels the mode « Automatic (validated brands
+  with products on sale) » and explains an empty strip
+  (`GET /admin/brands/showcase-status`).
+- `FRONTEND_HOST` defaults to `http://localhost:3000` (compose storefront)
+  instead of `5173`, where nothing runs; a local value outside `local` is
+  warned about at start-up. The admin's homepage and article preview dialogs
+  show the storefront address and warn when it cannot be right.
+- The admin audit log records the state-changing requests of every
+  back-office user, not only superusers.
+- Fewer CI runs: draft pull requests run nothing; a new push cancels the running
+  CI of the same PR; CI and Security no longer run again on the merge to `main`
+  (weekly run and manual runs instead; `deploy.yml` accepts the green CI of the
+  merged PR's head); the API types check runs inside the frontend job;
+  gitleaks, pip-audit and pnpm audit run in one job, the audits only when a
+  manifest or lockfile changed; every job has a
+  `timeout-minutes`; Dependabot opens at most two grouped PRs a month
+  (JavaScript + Python, Docker + actions). The single required status is
+  « CI verte ».
+- Messages to the operator — the alerts posted to `ALERT_WEBHOOK_URL`, the
+  staff notifications of payment events, the quote request e-mailed to the
+  support — are written in the operator's language: the new setting
+  `operator_locale` (Settings → Display; `OPERATOR_LOCALE`), the shop's
+  default language when empty. They were French only. Each message is a key
+  of `app/core/operator_messages.py`, in English and French.
+- The API is language-agnostic (decision of 18/11/2026): an error is a code,
+  its details and an English fallback message — every `AppError` message is
+  now the English text of the shared catalogue
+  `shared/utils/src/apiErrors/{en,fr}.json` (357 codes), `{placeholders}`
+  filled from `details`. The server no longer translates (`Accept-Language`
+  no longer changes an error; `app/core/error_messages.py` is gone). The
+  storefront and the admin translate the code from the catalogue
+  (`apiErrorText` in `@app/utils`) and fall back on the server's message;
+  their success texts come from their own i18n files. The API's success
+  texts are English too. Every literal error message is aligned on the
+  catalogue's English text (« No active cart found » → « Your cart is
+  empty. »); runtime texts (`str(exc)`, a provider's answer) are kept. A
+  promo code refusal carries its reason (`details.reason`; the checkout
+  estimate adds `discount_error_code` and `discount_error_details`), and
+  the catalogue has a text per reason (`checkout.discount.refused.expired`…);
+  coupon validation (`POST …/validate-coupon`) answers reason codes too. `signup.guest` answers `signup.email_exists` for an
+  address with a full account. A backend test fails when a raised code is
+  missing from the catalogue, a placeholder is not in the raise's details, or
+  a message is French.
 - An order with a deposit is paid with a single payment method, deposit and
   balance alike (`payment.method.must_match`): its fee is spread over both
   parts. Another method is accepted only when that one can no longer be used
@@ -1048,25 +905,63 @@ takes a tag as its `ref`.
   (`<trans_uuid>:<trans_status>`) with what was done with it (applied,
   duplicate, conflict, amount_mismatch, ignored). A replay of a recorded IPN
   is acknowledged without being looked at again.
-- CI runs only the jobs whose files a pull request touches (`dorny/paths-filter`);
-  everything still runs on `main`.
-- `DEVELOPMENT.md` and `DEPLOYMENT.md` moved to `docs/`; the internal work plan
-  moved to `docs/internal/`. The root `README.md` is now a map of the repository.
-- Root `package.json` is named `natimai-ecommerce` and carries the repository
-  metadata.
+- Unhealthy-container restart (`scripts/ops/restart-unhealthy.sh`): installed
+  like the nightly backup, one line in the repository owner's crontab
+  (`scripts/ops/ecommerce-autoheal.cron` now shows that line, no more
+  `/etc/cron.d` file), logging to `logs/autoheal.log` and counting under
+  `logs/`. `ALERT_WEBHOOK_URL` and `COMPOSE_PROJECT_NAME` are read from the
+  root `.env` when the environment does not set them (only those keys; the
+  file is never executed), so the webhook is configured once. The nightly
+  backup reads `ALERT_WEBHOOK_URL` the same way (`scripts/lib/dotenv.sh`).
+  Upgrading: remove the former file before adding the crontab line
+  (`sudo rm -f /etc/cron.d/ecommerce-autoheal /var/log/ecommerce-autoheal.log
+  /var/tmp/ecommerce-autoheal-*.log`), or two autoheals run with separate
+  counts (docs/DEPLOYMENT.md §12.1).
+- Changelog: a pull request adds its entry as a file under `changelog.d/`
+  instead of editing `CHANGELOG.md`, where every PR inserted at the same place
+  and each merge put the others in conflict.
+  `scripts/release/changelog.py release X.Y.Z` folds the fragments (and the
+  entries still under « [Unreleased] ») into `CHANGELOG.md` before a tag;
+  `check` runs in CI on every PR, and the script has its own tests in the
+  « scripts » job.
+- CI and security scans: a pull request that only touches documentation
+  (Markdown, `docs/`, `changelog.d/`) no longer runs the test jobs, CodeQL or
+  the image builds and Trivy scans; gitleaks still runs, and « CI verte » goes
+  green.
+- Products: an article with no supplier is priced locally (`domestic`: cost,
+  margin and tax, no import freight nor customs) by default. At creation the
+  server applies it when the payload sets no pricing mode, no supplier and no
+  origin place (an origin place set by hand keeps deciding the customs
+  regime, a service stays at its fixed price); removing the supplier of a
+  manual article priced `import` switches it to `domestic`, unless the same
+  edit sets the mode or the article keeps an origin place set by hand. A cost
+  in a foreign currency (a price paid abroad, which has not yet borne the
+  freight and the customs) always keeps the import formula. The product form
+  follows the same rule: a new article starts at « Local » (« Prix TTC
+  fixé » in a simple shop) and, until the admin picks a mode, goes back to
+  « Import » when an origin place or a foreign cost currency is chosen; an
+  imported article switches to « Local » when its supplier is cleared. An
+  article detached from a supplier (« Détacher ») keeps its mode: its cost is
+  still the supplier's price and its origin place stays. A data migration
+  converts the existing articles with no supplier, no origin place, a cost in
+  the reference currency and the historical `import` default (services and
+  supplier-managed articles excepted); its downgrade restores exactly those
+  rows.
 
 ### Removed
 
+- `docs/internal/` (work plan, audits, chantier documents) left this public
+  repository for the private `Natimai-Solutions/internal-docs`, with its
+  history; it is cloned into `docs/internal/`, now ignored by git. This
+  project's documents are under `ecommerce/` there (`audits/`, `chantiers/`).
 - The in-app notification tables (`notifications`, `user_notifications`,
   migration `f4b5c6d7e8f9`): no route, no screen, nothing wrote them; only
   the account export read them. The migration refuses to drop them if they
   hold rows.
-
 - The « Order and payment » e-mail switch of the account preferences
   (`user_preferences.notification_email_enabled`, migration `c1d2e3f4a5b6`):
   no sending ever read it. These e-mails are transactional and always sent;
   the preferences now say so.
-
 - Generic CRUD routes no frontend calls: analytics (products, sales, users),
   partners, stock movements (`/inventory/stock-movements`) and user
   notifications (`/notification/users/…`). Their models and tables stay: stock
@@ -1076,12 +971,71 @@ takes a tag as its `ref`.
 
 ### Fixed
 
+- Import modes: a route to the customer (pickup, delivery) left with a
+  service level was taken for an import route. An in-store pickup marked
+  « rapide » and first by priority priced the product page with no freight
+  (« Prix en livraison retrait en boutique »), while the catalogue and the
+  cart billed the plane. Import routes are
+  now the active routes with a service level that do not reach the
+  customer, one per level, in one order for the product page, the catalogue
+  and the cart. Saving a service level on a route to the customer is refused
+  (`shipping_route.import_mode_on_last_leg`), and the route form no longer
+  offers it there. An in-store pickup at the customs warehouse no longer
+  needs a mode, and the checkout bills it as the last leg it is instead of
+  leaving it out as « already in the price ». A migration clears the service
+  level left on such routes; where a pickup route was the default import
+  route, the catalogue prices follow at the nightly refresh (or
+  `POST /api/v1/suppliers/admin/refresh-prices`).
+- Deploy workflow (`scripts/release/deploy.sh`): migrations ran
+  `docker compose run --no-build`, a flag `run` does not have, so every
+  deploy stopped at the migration step.
+- Cart: the « Import mode » select showed for a cart whose articles are not
+  priced on it (an article of the shop's warehouse or of a domestic supplier,
+  a fixed price, a service). Every cart line carries a mode (the default
+  route's), so the storefront could not tell. Each line of a cart now says
+  whether its price follows the import mode (`CartItemDetail.import_priced`,
+  the effective pricing mode is `import`); the select shows only when one
+  line does, and the current mode is read from those lines only.
+- Dialogs: on a short screen, a long form (the address asked at a checkout
+  without account) could scroll its « Save / Cancel » buttons out of reach.
+  The actions of an `app-dialog` stay pinned at the bottom of the card.
+- AI review: a draft already settled elsewhere (from the brand or product
+  form, or in another tab) stayed in a stale « To review » list, and
+  rejecting it only answered « This draft was already reviewed or
+  replaced. » with no way out. On `ai.draft.closed` the review page now says
+  so once, drops the draft from the list and refreshes the counter; the
+  form panels treat a reject of a settled draft as done.
+- AI writing panel of the brand form: hints, the cost line and the
+  « generating » text were glued to the fields and to the button (`.admin-hint`
+  cancels the gutter margins and adds its own 20px). The panel is a flex
+  column with explicit gaps; the busy text sits beside the button with a
+  spinner; the same inline texts elsewhere use `text-caption text-subtle`.
+- Rich texts: level-2 and level-3 headings were Quasar's display sizes
+  (3.75rem for an `h2`), giant beside the paragraphs, in the admin editor
+  and in the storefront's product and brand descriptions. They now have
+  sizes proportionate to the body text.
+- Start-up checklist: an item « to confirm » (transport insurance rate at 0,
+  clearance place without a fee per declaration) could not be settled. It
+  now has an « Intended » button (`POST /admin/setup-checklist/{key}/confirm`):
+  the confirmation holds for the values confirmed (rate, list of places,
+  stored as `setup_confirmed.<key>` in `system_settings`) and the item asks
+  again when they change. New error code `setup_checklist.not_confirmable`.
+- Places: the fee per customs declaration (`customs_declaration_fee`) had no
+  field in the back office. The place form shows it when « Customs
+  clearance » is on; blank = not set, 0 = none on purpose.
+- AI writing: a draft (product by product) and a batch submission failed at
+  once in the worker (`ai_generate_task() got an unexpected keyword argument
+  '_max_tries'`). arq 0.28 has no `_max_tries` enqueue option and hands
+  unknown keywords to the task. The option is dropped; the AI tasks already
+  run once (`max_tries=1` where the worker registers them). The manual
+  supplier and price jobs passed it too, swallowed by their `**_kwargs`.
+  The test double of the queue now takes exactly arq's options and checks
+  every job against the signature of the registered task.
 - Storefront: the server render no longer sends the template's « Ecommerce
   Frontend » title and English description (« A ecommerce frontend for
   fastapi-ecommerce API ») next to the page's own, where search engines and
   link previews could read them. A page that sets none gets the shop name and
   the storefront description.
-
 - Storefront: opening a brand page or a configuration page from another one
   no longer shows the previous brand (logo, texts, products) or configuration
   for a second or two before switching; a placeholder shows while it loads.
@@ -1100,7 +1054,6 @@ takes a tag as its `ref`.
 - AI writing: legal pages (terms of sale, legal notice, privacy) are never translated by the AI: refused at request, preview, batch and accept, and the translate button is hidden.
 - AI writing: the texts of a form sent for AI advice no longer stay in clear in the AI journal when the run fails, is cancelled, cannot be queued or crashes.
 - AI writing: a queue outage while requesting an AI draft now returns 503 `ai.queue_failed` instead of crashing.
-
 - Storefront server render answers a real HTTP 404 (it answered 200) for
   unknown addresses and for a missing or unpublished product, brand page,
   configuration or article, and for a blog list page past the last one
@@ -1111,7 +1064,6 @@ takes a tag as its `ref`.
 - Media library: the recommended logo format no longer offers SVG, which it
   refuses; a typed alt text is cleared only once it was sent with an image.
 - Demo seed: `variants_optional` follows the fixture (off by default).
-
 - A homepage selection « products of a brand » follows a merge of its brand
   sheet, and deleting a sheet a selection uses is refused (409
   `brand.in_use`): the selection emptied itself without a word.
@@ -1142,13 +1094,11 @@ takes a tag as its `ref`.
   and description are server-rendered (they stayed « Produit »); a closed
   announcement is remembered in a cookie the server render reads, so it no
   longer shows for a moment on every page load.
-
 - A quote issued without its e-mail (or whose e-mail failed) still sends
   the messaging « a reply is waiting » notice; the automatic release counts
   from the customer's last message (a holder answering all week lost the
   conversation); with the messaging module off, issuing a quote, commenting
   it or deciding a price-group request no longer writes in the messaging.
-
 - Review of the chantier accueil et messagerie: a stored homepage section
   that no longer passes validation (a language removed from the offered
   ones, a rollback) is read leniently or left out, instead of a 500 on the
@@ -1172,24 +1122,19 @@ takes a tag as its `ref`.
   text); the morning digest links open the messaging (hash routes); the
   announcement is hidden on every payment page; the homepage SEO and
   section errors use the catalogue's message.
-
 - Adding a product to the wishlist, or removing it, answered 500
   (MissingGreenlet: the list read after the commit had expired) although
   the change was saved.
 - The « Write to us » header link of a signed-in customer kept the contact
   page address from the anonymous server render; it now switches after
   mount.
-
 - Back-office messaging actions read the signed-in member after the commit
   (an expired object): the channels are read before it.
-
 - *Site homepage*: the warning « several heroes are live at once » was never
   shown (its container only appeared with another message).
-
 - Homepage product cards follow the signed-in customer's price group: the
   server render is anonymous, so the products are fetched again once a
   customer is signed in, and again after signing out.
-
 - Relecture du 17/11/2026 of the November changes (five independent reviews):
   - « Payer » is no longer offered online once instalments were received on
     the part due (the amount offered was refused by the initiation); the page
@@ -1233,20 +1178,17 @@ takes a tag as its `ref`.
   a failed commit left a payment form open at the provider). If the provider
   fails at that point the order stays placed (`payment_start_failed`) and the
   storefront opens its payment page to try again.
-
 - Back office, order page: an order without a shipping leg yet (unpaid, or
   placed before the logistics phase) showed « Commande introuvable » since
   the API messages were translated — the page recognised the empty journey
   by its French message. It now reads the 404 (code `order.journey.empty`).
   A refused status change says why in words instead of quoting status codes.
-
 - The worker watches the outbox every ten minutes: an event waiting for more
   than 15 minutes (a stopped poller) alerts the shop, once an hour.
 - Deployment: the database is dumped before the migrations
   (`backups/pre_deploy_*.dump`), and a version whose health check fails is
   replaced by the previous one (`.deployed_tag`, `AUTO_ROLLBACK=false` to
   keep it) — it stayed in service.
-
 - A grouped departure past its cut-off closes on its own when its threshold
   is reached (the next one of a recurring departure opens); one below its
   threshold stays open and the shop is alerted once. Only the admin closed
@@ -1254,7 +1196,6 @@ takes a tag as its `ref`.
 - The checkout refuses an order without a delivery mode when one is offered
   for the address (`checkout.delivery_type.required`): when the storefront
   failed to load the modes, the order left with none and no last leg billed.
-
 - Outbox: a handler given up after its retries is now kept in the database
   (`outbox_handler_failures`, migration `c9d0e1f2a3b4`) — its event was
   `DONE` and only a log line said the delivery never happened. « État du
@@ -1264,7 +1205,6 @@ takes a tag as its `ref`.
   delivered outbox events (30 days), the replayed failures (90 days), the
   e-mail bodies (90 days) and rows (1 year), and the supplier sync logs
   (90 days).
-
 - Order statuses follow a lifecycle: a cancelled or refunded order is closed,
   and an order paid or on its way no longer goes back to « awaiting
   payment » (`order.status.transition_refused`, 409); a fulfilment step back
@@ -1275,7 +1215,6 @@ takes a tag as its `ref`.
   (`SHOP_TIMEZONE`): issued in UTC, a document of 31 December after 14:00 at
   Tahiti took the next year's number. The departure reminders and cut-off
   days follow `SHOP_TIMEZONE` too.
-
 - One checkout per cart: the cart row is locked until the order commits, so
   two submissions at once (double click, two tabs, a retry) no longer create
   two orders (`cart.already_checked_out`, 409).
@@ -1287,7 +1226,6 @@ takes a tag as its `ref`.
   English, technical message (« Cart is empty », « Insufficient stock for
   product <uuid> ») have a French message, the French ones an English one;
   a stock refusal names the article and what is left, and links to the cart.
-
 - **The import freight is billed.** The product page showed the price of the
   chosen import mode, freight included, while the catalogue, the cart and the
   order priced with no route — no freight — and the checkout skipped the
@@ -1313,7 +1251,6 @@ takes a tag as its `ref`.
   when files are stored in S3 (the local volume is then empty, and the
   script says so), and a successful run leaves `backups/last_success` and
   calls `BACKUP_HEARTBEAT_URL`.
-
 - Review of the November 2026 audit fixes — low-severity points:
   - money: the balance of a deposit order cannot be paid with a method dearer
     than the one billed (S9); a gift card is issued for what its line cost
@@ -1340,7 +1277,6 @@ takes a tag as its `ref`.
     instead of axios' own words; the last hard-coded French notices are
     translated; the icon-button guard also covers dropdowns, FABs and
     clickable icons.
-
 - Review of the November 2026 audit fixes — storefront: the « could not add
   to cart » message is a toast at the bottom of the screen on every page
   with product cards (catalogue, related products, wishlist, comparison; U8
@@ -1350,7 +1286,6 @@ takes a tag as its `ref`.
   « all results » is an option reachable with the arrows (U7); a slower load
   of a product left meanwhile no longer clears the variant selected on the
   current one.
-
 - Review of the November 2026 audit fixes — sessions and hardening: an
   administrator signs in from the back office only (the refresh alone was
   checked), and `ADMIN_FRONTEND_HOST` defaults to `https://admin.<DOMAIN>`
@@ -1364,7 +1299,6 @@ takes a tag as its `ref`.
   goes through the same allow-list and public-address guard as the outbound
   webhook; the FEC export neutralises formulas; the SSRF guard refuses the
   shared address space (100.64.0.0/10).
-
 - Review of the November 2026 audit fixes — stock, cancellation and refunds:
   money that arrives after an order's reservation was given back (sweep,
   refused attempt, late notification) takes the stock again before
@@ -1383,7 +1317,6 @@ takes a tag as its `ref`.
   its status and the gift cards and points were never taken back (S6).
 - Guest-checkout accounts (unverified address) are no longer sent the
   abandoned-cart reminder (S8).
-
 - Review of the November 2026 audit fixes — defects the fixes themselves
   introduced: the account's cart is read back at sign-in (signing out emptied
   the device and the first article added then replaced the server cart; the
@@ -1396,7 +1329,6 @@ takes a tag as its `ref`.
   malformed webhook URL is refused instead of crashing the departure
   reminders; the address form applies an autofilled country (it stayed on
   PF); the PayPal return no longer starts polling after the page is left.
-
 - Security (audit 2026-11, S1): outside `ENVIRONMENT=local` the API refuses
   to start when `SECRET_KEY`, `POSTGRES_PASSWORD` or
   `FIRST_SUPERUSER_PASSWORD` still holds a `changeme-…` placeholder of
@@ -1601,6 +1533,164 @@ takes a tag as its `ref`.
   response says so.
 - Payments: a purchase-order payment cannot be approved until an active,
   non-infected document is attached (`payment.document_missing`, 409).
+- Unhealthy-container restart: past `MAX_RESTARTS_PER_HOUR`, the
+  « intervention nécessaire » alert is posted once per container and hour,
+  not every 5 minutes; an alert the webhook did not accept is tried again at
+  the next run. The former `/etc/cron.d` line logged to
+  `/var/log/ecommerce-autoheal.log`, which the deploy user cannot create:
+  cron failed before running the script, without any alert.
+- Delivery estimates: an article whose local stock (our main warehouse)
+  covers the quantity no longer counts the import transit. The product page,
+  the configurations, the cart and the checkout now share one rule
+  (`lead_times`): local stock covers the quantity → the delivery mode's delay
+  only; otherwise (no local stock, or a partial split) → the supplier's lead
+  time + the import transit of the line's mode + the delivery mode. Before,
+  local stock dropped the supplier lead time but still added the import
+  transit, although such goods travel on no import route (the checkout
+  reserves local stock first and tracks no upstream leg for it).
+  - Product page: each import mode's `eta_days` is 0 for an article local
+    stock covers, with `from_local_stock: true` in the shipping-modes
+    response; a configuration whose required parts are all in local stock
+    says it is already in our warehouse instead of showing a delay.
+  - Checkout and shipping estimates: each delivery option carries
+    `order_eta_days`, the whole order's estimate with that mode (its slowest
+    line, allocated as the checkout reserves: local first, line after line),
+    shown instead of the delivery mode's own delay. On the product page the
+    estimate counts the import mode picked there (new optional
+    `service_level` parameter of `/cart/estimate/product/{id}`).
+  - An article priced `domestic` (it never crosses the customs border)
+    counts its supplier's lead time but no import transit.
+  - Cart: when local stock covers every imported line, the import-mode
+    selector no longer shows each mode's transit and says the mode changes
+    the price, not the delay. Prices still follow the import mode.
+- Supplier purchase orders: the units the checkout served from the shop's own
+  stock are no longer ordered again from the supplier. A line served
+  entirely from local stock is left out of the purchase order, a split line
+  orders only its supplier part; a line with no recorded split (older
+  orders) still orders its full quantity.
+- Grouped departures: the purchase order per SKU (« Bon de commande par
+  SKU », screen and CSV), the shortage check at close, the minimum number of
+  units and the expected quantities of the goods receipt (and the units of
+  the margin dashboard) count only the units bought from the supplier, and
+  an order served entirely from local stock is no longer attached to the
+  next departure.
+- E-mails: every amount is formatted for the reader's language (`15 000
+  XPF`, `15,000 XPF`) through the renderer's `money` helper, which no
+  template used (`15000.00 XPF`).
+- Staff payment e-mail (`admin_payment_event`): no raw event code (the title
+  says it), the payment method by its name (else its type, in the operator's
+  language, keys `notify.method.<code>`), the reference only when it differs
+  from the payment id, no transfer instructions under « Motif » for a new
+  order (a refusal shows « Motif du refus », a validation « Commentaire »),
+  and a link to the back-office page to act on.
+- E-mail sender name: without `MAILGUN_FROM_NAME` / `EMAILS_FROM_NAME`, the
+  shop name (back-office setting) instead of `PROJECT_NAME` (« FastAPI
+  Ecommerce »).
+- Image builds: the cached « apt/apk upgrade » layer is renewed every hour
+  (`SECURITY_UPDATES_DATE` is now the UTC hour), not once a day. A Debian
+  OpenSSL fix published during the day stayed out of the API image until the
+  next day — the morning's layer was reused — and Trivy failed every PR in the
+  meantime.
+- Moving from one item to another on the same page no longer shows the
+  previous one while the next loads:
+  - catalogue: picking another category left the previous one's products,
+    spec filters, manufacturers and counts under the new title for one or
+    two requests;
+  - product page: breadcrumb, tab title and wishlist heart of the previous
+    product;
+  - advice (`/conseils`): another type or page showed the previous list;
+  - checkout: another address kept the previous one's delivery modes and
+    amounts;
+  - back office: messaging (previous conversation, also after an action
+    answered late), grouped departures (previous departure's orders), AI
+    review (previous draft), product form (previous product's
+    characteristics).
+
+### Security
+
+- Storefront: DOMPurify raised to 3.5 (CVE-2026-144292, a
+  `SAFE_FOR_TEMPLATES` bypass reported HIGH by the image scan).
+- Back-office HTML is cleaned server-side at save time with nh3 (new
+  dependency, `app/core/html_clean.py`), in addition to DOMPurify on the
+  storefront: content pages, brand long texts, configuration descriptions,
+  homepage rich text blocks and blog articles, translations included. Allowed:
+  paragraphs, h2–h4, lists, emphasis, links (http, https, mailto, tel or a site
+  path), media-library images with `srcset`, quotes, rules and tables.
+  Scripts, event handlers, `style`, iframes and `javascript:`/`data:` URLs are
+  removed; protocol-relative and backslash paths (`//host`, `/\host`) and
+  values starting with a control character (`&#1;//host`) are refused like
+  the browser reads them; new-tab links get `rel="noopener noreferrer"`.
+  Cleaning alone never marks a stale translation as up to date. Existing rows
+  are cleaned on their next save.
+- Préparateur role: the costs of a grouped departure (freight, customs,
+  other costs, supplier order amounts, the dashboard) stay with the
+  administrator — the preparer neither reads nor sets them; the CSV export of
+  orders (purchase costs, margins) is open to the roles that read orders,
+  and the accountant records counter payments and asks for balances (both
+  were refused to it, or open to every role). The accountant reads the
+  transport legs of an order like the other roles.
+- Public contact: the captcha is checked before the hourly ceiling (a robot
+  without a captcha used it up for everyone), an address may send 3
+  requests an hour, and a new request joins the open thread of its address
+  only on the same channel, about nothing in particular, under the same
+  name and details (anyone could write into a stranger's thread).
+- Back-office team accounts (« service client », « commercial ») can no
+  longer sign in through Google / Microsoft: that path skipped their
+  two-factor authentication and network check (administrators were already
+  refused).
+- The team no longer receives the purchase costs and margins of an order
+  (order detail API and screen); the order actions they cannot use are
+  hidden.
+- The homepage preview token leaves the address as soon as it is read (it
+  stayed in the history and in error reports).
+- A message attachment larger than 50 Mpx is refused from its header,
+  before decoding (one up to 100 Mpx was decoded whole in memory).
+- The link of a homepage section (call to action, reassurance pictogram)
+  refuses `/\…`, read by browsers as another site's address, and control
+  characters.
+- A quote request made without an account is reached by its e-mail address
+  only from an account whose address is proven (verified, not a guest
+  session): a guest session opened for a visitor's address no longer lists,
+  downloads or orders that visitor's quote, and the list of « my quotes »
+  never matches another account's request by e-mail.
+- The image secret scan (Trivy) reads `trivy-secret.yaml`: the Anthropic SDK's
+  docstrings, which quote `{"type": "service_account"}`, are not taken for a
+  Google key (allowed by path, only for that package).
+- `terser` (build tooling, through Vite) updated to 5.51.4 for GHSA-6jpm-p5cq-9q44.
+- `pnpm audit` ignores GHSA-fc5q-39xc-vjpf (`picomatch` ≤ 4.0.7, ReDoS) until
+  a patched version exists: build tooling only, no fix published. To remove
+  then (see the work plan, §9).
+- An account linked to Google / Microsoft that also has a chosen password
+  needs that password to be erased, a recent sign-in no longer stands for it
+  (`users.has_password`, migration `e1f2a3b4c5d6`; unknown for the accounts
+  older than the column, which keep the previous rule).
+
+## [1.0.0] - 2026-10-28
+
+### Added
+
+- `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue and pull
+  request templates, `CODEOWNERS`: the repository is ready to be worked on one
+  part at a time.
+- The API image is published on every push to `main`
+  (`ghcr.io/natimai-solutions/natimai-ecommerce/api:main`,
+  `.github/workflows/publish-api-image.yml`).
+- `docker-compose.frontend-dev.yml` and `make dev-front`: work on the
+  storefront or the admin without installing Python; the API runs from the
+  published image, ClamAV stays off.
+- `shared/README.md`; `backend/README.md` now explains how to run the API alone.
+
+### Changed
+
+- CI runs only the jobs whose files a pull request touches (`dorny/paths-filter`);
+  everything still runs on `main`.
+- `DEVELOPMENT.md` and `DEPLOYMENT.md` moved to `docs/`; the internal work plan
+  moved to `docs/internal/`. The root `README.md` is now a map of the repository.
+- Root `package.json` is named `natimai-ecommerce` and carries the repository
+  metadata.
+
+### Fixed
+
 - The Security workflow, red on `main` since its creation: `trivy-action`
   pinned to an existing tag (`v0.36.0`), gitleaks run from its released binary
   (the GitHub action requires a paid licence for organisations), and two
@@ -1622,5 +1712,7 @@ synchronisation (Ingram Micro), Icecat enrichment, dynamic pricing with customs
 and FX, PayZen and manual payments, legal invoicing, Docker Compose deployment
 behind Caddy.
 
-[Unreleased]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v0.0.1...HEAD
+[Unreleased]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v0.0.1...v1.0.0
 [0.0.1]: https://github.com/Natimai-Solutions/natimai-ecommerce/releases/tag/v0.0.1

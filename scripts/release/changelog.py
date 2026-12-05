@@ -16,8 +16,9 @@ A fragment is Markdown: one or more Keep a Changelog headings (``### Added``,
 ``### Security``), each followed by its ``-`` entries. ``release`` merges the
 entries still under « [Unreleased] » in CHANGELOG.md with every fragment,
 section by section (fragments in file-name order), writes them under
-``## [X.Y.Z] - <date>``, leaves an empty « [Unreleased] » and deletes the
-fragments. Standard library only: it runs wherever ``python3`` does.
+``## [X.Y.Z] - <date>``, leaves an empty « [Unreleased] », moves the
+« [Unreleased]: …/compare/vA.B.C...HEAD » link to the new tag (adding the
+``[X.Y.Z]`` compare link) and deletes the fragments. Standard library only: it runs wherever ``python3`` does.
 """
 
 from __future__ import annotations
@@ -37,6 +38,10 @@ UNRELEASED = "## [Unreleased]"
 _HEADING = re.compile(r"^### (.+?)\s*$")
 _OTHER_HEADING = re.compile(r"^#{1,6}(\s|$)")
 _VERSION = re.compile(r"^\d+\.\d+\.\d+$")
+#: The link reference of the Unreleased heading, at the bottom of CHANGELOG.md.
+_UNRELEASED_LINK = re.compile(
+    r"^\[Unreleased\]: (?P<base>\S+)/compare/(?P<previous>\S+)\.\.\.HEAD[ \t]*$", re.M
+)
 
 
 class FragmentError(ValueError):
@@ -168,6 +173,20 @@ def collect(changelog: Path, directory: Path) -> tuple[str, str, str, dict[str, 
     return head, body, rest, merge(blocks), paths
 
 
+def relink(text: str, version: str) -> str:
+    """Point the Unreleased compare link at ``vversion`` and add ``[version]``'s
+    link (``…/compare/<previous>...vversion``) under it; unchanged without one."""
+    match = _UNRELEASED_LINK.search(text)
+    if not match:
+        return text
+    base, previous = match.group("base"), match.group("previous")
+    lines = (
+        f"[Unreleased]: {base}/compare/v{version}...HEAD\n"
+        f"[{version}]: {base}/compare/{previous}...v{version}"
+    )
+    return text[: match.start()] + lines + text[match.end() :]
+
+
 def release(
     version: str,
     date: dt.date,
@@ -185,7 +204,7 @@ def release(
         raise FragmentError("nothing to release: no Unreleased entry, no fragment")
     notes = render(sections)
     changelog.write_text(
-        f"{head}\n## [{version}] - {date.isoformat()}\n\n{notes}\n{rest}",
+        f"{head}\n## [{version}] - {date.isoformat()}\n\n{notes}\n{relink(rest, version)}",
         encoding="utf-8",
     )
     for path in paths:
