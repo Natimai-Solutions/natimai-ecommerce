@@ -57,6 +57,10 @@ from app.features.product.services.key_specs import (
     compute_key_specs,
     compute_variant_spec_overrides,
 )
+from app.features.product.services.lead_times import (
+    supplier_lead_days,
+    upstream_days,
+)
 from app.features.product.services.popularity import (
     DEFAULT_LIMIT,
     DEFAULT_WINDOW_DAYS,
@@ -129,15 +133,19 @@ class ProductShippingModesResponse(SQLModel):
     #: Days the supplier takes before the departure, already counted in each
     #: mode's ``eta_days`` (0 when the article is in local stock).
     supplier_lead_days: int = 0
+    #: Local stock (our main warehouse) covers one unit: no mode's import
+    #: transit applies — each mode's ``eta_days`` is then 0 and only the
+    #: delivery mode chosen at the checkout counts (``lead_times``).
+    from_local_stock: bool = False
 
 
-async def _supplier_lead_days(session: SessionDep, product: Product) -> int:
-    """The supplier's lead time when the article must be ordered from it: an
-    article in local stock leaves with the departure, the others wait for the
-    supplier first — the displayed delay counted the route only (audit D1)."""
-    from app.features.product.services.lead_times import supplier_lead_days
-
-    return (await supplier_lead_days(session, [product]))[product.id]
+async def _lead_and_local(session: SessionDep, product: Product) -> tuple[int, bool]:
+    """The supplier's lead time when the article must be ordered from it, and
+    whether local stock covers one unit (``lead_times``: such an article
+    travels on no import route)."""
+    lead = (await supplier_lead_days(session, [product]))[product.id]
+    local = (await local_quantities(session, [product.id])).get(product.id, 0)
+    return lead, local >= 1
 
 
 def _mode_price(
@@ -145,6 +153,7 @@ def _mode_price(
     product: Product,
     group_pricing: GroupPricing,
     lead_days: int = 0,
+    from_local_stock: bool = False,
 ) -> ShippingModePricePublic:
     """One mode's price for the customer: group price or promotion."""
     quote = group_pricing.quote(
@@ -159,7 +168,11 @@ def _mode_price(
         customer_label=mode.customer_label,
         freight=mode.freight,
         sale_price=quote.price,
-        eta_days=mode.eta_days + lead_days if mode.eta_days is not None else None,
+        eta_days=upstream_days(
+            from_local_stock=from_local_stock,
+            supplier_lead_days=lead_days,
+            import_eta_days=mode.eta_days,
+        ),
         carbon_footprint_kg_co2e=mode.carbon_footprint_kg_co2e,
         regular_price=quote.regular if quote.promotion is not None else None,
     )
@@ -272,8 +285,11 @@ async def get_product_shipping_modes(
         fallback = await default_import_route(session)
         default_mode = fallback.service_level if fallback is not None else None
 
-    lead_days = await _supplier_lead_days(session, product)
-    modes = [_mode_price(m, product, group_pricing, lead_days) for m in mode_prices]
+    lead_days, from_local = await _lead_and_local(session, product)
+    modes = [
+        _mode_price(m, product, group_pricing, lead_days, from_local)
+        for m in mode_prices
+    ]
     if (
         not is_admin
         and rolls_up_variants(product)
@@ -309,6 +325,7 @@ async def get_product_shipping_modes(
         shipping_modes=modes,
         default_mode=default_mode,
         supplier_lead_days=lead_days,
+        from_local_stock=from_local,
     )
 
 

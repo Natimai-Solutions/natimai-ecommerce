@@ -5124,7 +5124,9 @@ export interface paths {
          * Estimate Product Shipping
          * @description The delivery price of one product to an island, from its page, before
          *     anything is in the cart: priced like the cart estimate, at the reference
-         *     price (the checkout bills the real shipment).
+         *     price (the checkout bills the real shipment). The delay counts the
+         *     import mode picked on the page (``service_level``), as the cart line
+         *     added from it will.
          */
         get: operations["cart-estimate_product_shipping"];
         put?: never;
@@ -18123,6 +18125,11 @@ export interface components {
             currency: string;
             /** Eta Days */
             eta_days?: number | null;
+            /**
+             * Order Eta Days
+             * @description Estimated days for the whole order with this delivery mode: the slowest line, where a line local stock covers takes this mode's delay only and a line ordered from the supplier (wholly or in part) adds the supplier's lead time and its import mode's transit. Null when nothing ships or a delay is unknown.
+             */
+            order_eta_days?: number | null;
             /** Route Name */
             route_name?: string | null;
             /** @description For pickup modes (route mode 'pickup' ending at a shop, warehouse or address): the place and address shown to the customer at checkout. A pickup mode with several points yields one option per point; send its place_id as pickup_place_id. Null for home deliveries. */
@@ -23212,6 +23219,11 @@ export interface components {
              * @default 0
              */
             supplier_lead_days: number;
+            /**
+             * From Local Stock
+             * @default false
+             */
+            from_local_stock: boolean;
         };
         /**
          * ProductSuggestResponse
@@ -37481,6 +37493,8 @@ export interface operations {
                 /** @description Destination zone (island) picked by the visitor */
                 place_id?: string | null;
                 quantity?: number;
+                /** @description Import mode picked on the product page; the default route when empty or unknown */
+                service_level?: string | null;
             };
             header?: never;
             path: {

@@ -210,7 +210,9 @@ async def test_the_delay_is_the_longest_required_component(
     db_session: AsyncSession,
 ) -> None:
     """Route 3 days; the supplier takes 5 more for an article it must send
-    first. The option's delay does not count."""
+    first; an article local stock covers waits for neither (0: ready to leave
+    our warehouse, the delivery mode adds its own delay). The option's delay
+    does not count."""
     code = f"sup-{uuid.uuid4().hex[:6]}"
     db_session.add(Supplier(code=code, name="Grossiste", lead_time_days=5))
     origin = Place(name="Hub", type="warehouse", is_warehouse=True, country="FR")
@@ -258,7 +260,7 @@ async def test_the_delay_is_the_longest_required_component(
         ADMIN,
     )
     page = await _page(db_session, pack.slug)
-    assert page.lead_days == 3  # in local stock: the route only
+    assert page.lead_days == 0  # in local stock: no supplier, no import transit
 
     await pack_routes.admin_update_pack(
         pack.id,

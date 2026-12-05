@@ -527,6 +527,16 @@ class LastLegOption(SQLModel):
     amount: Decimal
     currency: str
     eta_days: int | None = None
+    order_eta_days: int | None = Field(
+        default=None,
+        description=(
+            "Estimated days for the whole order with this delivery mode: the "
+            "slowest line, where a line local stock covers takes this mode's "
+            "delay only and a line ordered from the supplier (wholly or in "
+            "part) adds the supplier's lead time and its import mode's "
+            "transit. Null when nothing ships or a delay is unknown."
+        ),
+    )
     route_name: str | None = None
     pickup_place: PickupPlaceInfo | None = Field(
         default=None,
