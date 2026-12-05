@@ -624,6 +624,23 @@ class ProductBase(Base):
         sa_column=Column(JSON),
         description="Icecat gallery metadata for the product",
     )
+    #: Restock rule of the warehouse stock (place-less ``Inventory`` row), see
+    #: ``app/features/inventory/services/restock.py``. ``None`` = the shop's
+    #: default (setting ``restock_default_threshold``); ``0`` = no rule.
+    restock_threshold: int | None = Field(
+        default=None,
+        ge=0,
+        le=1_000_000,
+        description="Restock when local stock falls to this quantity (None: shop default, 0: never)",
+    )
+    #: Quantity to bring the local stock back to; ``None`` = twice the
+    #: threshold.
+    restock_target: int | None = Field(
+        default=None,
+        ge=0,
+        le=1_000_000,
+        description="Local stock to restock up to (None: twice the threshold)",
+    )
 
 
 class ProductCreate(ProductBase, BaseCreate):
@@ -716,6 +733,9 @@ class Product(ProductBase, table=True):
     brand_id: uuid.UUID | None = Field(
         default=None, foreign_key="brands.id", index=True, ondelete="SET NULL"
     )
+    #: When the restock digest last listed this product (once per crossing
+    #: of its threshold); cleared once the local stock is above it again.
+    restock_alerted_at: datetime | None = Field(default=None)
     category: Category | None = Relationship(
         sa_relationship_kwargs={
             "foreign_keys": "[Product.category_id]",
@@ -739,6 +759,9 @@ PRODUCT_INTERNAL_FIELDS: frozenset[str] = frozenset(
         "unit_cost_cached",
         "margin_cached",
         "margin_pct_cached",
+        # Restock rule of the warehouse (back-office only).
+        "restock_threshold",
+        "restock_target",
         # The back-office edits them; the storefront gets the resolved texts.
         "translations",
         "translation_status",

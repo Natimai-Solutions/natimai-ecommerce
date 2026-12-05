@@ -31,18 +31,17 @@ from app.core.errors import AppError
 from app.features.inventory.crud import crud_inventory, crud_stock_movement
 from app.features.inventory.models.inventory import Inventory
 from app.features.inventory.models.stock_movement import (
+    LOCAL_SEGMENT_MARKER,
     InventoryStockMovementCreate,
     MovementStatus,
     MovementType,
     ReferenceType,
 )
+from app.features.inventory.services.restock_rearm import rearm_restocked
 from app.features.product.models.product import Product
 
 logger = logging.getLogger(__name__)
 
-# Written by the checkout in the movement reason ("… (segment=local)").
-# Movements without this marker are supplier-side reservations.
-LOCAL_SEGMENT_MARKER = "segment=local"
 # Written on the reservations taken again for a new payment attempt
 # (``reserve_released_order_stock``): the checkout's own movements are the
 # template, these copies never are.
@@ -102,6 +101,7 @@ async def release_order_stock(session: AsyncSession, *, order_id: uuid.UUID) -> 
     ]
     await lock_stock_rows(session, (movement.product_id for movement in pending))
     released = 0
+    restocked: list[uuid.UUID] = []
     for movement in pending:
         # Read again under the lock: a concurrent release may have done it.
         await session.refresh(movement)
@@ -127,6 +127,8 @@ async def release_order_stock(session: AsyncSession, *, order_id: uuid.UUID) -> 
             else:
                 inventory.quantity += movement.quantity
                 session.add(inventory)
+                if movement.from_place_id is None:
+                    restocked.append(movement.product_id)
         else:
             product = await session.get(Product, movement.product_id)
             if product is None:
@@ -148,6 +150,10 @@ async def release_order_stock(session: AsyncSession, *, order_id: uuid.UUID) -> 
         movement.status = MovementStatus.CANCELLED.value
         session.add(movement)
         released += 1
+    if restocked:
+        # Back above its restock threshold: the next crossing is e-mailed
+        # again (else only the next daily digest would re-arm it).
+        await rearm_restocked(session, restocked)
     return released
 
 

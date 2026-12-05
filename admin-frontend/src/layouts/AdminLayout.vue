@@ -137,6 +137,17 @@
               >
                 {{ aiPending.count }}
               </q-badge>
+              <q-badge
+                v-else-if="link.to === '/inventory' && restockPending.count > 0"
+                rounded
+                color="warning"
+                text-color="dark"
+                class="q-ml-auto"
+                :title="$t('inventory.restock_only')"
+                data-testid="nav-inventory-restock-count"
+              >
+                {{ restockPending.count }}
+              </q-badge>
             </router-link>
           </section>
         </nav>
@@ -171,6 +182,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useAccessStore } from '@/stores/access';
 import { useAiContentTypesStore } from '@/stores/aiContentTypes';
 import { useAiPendingStore } from '@/stores/aiPending';
+import { useRestockPendingStore } from '@/stores/restockPending';
 import { useMessagingStore } from '@/stores/messaging';
 import { canOpen } from '@/utils/staffAccess';
 import { useShopConfigStore } from '@/stores/shopConfig';
@@ -312,6 +324,14 @@ watch(
   { immediate: true },
 );
 onBeforeUnmount(() => aiPending.stop());
+// Products to restock: whoever opens « Inventaire » (preparer, superuser).
+const restockPending = useRestockPendingStore();
+watch(
+  () => !!access.me && canOpen(access.me, '/inventory'),
+  (on) => (on ? restockPending.start() : restockPending.stop()),
+  { immediate: true },
+);
+onBeforeUnmount(() => restockPending.stop());
 // What the AI help offers depends on who is signed in: read again for another.
 const aiContentTypes = useAiContentTypesStore();
 watch(
