@@ -13,13 +13,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.deps import get_current_active_superuser
-from app.api.routes.cart import FulfillmentAllocation, FulfillmentSegment
 from app.core.db import get_db
 from app.features.cart.crud.cart import crud_cart, crud_cart_item
 from app.features.cart.models.cart import Cart, CartItem
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_line_crud import crud_order_line
 from app.features.order.models.order import Order, OrderCreate
+from app.features.order.services.fulfillment import (
+    FulfillmentAllocation,
+    FulfillmentSegment,
+)
 from app.features.payment.crud.payment import crud_payment
 from app.features.payment.models.payment import Payment, PaymentCreate
 from app.features.product.crud.product import crud_product

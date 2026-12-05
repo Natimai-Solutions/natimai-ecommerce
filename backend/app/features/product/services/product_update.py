@@ -16,6 +16,7 @@ from typing import Any
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.config import settings
 from app.core.content_i18n import (
     PRODUCT_FIELDS,
     InvalidTranslations,
@@ -81,6 +82,79 @@ def apply_supplier_defaults(data: dict[str, Any], supplier: Supplier | None) -> 
         data["pricing_mode"] = (
             PricingMode.DOMESTIC if supplier.is_domestic else PricingMode.IMPORT
         )
+
+
+def cost_bought_abroad(currency: str | None) -> bool:
+    """Whether a cost is quoted in a foreign currency.
+
+    Such a cost is a supplier's price abroad: it has not yet borne the import
+    freight, insurance and customs, so the no-supplier default keeps the
+    import formula (owner's remark, 12/2026: with only the supplier price
+    configured, the price must include every cost, customs included).
+    """
+    if not currency:
+        return False
+    return currency.upper() != settings.REFERENCE_CURRENCY.upper()
+
+
+def apply_no_supplier_default(data: dict[str, Any]) -> None:
+    """A new product with no supplier is priced domestic when the payload is silent.
+
+    No supplier means the shop's own goods, already on its customs territory:
+    cost + margin + tax, no import freight nor customs (owner's decision,
+    12/2026). Left alone:
+
+    - an explicit ``pricing_mode`` (the admin has the last word);
+    - a service article, always ``fixed`` (``resolve_pricing_mode``);
+    - a product given an origin place by hand (``supplier_place_id``): the
+      place decides, as for a supplier's product — a place on the shop's
+      customs territory prices it domestic, a foreign one keeps the import
+      formula. Defaulting to domestic there would silently drop the freight
+      and customs of goods the admin said come from abroad;
+    - a cost in a foreign currency (:func:`cost_bought_abroad`).
+    """
+    if data.get("supplier_name") or "pricing_mode" in data:
+        return
+    if data.get("is_service") or data.get("supplier_place_id") is not None:
+        return
+    if cost_bought_abroad(data.get("cost_currency")):
+        return
+    data["pricing_mode"] = PricingMode.DOMESTIC
+
+
+async def apply_supplier_removed_default(
+    session: AsyncSession, product: Product, changed: dict[str, Any]
+) -> None:
+    """Removing the supplier of a manual import product prices it domestic.
+
+    Same rule as :func:`apply_no_supplier_default`, on update: only when the
+    payload sets no ``pricing_mode``, only from ``import`` (a ``fixed`` or
+    ``domestic`` choice stays), never for a service. The origin place the old
+    supplier filled in does not count as one set by hand (it is the
+    supplier's warehouse); a place set by hand — in this payload, or kept and
+    different from the old supplier's — still decides. A cost in a foreign
+    currency keeps the import formula (:func:`cost_bought_abroad`).
+    """
+    if "pricing_mode" in changed or changed.get("supplier_name"):
+        return
+    if cost_bought_abroad(changed.get("cost_currency", product.cost_currency)):
+        return
+    if product.is_supplier_managed or changed.get("is_service", product.is_service):
+        return
+    if product.pricing_mode != PricingMode.IMPORT:
+        return
+    place_id = changed.get("supplier_place_id", product.supplier_place_id)
+    if place_id is not None:
+        if "supplier_place_id" in changed:
+            return
+        old = (
+            await load_supplier(session, product.supplier_name, include_inactive=True)
+            if product.supplier_name
+            else None
+        )
+        if old is None or old.origin_place_id != place_id:
+            return
+    changed["pricing_mode"] = PricingMode.DOMESTIC
 
 
 def product_translations(
@@ -200,6 +274,8 @@ async def apply_product_update(
         # and customs regime along, unless the same payload sets them.
         if not product.is_supplier_managed:
             apply_supplier_defaults(changed, supplier)
+            if supplier is None:
+                await apply_supplier_removed_default(session, product, changed)
     merged = merge_locks(product.overridden_fields, changed)
 
     if product.parent_product_id is not None and (
@@ -235,9 +311,12 @@ async def apply_product_update(
 
 
 __all__ = [
+    "apply_no_supplier_default",
     "apply_product_update",
     "apply_supplier_defaults",
+    "apply_supplier_removed_default",
     "clean_features",
+    "cost_bought_abroad",
     "pass_service_to_variants",
     "product_translations",
     "read_product",

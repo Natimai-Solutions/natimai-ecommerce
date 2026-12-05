@@ -252,6 +252,17 @@ async def test_freight_is_computed_on_the_physical_article_only(
     db_session: AsyncSession,
 ) -> None:
     seed = await _seed(db_session)
+    # The article comes from the supplier (no local stock): it travels with
+    # the departure and is bought (local units would be neither).
+    nas = await db_session.get(Product, seed.nas)
+    assert nas is not None
+    nas.supplier_quantity = Decimal("5")
+    stock = (
+        await db_session.exec(select(Inventory).where(Inventory.product_id == seed.nas))
+    ).one()
+    stock.quantity = Decimal("0")
+    db_session.add_all([nas, stock])
+    await db_session.commit()
     await _fill_cart(db_session, seed, [(seed.nas, 1), (seed.install, 1)])
     order = await _checkout(db_session, seed)
 

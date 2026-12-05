@@ -13,13 +13,15 @@ from uuid import uuid4
 import pytest
 
 from app.api.routes.cart import (
-    FulfillmentAllocation,
-    FulfillmentSegment,
     _plan_checkout_fulfillment_segments,
     _reserve_stock_for_checkout,
 )
 from app.core.errors import AppError
 from app.features.inventory.crud import crud_inventory, crud_stock_movement
+from app.features.order.services.fulfillment import (
+    FulfillmentAllocation,
+    FulfillmentSegment,
+)
 from app.features.product.models.product import AvailabilityMode, Product
 from app.features.user.models.user import User
 
