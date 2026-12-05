@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import get_current_logistics_admin
@@ -94,7 +94,7 @@ async def _set_local(session: AsyncSession, product_id: uuid.UUID, qty: str) -> 
         await session.exec(
             select(Inventory).where(
                 Inventory.product_id == product_id,
-                Inventory.place_id == None,  # noqa: E711
+                col(Inventory.place_id).is_(None),
             )
         )
     ).one()
