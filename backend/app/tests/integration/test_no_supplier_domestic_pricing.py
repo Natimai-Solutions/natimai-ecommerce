@@ -3,7 +3,9 @@
 Owner's decision (12/2026): an article with no supplier is the shop's own
 goods, already on its customs territory — cost + margin + tax, no import
 freight nor customs — unless the admin says otherwise. A product given an
-origin place by hand keeps the origin rule (the place decides).
+origin place by hand keeps the origin rule (the place decides), and a cost in
+a foreign currency (a price paid abroad, before freight and customs) keeps
+the import formula.
 """
 
 from __future__ import annotations
@@ -17,7 +19,11 @@ import pytest
 from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes.admin_product import admin_create_product, admin_update_product
+from app.api.routes.admin_product import (
+    admin_create_product,
+    admin_update_product,
+)
+from app.core.config import settings
 from app.features.integrations.models.supplier import Supplier, SupplierKind
 from app.features.place.models import Place
 from app.features.product.models.product import (
@@ -76,7 +82,7 @@ def _priced(**fields: object) -> ProductCreate:
         {
             "name": f"Article {uuid.uuid4().hex[:6]}",
             "cost_amount": Decimal("1000"),
-            "cost_currency": "XPF",
+            "cost_currency": settings.REFERENCE_CURRENCY,
             "customs_rate_pct": Decimal("20"),
             "margin_rate_pct": Decimal("0"),
             **fields,
@@ -143,6 +149,23 @@ async def test_hand_set_origin_place_keeps_the_origin_rule(
         payload=_priced(supplier_place_id=ids.abroad),
     )
     # No supplier, but the admin said the goods come from abroad.
+    assert created.pricing_mode == PricingMode.IMPORT
+
+
+def _foreign_currency() -> str:
+    return "EUR" if settings.REFERENCE_CURRENCY.upper() != "EUR" else "USD"
+
+
+async def test_cost_in_a_foreign_currency_keeps_import_at_creation(
+    db_session: AsyncSession,
+) -> None:
+    admin = await _admin(db_session)
+    created = await admin_create_product(
+        session=db_session,
+        current_user=admin,
+        payload=_priced(cost_currency=_foreign_currency()),
+    )
+    # A price paid abroad has not yet borne the freight and the customs.
     assert created.pricing_mode == PricingMode.IMPORT
 
 
@@ -239,6 +262,25 @@ async def test_removing_the_supplier_keeps_a_hand_set_place(
     assert updated.pricing_mode == PricingMode.IMPORT
 
 
+async def test_removing_the_supplier_keeps_import_for_a_foreign_cost(
+    db_session: AsyncSession,
+) -> None:
+    await _seed_supplier(db_session)
+    admin = await _admin(db_session)
+    created = await admin_create_product(
+        session=db_session,
+        current_user=admin,
+        payload=_priced(supplier_name="france", cost_currency=_foreign_currency()),
+    )
+    updated = await admin_update_product(
+        session=db_session,
+        current_user=admin,
+        product_id=created.id,
+        payload=ProductUpdate(supplier_name=None),
+    )
+    assert updated.pricing_mode == PricingMode.IMPORT
+
+
 async def test_supplier_managed_products_are_untouched(
     db_session: AsyncSession,
 ) -> None:
@@ -269,6 +311,7 @@ MIGRATION_CONDITION = """
     AND pricing_mode = 'import'
     AND is_service IS NOT TRUE
     AND is_supplier_managed IS NOT TRUE
+    AND (cost_currency IS NULL OR upper(cost_currency) = :reference)
 """
 
 
@@ -277,7 +320,16 @@ async def test_migration_condition_selects_only_supplierless_imports(
 ) -> None:
     ids = await _seed_supplier(db_session)
     rows = {
-        "own": Product(name="own", pricing_mode=PricingMode.IMPORT),
+        "own": Product(
+            name="own",
+            pricing_mode=PricingMode.IMPORT,
+            cost_currency=settings.REFERENCE_CURRENCY,
+        ),
+        "foreign": Product(
+            name="foreign",
+            pricing_mode=PricingMode.IMPORT,
+            cost_currency=_foreign_currency(),
+        ),
         "placed": Product(
             name="placed", pricing_mode=PricingMode.IMPORT, supplier_place_id=ids.abroad
         ),
@@ -298,7 +350,8 @@ async def test_migration_condition_selects_only_supplierless_imports(
     await db_session.commit()
     picked = (
         await db_session.exec(  # type: ignore[call-overload]
-            text(f"SELECT name FROM products WHERE {MIGRATION_CONDITION}")
+            text(f"SELECT name FROM products WHERE {MIGRATION_CONDITION}"),
+            params={"reference": settings.REFERENCE_CURRENCY.upper()},
         )
     ).all()
     assert {name for (name,) in picked} == {"own"}

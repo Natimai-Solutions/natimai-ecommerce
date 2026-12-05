@@ -3,7 +3,7 @@
 The checkout serves a line from the shop's own stock first and records the
 split on the line (``fulfillment_segments=local:N,…``); ``quantity`` stays
 the full quantity. The supplier purchase order, the grouped departure
-(shortages, minimum of units, goods receipt) and the attachment of the order
+(shortages, minimum of units, goods receipt, the purchase order per SKU) and the attachment of the order
 to a departure count only the units the supplier provides.
 """
 
@@ -20,6 +20,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.routes import cart as cart_routes
+from app.api.routes.admin_orders import _sku_summary_rows
 from app.api.routes.cart import checkout_my_cart, replace_my_cart_items
 from app.features.cart.models.cart import CartReplaceRequest, CheckoutRequest
 from app.features.departure import services as departure_services
@@ -354,3 +355,40 @@ async def test_reception_expects_supplier_units_only(
     by_order = {rec.order_id: rec for rec in report.orders}
     assert [ln.quantity for ln in by_order[seed.orders[1]].lines] == [3]
     assert [ln.quantity for ln in by_order[seed.orders[2]].lines] == [2]
+
+
+async def _departure_sku_summary(
+    session: AsyncSession, departure_id: uuid.UUID
+) -> list[Any]:
+    return await _sku_summary_rows(
+        session,
+        departure_id=departure_id,
+        unassigned=False,
+        status=None,
+        date_from=None,
+        date_to=None,
+    )
+
+
+async def test_departure_purchase_order_per_sku_orders_supplier_units_only(
+    db_session: AsyncSession,
+) -> None:
+    # 13 units sold: 6 + 2 from local stock, 3 + 2 (legacy line) to order.
+    seed = await _seed_departure(
+        db_session, [(6, _note(6, 0)), (5, _note(2, 3)), (2, None)]
+    )
+
+    (row,) = await _departure_sku_summary(db_session, seed.departure)
+
+    assert row.product_id == seed.product
+    assert row.quantity == 5
+    # The fully local order buys nothing of this product.
+    assert row.orders_count == 2
+
+
+async def test_departure_purchase_order_per_sku_skips_fully_local_products(
+    db_session: AsyncSession,
+) -> None:
+    seed = await _seed_departure(db_session, [(3, _note(3, 0)), (2, _note(2, 0))])
+
+    assert await _departure_sku_summary(db_session, seed.departure) == []

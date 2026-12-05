@@ -10,8 +10,9 @@ then comes back with the next sync/enrichment, it is not restored on the spot.
 A manual product may be linked to a declared supplier (``supplier_name`` =
 ``Supplier.code``): the supplier's origin warehouse and customs regime then
 fill ``supplier_place_id`` and ``pricing_mode`` unless the payload sets them.
-A product with no supplier (and no origin place set by hand) is priced
-``domestic`` unless the payload sets the mode (``apply_no_supplier_default``).
+A product with no supplier (no origin place set by hand, a cost in the
+reference currency) is priced ``domestic`` unless the payload sets the mode
+(``apply_no_supplier_default``).
 """
 
 from __future__ import annotations
