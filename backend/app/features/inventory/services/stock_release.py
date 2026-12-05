@@ -31,18 +31,17 @@ from app.core.errors import AppError
 from app.features.inventory.crud import crud_inventory, crud_stock_movement
 from app.features.inventory.models.inventory import Inventory
 from app.features.inventory.models.stock_movement import (
+    LOCAL_SEGMENT_MARKER,
     InventoryStockMovementCreate,
     MovementStatus,
     MovementType,
     ReferenceType,
 )
+from app.features.inventory.services.restock_rearm import rearm_restocked
 from app.features.product.models.product import Product
 
 logger = logging.getLogger(__name__)
 
-# Written by the checkout in the movement reason ("… (segment=local)").
-# Movements without this marker are supplier-side reservations.
-LOCAL_SEGMENT_MARKER = "segment=local"
 # Written on the reservations taken again for a new payment attempt
 # (``reserve_released_order_stock``): the checkout's own movements are the
 # template, these copies never are.
@@ -154,8 +153,6 @@ async def release_order_stock(session: AsyncSession, *, order_id: uuid.UUID) -> 
     if restocked:
         # Back above its restock threshold: the next crossing is e-mailed
         # again (else only the next daily digest would re-arm it).
-        from app.features.inventory.services.restock import rearm_restocked
-
         await rearm_restocked(session, restocked)
     return released
 

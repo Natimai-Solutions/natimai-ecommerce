@@ -8,6 +8,10 @@ from sqlmodel import Column, Field, SQLModel
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
 
+# Written by the checkout in the movement reason ("… (segment=local)").
+# Movements without this marker are supplier-side reservations.
+LOCAL_SEGMENT_MARKER = "segment=local"
+
 
 class MovementType(StrEnum):
     """Enumeration for stock movement types."""
