@@ -2499,7 +2499,7 @@ const en: MessageSchema = {
     local_stock: 'Warehouse stock (units physically with you)',
     restock_target: 'Restock target',
     restock_target_hint:
-      'Local stock to reach after restocking. Empty: twice the threshold. “To order” = target − local stock.',
+      'Local stock to reach after restocking, above the threshold (the shop’s default one when the threshold is empty). Empty or not above it: twice the threshold. “To order” = target − local stock.',
     restock_target_rule: 'The target must be above the threshold',
     restock_threshold: 'Restock threshold',
     restock_threshold_hint:

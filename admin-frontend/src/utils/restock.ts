@@ -26,7 +26,9 @@ export function parseRestockQuantity(raw: unknown): number | null | undefined {
 }
 
 /** A target set beside a threshold must be above it (equal or below, the
- *  suggestion would never bring the stock over the threshold). */
+ *  suggestion would never bring the stock over the threshold). With a blank
+ *  threshold the shop's default applies, unknown here: the server then
+ *  ignores a target not above it (twice the threshold instead). */
 export function restockTargetValid(threshold: unknown, target: unknown): boolean {
   const t = parseRestockQuantity(target);
   if (t === undefined) return false;

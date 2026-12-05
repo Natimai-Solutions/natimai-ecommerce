@@ -2520,7 +2520,7 @@ const fr = {
     local_stock: 'Stock entrepôt (unités physiquement chez vous)',
     restock_target: 'Objectif de réassort',
     restock_target_hint:
-      'Stock local visé après réassort. Vide : le double du seuil. « À commander » = objectif − stock local.',
+      'Stock local visé après réassort, au-dessus du seuil (celui de la boutique quand le seuil est vide). Vide ou pas au-dessus : le double du seuil. « À commander » = objectif − stock local.',
     restock_target_rule: "L'objectif doit dépasser le seuil",
     restock_threshold: 'Seuil de réassort',
     restock_threshold_hint:

@@ -1,7 +1,7 @@
 """Integration tests (real DB): restock rules of the warehouse stock — which
 products need restocking (own threshold, shop default, scope), the suggested
-quantity, the 90-day sales (sold orders only), the daily digest (once per
-crossing, re-armed after a restock, nothing when nothing is new, recipients)
+quantity (a target not above the threshold ignored), the 90-day sales (sold orders only), the daily digest (once per
+crossing, re-armed after a restock or a released reservation, nothing when nothing is new, recipients)
 and who may read the list."""
 
 from __future__ import annotations
@@ -22,7 +22,14 @@ from app.api.routes import admin_inventory
 from app.core import runtime_settings
 from app.core.errors import AppError
 from app.features.inventory.models.inventory import Inventory
+from app.features.inventory.models.stock_movement import (
+    InventoryStockMovement,
+    MovementStatus,
+    MovementType,
+    ReferenceType,
+)
 from app.features.inventory.services import restock
+from app.features.inventory.services.stock_release import release_order_stock
 from app.features.notification import mailer
 from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine
@@ -152,6 +159,25 @@ async def test_own_threshold_target_and_suggested_quantity(
     # At the threshold exactly: due.
     await _set_local(db_session, (await _id(db_session, "Screen")), "3")
     assert "Screen" in await _names(db_session)
+
+
+async def test_target_not_above_the_threshold_falls_back_to_the_default(
+    db_session: AsyncSession,
+) -> None:
+    # Shop default 5, own target 3: it would suggest ordering nothing.
+    await _default(db_session, 5)
+    await _product(db_session, "Mouse", local="4", restock_target=3)
+    await _product(
+        db_session, "Keyboard", local="1", restock_threshold=2, restock_target=2
+    )
+    lines = await _names(db_session)
+
+    mouse = lines["Mouse"]
+    assert (mouse.threshold, mouse.target, mouse.to_order) == (5, 10, Decimal(6))
+    assert mouse.target_is_default
+    keyboard = lines["Keyboard"]
+    assert (keyboard.target, keyboard.to_order) == (4, Decimal(3))
+    assert keyboard.target_is_default
 
 
 async def _id(session: AsyncSession, name: str) -> uuid.UUID:
@@ -352,6 +378,48 @@ async def test_inventory_adjustment_rearms_the_product(
     sent.clear()
     assert (await restock.send_restock_digest(db_session, now=NOW))["new"] == 1
     assert len(sent) == 1
+
+
+async def test_released_order_stock_rearms_the_product(
+    db_session: AsyncSession, sent: list[dict[str, Any]]
+) -> None:
+    await _user(db_session, superuser=True)
+    mouse = await _product(db_session, "Mouse", local="1", restock_threshold=2)
+    keyboard = await _product(db_session, "Keyboard", local="0", restock_threshold=2)
+    await restock.send_restock_digest(db_session, now=NOW)
+    assert len(sent) == 1
+
+    # An unpaid checkout had reserved 3 mice and 1 keyboard; it is released.
+    order_id = uuid.uuid4()
+    for product_id, qty in ((mouse, "3"), (keyboard, "1")):
+        db_session.add(
+            InventoryStockMovement(
+                movement_type=MovementType.OUTGOING.value,
+                reference_type=ReferenceType.ORDER.value,
+                reference_id=order_id,
+                product_id=product_id,
+                from_place_id=None,
+                quantity=Decimal(qty),
+                reason="Local stock reserved during checkout (segment=local)",
+                status=MovementStatus.PENDING.value,
+            )
+        )
+    await db_session.commit()
+    assert await release_order_stock(db_session, order_id=order_id) == 2
+    await db_session.commit()
+
+    # Mouse back to 4 (> 2): re-armed. Keyboard back to 1 (<= 2): not.
+    product = await db_session.get(Product, mouse)
+    assert product is not None and product.restock_alerted_at is None
+    other = await db_session.get(Product, keyboard)
+    assert other is not None and other.restock_alerted_at is not None
+
+    # Sold down below the threshold before the next digest: e-mailed again.
+    await _set_local(db_session, mouse, "2")
+    sent.clear()
+    result = await restock.send_restock_digest(db_session, now=NOW)
+    assert result["new"] == 1 and "Mouse" in sent[0]["text"]
+    assert "Keyboard" not in sent[0]["text"]
 
 
 async def test_no_recipient_keeps_the_products_to_tell(

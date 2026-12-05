@@ -11,6 +11,9 @@ supplier's stock:
 * the product needs restocking when its local stock is **at or below** a
   threshold above zero;
 * the target is ``Product.restock_target``, else **twice the threshold**;
+  a target not above the threshold is ignored the same way (it would never
+  bring the stock back over it — the form only checks it against the
+  product's own threshold, not the shop's default);
   the quantity to order is ``target − local stock − on order``, never below 0.
 
 Where the rule applies. Variants are products (their own rows, their own
@@ -30,7 +33,9 @@ day restock purchases are recorded, the suggestion subtracts them.
 The daily digest (:func:`send_restock_digest`) e-mails the preparers and the
 superusers the products **newly** below their threshold: each product is
 listed once per crossing (``Product.restock_alerted_at``), and listed again
-only after its local stock went back above the threshold.
+only after its local stock went back above the threshold: re-armed at once
+by an inventory adjustment (:func:`rearm_if_restocked`) or by stock released
+from an order (:func:`rearm_restocked`), else by the next daily run.
 """
 
 from __future__ import annotations
@@ -102,9 +107,17 @@ def suggested_quantity(target: int, local: Decimal, on_order: Decimal) -> Decima
     return max(Decimal(target) - local - on_order, ZERO)
 
 
+def target_is_own(threshold: int, target: int | None) -> bool:
+    """Whether the product's own target applies: set, and above the threshold."""
+    return target is not None and target > threshold
+
+
 def effective_target(threshold: int, target: int | None) -> int:
-    """The product's target, else :data:`DEFAULT_TARGET_FACTOR` × threshold."""
-    return target if target is not None else threshold * DEFAULT_TARGET_FACTOR
+    """The product's target when above the threshold, else
+    :data:`DEFAULT_TARGET_FACTOR` × threshold."""
+    if target is not None and target_is_own(threshold, target):
+        return target
+    return threshold * DEFAULT_TARGET_FACTOR
 
 
 async def default_threshold(session: AsyncSession | None = None) -> int:
@@ -211,7 +224,7 @@ async def _lines(
                 threshold=threshold,
                 threshold_is_default=product.restock_threshold is None,
                 target=target,
-                target_is_default=product.restock_target is None,
+                target_is_default=not target_is_own(threshold, product.restock_target),
                 on_order=on_order,
                 to_order=suggested_quantity(target, local, on_order),
                 sold_90d=sold.get(product.id, 0),
@@ -269,6 +282,31 @@ async def rearm_if_restocked(
     if threshold <= 0 or local_quantity > threshold:
         product.restock_alerted_at = None
         session.add(product)
+
+
+async def rearm_restocked(session: AsyncSession, product_ids: list[uuid.UUID]) -> int:
+    """:func:`rearm_if_restocked` for the products whose local stock was just
+    put back (an order's reservation released). Flushes, does not commit;
+    returns how many were re-armed."""
+    if not product_ids:
+        return 0
+    await session.flush()
+    default = await default_threshold(session)
+    local = local_quantity_expression()
+    rearm = (
+        update(Product)
+        .where(
+            col(Product.id).in_(set(product_ids)),
+            col(Product.restock_alerted_at).is_not(None),
+            or_(
+                _threshold_expression(default) <= 0,
+                local > _threshold_expression(default),
+            ),
+        )
+        .values(restock_alerted_at=None)
+        .execution_options(synchronize_session="fetch")
+    )
+    return int((await session.exec(rearm)).rowcount or 0)
 
 
 async def digest_recipients(session: AsyncSession) -> list[str]:
@@ -383,7 +421,9 @@ __all__ = [
     "effective_target",
     "list_restock",
     "rearm_if_restocked",
+    "rearm_restocked",
     "sales_by_product",
     "send_restock_digest",
     "suggested_quantity",
+    "target_is_own",
 ]
