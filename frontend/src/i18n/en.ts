@@ -369,6 +369,8 @@ const en: MessageSchema = {
       'Configuration « {name} » complete | Configuration « {name} » complete | Configuration « {name} » complete × {n}',
     import_mode: 'Import mode',
     import_mode_hint: 'The price of imported items includes this transport.',
+    import_mode_local_hint:
+      'Your items are already in our warehouse: the import mode changes their price, not the delivery time.',
     import_mode_mixed: 'Your items are on different modes: choose one.',
     import_mode_option: '{label} · about {days} d',
     import_mode_failed: 'The import mode could not be changed.',
@@ -445,8 +447,12 @@ const en: MessageSchema = {
     add_to_cart: 'Add the configuration to the cart',
     discount: '−{pct} % on the whole, bought complete',
     discount_short: '−{pct} % bought complete',
-    lead_days: 'Estimated delivery in about {n} day | Estimated delivery in about {n} days',
-    lead_short: 'delivered in about {n} day | delivered in about {n} days',
+    // 0: every required part is already in our warehouse (local stock): only
+    // the delivery mode chosen at the checkout counts.
+    lead_days:
+      'Already in our warehouse: delivery time depends on the delivery mode | Estimated delivery in about {n} day | Estimated delivery in about {n} days',
+    lead_short:
+      'already in our warehouse | delivered in about {n} day | delivered in about {n} days',
     option_quote: 'On quote: once ticked, the configuration goes through a quote request.',
     quote_for_options: 'A ticked option is sold on quote: request a quote for the whole.',
     option_quote_contact:

@@ -230,8 +230,10 @@ async def test_the_delay_shown_adds_the_supplier_lead_time(
     by_level = {m.service_level: m.eta_days for m in modes.shipping_modes}
     assert modes.supplier_lead_days == 4
     assert by_level["rapide"] == 7  # 4 days at the supplier + 3 in the air
+    assert modes.from_local_stock is False
 
-    # In local stock it leaves with the departure: the route only.
+    # In local stock it travels on no import route: no supplier lead time,
+    # no transit — only the delivery mode chosen at the checkout counts.
     db_session.add(
         Inventory(
             product_id=product_id,
@@ -242,7 +244,8 @@ async def test_the_delay_shown_adds_the_supplier_lead_time(
     await db_session.commit()
     modes = await get_product_shipping_modes(product_id, db_session, None)
     assert modes.supplier_lead_days == 0
-    assert {m.service_level: m.eta_days for m in modes.shipping_modes}["rapide"] == 3
+    assert modes.from_local_stock is True
+    assert {m.service_level: m.eta_days for m in modes.shipping_modes}["rapide"] == 0
 
 
 @pytest.mark.asyncio

@@ -573,6 +573,7 @@ import { useDepartureLabels } from '@/composables/useDepartureLabels';
 import { useRoute, useRouter } from 'vue-router';
 import { apiErrorText, countryLabel, formatMoney as formatInCurrency, orderRef } from '@app/utils';
 import { deliveryModeLabel } from '@/utils/deliveryMode';
+import { optionEtaDays } from '@/utils/deliveryEstimate';
 
 import AppNotice from '@app/ui/AppNotice.vue';
 import AddressDialog from '@/components/AddressDialog.vue';
@@ -1224,7 +1225,7 @@ async function loadDeliveryOptions(): Promise<boolean> {
       label: o.label || deliveryModeLabel(o.delivery_type, t),
       icon: iconForMode(o.delivery_type),
       amount: o.amount,
-      etaDays: o.eta_days,
+      etaDays: optionEtaDays(o),
       pickupPlace: o.pickup_place ?? null,
     }));
     // Keep the current choice when the new destination still offers it.

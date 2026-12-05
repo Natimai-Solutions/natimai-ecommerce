@@ -22,7 +22,8 @@ Rules:
   own name, price (supplement included) and stock, its parent's image when it
   has none, and the sale rule it inherits from its parent;
 * the delay is the longest of the required components', counted as the
-  product page counts it (``lead_times.delivery_days``).
+  product page counts it (``lead_times.delivery_days``): the days before the
+  last leg, 0 when local stock covers every required component.
 """
 
 from __future__ import annotations

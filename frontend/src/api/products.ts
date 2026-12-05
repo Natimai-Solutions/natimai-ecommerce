@@ -31,6 +31,8 @@ export interface ProductShippingModesResponse {
   product_id: string;
   shipping_modes: ShippingModePricePublic[];
   default_mode: string | null;
+  /** Local stock covers one unit: no import transit, each mode's eta is 0. */
+  from_local_stock?: boolean;
 }
 
 export async function searchProducts(req: ProductSearchRequest): Promise<ProductSearchResponse> {

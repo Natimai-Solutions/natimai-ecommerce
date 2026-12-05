@@ -372,6 +372,8 @@ const fr = {
       'Configuration « {name} » complète | Configuration « {name} » complète | Configuration « {name} » complète × {n}',
     import_mode: 'Mode d’import',
     import_mode_hint: 'Le prix des articles importés comprend ce transport.',
+    import_mode_local_hint:
+      'Vos articles sont déjà dans notre entrepôt : le mode d’import change leur prix, pas le délai de livraison.',
     import_mode_mixed: 'Vos articles sont sur des modes différents : choisissez-en un.',
     import_mode_option: '{label} · environ {days} j',
     import_mode_failed: 'Le mode d’import n’a pas pu être changé.',
@@ -449,8 +451,12 @@ const fr = {
     add_to_cart: 'Ajouter la configuration au panier',
     discount: '−{pct} % sur l’ensemble, acheté complet',
     discount_short: '−{pct} % acheté complet',
-    lead_days: 'Livraison estimée sous {n} jour environ | Livraison estimée sous {n} jours environ',
-    lead_short: 'livrée sous {n} jour environ | livrée sous {n} jours environ',
+    // 0: every required part is already in our warehouse (local stock): only
+    // the delivery mode chosen at the checkout counts.
+    lead_days:
+      'Déjà dans notre entrepôt : délai selon le mode de livraison | Livraison estimée sous {n} jour environ | Livraison estimée sous {n} jours environ',
+    lead_short:
+      'déjà dans notre entrepôt | livrée sous {n} jour environ | livrée sous {n} jours environ',
     option_quote: 'Sur devis : cochée, la configuration passe par une demande de devis.',
     quote_for_options: 'Une option cochée est sur devis : demandez un devis pour l’ensemble.',
     option_quote_contact:
