@@ -703,16 +703,6 @@ takes a tag as its `ref`.
   shown to the customer at checkout under the delivery choice.
 - Storefront: delivery modes without a customer label are shown with a
   translated label instead of their technical code.
-- `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue and pull
-  request templates, `CODEOWNERS`: the repository is ready to be worked on one
-  part at a time.
-- The API image is published on every push to `main`
-  (`ghcr.io/natimai-solutions/natimai-ecommerce/api:main`,
-  `.github/workflows/publish-api-image.yml`).
-- `docker-compose.frontend-dev.yml` and `make dev-front`: work on the
-  storefront or the admin without installing Python; the API runs from the
-  published image, ClamAV stays off.
-- `shared/README.md`; `backend/README.md` now explains how to run the API alone.
 - Logistics routes: an import route's form says how its freight is billed
   (the price of an imported article is the only computation that counts the
   volume), by weight or volume (the greater) or by actual weight only. By
@@ -915,12 +905,6 @@ takes a tag as its `ref`.
   (`<trans_uuid>:<trans_status>`) with what was done with it (applied,
   duplicate, conflict, amount_mismatch, ignored). A replay of a recorded IPN
   is acknowledged without being looked at again.
-- CI runs only the jobs whose files a pull request touches (`dorny/paths-filter`);
-  everything still runs on `main`.
-- `DEVELOPMENT.md` and `DEPLOYMENT.md` moved to `docs/`; the internal work plan
-  moved to `docs/internal/`. The root `README.md` is now a map of the repository.
-- Root `package.json` is named `natimai-ecommerce` and carries the repository
-  metadata.
 - Unhealthy-container restart (`scripts/ops/restart-unhealthy.sh`): installed
   like the nightly backup, one line in the repository owner's crontab
   (`scripts/ops/ecommerce-autoheal.cron` now shows that line, no more
@@ -1549,18 +1533,6 @@ takes a tag as its `ref`.
   response says so.
 - Payments: a purchase-order payment cannot be approved until an active,
   non-infected document is attached (`payment.document_missing`, 409).
-- The Security workflow, red on `main` since its creation: `trivy-action`
-  pinned to an existing tag (`v0.36.0`), gitleaks run from its released binary
-  (the GitHub action requires a paid licence for organisations), and two
-  `pnpm audit` advisories closed with `pnpm.overrides` (`proxy-addr`,
-  `source-map-js`). The three images now pass Trivy: Debian and Alpine
-  security updates applied at build time, pip removed from the API image,
-  npm and corepack removed from the storefront image.
-- The back-office always reads back the tax settings and payment-provider
-  switches it just saved: with several API workers, the one answering a page
-  reload could still serve its settings snapshot for up to three seconds
-  (the end-to-end suite caught it as a flaky test). Admin reads now bypass the
-  snapshot; the storefront and checkout keep it.
 - Unhealthy-container restart: past `MAX_RESTARTS_PER_HOUR`, the
   « intervention nécessaire » alert is posted once per container and hour,
   not every 5 minutes; an alert the webhook did not accept is tried again at
@@ -1693,6 +1665,45 @@ takes a tag as its `ref`.
   (`users.has_password`, migration `e1f2a3b4c5d6`; unknown for the accounts
   older than the column, which keep the previous rule).
 
+## [1.0.0] - 2026-10-28
+
+### Added
+
+- `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue and pull
+  request templates, `CODEOWNERS`: the repository is ready to be worked on one
+  part at a time.
+- The API image is published on every push to `main`
+  (`ghcr.io/natimai-solutions/natimai-ecommerce/api:main`,
+  `.github/workflows/publish-api-image.yml`).
+- `docker-compose.frontend-dev.yml` and `make dev-front`: work on the
+  storefront or the admin without installing Python; the API runs from the
+  published image, ClamAV stays off.
+- `shared/README.md`; `backend/README.md` now explains how to run the API alone.
+
+### Changed
+
+- CI runs only the jobs whose files a pull request touches (`dorny/paths-filter`);
+  everything still runs on `main`.
+- `DEVELOPMENT.md` and `DEPLOYMENT.md` moved to `docs/`; the internal work plan
+  moved to `docs/internal/`. The root `README.md` is now a map of the repository.
+- Root `package.json` is named `natimai-ecommerce` and carries the repository
+  metadata.
+
+### Fixed
+
+- The Security workflow, red on `main` since its creation: `trivy-action`
+  pinned to an existing tag (`v0.36.0`), gitleaks run from its released binary
+  (the GitHub action requires a paid licence for organisations), and two
+  `pnpm audit` advisories closed with `pnpm.overrides` (`proxy-addr`,
+  `source-map-js`). The three images now pass Trivy: Debian and Alpine
+  security updates applied at build time, pip removed from the API image,
+  npm and corepack removed from the storefront image.
+- The back-office always reads back the tax settings and payment-provider
+  switches it just saved: with several API workers, the one answering a page
+  reload could still serve its settings snapshot for up to three seconds
+  (the end-to-end suite caught it as a flaky test). Admin reads now bypass the
+  snapshot; the storefront and checkout keep it.
+
 ## [0.0.1] - 2026-07-07
 
 First tagged state of the platform: FastAPI API with ARQ workers and
@@ -1701,5 +1712,7 @@ synchronisation (Ingram Micro), Icecat enrichment, dynamic pricing with customs
 and FX, PayZen and manual payments, legal invoicing, Docker Compose deployment
 behind Caddy.
 
-[Unreleased]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v0.0.1...HEAD
+[Unreleased]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v0.0.1...v1.0.0
 [0.0.1]: https://github.com/Natimai-Solutions/natimai-ecommerce/releases/tag/v0.0.1
