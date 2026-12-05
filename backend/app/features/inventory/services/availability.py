@@ -241,12 +241,12 @@ async def outstanding_supplier_reservations(
     yet ordered from the supplier.
     """
     from app.features.inventory.models.stock_movement import (
+        LOCAL_SEGMENT_MARKER,
         InventoryStockMovement,
         MovementStatus,
         MovementType,
         ReferenceType,
     )
-    from app.features.inventory.services.stock_release import LOCAL_SEGMENT_MARKER
     from app.features.order.models.order import Order
     from app.features.order.models.order_status import OrderStatus
 

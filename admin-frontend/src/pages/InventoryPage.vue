@@ -13,7 +13,7 @@
       </template>
     </PageHeader>
     <p class="admin-hint">
-      {{ $t('inventory.intro') }}
+      {{ restockOnly ? $t('inventory.restock_intro') : $t('inventory.intro') }}
     </p>
 
     <div v-if="error || notice" class="admin-notices">
@@ -35,15 +35,32 @@
         <template #prepend><q-icon name="ph:magnifying-glass" /></template>
       </q-input>
       <q-toggle
+        v-if="!restockOnly"
         v-model="onlyLocal"
         :label="$t('inventory.local_only')"
         @update:model-value="onFilterChange"
       />
+      <q-toggle
+        v-model="restockOnly"
+        :label="$t('inventory.restock_only')"
+        data-testid="inventory-restock-only"
+        @update:model-value="onFilterChange"
+      >
+        <q-badge
+          v-if="restockPending.count > 0"
+          rounded
+          color="warning"
+          text-color="dark"
+          class="q-ml-xs"
+        >
+          {{ restockPending.count }}
+        </q-badge>
+      </q-toggle>
     </div>
 
     <q-table
       :rows="rows"
-      :columns="columns"
+      :columns="restockOnly ? restockColumns : columns"
       row-key="product_id"
       flat
       bordered
@@ -73,6 +90,27 @@
           </span>
         </q-td>
       </template>
+      <template #body-cell-threshold="props">
+        <q-td :props="props">
+          <span class="font-mono">{{ props.row.threshold }}</span>
+          <span v-if="props.row.threshold_is_default" class="text-subtle">
+            ({{ $t('inventory.restock_default') }})</span
+          >
+        </q-td>
+      </template>
+      <template #body-cell-target="props">
+        <q-td :props="props">
+          <span class="font-mono">{{ props.row.target }}</span>
+          <span v-if="props.row.target_is_default" class="text-subtle">
+            ({{ $t('inventory.restock_default') }})</span
+          >
+        </q-td>
+      </template>
+      <template #body-cell-to_order="props">
+        <q-td :props="props">
+          <span class="font-mono text-weight-bold">{{ formatQty(props.row.to_order) }}</span>
+        </q-td>
+      </template>
       <template #body-cell-actions="props">
         <q-td :props="props" align="right">
           <q-btn
@@ -86,7 +124,9 @@
         </q-td>
       </template>
       <template #no-data>
-        <div class="full-width text-center text-subtle q-pa-md">{{ $t('inventory.none') }}</div>
+        <div class="full-width text-center text-subtle q-pa-md">
+          {{ restockOnly ? $t('inventory.restock_none') : $t('inventory.none') }}
+        </div>
       </template>
     </q-table>
 
@@ -149,15 +189,30 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import { computed, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import PageHeader from '@/components/PageHeader.vue';
-import { adjustInventory, listInventory, type InventoryItem } from '@/api/inventory';
+import {
+  adjustInventory,
+  listInventory,
+  listRestock,
+  type InventoryItem,
+  type RestockItem,
+} from '@/api/inventory';
 import { extractApiError } from '@/api/errors';
+import { useRestockPendingStore } from '@/stores/restockPending';
+import { restockAsInventoryItem } from '@/utils/restock';
 
 const { t } = useI18n();
+const route = useRoute();
+const restockPending = useRestockPendingStore();
 
-const rows = ref<InventoryItem[]>([]);
+const rows = ref<(InventoryItem | RestockItem)[]>([]);
+/** « À réapprovisionner »: the products at or below their restock threshold
+ *  (the daily e-mail links here with `?restock=1`). */
+const restockOnly = ref(route.query.restock === '1');
+const salesWindowDays = ref(90);
 const loading = ref(false);
 const error = ref<string | null>(null);
 const notice = ref<string | null>(null);
@@ -177,6 +232,31 @@ const columns = computed<QTableColumn[]>(() => [
   { name: 'actions', label: '', field: 'product_id', align: 'right' },
 ]);
 
+const restockColumns = computed<QTableColumn[]>(() => [
+  { name: 'name', label: t('inventory.col_product'), field: 'product_name', align: 'left' },
+  { name: 'local', label: t('inventory.col_local'), field: 'local_quantity', align: 'left' },
+  {
+    name: 'threshold',
+    label: t('inventory.restock_col_threshold'),
+    field: 'threshold',
+    align: 'left',
+  },
+  { name: 'target', label: t('inventory.restock_col_target'), field: 'target', align: 'left' },
+  {
+    name: 'to_order',
+    label: t('inventory.restock_col_to_order'),
+    field: 'to_order',
+    align: 'left',
+  },
+  {
+    name: 'sold',
+    label: t('inventory.restock_col_sold', { days: salesWindowDays.value }),
+    field: 'sold_90d',
+    align: 'left',
+  },
+  { name: 'actions', label: '', field: 'product_id', align: 'right' },
+]);
+
 function formatQty(raw: string): string {
   const n = Number.parseFloat(raw);
   return Number.isFinite(n) ? String(n) : raw;
@@ -187,6 +267,17 @@ async function load() {
   error.value = null;
   try {
     const { page, rowsPerPage } = pagination.value;
+    if (restockOnly.value) {
+      const res = await listRestock({
+        search: search.value?.trim() || undefined,
+        skip: (page - 1) * rowsPerPage,
+        limit: rowsPerPage,
+      });
+      rows.value = res.data;
+      salesWindowDays.value = res.sales_window_days;
+      pagination.value.rowsNumber = res.count;
+      return;
+    }
     const res = await listInventory({
       search: search.value?.trim() || undefined,
       only_local: onlyLocal.value || undefined,
@@ -221,7 +312,8 @@ const adjustReason = ref('');
 const saving = ref(false);
 const dialogError = ref<string | null>(null);
 
-function openAdjust(item: InventoryItem) {
+function openAdjust(row: InventoryItem | RestockItem) {
+  const item = 'threshold' in row ? restockAsInventoryItem(row) : row;
   adjustTarget.value = item;
   adjustQuantity.value = formatQty(item.local_quantity);
   adjustReason.value = '';
@@ -242,6 +334,7 @@ async function submitAdjust() {
     });
     adjustDialog.value = false;
     notice.value = t('inventory.adjusted');
+    void restockPending.refresh();
     await load();
   } catch (err) {
     dialogError.value = extractApiError(err) ?? t('inventory.adjust_failed');

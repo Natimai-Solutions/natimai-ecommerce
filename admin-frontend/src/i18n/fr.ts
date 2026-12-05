@@ -1604,6 +1604,15 @@ const fr = {
     reason: 'Motif *',
     reason_hint: 'Tracé dans les mouvements de stock (réception, casse, correction…).',
     reason_rule: 'Motif requis (min. 3 caractères)',
+    restock_col_sold: 'Ventes {days} j',
+    restock_col_target: 'Objectif',
+    restock_col_threshold: 'Seuil',
+    restock_col_to_order: 'À commander',
+    restock_default: 'par défaut',
+    restock_intro:
+      "Articles dont le stock local est descendu à leur seuil de réassort ou en dessous. « À commander » = objectif − stock local (l'objectif vaut le double du seuil quand l'article n'en a pas). Les ventes ne comptent que les commandes payées. Seuil et objectif se règlent dans la fiche de l'article ; le seuil par défaut dans Réglages → Commandes et stock. Un e-mail quotidien signale aux préparateurs les articles qui viennent de passer sous leur seuil.",
+    restock_none: 'Aucun article à réapprovisionner.',
+    restock_only: 'À réapprovisionner',
     search: 'Rechercher (nom, fournisseur)',
     supplier: 'Fournisseur',
     synced_notice:
@@ -2509,6 +2518,13 @@ const fr = {
     local_hint_supplier:
       'Servi en premier au checkout, avant la dispo fournisseur. Un mouvement de stock est tracé.',
     local_stock: 'Stock entrepôt (unités physiquement chez vous)',
+    restock_target: 'Objectif de réassort',
+    restock_target_hint:
+      'Stock local visé après réassort, au-dessus du seuil (celui de la boutique quand le seuil est vide). Vide ou pas au-dessus : le double du seuil. « À commander » = objectif − stock local.',
+    restock_target_rule: "L'objectif doit dépasser le seuil",
+    restock_threshold: 'Seuil de réassort',
+    restock_threshold_hint:
+      'À réapprovisionner quand le stock local descend à ce nombre ou moins. Vide : seuil par défaut de la boutique ; 0 : jamais.',
     locked:
       'Champs verrouillés — cliquez pour libérer (la valeur fournisseur reviendra à la prochaine synchronisation ou au prochain enrichissement) :',
     logistics: 'Logistique',

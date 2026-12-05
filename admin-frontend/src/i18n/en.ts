@@ -1487,8 +1487,7 @@ const en: MessageSchema = {
       'Fill in the brand’s official website (Sheet tab): Claude can use it for a richer text.',
     ai_generating_web: 'Reading the official website, then drafting (1 to 3 minutes)…',
     website: 'Official website',
-    website_hint:
-      'Optional. The only site the AI drafting may read; it is not shown on the shop.',
+    website_hint: 'Optional. The only site the AI drafting may read; it is not shown on the shop.',
     ai_hook: 'Suggest a hook',
     ai_hook_save_first: 'Save the selection first.',
     ai_hook_title: 'Suggested hook (AI)',
@@ -1591,6 +1590,15 @@ const en: MessageSchema = {
     reason: 'Reason *',
     reason_hint: 'Recorded in the stock movements (receipt, breakage, correction…).',
     reason_rule: 'Reason required (min. 3 characters)',
+    restock_col_sold: 'Sales {days} d',
+    restock_col_target: 'Target',
+    restock_col_threshold: 'Threshold',
+    restock_col_to_order: 'To order',
+    restock_default: 'default',
+    restock_intro:
+      'Products whose local stock fell to their restock threshold or below. “To order” = target − local stock (the target is twice the threshold when the product has none). Sales only count paid orders. Threshold and target are set on the product form; the default threshold in Settings → Orders and stock. A daily e-mail tells the preparers which products newly fell below their threshold.',
+    restock_none: 'Nothing to restock.',
+    restock_only: 'To restock',
     search: 'Search (name, supplier)',
     supplier: 'Supplier',
     synced_notice:
@@ -2489,6 +2497,13 @@ const en: MessageSchema = {
     local_hint_supplier:
       'Served first at checkout, before supplier availability. A stock movement is recorded.',
     local_stock: 'Warehouse stock (units physically with you)',
+    restock_target: 'Restock target',
+    restock_target_hint:
+      'Local stock to reach after restocking, above the threshold (the shop’s default one when the threshold is empty). Empty or not above it: twice the threshold. “To order” = target − local stock.',
+    restock_target_rule: 'The target must be above the threshold',
+    restock_threshold: 'Restock threshold',
+    restock_threshold_hint:
+      'Restock when the local stock falls to this number or below. Empty: the shop’s default threshold; 0: never.',
     locked:
       'Locked fields — click to release (the supplier value will come back at the next sync or enrichment):',
     logistics: 'Logistics',

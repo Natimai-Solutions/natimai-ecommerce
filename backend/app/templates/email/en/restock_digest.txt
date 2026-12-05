@@ -1,0 +1,12 @@
+Restock of the local stock
+
+{{ new_count }} product{% if new_count > 1 %}s are{% else %} is{% endif %} newly at or below the restock threshold ({{ total }} to restock in all):
+
+{% for line in lines %}- {{ line.name }}: local stock {{ line.local }}, threshold {{ line.threshold }}, target {{ line.target }}, to order {{ line.to_order }}, sales 90 d {{ line.sold_90d }}
+{% endfor %}{% if more %}… and {{ more }} more.
+{% endif %}
+{% if admin_url %}The full list, in the back office (Inventory → To restock):
+{{ admin_url }}
+{% endif %}
+Each product is reported once per crossing of its threshold.
+Internal message — {{ shop_name }}
