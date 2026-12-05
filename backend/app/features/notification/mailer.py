@@ -188,7 +188,7 @@ async def queue_email(
 
 
 async def _enqueue(log_id: uuid.UUID) -> bool:
-    from app.core.arq_worker import get_redis_pool
+    from app.core.arq_pool import get_redis_pool
 
     try:
         pool = await get_redis_pool()
@@ -224,7 +224,7 @@ async def resend(session: AsyncSession, log: EmailLog) -> EmailLog:
     log.last_error = None
     session.add(log)
     await session.commit()
-    from app.core.arq_worker import get_redis_pool
+    from app.core.arq_pool import get_redis_pool
 
     try:
         pool = await get_redis_pool()

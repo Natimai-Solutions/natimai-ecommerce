@@ -3,7 +3,6 @@ import logging
 import socket
 from typing import Any
 
-from arq.connections import create_pool
 from arq.worker import Function, func
 
 from app.core.arq_pool import arq_redis_settings
@@ -127,11 +126,6 @@ def _journal_function(entry: Any) -> Any:
 
 
 # Redis pool pour ARQ
-async def get_redis_pool() -> Any:
-    """Get Redis pool for ARQ job enqueuing"""
-    return await create_pool(arq_redis_settings())
-
-
 # Tes handlers ARQ existants
 async def example_handler(_ctx: dict[str, Any], **_kwargs: Any) -> None:
     # ... logique du handler
