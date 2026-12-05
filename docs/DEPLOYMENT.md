@@ -1374,10 +1374,13 @@ account too.
    in the server's time zone, see `date`):
 
    ```
-   0 2 * * * cd /path/to/natimai-ecommerce && OFFSITE_RCLONE_REMOTE=r2:natimai-ecommerce-backup STORAGE_RCLONE_SOURCE=r2:natimai-ecommerce ALERT_WEBHOOK_URL=… ./scripts/backup/backup.sh >> backups/backup.log 2>&1
+   0 2 * * * cd /path/to/natimai-ecommerce && OFFSITE_RCLONE_REMOTE=r2:natimai-ecommerce-backup STORAGE_RCLONE_SOURCE=r2:natimai-ecommerce ./scripts/backup/backup.sh >> backups/backup.log 2>&1
    ```
 
-   Make sure the cron service runs and starts with the server.
+   `ALERT_WEBHOOK_URL` is read from the root `.env`, the application's
+   (only that key is read, the file is never executed); set it on the line
+   only to post somewhere else. Make sure the cron service runs and starts
+   with the server.
 
 **When it fails**, the script exits non-zero and posts to `ALERT_WEBHOOK_URL`.
 That includes files in a bucket with no `STORAGE_RCLONE_SOURCE`: the
@@ -1444,18 +1447,52 @@ not one that is only « unhealthy ». Two layers close that gap:
   jobs. `WORKER_WATCHDOG=0` switches it off (debugging only).
 - **A cron on the server** restarts any container of the project Docker
   reports unhealthy, every 5 minutes, and posts each restart to
-  `ALERT_WEBHOOK_URL`. Past 3 restarts of the same container in an hour it
-  stops restarting it and alerts « intervention nécessaire » — a restart
-  loop would hide the failure.
+  `ALERT_WEBHOOK_URL`. Past 3 restarts of the same container in an hour
+  (`MAX_RESTARTS_PER_HOUR`) it stops restarting it and alerts « intervention
+  nécessaire » — once per container and hour, not at every run (a post the
+  webhook refuses is tried again at the next run): a restart loop would hide
+  the failure.
+
+It is installed like the nightly backup (§12, *Every night*): as the user who
+owns the repository — the one in the `docker` group that runs the backup,
+never root.
+
+**Upgrading from the former install** (a file `/etc/cron.d/ecommerce-autoheal`):
+remove it before adding the crontab line below, otherwise two autoheals run
+with separate counts — up to twice `MAX_RESTARTS_PER_HOUR` restarts an hour
+and repeated alerts:
 
 ```bash
-sudo cp scripts/ops/ecommerce-autoheal.cron /etc/cron.d/ecommerce-autoheal
-sudo chown root:root /etc/cron.d/ecommerce-autoheal && sudo chmod 644 /etc/cron.d/ecommerce-autoheal
-DRY_RUN=true ./scripts/ops/restart-unhealthy.sh   # what it would do now
+sudo rm -f /etc/cron.d/ecommerce-autoheal /var/log/ecommerce-autoheal.log /var/tmp/ecommerce-autoheal-*.log
 ```
 
-Fill `ALERT_WEBHOOK_URL` (and the directory and user) in the cron file
-first. No Docker socket is given to any container.
+1. **Try it**, from the repository directory. Nothing is restarted or posted:
+
+   ```bash
+   DRY_RUN=true ./scripts/ops/restart-unhealthy.sh   # silent when all is healthy
+   ```
+
+2. **Every 5 minutes.** `crontab -e`, one line
+   ([`scripts/ops/ecommerce-autoheal.cron`](../scripts/ops/ecommerce-autoheal.cron)):
+
+   ```
+   */5 * * * * cd /path/to/natimai-ecommerce && mkdir -p logs && ./scripts/ops/restart-unhealthy.sh >> logs/autoheal.log 2>&1
+   ```
+
+   The log stays in the repository (`logs/`, ignored by git), writable by
+   that user: a redirection to a file cron cannot create fails before the
+   script runs, without any alert.
+
+Nothing to copy: `ALERT_WEBHOOK_URL` and `COMPOSE_PROJECT_NAME` are read
+from the root `.env` (only those keys; the file is never executed), a value
+set in the environment wins. Without `COMPOSE_PROJECT_NAME` the project is
+the directory's name, as docker compose derives it. Restarts and alerts of
+the last hour are counted in `logs/autoheal-restarts` and
+`logs/autoheal-alerts` (`STATE_DIR` to put them elsewhere). No Docker socket
+is given to any container.
+
+The alert texts are in French whatever `operator_locale` says: the script
+runs outside the application and cannot read that setting.
 
 ## 13. Legal identity — fill before opening (L1)
 

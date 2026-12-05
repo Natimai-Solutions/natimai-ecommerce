@@ -16,6 +16,8 @@ downloads/
 eggs/
 .eggs/
 lib/
+# Shell helpers of the server scripts, not a Python build directory.
+!/scripts/lib/
 lib64/
 parts/
 sdist/
