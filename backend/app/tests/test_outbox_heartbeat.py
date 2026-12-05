@@ -123,6 +123,10 @@ async def test_the_scheduler_beats_even_when_the_outbox_check_fails(
     monkeypatch.setenv("HEALTH_HEARTBEAT_FILE", str(path))
 
     async def _error() -> dict[str, Any]:
+        # Age the start-up beat: only a beat written after this check can make
+        # the file fresh again, so the per-cycle beat is what is tested.
+        old = time.time() - 1000
+        os.utime(path, (old, old))
         return {"status": "error", "timestamp": "", "error": "redis down"}
 
     async def _no_alert(*_args: Any, **_kwargs: Any) -> None:
@@ -136,9 +140,12 @@ async def test_the_scheduler_beats_even_when_the_outbox_check_fails(
     scheduler = health_scheduler.HealthCheckScheduler()
     scheduler.running = True
 
-    async def _stop_after_one_cycle(_seconds: float) -> None:
-        # The heartbeat was written by the cycle that just ended.
-        assert heartbeat.is_fresh(path, max_age=60)
+    sleeps: list[tuple[float, bool]] = []
+
+    async def _stop_after_one_cycle(seconds: float) -> None:
+        # Recorded, not asserted here: the loop's ``except Exception`` would
+        # swallow an AssertionError (and beat on its error path).
+        sleeps.append((seconds, heartbeat.is_fresh(path, max_age=60)))
         scheduler.running = False
 
     monkeypatch.setattr(
@@ -147,4 +154,7 @@ async def test_the_scheduler_beats_even_when_the_outbox_check_fails(
 
     await scheduler._run_scheduler()
 
-    assert heartbeat.is_fresh(path, max_age=60)
+    # One normal cycle, ended by the regular wait (not the error path), and
+    # the heartbeat was written by that cycle: the start-up one was aged by
+    # the check.
+    assert sleeps == [(health_scheduler.HEALTH_CHECK_INTERVAL, True)]

@@ -18,7 +18,9 @@ services:
       - HEALTH_CHECK_INTERVAL=300  # 5 minutes
       - STALE_THRESHOLD_MINUTES=10
       - RECOVERY_ENABLED=true
-    command: ["python", "-m", "app.outbox.health_scheduler"]
+    # Through the image entrypoint: `run` drops root and execs the command
+    # (a bare `python` is rejected with "Unknown command" and exits 1).
+    command: ["run", "python", "-m", "app.outbox.health_scheduler"]
     restart: unless-stopped
     labels:
       - "app.service=outbox-health-checker"
@@ -39,10 +41,9 @@ services:
     # or stuck for longer than HEALTH_CHECK_INTERVAL + 300 s.
     # The former check re-ran the outbox check in a new Python process (the
     # whole app imported under 0.2 CPU / 256 MB) and exited 1 on status
-    # "error": a bug in that check made the container unhealthy for ever and
-    # the autoheal restarted it every few minutes. A Redis or database outage
-    # is not fixed by restarting this container; the scheduler already
-    # alerts the operator on every status change (outbox.health_error).
+    # "error". A Redis or database outage is not fixed by restarting this
+    # container; the scheduler already alerts the operator on every status
+    # change (outbox.health_error).
     healthcheck:
       test: ["CMD", "python", "-I", "app/outbox/heartbeat.py"]
       interval: 60s
