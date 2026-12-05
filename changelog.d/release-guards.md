@@ -4,7 +4,8 @@
   `VITE_API_URL` is not `https://api.<domain>`, the only origin Caddy serves
   the API on, or does not match `VITE_PUBLIC_SITE_URL`
   (`scripts/release/check-vite-urls.py`); a missing `VITE_PUBLIC_SITE_URL`
-  is a warning. v1.0.1 was built with the storefront origin as the API's and
+  is a warning, and a `www.` storefront origin is refused (Caddy redirects
+  it to the bare domain). v1.0.1 was built with the storefront origin as the API's and
   took the shop down once deployed.
 - The frontend images carry the origins they were built with as labels
   (`solutions.natimai.vite-api-url`, `solutions.natimai.vite-public-site-url`
@@ -20,4 +21,7 @@
 
 - `scripts/deploy/deploy.sh` shows the previous version as its tag
   (`v1.0.1`, it printed `1.0.1`) and says « même version, redéployée » when
-  the running version is deployed again.
+  the running version is deployed again; its rollback message names the
+  previous version the same way.
+- `scripts/release/changelog.py release` also moves the `[Unreleased]`
+  compare link to the new tag and adds the version's own link.

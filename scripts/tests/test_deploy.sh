@@ -18,7 +18,7 @@
 # Frontend images built for another API origin than the .env's (label) stop
 # the deploy before any migration; images without the label (older releases)
 # go on, and a storefront that does not answer, or whose scripts call another
-# API origin, or an admin that does not answer, is rolled back. Redeploying
+# API origin (a trailing « / » in the .env is not another origin), or an admin that does not answer, is rolled back. Redeploying
 # the running version says so.
 #
 #   scripts/tests/test_deploy.sh
@@ -231,6 +231,15 @@ FAKE_BAKED_API_URL=https://api.example.invalid/ deploy v1.2.0 -y >/dev/null 2>&1
 grep -q "$IMAGE_PREFIX_EXPECTED/api:1.2.0" "$FAKE_STATE/running_api" || fail "label with slash: 1.2.0 not running"
 deploy v1.1.0 -y >/dev/null 2>&1 || fail "back to v1.1.0 failed"
 
+# 4d'. The .env writes the origin with a trailing slash, the bundle without:
+# the storefront check after the switch still finds it.
+cp "$server/.env" "$WORK/env.bak"
+printf 'DOMAIN=shop.example.invalid\nVITE_API_URL=https://api.example.invalid/\n' >"$server/.env"
+out="$(deploy v1.2.0 -y 2>&1)" || fail ".env with slash: $out"
+grep -qF "✓ La vitrine appelle https://api.example.invalid" <<<"$out" || fail ".env with slash: message: $out"
+cp "$WORK/env.bak" "$server/.env"
+deploy v1.1.0 -y >/dev/null 2>&1 || fail "back to v1.1.0 failed"
+
 # 4e. Images without the label whose storefront calls another origin: the
 # check after the switch catches it and puts v1.1.0 back.
 : >"$FAKE_LOG"
@@ -248,6 +257,7 @@ git -C "$server" checkout -q main
 rc=0; out="$(FAKE_SITE=bad deploy v1.2.0 -y 2>&1)" || rc=$?
 [ "$rc" = 1 ] || fail "storefront down: exit $rc"
 grep -qF "La vitrine ne répond pas" <<<"$out" || fail "storefront down: message: $out"
+grep -qF "→ Retour à v1.1.0" <<<"$out" || fail "storefront down: previous version not shown as v1.1.0"
 grep -q "IMAGE_TAG=1.1.0 compose .*-f docker-compose.images.yml up -d --no-build" "$FAKE_LOG" \
   || fail "storefront down: v1.1.0 not put back"
 [ "$(git -C "$server" rev-parse --abbrev-ref HEAD)" = main ] || fail "storefront down: not back on main"

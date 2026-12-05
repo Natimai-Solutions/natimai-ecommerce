@@ -101,7 +101,7 @@ rollback() {
   else
     back_to_previous_checkout || true
     if [ -n "$PREVIOUS_TAG" ]; then
-      echo "→ Retour à $PREVIOUS_TAG" >&2
+      echo "→ Retour à $(version_label "$PREVIOUS_TAG")" >&2
       IMAGE_TAG="$PREVIOUS_TAG" compose up -d --no-build --remove-orphans >&2 \
         || echo "✗ Le retour arrière a échoué lui aussi : intervention manuelle." >&2
     elif [ -z "$RUNNING_IMAGE" ]; then
@@ -386,7 +386,7 @@ site_calls_api() {
   assets="$(grep -oE '/assets/[A-Za-z0-9._-]+\.js' "$SITE_PAGE" | sort -u | head -n 60)"
   [ -n "$assets" ] || return 2
   for asset in $assets; do
-    if curl -fsS --max-time 10 "https://$DOMAIN$asset" 2>/dev/null | grep -qF "$ENV_API_URL"; then
+    if curl -fsS --max-time 10 "https://$DOMAIN$asset" 2>/dev/null | grep -qF "$API_ORIGIN"; then
       return 0
     fi
   done
@@ -411,11 +411,14 @@ else
   done
   echo "✓ Vitrine et admin répondent"
   if [ -n "$ENV_API_URL" ]; then
+    # Le bundle porte l'origine sans « / » final (check-vite-urls.py le
+    # refuse dans la variable GitHub) : le .env peut en avoir un.
+    API_ORIGIN="$(strip_slash "$ENV_API_URL")"
     rc=0; site_calls_api || rc=$?
     case "$rc" in
-      0) echo "✓ La vitrine appelle $ENV_API_URL" ;;
+      0) echo "✓ La vitrine appelle $API_ORIGIN" ;;
       2) echo "⚠ Aucun script /assets/*.js dans la page d'accueil : origine de l'API non vérifiée." ;;
-      *) rollback "Les scripts de la vitrine n'appellent pas $ENV_API_URL (VITE_API_URL du .env) : image construite pour une autre origine.
+      *) rollback "Les scripts de la vitrine n'appellent pas $API_ORIGIN (VITE_API_URL du .env) : image construite pour une autre origine.
   Corriger la variable VITE_API_URL de l'environnement GitHub « production », puis publier un nouveau tag." ;;
     esac
   fi

@@ -67,7 +67,11 @@ def check(api_url: str, site_url: str) -> tuple[list[str], list[str]]:
             f"VITE_API_URL « {api_url} » : origine https attendue, sans chemin, port "
             f"ni « / » final ({EXAMPLE})."
         )
-    elif not api_host.startswith("api.") or len(api_host) <= len("api.") or "." not in api_host[4:]:
+    elif (
+        not api_host.startswith("api.")
+        or "." not in api_host[len("api.") :]
+        or api_host.startswith("api.www.")
+    ):
         errors.append(
             f"VITE_API_URL « {api_url} » : Caddy ne sert l'API que sur https://api.<domaine> "
             f"(la vitrine est sur https://<domaine>, l'admin sur https://admin.<domaine> ; {EXAMPLE})."
@@ -85,6 +89,14 @@ def check(api_url: str, site_url: str) -> tuple[list[str], list[str]]:
         errors.append(
             f"VITE_PUBLIC_SITE_URL « {site_url} » : origine https attendue, sans chemin ni port "
             f"({EXAMPLE})."
+        )
+    elif site_host.startswith("www."):
+        # Caddy redirects www.{$DOMAIN} to the bare domain and serves the API
+        # on api.{$DOMAIN} only: api.www.<domain> does not exist, and canonical
+        # links or a sitemap on www would point at a redirect.
+        errors.append(
+            f"VITE_PUBLIC_SITE_URL « {site_url} » doit être le domaine nu (Caddy redirige "
+            f"www.<domaine> vers <domaine>), ex. https://{site_host[len('www.'):]}."
         )
     elif not errors and api_host != f"api.{site_host}":
         errors.append(

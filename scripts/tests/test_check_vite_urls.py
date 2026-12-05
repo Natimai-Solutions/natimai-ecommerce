@@ -39,9 +39,20 @@ class CheckTest(unittest.TestCase):
         errors, _ = check("https://api.example.pf", "https://shop.example.pf")
         self.assertEqual(len(errors), 1)
         self.assertIn("https://api.shop.example.pf", errors[0])
-        # www is redirected to the bare domain by Caddy: api.www.* does not exist.
-        errors, _ = check("https://api.example.pf", "https://www.example.pf")
-        self.assertEqual(len(errors), 1)
+
+    def test_a_www_site_is_refused_with_the_bare_domain(self) -> None:
+        # Caddy redirects www to the bare domain: api.www.* does not exist, and
+        # the error must not suggest it.
+        for api in ("https://api.example.pf", "https://api.www.example.pf"):
+            with self.subTest(api=api):
+                errors, _ = check(api, "https://www.example.pf")
+                site_errors = [e for e in errors if "VITE_PUBLIC_SITE_URL « https://www" in e]
+                self.assertEqual(len(site_errors), 1, errors)
+                self.assertIn("domaine nu", site_errors[0])
+                self.assertIn("ex. https://example.pf", site_errors[0])
+                self.assertFalse(any("attendu https://api.www." in e for e in errors), errors)
+        errors, _ = check("https://api.www.example.pf", "")
+        self.assertEqual(len(errors), 1, errors)
 
     def test_malformed_api_urls_are_refused(self) -> None:
         for url in (

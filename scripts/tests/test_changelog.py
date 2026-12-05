@@ -88,6 +88,24 @@ class ReleaseTest(unittest.TestCase):
         self.assertLess(text.index("## [1.1.0]"), text.index("## [1.0.0]"))
         self.assertIn("## [Unreleased]\n\n## [1.1.0] - 2026-12-05\n\n### Removed\n\n- Two.\n", text)
 
+    def test_the_compare_links_follow_the_release(self) -> None:
+        base = "https://github.com/o/r"
+        ws = Workspace("", {"x.md": "### Added\n\n- X.\n"})
+        self.addCleanup(ws.close)
+        ws.changelog.write_text(
+            ws.changelog.read_text(encoding="utf-8")
+            + f"\n[Unreleased]: {base}/compare/v0.0.1...HEAD\n[0.0.1]: {base}/releases/tag/v0.0.1\n",
+            encoding="utf-8",
+        )
+        ws.release("1.0.0")
+        self.assertTrue(
+            ws.changelog.read_text(encoding="utf-8").endswith(
+                f"[Unreleased]: {base}/compare/v1.0.0...HEAD\n"
+                f"[1.0.0]: {base}/compare/v0.0.1...v1.0.0\n"
+                f"[0.0.1]: {base}/releases/tag/v0.0.1\n"
+            )
+        )
+
     def test_what_would_be_lost_is_refused(self) -> None:
         cases = {
             "unknown section": "### Improved\n\n- X.\n",

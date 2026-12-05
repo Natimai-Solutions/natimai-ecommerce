@@ -862,7 +862,10 @@ python3 scripts/release/changelog.py release X.Y.Z
 ```
 
 It moves the « [Unreleased] » entries and the `changelog.d/` fragments under
-`## [X.Y.Z] - <date>` and deletes the fragments (`changelog.d/README.md`).
+`## [X.Y.Z] - <date>`, points the `[Unreleased]` compare link at `vX.Y.Z`
+(adding the `[X.Y.Z]` link) and deletes the fragments
+(`changelog.d/README.md`). Pass `--date YYYY-MM-DD` for the day the tag will
+be pushed if it is not today.
 
 **Publish.** Push a tag `vX.Y.Z` on a commit whose CI is green (or create the
 release on GitHub, which creates the tag):
@@ -880,8 +883,9 @@ git tag v1.4.0 && git push origin v1.4.0
    `VITE_API_URL` must be exactly `https://api.<domain>` (no path, port or
    trailing `/`), because Caddy serves the API only there (§9: storefront on
    `<domain>`, admin on `admin.<domain>`). When `VITE_PUBLIC_SITE_URL` is set
-   it must be `https://<domain>` and `VITE_API_URL` must be `https://api.` +
-   that same host. When it is unset the build goes on with a warning: pages
+   it must be `https://<domain>`, the bare domain (`www.<domain>` is refused:
+   Caddy redirects it), and `VITE_API_URL` must be `https://api.` + that same
+   host. When it is unset the build goes on with a warning: pages
    carry no canonical link and the sitemap takes the request's host — set it;
 3. builds `api`, `frontend` and `admin` with the variables of the `production`
    GitHub environment (`VITE_API_URL`, `VITE_PUBLIC_SITE_URL`,
@@ -942,8 +946,8 @@ under BusyBox `ash`):
    redirects (a server-render error is a 500); for the admin a 403 also
    passes when `ADMIN_ALLOWED_IPS` is set, since the server itself need not
    be in that list. Last, one of the scripts the storefront home page loads
-   must contain `VITE_API_URL` from `.env` (the API client is loaded at
-   start-up): this catches a storefront built for another API origin even
+   must contain `VITE_API_URL` from `.env`, trailing `/` aside (the API
+   client is loaded at start-up): this catches a storefront built for another API origin even
    without the label. After 5 minutes without the API, 2 minutes without the
    storefront or the admin, or at once when the storefront's scripts call
    another API origin, the previous version goes back in service: the version the `api`
