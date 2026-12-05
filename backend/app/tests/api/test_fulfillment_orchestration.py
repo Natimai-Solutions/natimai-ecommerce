@@ -7,8 +7,6 @@ from uuid import uuid4
 import pytest
 
 from app.api.routes.cart import (
-    FulfillmentAllocation,
-    FulfillmentSegment,
     _format_fulfillment_segments_note,
     _plan_checkout_fulfillment_segments,
     _reserve_stock_for_checkout,
@@ -19,6 +17,10 @@ from app.features.cart.models.cart import CheckoutRequest
 from app.features.inventory.crud import crud_inventory, crud_stock_movement
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_line_crud import crud_order_line
+from app.features.order.services.fulfillment import (
+    FulfillmentAllocation,
+    FulfillmentSegment,
+)
 from app.features.payment.crud.payment import crud_payment
 from app.features.product.models.product import Product
 from app.features.user.models.user import User

@@ -29,6 +29,7 @@ from app.features.departure.models import (
 from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine
 from app.features.order.models.order_status import OrderStatus
+from app.features.order.services.fulfillment import supplier_quantity
 from app.features.order.services.status import DEPARTURE_FOLLOWER_STATUSES
 from app.features.payment.models.payment import Payment
 from app.features.payment.models.payment_status import PaymentStatus
@@ -84,6 +85,8 @@ class OrderLineAllocation(BaseModel):
 
     product_id: uuid.UUID
     product_name: str
+    #: Units expected from the departure (those served from local stock at
+    #: checkout are not).
     quantity: int
     allocated: int
     serial_numbers: list[str] = []
@@ -190,6 +193,9 @@ async def reconcile(
     rows = await _receivable_lines(session, departure.id)
     tallies = await _receipt_lines(session, departure.id)
 
+    # Only the units that travel with the departure: those served from the
+    # shop's own stock at checkout are neither expected nor matched.
+    rows = [row for row in rows if supplier_quantity(row[2]) > 0]
     views: dict[uuid.UUID, ReceiptLineView] = {}
     for _order, _status, line, product in rows:
         view = views.get(product.id)
@@ -208,13 +214,13 @@ async def reconcile(
                 view.notes = tally.notes
                 view.received_at = tally.received_at
             views[product.id] = view
-        view.expected_quantity += int(line.quantity)
+        view.expected_quantity += supplier_quantity(line)
 
     remaining = {pid: v.good_quantity for pid, v in views.items()}
     serial_cursor = dict.fromkeys(views, 0)
     orders: dict[uuid.UUID, OrderReconciliation] = {}
     for order, status_name, line, product in rows:
-        take = min(int(line.quantity), remaining[product.id])
+        take = min(supplier_quantity(line), remaining[product.id])
         remaining[product.id] -= take
         serials: list[str] = []
         if product.id in tallies:
@@ -240,7 +246,7 @@ async def reconcile(
             OrderLineAllocation(
                 product_id=product.id,
                 product_name=product.name,
-                quantity=int(line.quantity),
+                quantity=supplier_quantity(line),
                 allocated=take,
                 serial_numbers=serials,
             )
@@ -348,9 +354,11 @@ async def dashboard(
     rows = await _receivable_lines(session, departure.id, with_services=True)
     orders = {order.id: order for order, _s, _l, _p in rows}
     revenue = sum((o.total_amount for o in orders.values()), Decimal(0))
-    # Units that travel: a service ships nothing.
+    # Units that travel: a service ships nothing, local stock is already here.
     units = sum(
-        int(line.quantity) for _o, _s, line, product in rows if not product.is_service
+        supplier_quantity(line)
+        for _o, _s, line, product in rows
+        if not product.is_service
     )
     estimated = Decimal(0)
     for _o, _s, line, _p in rows:

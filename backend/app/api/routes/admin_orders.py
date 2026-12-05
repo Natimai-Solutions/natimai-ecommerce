@@ -9,6 +9,7 @@ an enriched view.
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any
@@ -36,6 +37,7 @@ from app.features.order.crud.order_line_crud import crud_order_line
 from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine
 from app.features.order.models.order_status import OrderStatus
+from app.features.order.services.fulfillment import supplier_quantity
 from app.features.order.services.status import (
     ALL_ORDER_STATUSES,
     OrderStatusTransitionError,
@@ -484,6 +486,29 @@ async def export_orders_csv(
     )
 
 
+@dataclass
+class _SkuLine:
+    """The fields of an order line ``supplier_quantity`` reads."""
+
+    quantity: int
+    notes: str | None
+
+
+@dataclass
+class _SkuAccumulator:
+    """One product of the purchase order, summed over the filtered lines."""
+
+    supplier: str | None
+    sku: str | None
+    vpn: str | None
+    name: str
+    weight: float | None
+    quantity: int = 0
+    orders: set[uuid.UUID] = field(default_factory=set)
+    costs: list[Decimal] = field(default_factory=list)
+    currency: str | None = None
+
+
 async def _sku_summary_rows(
     session: SessionDep,
     *,
@@ -494,7 +519,14 @@ async def _sku_summary_rows(
     date_to: datetime | None,
 ) -> list[SkuSummaryRow]:
     """Order lines of the filtered orders aggregated per product = the supplier
-    purchase order (quantity, cost snapshot, weight) — item B9 of the spec."""
+    purchase order (quantity, cost snapshot, weight) — item B9 of the spec.
+
+    Only the units the supplier has to provide count (``supplier_quantity``):
+    the units the checkout served from the shop's own stock are not ordered
+    again, a line served entirely from it is left out (and its order is not
+    counted for that product). The split is read from each line's notes, so
+    the aggregation is done here rather than in SQL.
+    """
     statement = (
         _order_filters(
             # sqlalchemy.select: sqlmodel's typed select stops at four columns.
@@ -505,10 +537,11 @@ async def _sku_summary_rows(
                 col(Product.vendor_part_number),
                 col(Product.name),
                 col(Product.weight),
-                func.sum(col(OrderLine.quantity)),
-                func.count(func.distinct(col(OrderLine.order_id))),
-                func.avg(col(OrderLine.cost_amount_snapshot)),
-                func.max(col(OrderLine.cost_currency_snapshot)),
+                col(OrderLine.order_id),
+                col(OrderLine.quantity),
+                col(OrderLine.notes),
+                col(OrderLine.cost_amount_snapshot),
+                col(OrderLine.cost_currency_snapshot),
             )
             .join(OrderLine, col(OrderLine.product_id) == col(Product.id))
             .join(Order, col(Order.id) == col(OrderLine.order_id))
@@ -523,33 +556,56 @@ async def _sku_summary_rows(
             date_from=date_from,
             date_to=date_to,
         )
-        .group_by(
-            Product.id,
-            Product.supplier_name,
-            Product.supplier_sku,
-            Product.vendor_part_number,
-            Product.name,
-            Product.weight,
-        )
-        .order_by(Product.supplier_name, Product.supplier_sku, Product.name)
+        # Products in purchase-order order; first appearance fixes the row order.
+        .order_by(Product.supplier_name, Product.supplier_sku, Product.name, Product.id)
     )
     rows = (await session.execute(statement)).all()
+    groups: dict[uuid.UUID, _SkuAccumulator] = {}
+    for (
+        pid,
+        supplier,
+        sku,
+        vpn,
+        name,
+        weight,
+        order_id,
+        line_qty,
+        notes,
+        cost,
+        currency,
+    ) in rows:
+        quantity = supplier_quantity(_SkuLine(int(line_qty or 0), notes))
+        if quantity <= 0:
+            continue
+        acc = groups.get(pid)
+        if acc is None:
+            acc = groups[pid] = _SkuAccumulator(
+                supplier=supplier, sku=sku, vpn=vpn, name=name, weight=weight
+            )
+        acc.quantity += quantity
+        acc.orders.add(order_id)
+        if cost is not None:
+            acc.costs.append(Decimal(str(cost)))
+        if currency is not None and (acc.currency is None or currency > acc.currency):
+            acc.currency = currency
     summary: list[SkuSummaryRow] = []
-    for pid, supplier, sku, vpn, name, weight, qty, n_orders, cost, currency in rows:
-        quantity = int(qty or 0)
+    for pid, acc in groups.items():
+        unit_cost = sum(acc.costs) / len(acc.costs) if acc.costs else None
         summary.append(
             SkuSummaryRow(
                 product_id=pid,
-                supplier_name=supplier,
-                supplier_sku=sku,
-                vendor_part_number=vpn,
-                product_name=name,
-                quantity=quantity,
-                orders_count=int(n_orders or 0),
-                unit_cost=float(cost) if cost is not None else None,
-                cost_currency=currency,
-                unit_weight_kg=weight,
-                total_weight_kg=round(weight * quantity, 3) if weight else None,
+                supplier_name=acc.supplier,
+                supplier_sku=acc.sku,
+                vendor_part_number=acc.vpn,
+                product_name=acc.name,
+                quantity=acc.quantity,
+                orders_count=len(acc.orders),
+                unit_cost=float(unit_cost) if unit_cost is not None else None,
+                cost_currency=acc.currency,
+                unit_weight_kg=acc.weight,
+                total_weight_kg=(
+                    round(acc.weight * acc.quantity, 3) if acc.weight else None
+                ),
             )
         )
     return summary
