@@ -13,11 +13,18 @@
 # Les frontends embarquent VITE_API_URL au build : les variables viennent de
 # l'environnement GitHub `production` (les mêmes que deploy.yml). Une image
 # publiée ici ne sert donc que la production.
+#
+# Lancé par le push d'un tag, ou par workflow_dispatch sur la référence du tag
+# (tag-release.yml, qui pose le tag avec le GITHUB_TOKEN : un tel push ne
+# déclenche aucun workflow). Dans les deux cas l'identité signée est
+# « release.yml@refs/tags/vX.Y.Z » et le sha celui du tag.
 name: Release
 
 on:
   push:
     tags: ["v*.*.*"]
+  # Sans entrée : la référence choisie (un tag vX.Y.Z) est la version.
+  workflow_dispatch:
 
 # Aucun droit par défaut ; chaque job reçoit le strict nécessaire.
 permissions: {}
@@ -44,12 +51,15 @@ jobs:
       image_prefix: ${{ steps.tag.outputs.image_prefix }}
     steps:
       # Le motif `v*.*.*` laisse passer `v1.2.3-rc1` ou `v1.2.3.4` : le script
-      # de déploiement n'accepte que vX.Y.Z, on ne publie rien d'autre.
+      # de déploiement n'accepte que vX.Y.Z, on ne publie rien d'autre. Lancé
+      # à la main, il doit l'être sur un tag, pas sur une branche.
       - name: Le tag est bien formé
         id: tag
         env:
           TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
         run: |
+          [[ "$REF_TYPE" == "tag" ]] || { echo "::error::à lancer sur un tag vX.Y.Z, pas sur la branche $TAG"; exit 1; }
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag invalide : vX.Y.Z attendu"; exit 1; }
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
           # GHCR n'accepte que des noms en minuscules.
@@ -181,21 +191,31 @@ jobs:
 
   release:
     name: Release GitHub
-    needs: images
+    needs: [check, images]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
       # Une release créée à la main sur GitHub (qui pose le tag) est gardée
-      # telle quelle ; un tag poussé seul reçoit des notes générées.
+      # telle quelle ; sinon ses notes sont la section « ## [X.Y.Z] » de
+      # CHANGELOG.md, ou des notes générées si le tag n'en a pas.
       - name: Créer la release si elle manque
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $TAG déjà publiée."
+          elif python3 scripts/release/changelog.py notes "$VERSION" > "$RUNNER_TEMP/notes.md"; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           else
+            echo "Pas de section [$VERSION] dans CHANGELOG.md : notes générées."
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
           fi

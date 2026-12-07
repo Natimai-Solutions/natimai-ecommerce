@@ -10,6 +10,9 @@ two PRs never touch the same lines.
     python3 scripts/release/changelog.py check            # validate the fragments
     python3 scripts/release/changelog.py preview          # the next release's notes
     python3 scripts/release/changelog.py release 1.4.0    # fold them into CHANGELOG.md
+    python3 scripts/release/changelog.py latest           # the latest released version
+    python3 scripts/release/changelog.py next minor       # the version to release
+    python3 scripts/release/changelog.py notes 1.4.0      # a released version's notes
 
 A fragment is Markdown: one or more Keep a Changelog headings (``### Added``,
 ``### Changed``, ``### Deprecated``, ``### Removed``, ``### Fixed``,
@@ -18,7 +21,10 @@ entries still under « [Unreleased] » in CHANGELOG.md with every fragment,
 section by section (fragments in file-name order), writes them under
 ``## [X.Y.Z] - <date>``, leaves an empty « [Unreleased] », moves the
 « [Unreleased]: …/compare/vA.B.C...HEAD » link to the new tag (adding the
-``[X.Y.Z]`` compare link) and deletes the fragments. Standard library only: it runs wherever ``python3`` does.
+``[X.Y.Z]`` compare link) and deletes the fragments. ``latest``, ``next`` and
+``notes`` serve the release workflows (.github/workflows/prepare-release.yml,
+tag-release.yml, release.yml). Standard library only: it runs wherever
+``python3`` does.
 """
 
 from __future__ import annotations
@@ -38,6 +44,11 @@ UNRELEASED = "## [Unreleased]"
 _HEADING = re.compile(r"^### (.+?)\s*$")
 _OTHER_HEADING = re.compile(r"^#{1,6}(\s|$)")
 _VERSION = re.compile(r"^\d+\.\d+\.\d+$")
+#: A released version's heading: ``## [X.Y.Z] - <date>``.
+_RELEASED = re.compile(r"^## \[(?P<version>\d+\.\d+\.\d+)\]", re.M)
+#: A link reference definition (``[1.0.0]: https://…``), at the bottom of the file.
+_LINK_DEFINITION = re.compile(r"^\[[^\]]+\]: \S+")
+BUMPS = ("patch", "minor", "major")
 #: The link reference of the Unreleased heading, at the bottom of CHANGELOG.md.
 _UNRELEASED_LINK = re.compile(
     r"^\[Unreleased\]: (?P<base>\S+)/compare/(?P<previous>\S+)\.\.\.HEAD[ \t]*$", re.M
@@ -212,6 +223,78 @@ def release(
     return paths
 
 
+def _key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def released_versions(changelog: Path = CHANGELOG) -> list[str]:
+    """The ``## [X.Y.Z]`` headings, top of the file first."""
+    return _RELEASED.findall(changelog.read_text(encoding="utf-8"))
+
+
+def latest(changelog: Path = CHANGELOG) -> str:
+    """The latest released version: the first ``## [X.Y.Z]`` heading."""
+    versions = released_versions(changelog)
+    if not versions:
+        raise FragmentError("CHANGELOG.md: no released « ## [X.Y.Z] » section")
+    return versions[0]
+
+
+def next_version(wanted: str = "", changelog: Path = CHANGELOG) -> str:
+    """The version to release: ``wanted`` as X.Y.Z (a leading « v » is
+    dropped), or ``patch`` / ``minor`` / ``major`` (empty = ``patch``) applied
+    to the latest released version. It must be above every released one."""
+    wanted = wanted.strip()
+    versions = released_versions(changelog)
+    if not versions:
+        raise FragmentError("CHANGELOG.md: no released « ## [X.Y.Z] » section")
+    highest = max(versions, key=_key)
+    bump = wanted.lower() or "patch"
+    if bump in BUMPS:
+        major, minor, patch = _key(versions[0])
+        version = {
+            "patch": f"{major}.{minor}.{patch + 1}",
+            "minor": f"{major}.{minor + 1}.0",
+            "major": f"{major + 1}.0.0",
+        }[bump]
+    else:
+        version = wanted[1:] if wanted.startswith(("v", "V")) else wanted
+        if not _VERSION.match(version):
+            raise FragmentError(
+                f"version « {wanted} »: X.Y.Z, patch, minor or major expected"
+            )
+        # 1.04.0 would make a tag v1.04.0 that no comparison orders as meant.
+        version = ".".join(str(part) for part in _key(version))
+    if _key(version) <= _key(highest):
+        raise FragmentError(
+            f"version {version}: must be above the latest released version ({highest})"
+        )
+    return version
+
+
+def notes(version: str, changelog: Path = CHANGELOG) -> str:
+    """The entries of the released ``## [version]`` section, without its
+    heading nor the link definitions that close the file."""
+    lines = changelog.read_text(encoding="utf-8").splitlines()
+    heading = f"## [{version}]"
+    try:
+        start = next(
+            i for i, line in enumerate(lines)
+            if line == heading or line.startswith(heading + " ")
+        )
+    except StopIteration as exc:
+        raise FragmentError(f"CHANGELOG.md: no « {heading} » section") from exc
+    body: list[str] = []
+    for line in lines[start + 1 :]:
+        if line.startswith("## ") or _LINK_DEFINITION.match(line):
+            break
+        body.append(line)
+    text = "\n".join(body).strip()
+    if not text:
+        raise FragmentError(f"CHANGELOG.md: « {heading} » has no entry")
+    return text + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -219,9 +302,26 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("preview", help="print the next release's notes")
     rel = sub.add_parser("release", help="fold everything under a version")
     rel.add_argument("version", help="X.Y.Z, the tag without its « v »")
-    rel.add_argument("--date", help="YYYY-MM-DD (default: today)")
+    rel.add_argument("--date", help="YYYY-MM-DD (default: today, local time)")
+    sub.add_parser("latest", help="print the latest released version")
+    nxt = sub.add_parser("next", help="print the version to release, validated")
+    nxt.add_argument(
+        "version", nargs="?", default="",
+        help="X.Y.Z, or patch / minor / major (default: patch)",
+    )
+    nts = sub.add_parser("notes", help="print a released version's notes")
+    nts.add_argument("version", help="X.Y.Z")
     args = parser.parse_args(argv)
     try:
+        if args.command == "latest":
+            print(latest())
+            return 0
+        if args.command == "next":
+            print(next_version(args.version))
+            return 0
+        if args.command == "notes":
+            print(notes(args.version), end="")
+            return 0
         if args.command == "release":
             date = dt.date.fromisoformat(args.date) if args.date else dt.date.today()
             removed = release(args.version, date)

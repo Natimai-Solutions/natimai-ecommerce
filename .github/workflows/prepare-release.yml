@@ -1,0 +1,154 @@
+# Préparer une version, depuis l'interface GitHub (aucune commande en local) :
+# Actions → « Préparer une version » → Run workflow, sur `main`.
+#
+# 1. calcule la version (vide = patch suivant la dernière section
+#    « ## [X.Y.Z] » de CHANGELOG.md ; ou patch / minor / major ; ou X.Y.Z) ;
+# 2. replie les fragments changelog.d/ dans CHANGELOG.md
+#    (scripts/release/changelog.py release X.Y.Z, date du jour UTC) ;
+# 3. pousse la branche release/vX.Y.Z, lance la CI dessus et ouvre la PR
+#    « Version X.Y.Z ».
+#
+# À la fusion de la PR, tag-release.yml pose le tag vX.Y.Z et lance
+# release.yml (images signées, release GitHub). Reste à déployer sur le
+# serveur : ./scripts/deploy/deploy.sh vX.Y.Z (docs/DEPLOYMENT.md §8.1).
+#
+# Une PR ouverte avec le GITHUB_TOKEN ne déclenche pas la CI `pull_request` :
+# elle est lancée ici par workflow_dispatch sur la branche (le statut
+# « CI verte » se pose sur le même commit). Si le dépôt interdit aux Actions
+# d'ouvrir des PR (Settings → Actions → General → Workflow permissions →
+# « Allow GitHub Actions to create and approve pull requests »), la branche
+# est poussée quand même et le résumé donne le lien pour ouvrir la PR à la main.
+name: Préparer une version
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version : vide = patch suivant, ou patch / minor / major, ou X.Y.Z"
+        required: false
+        default: ""
+        type: string
+
+# Aucun droit par défaut ; le job reçoit le strict nécessaire.
+permissions: {}
+
+# Deux préparations en même temps viseraient la même version.
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Préparer la PR de version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Une version ne se prépare que depuis main.
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write # pousser la branche release/vX.Y.Z
+      pull-requests: write # ouvrir la PR
+      actions: write # lancer la CI sur la branche
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version et vérifications
+        id: version
+        env:
+          WANTED: ${{ inputs.version }}
+        run: |
+          python3 scripts/release/changelog.py check
+          if ! version="$(python3 scripts/release/changelog.py next "$WANTED")"; then
+            echo "::error::Version refusée (« $WANTED ») : X.Y.Z, patch, minor ou major, au-dessus de la dernière version publiée ($(python3 scripts/release/changelog.py latest))."
+            exit 1
+          fi
+          tag="v$version"
+          branch="release/$tag"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "::error::Le tag $tag existe déjà : choisir une autre version."
+            exit 1
+          fi
+          if git ls-remote --exit-code --heads origin "refs/heads/$branch" >/dev/null; then
+            echo "::error::La branche $branch existe déjà (préparation précédente ?) : fusionner ou fermer sa PR et supprimer la branche, ou choisir une autre version."
+            exit 1
+          fi
+          if [[ -z "$(python3 scripts/release/changelog.py preview)" ]]; then
+            echo "::error::Rien à publier : aucun fragment dans changelog.d/ et rien sous « [Unreleased] » dans CHANGELOG.md."
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "branch=$branch"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Replier le CHANGELOG et pousser la branche
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BRANCH: ${{ steps.version.outputs.branch }}
+        run: |
+          python3 scripts/release/changelog.py release "$VERSION" --date "$(date -u +%F)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add -A CHANGELOG.md changelog.d
+          git commit -m "Version $VERSION"
+          git push origin "$BRANCH"
+
+      # Avant la PR : si son ouverture est refusée, la CI tourne quand même
+      # et la PR ouverte à la main trouve son statut « CI verte ».
+      - name: Lancer la CI sur la branche
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.version.outputs.branch }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+
+      - name: Ouvrir la PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          BRANCH: ${{ steps.version.outputs.branch }}
+        run: |
+          body="$RUNNER_TEMP/pr-body.md"
+          {
+            echo "Version $VERSION : repli des fragments \`changelog.d/\` dans \`CHANGELOG.md\`."
+            echo
+            echo "**Ensuite**"
+            echo
+            echo "1. Attendre la « CI verte » (lancée par « Préparer une version » sur cette branche), puis fusionner."
+            echo "2. À la fusion, le tag \`$TAG\` est posé et « Release » construit, signe et publie les images (Actions → Release)."
+            echo "3. Une fois « Release » terminé, déployer sur le serveur :"
+            echo
+            echo "   \`\`\`bash"
+            echo "   cd /home/deploy/natimai-ecommerce && ./scripts/deploy/deploy.sh $TAG"
+            echo "   \`\`\`"
+            echo
+            echo "## Notes de version"
+            echo
+            python3 scripts/release/changelog.py notes "$VERSION"
+          } > "$body"
+          compare="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1"
+          if url="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+              --title "Version $VERSION" --body-file "$body")"; then
+            {
+              echo "## Version $VERSION préparée"
+              echo
+              echo "PR : $url"
+              echo
+              echo "La CI tourne sur \`$BRANCH\`. Fusionner la PR une fois verte : le tag \`$TAG\` et les images suivent automatiquement. Puis, sur le serveur : \`./scripts/deploy/deploy.sh $TAG\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "## Version $VERSION : branche poussée, PR à ouvrir à la main"
+              echo
+              echo "GitHub a refusé que ce workflow ouvre la PR (réglage « Allow GitHub Actions to create and approve pull requests » désactivé ?)."
+              echo
+              echo "Ouvrir la PR : $compare"
+              echo
+              echo "Titre : \`Version $VERSION\`. Description :"
+              echo
+              cat "$body"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::PR non ouverte : l'ouvrir à la main sur $compare (la CI tourne déjà sur la branche). Pour l'automatiser : Settings → Actions → General → Workflow permissions → « Allow GitHub Actions to create and approve pull requests »."
+            exit 1
+          fi

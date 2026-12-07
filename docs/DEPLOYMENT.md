@@ -854,27 +854,48 @@ there; all run the same migrations and the same compose files.
 
 ### 8.1 Release by tag, deploy on the server (recommended)
 
-**Changelog.** First fold the pending entries into `CHANGELOG.md`, in a pull
-request merged before the tag:
+A release is three clicks on GitHub and one command on the server; nothing
+has to run on a workstation.
 
-```bash
-python3 scripts/release/changelog.py release X.Y.Z
-```
+**1. Prepare.** *Actions → « Préparer une version » → Run workflow*, on
+`main` ([`.github/workflows/prepare-release.yml`](../.github/workflows/prepare-release.yml)).
+The *Version* field takes `X.Y.Z`, or `patch` / `minor` / `major`; left empty
+it is the patch after the latest `## [X.Y.Z]` section of `CHANGELOG.md`. The
+workflow refuses a version that is malformed, not above the latest released
+one, already tagged, or whose branch `release/vX.Y.Z` already exists, and
+refuses to run when there is nothing to release (no fragment, nothing under
+« [Unreleased] »). Otherwise it runs
+`python3 scripts/release/changelog.py release X.Y.Z --date <today, UTC>`
+(below), commits « Version X.Y.Z » on a branch `release/vX.Y.Z`, starts the
+CI on it and opens the pull request « Version X.Y.Z », whose description holds
+the version's notes. The run's summary links to it.
 
-It moves the « [Unreleased] » entries and the `changelog.d/` fragments under
-`## [X.Y.Z] - <date>`, points the `[Unreleased]` compare link at `vX.Y.Z`
-(adding the `[X.Y.Z]` link) and deletes the fragments
-(`changelog.d/README.md`). Pass `--date YYYY-MM-DD` for the day the tag will
-be pushed if it is not today.
+A pull request opened by a workflow gets no `pull_request` CI run (GitHub
+does not start workflows from the `GITHUB_TOKEN`'s events): the CI is started
+on the branch by `workflow_dispatch`, and its « CI verte » status lands on the
+same commit. If the branch has to be brought up to date with `main`
+(*Update branch*), that push starts the usual CI.
 
-**Publish.** Push a tag `vX.Y.Z` on a commit whose CI is green (or create the
-release on GitHub, which creates the tag):
+Opening the pull request needs *Settings → Actions → General → Workflow
+permissions → Allow GitHub Actions to create and approve pull requests*. When
+it is off, the branch is pushed and the CI started all the same, and the run
+fails with the link to open the pull request by hand (*Compare & pull
+request*, title « Version X.Y.Z »).
 
-```bash
-git tag v1.4.0 && git push origin v1.4.0
-```
+**2. Merge** the pull request once the CI is green.
+[`.github/workflows/tag-release.yml`](../.github/workflows/tag-release.yml)
+runs on every change of `CHANGELOG.md` on `main`: when the latest released
+version has no tag yet, it creates `vX.Y.Z` on the commit that introduced its
+section (the merge) and starts `release.yml` on that tag. A tag that exists
+already (created by hand, or by a release drafted on GitHub) is left alone,
+and `release.yml` is only started for it if it never ran. If the run was cut
+between the tag and the release, run *Actions → « Tag de version » → Run
+workflow* on `main` again.
 
-[`.github/workflows/release.yml`](../.github/workflows/release.yml) then:
+**3. Publish.** [`.github/workflows/release.yml`](../.github/workflows/release.yml)
+runs (*Actions → Release*) on the tag, whether pushed or started by step 2
+(*Run workflow* with the tag as the reference also works; a branch is
+refused). It then:
 
 1. refuses a tag that is not exactly `vX.Y.Z`, or a commit without a green CI
    (same rule as §8.2);
@@ -892,7 +913,10 @@ git tag v1.4.0 && git push origin v1.4.0
    `VITE_SENTRY_DSN`, see §8.2), pushes them to
    `ghcr.io/<owner>/<repo>/<image>:X.Y.Z`, and signs each pushed digest with
    cosign, keyless (the signature names this workflow, the tag and the commit);
-4. creates the GitHub release with generated notes, unless it already exists.
+4. creates the GitHub release, unless it already exists, with the version's
+   section of `CHANGELOG.md` as its notes
+   (`python3 scripts/release/changelog.py notes X.Y.Z`; generated notes when
+   the tag has no such section).
 
 The frontend images carry the origins they were built with as labels (set by
 their Dockerfiles, so also on images built by `deploy.yml` or on the server):
@@ -910,7 +934,26 @@ Images of v1.0.1 and earlier have no such label.
 If the `production` environment has *Required reviewers*, the build waits for
 an approval. Nothing is deployed by this workflow.
 
-**Deploy.** On the server, as the `deploy` user:
+**By hand (fallback).** The same steps from a checkout, e.g. if the workflows
+cannot push: fold the changelog in a pull request and merge it, then push the
+tag on the merge commit (or create the release on GitHub, which creates the
+tag):
+
+```bash
+python3 scripts/release/changelog.py release X.Y.Z   # --date YYYY-MM-DD if not today
+# … pull request « Version X.Y.Z », merged …
+git tag vX.Y.Z <merge commit> && git push origin vX.Y.Z
+```
+
+`release` moves the « [Unreleased] » entries and the `changelog.d/` fragments
+under `## [X.Y.Z] - <date>`, points the `[Unreleased]` compare link at
+`vX.Y.Z` (adding the `[X.Y.Z]` link) and deletes the fragments
+(`changelog.d/README.md`). `latest` prints the latest released version,
+`next [patch|minor|major|X.Y.Z]` the version to release (validated), `notes
+X.Y.Z` a released version's notes. A tag pushed by hand starts `release.yml`
+by itself; `tag-release.yml` then finds it and does nothing.
+
+**4. Deploy.** On the server, as the `deploy` user, once `release.yml` is done:
 
 ```bash
 cd /home/deploy/natimai-ecommerce && ./scripts/deploy/deploy.sh v1.4.0
