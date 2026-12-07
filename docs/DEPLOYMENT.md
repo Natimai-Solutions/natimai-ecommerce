@@ -874,7 +874,12 @@ A pull request opened by a workflow gets no `pull_request` CI run (GitHub
 does not start workflows from the `GITHUB_TOKEN`'s events): the CI is started
 on the branch by `workflow_dispatch`, and its « CI verte » status lands on the
 same commit. If the branch has to be brought up to date with `main`
-(*Update branch*), that push starts the usual CI.
+(*Update branch*), that push starts the usual CI. When that update brings in
+pull requests merged in the meantime, it also brings their `changelog.d/`
+fragments, which nothing would fold into this version: the CI then fails
+(« Aucun fragment restant sur une branche de version »). Close the pull
+request, delete the branch `release/vX.Y.Z` and run « Préparer une version »
+again.
 
 Opening the pull request needs *Settings → Actions → General → Workflow
 permissions → Allow GitHub Actions to create and approve pull requests*. When
@@ -882,7 +887,10 @@ it is off, the branch is pushed and the CI started all the same, and the run
 fails with the link to open the pull request by hand (*Compare & pull
 request*, title « Version X.Y.Z »).
 
-**2. Merge** the pull request once the CI is green.
+**2. Merge** the pull request once the CI is green. If GitHub asks for an
+approval first (the `main` ruleset may require one for a pull request whose
+only commit was pushed by a workflow), approve it: *Files changed → Review
+changes → Approve*; the owner may, since the author is `github-actions[bot]`.
 [`.github/workflows/tag-release.yml`](../.github/workflows/tag-release.yml)
 runs on every change of `CHANGELOG.md` on `main`: when the latest released
 version has no tag yet, it creates `vX.Y.Z` on the commit that introduced its
@@ -934,14 +942,21 @@ Images of v1.0.1 and earlier have no such label.
 If the `production` environment has *Required reviewers*, the build waits for
 an approval. Nothing is deployed by this workflow.
 
-**By hand (fallback).** The same steps from a checkout, e.g. if the workflows
-cannot push: fold the changelog in a pull request and merge it, then push the
-tag on the merge commit (or create the release on GitHub, which creates the
-tag):
+**By hand (fallback).** If « Préparer une version » cannot push, fold the
+changelog from a checkout and open the pull request « Version X.Y.Z » yourself:
 
 ```bash
 python3 scripts/release/changelog.py release X.Y.Z   # --date YYYY-MM-DD if not today
-# … pull request « Version X.Y.Z », merged …
+# … branch release/vX.Y.Z, pull request « Version X.Y.Z », merged …
+```
+
+Once it is merged, `tag-release.yml` tags the merge and starts `release.yml`
+as in step 2: the tag cannot be put on another commit. Push the tag by hand
+only when `tag-release.yml` failed to create it (e.g. tags protected against
+the `GITHUB_TOKEN`; its error names the commit), or create the release on
+GitHub with that tag and target, which creates the tag:
+
+```bash
 git tag vX.Y.Z <merge commit> && git push origin vX.Y.Z
 ```
 
@@ -951,7 +966,7 @@ under `## [X.Y.Z] - <date>`, points the `[Unreleased]` compare link at
 (`changelog.d/README.md`). `latest` prints the latest released version,
 `next [patch|minor|major|X.Y.Z]` the version to release (validated), `notes
 X.Y.Z` a released version's notes. A tag pushed by hand starts `release.yml`
-by itself; `tag-release.yml` then finds it and does nothing.
+by itself.
 
 **4. Deploy.** On the server, as the `deploy` user, once `release.yml` is done:
 

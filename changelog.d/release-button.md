@@ -12,6 +12,9 @@
   `## [X.Y.Z]` section whose tag is missing, it tags the merge commit
   `vX.Y.Z` and starts `release.yml` on that tag. An existing tag is never
   moved; a tag created by hand keeps working as before.
+- CI: on a `release/v*` pull request, the « Périmètre des changements » job
+  fails when `changelog.d/` still holds fragments (brought in by *Update
+  branch*), since they would not be folded into that version.
 - `scripts/release/changelog.py latest`, `next [patch|minor|major|X.Y.Z]`
   and `notes X.Y.Z`.
 

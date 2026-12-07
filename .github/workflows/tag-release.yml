@@ -12,8 +12,10 @@
 #
 # Idempotent : un tag déjà posé (à la main, par une release créée sur GitHub,
 # ou par un run précédent) n'est pas déplacé ; release.yml n'est relancé que
-# s'il n'a jamais tourné pour ce tag. Relancer ce workflow (Run workflow, sur
-# main) reprend un run interrompu entre le tag et le lancement de release.yml.
+# s'il n'a jamais tourné pour ce tag et que le release.yml du tag accepte
+# workflow_dispatch (pas ceux de v1.0.1 et avant). Relancer ce workflow
+# (Run workflow, sur main) reprend un run interrompu entre le tag et le
+# lancement de release.yml.
 name: Tag de version
 
 on:
@@ -61,6 +63,14 @@ jobs:
             if [[ "$runs" != "0" ]]; then
               echo "Tag $tag déjà posé, Release déjà lancé pour lui : rien à faire."
               echo "Tag \`$tag\` déjà posé et publié : rien à faire." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            # Le workflow_dispatch lance le release.yml du tag : les tags posés
+            # avant ce workflow (v1.0.1 et avant) n'ont pas ce déclencheur, et
+            # GitHub refuserait (HTTP 422) à chaque modification de CHANGELOG.md.
+            if ! git show "$tag:.github/workflows/release.yml" 2>/dev/null | grep -q workflow_dispatch; then
+              echo "::notice::Tag $tag déjà posé, sans run de Release listé, mais son release.yml ne se lance pas à la main : rien à faire."
+              echo "Tag \`$tag\` déjà posé ; son \`release.yml\` n'accepte pas \`workflow_dispatch\` : rien lancé." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             echo "Tag $tag déjà posé, sans run de Release : lancement."

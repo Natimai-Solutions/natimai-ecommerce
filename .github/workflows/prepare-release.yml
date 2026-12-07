@@ -42,13 +42,20 @@ jobs:
     name: Préparer la PR de version
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Une version ne se prépare que depuis main.
-    if: github.ref == 'refs/heads/main'
     permissions:
       contents: write # pousser la branche release/vX.Y.Z
       pull-requests: write # ouvrir la PR
       actions: write # lancer la CI sur la branche
     steps:
+      # Une version ne se prépare que depuis main : refus explicite (un job
+      # simplement sauté laisserait croire qu'une version a été préparée).
+      - name: Sur main uniquement
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::À lancer sur main, pas sur « $GITHUB_REF_NAME » (Run workflow → Use workflow from : Branch: main)."
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
 
       - name: Version et vérifications
@@ -115,7 +122,8 @@ jobs:
             echo
             echo "**Ensuite**"
             echo
-            echo "1. Attendre la « CI verte » (lancée par « Préparer une version » sur cette branche), puis fusionner."
+            echo "1. Attendre la « CI verte » (lancée par « Préparer une version » sur cette branche), puis fusionner. Si GitHub demande une approbation, approuver d'abord la PR (Files changed → Review changes → Approve)."
+            echo "   Si « Update branch » est nécessaire et apporte des fragments \`changelog.d/\` (PR fusionnées entre-temps), la CI échoue : fermer cette PR, supprimer la branche \`$BRANCH\` et relancer « Préparer une version »."
             echo "2. À la fusion, le tag \`$TAG\` est posé et « Release » construit, signe et publie les images (Actions → Release)."
             echo "3. Une fois « Release » terminé, déployer sur le serveur :"
             echo
@@ -135,7 +143,7 @@ jobs:
               echo
               echo "PR : $url"
               echo
-              echo "La CI tourne sur \`$BRANCH\`. Fusionner la PR une fois verte : le tag \`$TAG\` et les images suivent automatiquement. Puis, sur le serveur : \`./scripts/deploy/deploy.sh $TAG\`."
+              echo "La CI tourne sur \`$BRANCH\`. Fusionner la PR une fois verte (l'approuver d'abord si GitHub le demande) : le tag \`$TAG\` et les images suivent automatiquement. Puis, sur le serveur : \`./scripts/deploy/deploy.sh $TAG\`."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             {
