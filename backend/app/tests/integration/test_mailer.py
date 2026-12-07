@@ -95,7 +95,7 @@ async def test_without_a_queue_the_message_is_sent_inline(
     async def _down() -> Any:
         raise ConnectionError("redis down")
 
-    monkeypatch.setattr("app.core.arq_worker.get_redis_pool", _down)
+    monkeypatch.setattr("app.core.arq_pool.get_redis_pool", _down)
 
     await mailer.queue_email(
         db_session,

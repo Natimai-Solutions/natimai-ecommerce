@@ -1080,7 +1080,7 @@ async def test_the_form_texts_never_stay_in_clear_whatever_the_outcome(
     async def down() -> Any:
         raise ConnectionError("redis down")
 
-    monkeypatch.setattr("app.core.arq_worker.get_redis_pool", down)
+    monkeypatch.setattr("app.core.arq_pool.get_redis_pool", down)
     with pytest.raises(AppError) as not_queued:
         await _advice(db_session, admin, page_id)
     assert not_queued.value.code == "ai.queue_failed"

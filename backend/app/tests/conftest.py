@@ -37,7 +37,7 @@ def arq_queue(monkeypatch: pytest.MonkeyPatch) -> FakeArqRedis:
     async def _pool() -> FakeArqRedis:
         return fake
 
-    monkeypatch.setattr("app.core.arq_worker.get_redis_pool", _pool)
+    monkeypatch.setattr("app.core.arq_pool.get_redis_pool", _pool)
     return fake
 
 
