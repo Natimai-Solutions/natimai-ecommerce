@@ -363,7 +363,7 @@ async def reserve_and_enqueue(
     await session.refresh(generation)
 
     try:
-        from app.core.arq_worker import get_redis_pool
+        from app.core.arq_pool import get_redis_pool
 
         redis = await get_redis_pool()
         await redis.enqueue_job(

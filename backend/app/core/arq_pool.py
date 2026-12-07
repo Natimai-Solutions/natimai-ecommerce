@@ -1,4 +1,6 @@
 # app/core/arq_pool.py
+from typing import Any
+
 from arq import create_pool
 from arq.connections import RedisSettings
 
@@ -23,4 +25,14 @@ def arq_redis_settings() -> RedisSettings:
 
 async def get_arq_pool():  # type: ignore[no-untyped-def]
     """Get arq pool (same server and password as the rest of the app)."""
+    return await create_pool(arq_redis_settings())
+
+
+async def get_redis_pool() -> Any:
+    """A pool to enqueue ARQ jobs.
+
+    Here rather than in ``arq_worker``: that module imports every task to
+    register it, so the services that enqueue (mailer, ``tasks.enqueue``,
+    AI writing) importing it closed one import cycle through every task.
+    """
     return await create_pool(arq_redis_settings())

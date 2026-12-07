@@ -27,7 +27,7 @@ async def enqueue_with_dedup(
     window_seconds: int = 10,
 ) -> str:
     """Enqueue ``function`` unless the same payload was queued within the window."""
-    from app.core.arq_worker import get_redis_pool
+    from app.core.arq_pool import get_redis_pool
 
     redis = await get_redis_pool()
 
