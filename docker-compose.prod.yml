@@ -94,7 +94,9 @@ services:
       - HEALTH_CHECK_INTERVAL=300  # 5 minutes
       - STALE_THRESHOLD_MINUTES=10
       - RECOVERY_ENABLED=true
-    command: ["python", "-m", "app.outbox.health_scheduler"]
+    # Through the image entrypoint: `run` drops root and execs the command
+    # (a bare `python` is rejected with "Unknown command" and exits 1).
+    command: ["run", "python", "-m", "app.outbox.health_scheduler"]
     restart: unless-stopped
     networks: [default, dbnet]
 
@@ -108,14 +110,22 @@ services:
           memory: 128M
           cpus: '0.1'
     
-    # Health check pour le health checker lui-même — exit 1 si le check outbox
-    # est en statut "error" (avant : toujours exit 0, check inopérant).
+    # Liveness of the scheduler loop, not the outbox status: the scheduler
+    # touches a heartbeat file after every cycle (whatever the status) and
+    # this check only reads its age (app/outbox/heartbeat.py, standard library
+    # only: it does not import the application). Unhealthy = the loop is dead
+    # or stuck for longer than HEALTH_CHECK_INTERVAL + 300 s.
+    # The former check re-ran the outbox check in a new Python process (the
+    # whole app imported under 0.2 CPU / 256 MB) and exited 1 on status
+    # "error". A Redis or database outage is not fixed by restarting this
+    # container; the scheduler already alerts the operator on every status
+    # change (outbox.health_error).
     healthcheck:
-      test: ["CMD", "python", "-c", "import asyncio, sys; from app.outbox.health import health_checker; r = asyncio.run(health_checker.check_orphaned_jobs()); sys.exit(1 if r.get('status') == 'error' else 0)"]
+      test: ["CMD", "python", "-I", "app/outbox/heartbeat.py"]
       interval: 60s
-      timeout: 30s
+      timeout: 10s
       retries: 3
-      start_period: 30s
+      start_period: 120s
     
     # Logging structuré pour monitoring/alerting
     logging:
