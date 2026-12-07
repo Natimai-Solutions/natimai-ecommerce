@@ -96,6 +96,15 @@ RUN echo "security updates: ${SECURITY_UPDATES_DATE:-local}" \
     && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
               /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn*
 
+# The origins this build baked in, readable without running the image
+# (docker image inspect --format '{{index .Config.Labels "solutions.natimai.vite-api-url"}}').
+# scripts/deploy/deploy.sh compares the API one with the server's .env before
+# switching. Declared after the last RUN: changing them invalidates no layer.
+ARG VITE_API_URL=http://localhost:8000
+ARG VITE_PUBLIC_SITE_URL=
+LABEL solutions.natimai.vite-api-url="$VITE_API_URL" \
+      solutions.natimai.vite-public-site-url="$VITE_PUBLIC_SITE_URL"
+
 # The image's unprivileged user: the SSR server needs no write access.
 USER node
 

@@ -54,6 +54,12 @@ RUN echo "security updates: ${SECURITY_UPDATES_DATE:-local}" && apk upgrade --no
 COPY --from=builder /workspace/admin-frontend/dist/spa /usr/share/nginx/html
 COPY admin-frontend/nginx.conf /etc/nginx/conf.d/default.conf
 
+# The API origin this build baked in, readable without running the image
+# (docker image inspect --format '{{index .Config.Labels "solutions.natimai.vite-api-url"}}').
+# scripts/deploy/deploy.sh compares it with the server's .env before switching.
+ARG VITE_API_URL=http://localhost:8000
+LABEL solutions.natimai.vite-api-url="$VITE_API_URL"
+
 # nginx écoute sur 80 (cf. nginx.conf). En dev, docker-compose publie 3001:80 ;
 # en prod, le reverse proxy (Caddy) atteint le conteneur sur admin-frontend:80.
 EXPOSE 80
