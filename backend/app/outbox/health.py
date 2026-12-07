@@ -2,8 +2,8 @@
 Health check system for outbox and ARQ jobs consistency.
 
 This module provides functionality to detect and recover from:
-- ARQ worker crashes leaving jobs stranded in Redis
-- Outbox events marked as DONE but ARQ jobs failed silently
+- ARQ jobs left in Redis whose outbox event no longer exists
+- Outbox events stuck RUNNING with no ARQ job behind them
 - Redis/ARQ connectivity issues
 """
 
@@ -11,15 +11,44 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import UUID
 
+from arq.connections import ArqRedis
+from arq.constants import job_key_prefix
+from sqlalchemy import update
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.arq_pool import get_arq_pool
 from app.core.db import engine
 from app.outbox.models import OutboxEvent
+from app.outbox.poller import MAX_ATTEMPTS, STALE_RUNNING_MINUTES
 
 logger = logging.getLogger(__name__)
+
+#: Job ids the poller gives outbox jobs: ``outbox:<event uuid>:<handler>``
+#: (``app.outbox.poller``); arq stores a queued job under ``arq:job:<job id>``
+#: as a plain (serialized) string value.
+OUTBOX_JOB_ID_PREFIX = "outbox:"
+
+
+def _event_id_of(job_id: str) -> str | None:
+    """The event UUID inside an outbox job id, ``None`` if it has none."""
+    parts = job_id.split(":")
+    if len(parts) < 3 or parts[0] != "outbox":
+        return None
+    try:
+        return str(UUID(parts[1]))
+    except ValueError:
+        return None
+
+
+async def _close_pool(pool: ArqRedis) -> None:
+    """Close the pool a check opened (the scheduler runs for months)."""
+    try:
+        await pool.aclose()
+    except Exception as exc:  # noqa: BLE001 — closing must never fail a check
+        logger.debug("Closing the ARQ pool failed: %s", exc)
 
 
 class OutboxHealthChecker:
@@ -27,9 +56,9 @@ class OutboxHealthChecker:
     Health checker for outbox/ARQ consistency.
 
     Detects and recovers from:
-    - Events marked DONE but ARQ jobs still queued/failed
-    - ARQ jobs lost due to worker crashes
-    - Stale jobs in Redis without corresponding outbox events
+    - ARQ jobs in Redis whose outbox event does not exist (orphaned jobs)
+    - Events stuck RUNNING past the poller's stale window without any ARQ job
+      (missing jobs), put back to PENDING
     """
 
     def __init__(self, stale_threshold_minutes: int = 10) -> None:
@@ -37,9 +66,28 @@ class OutboxHealthChecker:
         Initialize health checker.
 
         Args:
-            stale_threshold_minutes: Consider jobs stale after this many minutes
+            stale_threshold_minutes: window of the "recent events" statistic
         """
         self.stale_threshold = timedelta(minutes=stale_threshold_minutes)
+
+    @staticmethod
+    def _running_cutoff() -> datetime:
+        """A RUNNING event updated after this may be being enqueued right
+        now by the poller (RUNNING lives seconds): never touch it."""
+        return datetime.now(UTC) - timedelta(minutes=STALE_RUNNING_MINUTES)
+
+    async def _outbox_jobs(self, pool: ArqRedis) -> list[dict[str, Any]]:
+        """The outbox jobs queued (or running) in Redis, found by key name."""
+        jobs: list[dict[str, Any]] = []
+        async for raw_key in pool.scan_iter(
+            match=f"{job_key_prefix}{OUTBOX_JOB_ID_PREFIX}*"
+        ):
+            key = raw_key.decode() if isinstance(raw_key, bytes) else str(raw_key)
+            job_id = key[len(job_key_prefix) :]
+            jobs.append(
+                {"key": key, "job_id": job_id, "event_id": _event_id_of(job_id)}
+            )
+        return jobs
 
     async def check_orphaned_jobs(self) -> dict[str, Any]:
         """
@@ -48,71 +96,60 @@ class OutboxHealthChecker:
         Returns:
             Dict with health check results and stats
         """
+        pool: ArqRedis | None = None
         try:
-            arq_pool = await get_arq_pool()  # type: ignore[no-untyped-call]
+            pool = await get_arq_pool()  # type: ignore[no-untyped-call]
+            outbox_jobs = await self._outbox_jobs(pool)
+            redis_event_ids = {
+                job["event_id"] for job in outbox_jobs if job["event_id"] is not None
+            }
 
-            # Get all pending/running ARQ jobs with outbox prefix
-            redis_client = arq_pool._redis
-
-            # ARQ uses specific keys for jobs - let's scan for outbox jobs
-            outbox_jobs = []
-            async for key in redis_client.scan_iter(match="arq:job:outbox:*"):
-                job_data = await redis_client.hgetall(key)
-                if job_data:
-                    outbox_jobs.append(
-                        {
-                            "key": key.decode(),
-                            "job_id": job_data.get(b"job_id", b"").decode(),
-                            "status": job_data.get(b"status", b"").decode(),
-                            "enqueue_time": job_data.get(b"enqueue_time", b"").decode(),
-                        }
-                    )
-
-            # Check against outbox events
             async with AsyncSession(engine) as session:
-                stmt = (
+                recent_result = await session.exec(
                     select(OutboxEvent)
                     .where(col(OutboxEvent.status).in_(["RUNNING", "DONE"]))
                     .where(
-                        OutboxEvent.updated_at
+                        col(OutboxEvent.updated_at)
                         > datetime.now(UTC) - self.stale_threshold
                     )
                 )
-                result = await session.exec(stmt)
-                recent_events = result.all()
+                recent_events = recent_result.all()
 
-            # Analysis
-            orphaned_jobs = []
-            missing_jobs = []
-
-            # Find Redis jobs without outbox events
-            event_ids = {str(event.id) for event in recent_events}
-            for job in outbox_jobs:
-                job_id_parts = job["job_id"].split(":")
-                if len(job_id_parts) >= 2:
-                    event_id = job_id_parts[
-                        1
-                    ]  # Extract UUID from "outbox:uuid:handler"
-                    if event_id not in event_ids:
-                        orphaned_jobs.append(job)
-
-            # Find outbox events without Redis jobs
-            redis_event_ids = set()
-            for job in outbox_jobs:
-                job_id_parts = job["job_id"].split(":")
-                if len(job_id_parts) >= 2:
-                    redis_event_ids.add(job_id_parts[1])
-
-            for event in recent_events:
-                if str(event.id) not in redis_event_ids and event.status == "RUNNING":
-                    missing_jobs.append(
-                        {
-                            "event_id": str(event.id),
-                            "type": event.type,
-                            "status": event.status,
-                            "updated_at": event.updated_at.isoformat(),
-                        }
+                # Events the queued jobs belong to, whatever their age: a job
+                # retried with a backoff outlives the "recent" window.
+                known_ids: set[str] = set()
+                if redis_event_ids:
+                    known_result = await session.exec(
+                        select(OutboxEvent.id).where(
+                            col(OutboxEvent.id).in_(
+                                [UUID(event_id) for event_id in redis_event_ids]
+                            )
+                        )
                     )
+                    known_ids = {str(event_id) for event_id in known_result.all()}
+
+                stuck_result = await session.exec(
+                    select(OutboxEvent)
+                    .where(col(OutboxEvent.status) == "RUNNING")
+                    .where(col(OutboxEvent.updated_at) < self._running_cutoff())
+                )
+                stuck_events = stuck_result.all()
+
+            orphaned_jobs = [
+                {"key": job["key"], "job_id": job["job_id"]}
+                for job in outbox_jobs
+                if job["event_id"] is None or job["event_id"] not in known_ids
+            ]
+            missing_jobs = [
+                {
+                    "event_id": str(event.id),
+                    "type": event.type,
+                    "status": event.status,
+                    "updated_at": event.updated_at.isoformat(),
+                }
+                for event in stuck_events
+                if str(event.id) not in redis_event_ids
+            ]
 
             return {
                 "status": "healthy"
@@ -138,14 +175,21 @@ class OutboxHealthChecker:
                 "timestamp": datetime.now(UTC).isoformat(),
                 "error": str(e),
             }
+        finally:
+            if pool is not None:
+                await _close_pool(pool)
 
     async def recover_missing_jobs(self) -> dict[str, Any]:
         """
         Recover from missing ARQ jobs by resetting outbox events to PENDING.
 
-        This allows the poller to re-enqueue them.
+        This allows the poller to re-enqueue them. Same rules as the poller's
+        own ``_release_stale_running``: only events RUNNING for longer than
+        ``STALE_RUNNING_MINUTES`` (re-checked in the UPDATE itself, so an
+        event the poller picked up meanwhile is left alone), the put-back
+        counts as an attempt, and past ``MAX_ATTEMPTS`` the event is FAILED.
         """
-        recovered = []
+        recovered: list[dict[str, Any]] = []
 
         try:
             health_status = await self.check_orphaned_jobs()
@@ -154,32 +198,50 @@ class OutboxHealthChecker:
             if not missing_jobs:
                 return {"recovered": 0, "events": []}
 
+            ids = [UUID(missing["event_id"]) for missing in missing_jobs]
             async with AsyncSession(engine) as session:
-                for missing in missing_jobs:
-                    stmt = select(OutboxEvent).where(
-                        OutboxEvent.id == missing["event_id"]
+                result = await session.execute(
+                    update(OutboxEvent)
+                    .where(
+                        col(OutboxEvent.id).in_(ids),
+                        col(OutboxEvent.status) == "RUNNING",
+                        col(OutboxEvent.updated_at) < self._running_cutoff(),
                     )
-                    result = await session.exec(stmt)
-                    event = result.first()
-
-                    if event and event.status == "RUNNING":
-                        # Reset to PENDING for re-processing
-                        event.status = "PENDING"
-                        event.attempts += 1
-                        event.next_run_at = datetime.now(UTC)
-                        event.last_error = "Recovered from missing ARQ job"
-                        session.add(event)
-
-                        recovered.append(
-                            {
-                                "event_id": str(event.id),
-                                "type": event.type,
-                                "attempt": event.attempts,
-                            }
+                    .values(
+                        status="PENDING",
+                        attempts=OutboxEvent.attempts + 1,
+                        next_run_at=datetime.now(UTC),
+                        last_error="Recovered from missing ARQ job",
+                    )
+                    .returning(
+                        col(OutboxEvent.id),
+                        col(OutboxEvent.type),
+                        col(OutboxEvent.attempts),
+                    )
+                )
+                rows = result.all()
+                abandoned = [row[0] for row in rows if row[2] >= MAX_ATTEMPTS]
+                if abandoned:
+                    await session.execute(
+                        update(OutboxEvent)
+                        .where(
+                            col(OutboxEvent.id).in_(abandoned),
+                            col(OutboxEvent.status) == "PENDING",
                         )
-
+                        .values(
+                            status="FAILED",
+                            last_error=(
+                                "abandoned: its processing never completes "
+                                "(missing ARQ job)"
+                            ),
+                        )
+                    )
                 await session.commit()
 
+            recovered = [
+                {"event_id": str(row[0]), "type": row[1], "attempt": row[2]}
+                for row in rows
+            ]
             logger.debug("Recovered %d missing jobs", len(recovered))
             return {"recovered": len(recovered), "events": recovered}
 
@@ -204,12 +266,11 @@ async def run_health_check() -> dict[str, Any]:
     # Check for issues
     health_status = await health_checker.check_orphaned_jobs()
 
-    logger.info(
-        "Outbox health: %s", health_status["status"], extra=dict(health_status["stats"])
-    )
+    stats = health_status.get("stats", {})
+    logger.info("Outbox health: %s", health_status["status"], extra=dict(stats))
 
     # Recover if needed
-    if health_status["stats"]["missing_jobs"] > 0:
+    if stats.get("missing_jobs", 0) > 0:
         recovery_result = await health_checker.recover_missing_jobs()
         logger.info("Recovered %s outbox events", recovery_result["recovered"])
 

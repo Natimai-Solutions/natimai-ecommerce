@@ -10,6 +10,8 @@ Environment variables:
     HEALTH_CHECK_INTERVAL: Interval in seconds (default: 300, i.e. 5 minutes)
     STALE_THRESHOLD_MINUTES: Threshold for stale jobs (default: 10 minutes)
     RECOVERY_ENABLED: Enable automatic recovery (default: true)
+    HEALTH_HEARTBEAT_FILE: Liveness file touched after every cycle, read by
+        the container's healthcheck (default: /tmp/outbox-health-heartbeat)
     LOG_LEVEL: Logging level (default: INFO)
 """
 
@@ -24,6 +26,7 @@ from app.core.logging_config import configure_logging
 from app.core.operator_messages import alert, operator_text
 from app.core.sentry import init_sentry
 from app.outbox.health import health_checker
+from app.outbox.heartbeat import beat
 
 # Configuration depuis les variables d'environnement
 HEALTH_CHECK_INTERVAL = int(os.getenv("HEALTH_CHECK_INTERVAL", "300"))  # 5 minutes
@@ -88,9 +91,15 @@ class HealthCheckScheduler:
             "last_alerted_status": "healthy",
         }
 
+        # Alive from the start: the container's healthcheck reads this file
+        # (app/outbox/heartbeat.py), not the outbox status.
+        beat()
         while self.running:
             try:
                 await self._run_health_check(stats)
+                # Whatever the outbox status: the container is healthy as long
+                # as this loop turns (the operator is alerted on the status).
+                beat()
 
                 # Log des statistiques périodiques
                 if stats["total_checks"] % 12 == 0:  # Toutes les heures si check = 5min
@@ -104,6 +113,7 @@ class HealthCheckScheduler:
                 break
             except Exception as e:
                 logger.error("Unexpected error in scheduler: %s", str(e), exc_info=True)
+                beat()
                 await asyncio.sleep(30)  # Attendre avant de retry
 
     async def _run_health_check(self, stats: SchedulerStats) -> None:
