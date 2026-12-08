@@ -18394,6 +18394,8 @@ export interface components {
             currency: string;
             /** Note */
             note?: string | null;
+            /** Price Before Rounding */
+            price_before_rounding?: string | null;
             /** Groups */
             groups?: components["schemas"]["GroupPriceLine"][];
         };
