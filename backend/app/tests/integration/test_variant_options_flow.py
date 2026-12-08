@@ -389,3 +389,71 @@ async def test_the_product_page_reads_the_referential(
     # The referential's order (S before M), not the order of creation.
     assert [v.value for v in second.values] == ["S", "M"]
     assert all(v.swatch is None for v in second.values)
+
+
+@pytest.mark.asyncio
+async def test_the_name_sent_back_unchanged_still_follows_the_options(
+    db_session: AsyncSession,
+) -> None:
+    """The variant form sends its name with every save: unchanged, it is no
+    edit, and a composed name follows the new options."""
+    admin = await _admin(db_session)
+    await _option(db_session, admin, "Taille", ["M", "L"])
+    parent_id = await _parent(db_session, admin, "Tee")
+    variant_id = await _variant(db_session, admin, parent_id, {"Taille": "M"})
+    shown = (await _product(db_session, variant_id)).name
+
+    await admin_update_product(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=variant_id,
+        payload=ProductUpdate(name=shown, variant_options={"Taille": "L"}),
+    )
+    assert (await _product(db_session, variant_id)).name == "Tee — L"
+
+
+@pytest.mark.asyncio
+async def test_a_duplicate_elsewhere_does_not_block_a_rename(
+    db_session: AsyncSession,
+) -> None:
+    """Two alike variants left by older data on one product do not stop the
+    referential's renames of the others; a clash the rename makes does."""
+    admin = await _admin(db_session)
+    option = await _option(db_session, admin, "Taille", ["S", "M", "L"])
+    by_value = {v.value: v.id for v in option.values}
+    old_id = await _parent(db_session, admin, "Ancien")
+    for _ in range(2):
+        db_session.add(
+            Product(
+                name="Ancien — S",
+                parent_product_id=old_id,
+                variant_options={"Taille": "S"},
+                base_price=Decimal("1000"),
+            )
+        )
+    await db_session.commit()
+    parent_id = await _parent(db_session, admin, "Tee")
+    medium_id = await _variant(db_session, admin, parent_id, {"Taille": "M"})
+    await _variant(db_session, admin, parent_id, {"Taille": "L"})
+
+    await update_variant_option_value(
+        option_id=option.id,
+        value_id=by_value["M"],
+        payload=VariantOptionValueUpdate(value="Medium"),
+        session=db_session,
+        _current_user=await _fresh(db_session, admin),
+    )
+    assert (await _product(db_session, medium_id)).variant_options == {
+        "Taille": "Medium"
+    }
+
+    with pytest.raises(AppError) as conflict:
+        await merge_variant_option_value(
+            option_id=option.id,
+            value_id=by_value["L"],
+            payload=VariantOptionMergeBody(target_id=by_value["M"]),
+            session=db_session,
+            _current_user=await _fresh(db_session, admin),
+        )
+    assert conflict.value.code == "variant_option.merge.conflict"
+    assert conflict.value.details == {"product_id": str(parent_id)}

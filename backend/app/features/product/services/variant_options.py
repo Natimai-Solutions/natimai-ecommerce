@@ -195,7 +195,12 @@ async def checked_variant_options(
             )
         )
     ).all()
-    if any(v.id != own_id and (v.variant_options or {}) == canonical for v in siblings):
+    # Compared whatever the case and spaces: a sibling kept in an older
+    # spelling (« noir », left by the migration) is the same variant.
+    wanted = _folded(canonical)
+    if any(
+        v.id != own_id and _folded(v.variant_options or {}) == wanted for v in siblings
+    ):
         raise AppError(
             code="product.variant.duplicate",
             status_code=409,
@@ -203,6 +208,10 @@ async def checked_variant_options(
             details={"options": canonical},
         )
     return canonical
+
+
+def _folded(options: dict[str, str]) -> dict[str, str]:
+    return {fold(k): fold(v) for k, v in options.items()}
 
 
 def ordered_axes(ref: Referential, variants: Iterable[Any]) -> list[str]:
@@ -275,7 +284,7 @@ def storefront_axes(
 # -- rewriting the variants ----------------------------------------------------
 
 
-def _duplicate_conflict() -> AppError:
+def _duplicate_conflict(parent_id: uuid.UUID) -> AppError:
     return AppError(
         code="variant_option.merge.conflict",
         status_code=409,
@@ -283,7 +292,7 @@ def _duplicate_conflict() -> AppError:
             "Two variants of the same product would end up with the same options: "
             "change one of them first."
         ),
-        details={},
+        details={"product_id": str(parent_id)},
     )
 
 
@@ -296,8 +305,8 @@ async def rewrite_variants(
     ``transform`` returns the new options, or ``None`` to leave a variant
     as it is. A name composed from the old options is composed again. Two
     active variants of one product left with the same options refuse the
-    whole rewrite (``variant_option.merge.conflict``). Flushes, no commit;
-    returns how many variants changed."""
+    whole rewrite (``variant_option.merge.conflict``, with the
+    product). Flushes, no commit; returns how many variants changed."""
     variants = list(
         (
             await session.exec(
@@ -316,18 +325,24 @@ async def rewrite_variants(
             changed.append((variant, before, after))
     if not changed:
         return 0
+    # Only the products whose variants change are checked, and only for a
+    # clash a changed variant takes part in: a duplicate elsewhere (left by
+    # older data) does not block every rename of the referential.
+    changed_ids = {v.id for v, _, _ in changed}
+    parent_ids = {v.parent_product_id for v, _, _ in changed}
     final = {v.id: dict(v.variant_options or {}) for v in variants}
     for variant, _, after in changed:
         final[variant.id] = after
-    taken: set[tuple[uuid.UUID, tuple[tuple[str, str], ...]]] = set()
+    holders: dict[tuple[uuid.UUID, tuple[tuple[str, str], ...]], list[uuid.UUID]] = {}
     for variant in variants:
-        if not variant.is_active or variant.parent_product_id is None:
+        parent_id = variant.parent_product_id
+        if not variant.is_active or parent_id is None or parent_id not in parent_ids:
             continue
-        key = (variant.parent_product_id, tuple(sorted(final[variant.id].items())))
-        if key in taken:
-            raise _duplicate_conflict()
-        taken.add(key)
-    parent_ids = {v.parent_product_id for v, _, _ in changed}
+        key = (parent_id, tuple(sorted(final[variant.id].items())))
+        holders.setdefault(key, []).append(variant.id)
+    for (clashing, _), ids in holders.items():
+        if len(ids) > 1 and changed_ids.intersection(ids):
+            raise _duplicate_conflict(clashing)
     parents = {
         p.id: p
         for p in (
@@ -336,14 +351,20 @@ async def rewrite_variants(
     }
     for variant, before, after in changed:
         parent = parents.get(variant.parent_product_id)  # type: ignore[arg-type]
-        if parent is not None and variant.name == variant_display_name(
-            parent.name, before
-        ):
+        if parent is not None and is_composed_name(variant.name, parent.name, before):
             variant.name = variant_display_name(parent.name, after)[:100]
         variant.variant_options = after
         session.add(variant)
     await session.flush()
     return len(changed)
+
+
+def is_composed_name(
+    name: str | None, parent_name: str, options: dict[str, str]
+) -> bool:
+    """Whether ``name`` is the one composed from the parent's and the
+    options (kept 100 characters long), not one the operator wrote."""
+    return name == variant_display_name(parent_name, options)[:100]
 
 
 def rename_key(old: str, new: str) -> Callable[[dict[str, str]], dict[str, str] | None]:
@@ -429,6 +450,7 @@ __all__ = [
     "checked_variant_options",
     "clean",
     "fold",
+    "is_composed_name",
     "load_referential",
     "merge_key",
     "ordered_axes",

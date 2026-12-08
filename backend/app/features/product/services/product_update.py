@@ -35,7 +35,10 @@ from app.features.product.models.product import (
 from app.features.product.services.category_guard import ensure_not_mirror
 from app.features.product.services.overrides import clean_gallery_urls, merge_locks
 from app.features.product.services.pricing import PricingContext
-from app.features.product.services.variant_options import checked_variant_options
+from app.features.product.services.variant_options import (
+    checked_variant_options,
+    is_composed_name,
+)
 from app.features.product.services.variants import (
     apply_price_extras,
     list_variants,
@@ -429,13 +432,15 @@ async def apply_product_update(
         else:
             changed["variant_options"] = options
             parent = await session.get(Product, product.parent_product_id)
+            # A name composed from the options follows them; the back office
+            # sends the name back unchanged with the form, which is no edit.
             if (
                 parent is not None
-                and "name" not in changed
-                and product.name
-                == variant_display_name(parent.name, product.variant_options or {})
+                and changed.get("name", product.name) == product.name
+                and is_composed_name(
+                    product.name, parent.name, product.variant_options or {}
+                )
             ):
-                # A name composed from the options follows them.
                 changed["name"] = variant_display_name(parent.name, options)[:100]
     merged = merge_locks(product.overridden_fields, changed)
 

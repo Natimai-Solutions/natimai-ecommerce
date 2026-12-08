@@ -9,7 +9,9 @@ lisent pas plus), qui doit appartenir au référentiel.
 
 Reprise : le référentiel est rempli avec les options et valeurs déjà saisies,
 les écritures qui ne diffèrent que par la casse ou les espaces étant réunies
-sous l'écriture la plus fréquente, et les variantes réécrites avec elle. Les
+sous l'écriture la plus fréquente, et les variantes réécrites avec elle (leur
+nom aussi quand il était composé de leurs options) ; une variante qui
+deviendrait le doublon d'une autre garde son texte et est signalée. Les
 doublons d'orthographe (« Couleurs » / « Couleur ») se fusionnent ensuite
 dans l'écran du référentiel.
 
@@ -20,8 +22,10 @@ Create Date: 2026-12-08 18:00:00.000000
 """
 
 import json
+import logging
 import uuid
 from collections import Counter
+from dataclasses import dataclass
 
 import sqlalchemy as sa
 from alembic import op
@@ -31,6 +35,8 @@ revision = "a7c3e9f1b5d8"
 down_revision = "f3a8c6e2d4b7"
 branch_labels = None
 depends_on = None
+
+logger = logging.getLogger("alembic.runtime.migration")
 
 #: Noms d'option dont les valeurs reçoivent une pastille de couleur.
 _COLOR_NAMES = {"couleur", "couleurs", "coloris", "color", "colour"}
@@ -105,24 +111,34 @@ def _seed() -> None:
     bind = op.get_bind()
     rows = bind.execute(
         sa.text(
-            "SELECT id, variant_options FROM products "
-            "WHERE variant_options IS NOT NULL ORDER BY created_at, id"
+            "SELECT v.id, v.variant_options, v.name, v.is_active, "
+            "v.parent_product_id, p.name "
+            "FROM products v LEFT JOIN products p ON p.id = v.parent_product_id "
+            "WHERE v.variant_options IS NOT NULL ORDER BY v.created_at, v.id"
         )
     ).all()
-    variants: list[tuple[uuid.UUID, dict[str, str]]] = []
-    for row_id, raw in rows:
+    variants: list[_Row] = []
+    for row_id, raw, name, is_active, parent_id, parent_name in rows:
         options = json.loads(raw) if isinstance(raw, str) else raw
         if isinstance(options, dict) and options:
             variants.append(
-                (row_id, {_clean(k): _clean(v) for k, v in options.items()})
+                _Row(
+                    id=row_id,
+                    raw={str(k): str(v) for k, v in options.items()},
+                    options={_clean(k): _clean(v) for k, v in options.items()},
+                    name=name,
+                    is_active=bool(is_active),
+                    parent_id=parent_id,
+                    parent_name=parent_name,
+                )
             )
     if not variants:
         return
     # Écriture retenue : la plus fréquente, sinon la première rencontrée.
     name_spellings: dict[str, Counter[str]] = {}
     value_spellings: dict[str, dict[str, Counter[str]]] = {}
-    for _, options in variants:
-        for name, value in options.items():
+    for row in variants:
+        for name, value in row.options.items():
             if not name or not value:
                 continue
             name_spellings.setdefault(_fold(name), Counter())[name] += 1
@@ -176,19 +192,82 @@ def _seed() -> None:
                     updated_at=now,
                 )
             )
-    # Les variantes reprennent l'écriture retenue.
-    for row_id, options in variants:
-        rewritten: dict[str, str] = {}
-        for name, value in options.items():
+    # Les variantes reprennent l'écriture retenue, et leur nom quand il était
+    # composé de leurs options. Une variante qui deviendrait le doublon d'une
+    # variante active du même produit (« noir » et « Noir ») ou dont deux
+    # options se confondraient garde son texte : rien n'est perdu, et le
+    # journal la signale pour un rapprochement à la main.
+    planned: list[tuple[_Row, dict[str, str] | None]] = []
+    for row in variants:
+        rewritten: dict[str, str] | None = {}
+        for name, value in row.options.items():
             folded = _fold(name)
-            if folded not in canonical_name or not value:
-                continue
-            key = canonical_name[folded]
-            rewritten.setdefault(key, canonical_value[folded][_fold(value)])
+            key = canonical_name.get(folded)
+            if key is None or not value or key in rewritten:
+                rewritten = None
+                break
+            rewritten[key] = canonical_value[folded][_fold(value)]
+        planned.append((row, rewritten))
+    # Variantes actives d'un même produit qui se confondraient : aucune n'est
+    # réécrite (leurs textes d'origine restent distincts).
+    groups: Counter[tuple[uuid.UUID, tuple[tuple[str, str], ...]]] = Counter()
+    for row, rewritten in planned:
+        if rewritten is not None and row.is_active and row.parent_id is not None:
+            groups[(row.parent_id, tuple(sorted(rewritten.items())))] += 1
+    for row, planned_options in planned:
+        rewritten = planned_options
+        if (
+            rewritten is not None
+            and row.is_active
+            and row.parent_id is not None
+            and groups[(row.parent_id, tuple(sorted(rewritten.items())))] > 1
+        ):
+            rewritten = None
+        if rewritten is None:
+            logger.warning(
+                "Variant %s keeps its options %r: merge them by hand in the "
+                "variant options screen.",
+                row.id,
+                row.raw,
+            )
+            continue
+        if rewritten == row.raw:
+            continue
+        name = row.name
+        if row.parent_name is not None and row.name == _display(
+            row.parent_name, row.raw
+        ):
+            name = _display(row.parent_name, rewritten)
         bind.execute(
-            sa.text("UPDATE products SET variant_options = :options WHERE id = :id"),
-            {"options": json.dumps(rewritten, ensure_ascii=False), "id": row_id},
+            sa.text(
+                "UPDATE products SET variant_options = :options, name = :name "
+                "WHERE id = :id"
+            ),
+            {
+                "options": json.dumps(rewritten, ensure_ascii=False),
+                "name": name,
+                "id": row.id,
+            },
         )
+
+
+@dataclass
+class _Row:
+    id: uuid.UUID
+    raw: dict[str, str]
+    options: dict[str, str]
+    name: str
+    is_active: bool
+    parent_id: uuid.UUID | None
+    parent_name: str | None
+
+
+def _display(parent_name: str, options: dict[str, str]) -> str:
+    """« T-shirt — M / Noir » (``variant_display_name`` of 12/2026), 100
+    characters at most."""
+    values = [str(v).strip() for v in options.values() if str(v).strip()]
+    text = f"{parent_name} — {' / '.join(values)}" if values else parent_name
+    return text[:100]
 
 
 def downgrade() -> None:
