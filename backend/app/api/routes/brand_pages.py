@@ -28,6 +28,7 @@ from app.core.content_i18n import (
     translation_status,
 )
 from app.core.datetimes import utcnow
+from app.core.db import read_only
 from app.core.errors import AppError
 from app.core.i18n import offered_locales, request_locale
 from app.features.content.homepage_collections import section_items
@@ -402,30 +403,31 @@ async def get_brand_page(
     """A validated, active brand by its path (``/marque/<slug>``), with its
     recommended models at the prices of who asks (a visitor: the default
     group's)."""
-    brand = (
-        await session.exec(select(Brand).where(col(Brand.slug) == slug.lower()))
-    ).first()
-    if brand is None or not brand.is_validated or not brand.is_active:
-        raise _not_found()
-    if current_user is not None:
-        # The prices of the selection are this customer's.
-        response.headers["Cache-Control"] = "no-store"
-    base_url = public_base_url(request_origin(request))
-    counts = await _product_counts(session, [brand.id])
-    quote_title, quote_text = _quote_texts(brand)
-    return BrandPageFull(
-        id=brand.id,
-        name=brand.name,
-        slug=brand.slug or slug,
-        description=_description(brand),
-        logo=await brand_logo(session, brand, base_url),
-        product_count=counts.get(brand.id, 0),
-        long_description=_long_description(brand),
-        hero=await _media_image(session, brand.hero_media_id, base_url),
-        highlights=await _public_highlights(session, brand.id, current_user),
-        quote_title=quote_title,
-        quote_text=quote_text,
-    )
+    with read_only(session):
+        brand = (
+            await session.exec(select(Brand).where(col(Brand.slug) == slug.lower()))
+        ).first()
+        if brand is None or not brand.is_validated or not brand.is_active:
+            raise _not_found()
+        if current_user is not None:
+            # The prices of the selection are this customer's.
+            response.headers["Cache-Control"] = "no-store"
+        base_url = public_base_url(request_origin(request))
+        counts = await _product_counts(session, [brand.id])
+        quote_title, quote_text = _quote_texts(brand)
+        return BrandPageFull(
+            id=brand.id,
+            name=brand.name,
+            slug=brand.slug or slug,
+            description=_description(brand),
+            logo=await brand_logo(session, brand, base_url),
+            product_count=counts.get(brand.id, 0),
+            long_description=_long_description(brand),
+            hero=await _media_image(session, brand.hero_media_id, base_url),
+            highlights=await _public_highlights(session, brand.id, current_user),
+            quote_title=quote_title,
+            quote_text=quote_text,
+        )
 
 
 async def listed_brands(session: SessionDep) -> list[tuple[Brand, int]]:

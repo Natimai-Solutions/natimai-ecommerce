@@ -16326,6 +16326,10 @@ export interface components {
             model_served?: string | null;
             /** Cost Usd */
             cost_usd?: string | null;
+            /** Instructions */
+            instructions?: string | null;
+            /** Human Facts */
+            human_facts?: string | null;
             /** Entity Label */
             entity_label?: string | null;
             /** Task */
@@ -23350,6 +23354,12 @@ export interface components {
              * @default true
              */
             group_offers: boolean;
+            /**
+             * With Facets
+             * @description Compute the facets (manufacturers, categories, price ranges, stock, condition). A page that shows no filter (the brand page) sends false: four aggregate queries fewer, facets left empty
+             * @default true
+             */
+            with_facets: boolean;
         };
         /**
          * ProductSearchResponse

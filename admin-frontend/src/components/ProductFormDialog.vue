@@ -253,6 +253,7 @@
                   :can-force="aiCanForce"
                   :field-label="fieldLabel"
                   :translatable="content.locales.value.length > 1"
+                  with-facts
                   @accept="onAiAccept"
                   @reject="onAiReject"
                   @regenerate="onAiGenerate"
@@ -1187,6 +1188,7 @@
 </template>
 
 <script setup lang="ts">
+import { takeRegenerate } from '@/utils/aiAssist';
 import { modeAfterSupplierRemoved, noSupplierDefaultMode } from '@/utils/pricingModeDefault';
 import { storefrontBlockerLabel } from '@/utils/storefrontBlockers';
 import { useI18n } from 'vue-i18n';
@@ -2398,12 +2400,12 @@ function onAiDrafted() {
   openWriteReview();
 }
 
-/** « Régénérer » from the review, with its own instruction. */
-async function onAiGenerate(instructions?: string) {
+/** « Régénérer » from the review, with its instructions and facts. */
+async function onAiGenerate(instructions?: string, humanFacts?: string) {
   if (!props.product) return;
+  const asked = takeRegenerate(productAi.inputs, instructions, humanFacts);
   const draft = await productAi.generate(props.product.id, {
-    instructions: instructions ?? productAi.inputs.instructions,
-    humanFacts: productAi.inputs.humanFacts,
+    ...asked,
     force: productAi.inputs.force,
   });
   if (draft) {

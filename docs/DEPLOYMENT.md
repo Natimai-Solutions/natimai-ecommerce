@@ -56,6 +56,30 @@ by a random one: every token then died on restart and each replica signed with
 a different key, so no session survived a rolling update. In `local` only, that
 random fallback still applies, with a warning.
 
+### PostgreSQL JIT is off for the application
+
+Every connection the backend opens (API, ARQ worker, outbox poller and health
+checker, all through `app/core/db.py`) sets `jit=off`
+(`options=-c jit=off`). PostgreSQL's JIT compiles a statement whose
+*estimated* cost passes `jit_above_cost`, and does it again on every
+execution: the storefront search (count, page, facets) and the brand page's
+product count are estimated far above it on a catalogue of a few thousand
+products, so each visit paid seconds of compilation for queries that run in
+milliseconds (5.5 s against 26 ms for the count of a 10,000-product brand).
+These short queries never gain from JIT. Alembic migrations keep the
+server's default (they run DDL and one-off data changes, never these
+queries).
+
+Sessions opened by hand (`psql`, a reporting tool, a one-off script) do not go
+through the application and keep the server default. To have them run the
+storefront's statements as the shop does, set it on the database once:
+
+```sql
+ALTER DATABASE fastapi_ecommerce SET jit = off;  -- new sessions only
+```
+
+`SHOW jit;` in a session tells which applies.
+
 ---
 
 ## 3. Backend — by domain
