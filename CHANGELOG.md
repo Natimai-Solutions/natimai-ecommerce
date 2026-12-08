@@ -8,6 +8,251 @@ takes a tag as its `ref`.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-08
+
+### Added
+
+- AI evaluation set: cases with the shop's instructions (an OS list given in
+  them, an Icecat text opening on a company blurb, instructions asking for a
+  price) and per-case expectations in `scripts/ai_eval.py`.
+- Admin brands: each brand tells whether the homepage brand strip shows it
+  (to every visitor, or only on a strip restricted to some visitors:
+  language, signed-in customers, price groups), or the first reason it does
+  not (no page address, no product on the storefront, not chosen, beyond the
+  strip's number of brands; to validate and hidden keep their own badge),
+  next to how many of its products the storefront shows. When no brand strip
+  is published, one notice says so for the whole page. The server computes
+  it with the strip's own rule (`strip_status`, `strip_eligibility`,
+  `storefront_product_count` on the admin brand listing).
+- Admin homepage: the brand strip explains the selected mode, and a brand
+  chosen by hand that the strip will leave out is flagged with the reason
+  given by the server, or as beyond the strip's number of brands.
+- Shipping: a parcel of a cancelled or fully refunded order that was kept
+  because it was already with a carrier (shipped, or in a shipped lot) can now
+  be cancelled by hand once recovered or stopped: « Annuler l'expédition » on
+  « Expéditions » (on the leg, in the lot's menu and in the journey) and on the
+  order's « Transport » section, with a confirmation and an optional reason
+  (`POST /admin/shipping/trackings/{id}/cancel`). The leg moves to « cancelled »
+  and leaves its lot (a lot left without a parcel is cancelled), and its history
+  records who did it (`cancelled_by_hand`). Refused for an order still running
+  (`shipping.tracking.order_active`, 409) and for a delivered or finished leg
+  (`shipping.tracking.finished`, 409); an already cancelled leg is a no-op. The
+  customer is not e-mailed (the order's own e-mail told them).
+- Shipping: « Expéditions » flags the legs of a cancelled or refunded order
+  (« Commande : Annulée ») and the lots carrying such parcels.
+- Settings « Boutique physique et référencement local » (Admin → Paramètres):
+  street, postal code, town, island or region, coordinates, opening hours
+  (one line per group of days, validated; « Lundi au vendredi : 8h - 17h »
+  is read too, a closing at 24:00 is published as 23:59), areas served, in-store pickup,
+  schema.org store type and Google Business Profile URL; all empty by
+  default. `GET /system/config` exposes them, with the legal contact phone,
+  as `shop_identity` (unset parts null or empty).
+- Storefront: the homepage's JSON-LD describes the shop as a `Store` (or the
+  chosen subtype) with its address, position, phone, opening hours, area
+  served and `sameAs` (social pages and Google Business Profile) once a
+  street or town is set, an `Organization` before; product offers name it as
+  their `seller`.
+- Storefront: every page carries `og:site_name`, `og:locale` (language and
+  shop country) and `og:locale:alternate`.
+- Storefront footer: the shop's address and a local line (delivery areas,
+  pickup town, phone), each part shown only when set; the address only once
+  a street or town is set.
+- Prices: computed prices (import and domestic modes) can be rounded to a
+  round figure — settings `pricing_rounding_step` (0, 10, 50, 100, 500 or
+  1000 in the reference currency; 0 = off) and
+  `pricing_rounding_mode` (`up`, never below the computed price, default; or
+  `nearest`). On by default: up to a multiple of 100, so after the upgrade the
+  nightly re-pricing (or any change to these settings) rounds the computed
+  prices of the catalogue. The rounding applies to the tax-inclusive price after the
+  payment commission (163 754 → 163 800 F with step 100); the price excl. tax
+  is derived from it as before. The step used is capped at 1 % of the price,
+  so cheap items are rounded with a smaller step or not at all. Fixed prices
+  typed by the admin are never rounded; group discounts and promotions apply
+  on the rounded price. A change re-prices the catalogue. The product form's
+  margin panel shows the computed price before rounding when it differs.
+- Storefront footer: the shop's main categories (first level, with products
+  on sale, up to 8) as links to their catalogue pages, on every page and in
+  the server render (`GET /category/sitemap` tells which have products; the
+  server render keeps that list five minutes rather than asking on every page
+  view).
+- Sitemap: the catalogue's category pages (`/catalogue?cat=<id>`), for the
+  categories the storefront offers that hold at least one product on sale
+  (`GET /category/sitemap`, with the date of their latest change).
+- Storefront in English for search engines: `?lang=en` gives a page's English
+  address (the parameter wins over the cookie and `Accept-Language`, for that
+  page only, and links followed from that page keep it). Indexable pages
+  carry `hreflang` alternates (`fr`, `en`, `x-default`) and the canonical link
+  of the language their address names (the plain address stays the French
+  page whatever a cookie shows; a language the shop does not offer falls back
+  to the plain address); their JSON-LD addresses follow it too. The sitemap
+  lists every page in each offered language with its `xhtml:link` alternates
+  (only the default language, and rebuilt after 5 minutes, when the API
+  fails to give the languages, products or categories).
+- `GET /product/sitemap` gives each product's slug; the sitemap uses it.
+
+### Changed
+
+- Back office: a record's name now opens its edit dialog, as on the products
+  list, wherever the row has an edit button: brands, canned replies,
+  carriers, customs rates (the category), delivery modes, discounts (the
+  code), homepage blocks, packs, content pages, payment methods (« Éligibilité
+  des paiements »), promotions, spec definitions (the label) and tax rates
+  (the code, or the name of a coupon without code). On « Départs groupés »,
+  a social reminder's date opens it while it is not sent. The name is a real button (keyboard focus, Enter / Space), the
+  edit buttons stay, and categories, suppliers, users, logistics routes,
+  grouped departures and products, which already did it, are unchanged. The
+  blog list's title uses the same link. A long name wraps in lists and
+  cards; in tables it stays on one line and is cut with an ellipsis, the
+  full name in the tooltip.
+- Back office: on « Commandes fournisseur », the customer order number opens
+  the order.
+- Back office: a test fails when a list with an edit button does not make
+  the record's name open the same action.
+- AI writing: the shop's instructions for a draft (« Consignes ») are now
+  followed. The model reads them as the shop's own guidance, placed last before
+  the ask, and they take precedence over the default outline, tone and
+  emphasis (the maximum length of each field stays). What they state about the product (a list of compatible operating
+  systems, a use, a warranty) counts as a fact: the model may cite it (`C1`),
+  the checker no longer blocks a compatibility or a number that comes from
+  them, nor warns about a warranty or after-sales service they give on a brand
+  page, and a « missing information » note the facts typed for the request or
+  an instruction giving a value (« OS : Windows 11 », « garantie 2 ans »)
+  already answer is dropped; an instruction that only names a topic
+  (« parlez de l'autonomie ») keeps the note. Prices, stock, delivery and
+  contact details stay forbidden.
+- AI writing: product, brand, « Notre sélection » and the shop's other texts
+  are written for the customer reading the online store: persuasive, every
+  benefit backed by a fact, about the product rather than the manufacturer
+  (Icecat company blurbs and brand history stay out), with notes for the shop
+  kept in « Informations manquantes », never in the texts. Prompts reworded
+  without capitals or « DATA » warnings on the shop's own input; supplier,
+  Icecat and website texts are still treated as data. Prompt versions bumped.
+- AI review: « Régénérer » starts from the instructions and the facts the
+  draft was written with (they were silently dropped), and offers a « Faits à
+  ajouter » box next to the missing information; the AI journal keeps the
+  facts too. The instructions field says what it does.
+- AI image help: the instructions typed in the Images tab are followed too
+  (angle, wording, what they state about the subject), while the images and
+  the texts in them stay data. Prompt version bumped.
+- Product search: `with_facets` (default true) lets a page that shows no
+  filter skip the facets; the brand page sends false (four aggregate queries
+  fewer).
+- Storefront search, suggestions and brand page run with autoflush off: a
+  change left on a loaded row is never written by a read, and is logged.
+- Storefront server render: the shop configuration and the announcement are
+  read in parallel.
+- Cart: a line no longer keeps the price of the day it was added until the
+  checkout refuses it. Reading the cart (`GET /cart/me`, `GET /cart/guest`)
+  prices each line again with the checkout's rule (customer price group,
+  line import mode), updates the lines that moved in one short conditional
+  write and lists them once in the new `price_changes` field of the cart
+  (`product_id`, `product_name`, `previous_unit_price`,
+  `current_unit_price`); the cart mirrors (`PUT /cart/items`,
+  `PUT /cart/guest/items`) report a move on a line kept on the same mode,
+  and the sign-in merge (`POST /cart/merge`) a move on a line of the
+  account's cart. The read never waits on a lock: a cart the checkout
+  holds, or a line another request is writing, is left for a later read
+  (no deadlock with the checkout); a line that cannot be priced right now
+  keeps its price instead of failing the read.
+  Lines of an issued quote keep their quoted price, articles on quote and
+  articles no longer for sale are left as they were; the checkout still
+  refuses a price that moves after the read (`cart.price.changed`).
+- Storefront: on a visit (and at most once a minute) the cart checks its
+  prices against the server, adopts the new ones, browser copy included,
+  for an account and a visitor alike, and the cart page, the cart drawer and
+  the checkout page show which prices went down or up, from what to what,
+  until the customer closes the notice (a move too small to show in the
+  display currency is left out). The checkout page waits for that check
+  before computing its quote. The answers of the cart mirror and of the
+  sign-in merge update the prices the same way; the customer's own price
+  applied at sign-in (group price, quoted price) is not called a move.
+- Fallback titles and descriptions name the place the shop serves (the
+  island or region typed in the back-office, else the shop's country in the
+  page's language, so the country's name appears even before any local
+  setting is filled) instead of a place written in the texts: home, category,
+  brand, brand index, configuration and product pages; without a place they
+  read without one. The home title becomes « {shop} – Computer equipment … »
+  and a product without a description gets a description naming it.
+- Product JSON-LD: the manufacturer part number is the `mpn` (no longer the
+  `sku`: the shop keeps no reference of its own) and the barcode a `gtin`
+  only when it is a valid GTIN-8/12/13/14 (no longer always `gtin13`).
+- Admin: the legal contact phone's label asks for the international format
+  (country code first), the form search engines and `tel:` links need.
+- Catalogue: the category chips are links to each category's page
+  (`/catalogue?cat=<id>`, `?lang=en` kept on an English page) that search
+  engines can follow; a plain click still filters in place, a ctrl- or
+  middle-click opens the page in a new tab.
+- Catalogue pagination: each page is a link rendered by the server (filters
+  and language kept, no `page` parameter for the first page).
+- Product breadcrumb: the catalogue and category links carry the page's
+  language (`?lang=en`), in the category page's canonical form.
+- Internal search results (`/catalogue?q=…`) are `noindex, follow`, without
+  canonical or `hreflang` links.
+- A category page is its own canonical (`/catalogue?cat=<id>`, without the
+  other filters), no longer `/catalogue`, and carries the category's name in
+  its title and its description (else a generic one naming it).
+- A product keeps the slug of its source-language name in every language
+  (`ProductPublic.slug`): the English page no longer moves to a slug of the
+  English name.
+- Switching language on a `?lang=` address drops the parameter; filtering the
+  catalogue keeps it. Rendered pages answer `Vary: Accept-Language, Cookie`.
+
+### Fixed
+
+- Storefront: brand pages (`/marque/<slug>`) and the catalogue search no
+  longer take several seconds at random. PostgreSQL's JIT, which compiled the
+  search's count, page and facet queries again on every visit (5.5 s against
+  26 ms for a brand of 10,000 products), is switched off for the
+  application's connections (`docs/DEPLOYMENT.md`).
+- Storefront: showing a product's price no longer writes to the product.
+  The search, the brand page's selection, the homepage, packs and the other
+  storefront lists set the displayed price as an in-memory value: an
+  `UPDATE products` was flushed for every product shown and its row lock held
+  until the request ended, queuing other visitors, the price refresh, the
+  supplier sync and the checkout behind it.
+- Catalogue search: a product without a cached price is priced in memory for
+  the page and left to the pricing task, instead of being written through a
+  second database connection on every view. Until that task runs (on a
+  price-affecting write, or nightly), such a product shows its price but is
+  left out of the price filter and sort, which read the cached price.
+- Back office: editing a product starts from its stored reference price, not
+  from the sale price shown by the storefront pricing. A new reference equal
+  to the shown price is now stored (it was compared with the shown price and
+  silently left out of the update), and the cached price is computed from
+  the reference.
+- Homepage brand strip, brands chosen by hand: a brand with no product the
+  storefront shows is left out, as in automatic mode, the brand index and the
+  sitemap (its page was empty).
+- Orders: cancelling an order (from the back office or by the customer) now
+  cancels its shipments that have not left. Their legs move to the new
+  « cancelled » shipping status and leave their lot, a lot left empty is
+  cancelled too, and each leg's history records it. They drop out of
+  « Expéditions » (shown again under « Afficher les terminés ») and can no
+  longer be shipped, delivered, advanced or added to a lot. A parcel already
+  with a carrier is kept as it is, and the operator is alerted
+  (`shipping.cancelled_order_in_transit`) to recover or stop it. Advancing
+  such a parcel no longer reopens the next leg, which was cancelled. A
+  migration does the same for the orders cancelled before this fix.
+- Orders: a customer can no longer cancel an order from their account once
+  one of its parcels has left (reason `shipped`).
+- Orders: a full refund of an order that has not shipped does the same as a
+  cancellation: its legs that have not left are cancelled and leave their
+  lot, and a parcel already with a carrier is kept and the operator alerted
+  (`shipping.refunded_order_in_transit`). Delivered legs stay (a refund after
+  delivery is a return).
+- Grouped departures: a cancelled or fully refunded order leaves its
+  departure while it is draft or open, and is no longer counted in a
+  departure's orders and total, nor reported as one of its unpaid orders at
+  close.
+- Shipping: a lot cancelled with its orders can no longer be shipped,
+  delivered, advanced or filled (`shipping.consolidation.cancelled`, 409);
+  « Ship all » / « Deliver all » skip a leg cancelled with its order while
+  the lot is processed instead of failing halfway; advancing a leg reads it
+  row-locked, so a cancellation committed meanwhile is never overwritten
+  with « completed »; a customer cancellation re-checks the parcels under
+  lock, so one shipped meanwhile keeps the order; terminal legs can no longer
+  be selected to create a lot.
+
 ## [1.0.2] - 2026-12-08
 
 ### Added
@@ -1794,7 +2039,8 @@ synchronisation (Ingram Micro), Icecat enrichment, dynamic pricing with customs
 and FX, PayZen and manual payments, legal invoicing, Docker Compose deployment
 behind Caddy.
 
-[Unreleased]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v0.0.1...v1.0.0
