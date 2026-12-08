@@ -183,6 +183,21 @@
                 class="col-6"
               />
             </div>
+            <q-select
+              v-model="form.pricing_mode"
+              :options="pricingModes"
+              :label="$t('variants.pricing_mode')"
+              :hint="
+                followsParentMode
+                  ? $t('variants.pricing_mode_follows')
+                  : $t('variants.pricing_mode_own', { mode: modeLabel(parentMode) })
+              "
+              emit-value
+              map-options
+              outlined
+              dense
+              data-testid="variant-pricing-mode"
+            />
             <q-input
               v-if="showExtra"
               v-model="form.price_extra"
@@ -343,6 +358,15 @@
             </template>
           </q-card-section>
           <q-card-actions align="right" class="app-dialog__actions">
+            <q-btn
+              v-if="editing"
+              flat
+              no-caps
+              :label="$t('variants.full_form')"
+              data-testid="variant-full-form"
+              @click="onFullForm"
+            />
+            <q-space />
             <q-btn flat no-caps :label="$t('common.cancel')" v-close-popup />
             <q-btn
               type="submit"
@@ -401,8 +425,10 @@ const props = defineProps<{
    * currency, tax rate and category; the ones that do not are reported.
    */
   parent?: ProductPublic | null;
+  /** The variant whose form opens once the list is loaded (opened from the products list). */
+  openVariantId?: string | null;
 }>();
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: []; fullForm: [variant: ProductPublic] }>();
 
 const shopConfig = useShopConfigStore();
 const variants = ref<ProductPublic[]>([]);
@@ -469,6 +495,7 @@ async function load() {
     const res = await listVariants(props.productId);
     variants.value = res.variants;
     axes.value = res.axes;
+    openRequested();
   } catch (err) {
     error.value = extractApiError(err) ?? t('variants.load_failed');
   } finally {
@@ -486,11 +513,40 @@ const editing = ref<ProductPublic | null>(null);
  * The price is computed from the cost: by the variant's own pricing mode
  * once it exists, by the article's for a new one.
  */
-const computedPrice = computed(() =>
-  editing.value ? editing.value.pricing_mode !== 'fixed' : (props.priceComputed ?? false),
+const computedPrice = computed(() => form.pricing_mode !== 'fixed');
+
+type PricingMode = ProductPublic['pricing_mode'];
+const MODE_KEYS: Record<PricingMode, string> = {
+  import: 'product_form.pm_import',
+  domestic: 'product_form.pm_domestic',
+  fixed: 'product_form.pm_fixed',
+};
+function modeLabel(mode: PricingMode): string {
+  return t(MODE_KEYS[mode]);
+}
+/** The article's stored pricing mode: what a variant takes unless given its own. */
+const parentMode = computed<PricingMode>(
+  () => props.parent?.pricing_mode ?? (props.priceComputed ? 'domestic' : 'fixed'),
 );
+const pricingModes = computed(() =>
+  (Object.keys(MODE_KEYS) as PricingMode[])
+    .filter(
+      (mode) => mode !== 'import' || !shopConfig.isSimple || form.pricing_mode === 'import',
+    )
+    .map((mode) => ({ value: mode, label: modeLabel(mode) })),
+);
+const followsParentMode = computed(() => form.pricing_mode === parentMode.value);
+
+/** Every field of the variant, for the rare ones this form does not carry. */
+function onFullForm() {
+  if (!editing.value) return;
+  const variant = editing.value;
+  dialog.value = false;
+  emit('fullForm', variant);
+}
 const optionRows = ref<{ name: string; value: string }[]>([]);
 const form = reactive({
+  pricing_mode: 'fixed',
   name: '',
   supplier_sku: '',
   ean: '',
@@ -595,6 +651,7 @@ function openCreate() {
     supplier_sku: '',
     ean: '',
     base_price: '',
+    pricing_mode: parentMode.value,
     price_extra: '',
     cost_amount: '',
     supplier_quantity: '0',
@@ -616,6 +673,7 @@ function openEdit(variant: ProductPublic) {
   }));
   const rec = variant as unknown as Record<string, unknown>;
   Object.assign(form, {
+    pricing_mode: variant.pricing_mode,
     name: str(rec.name),
     supplier_sku: str(rec.supplier_sku),
     ean: str(rec.ean),
@@ -667,6 +725,9 @@ async function submit() {
     if (editing.value) {
       saved = await updateVariant(editing.value.id, {
         variant_options: options,
+        ...(form.pricing_mode !== editing.value.pricing_mode
+          ? { pricing_mode: form.pricing_mode }
+          : {}),
         name: form.name.trim() || undefined,
         supplier_sku: form.supplier_sku.trim() || null,
         ean: form.ean.trim() || null,
@@ -690,6 +751,10 @@ async function submit() {
         image_url: form.image_url.trim() || null,
         weight: form.weight,
       });
+      // A new variant takes the article's pricing mode: its own is set after.
+      if (form.pricing_mode !== saved.pricing_mode) {
+        saved = await updateVariant(saved.id, { pricing_mode: form.pricing_mode });
+      }
     }
     await saveLocalStock(saved.id);
     await saveSpecs(saved.id);
@@ -735,6 +800,23 @@ async function onDeactivate(variant: ProductPublic) {
 watch(
   () => props.productId,
   () => void load(),
+);
+/** Open the form of the variant the list was asked for, once. */
+let openedFor: string | null = null;
+function openRequested() {
+  const id = props.openVariantId;
+  if (!id || id === openedFor) return;
+  const variant = variants.value.find((v) => v.id === id);
+  if (!variant) return;
+  openedFor = id;
+  openEdit(variant);
+}
+watch(
+  () => props.openVariantId,
+  (id) => {
+    if (!id) openedFor = null;
+    else openRequested();
+  },
 );
 onMounted(() => {
   void shopConfig.load();

@@ -1124,6 +1124,8 @@
               :parent-price="form.pricing_mode === 'fixed' ? form.base_price : null"
               :price-computed="product.pricing_mode !== 'fixed'"
               :parent="product"
+              :open-variant-id="openVariantId ?? null"
+              @full-form="(variant) => emit('fullForm', variant)"
               @changed="emit('saved')"
             />
             <template v-else>
@@ -1269,6 +1271,8 @@ const props = defineProps<{
   duplicateOf?: ProductPublic | null;
   /** Section scrolled into view on opening (e.g. `variants`, from the list's « … » menu). */
   focusSection?: string | null;
+  /** The variant whose form opens on top of its article (opened from the list). */
+  openVariantId?: string | null;
 }>();
 const mediaPickerOpen = ref(false);
 /** Where the next picked image goes: the main image or the gallery. */
@@ -1322,6 +1326,8 @@ function makeMain(index: number) {
 const emit = defineEmits<{
   'update:modelValue': [value: boolean];
   saved: [];
+  /** « Full form » asked from a variant: the page opens it as a product. */
+  fullForm: [variant: ProductPublic];
 }>();
 
 const store = useProductsStore();
