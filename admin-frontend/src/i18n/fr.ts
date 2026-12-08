@@ -1055,6 +1055,11 @@ const fr = {
     suppliers_title: "Trois façons d'approvisionner",
   },
   homepage: {
+    brand_strip_auto_hint:
+      "Automatique : les marques validées et actives ayant au moins un produit visible en vitrine ; celles avec logo d'abord (les plus fournies en premier), puis les autres par leur nom, jusqu'au nombre choisi. La page Marques indique, pour chaque marque, si elle est affichée et sinon pourquoi.",
+    brand_strip_manual_hint:
+      "Choisies : seulement les marques de la liste, dans l'ordre, jusqu'au nombre choisi ; une marque à valider, masquée ou sans produit visible en vitrine est laissée de côté (signalée ci-dessous). La page Marques indique, pour chaque marque, si elle est affichée et sinon pourquoi.",
+    brand_not_shown: 'Non affichée : {reason}',
     no_product: 'Aucun produit trouvé',
     kind_collection: 'Sélection de produits',
     default_collection: 'Notre sélection',
@@ -1174,7 +1179,7 @@ const fr = {
     icon_star: 'Étoile',
     add_brand: 'Ajouter une marque',
     add_brand_hint:
-      "Seules les marques validées et actives s'affichent sur la boutique ; sans logo, par leur nom.",
+      "Seules les marques validées et actives, avec au moins un produit en vitrine, s'affichent sur la boutique ; sans logo, par leur nom.",
     limit_brands: 'Nombre de marques',
     kind_hero: 'Hero (grand bandeau du haut)',
     link: 'Lien',
@@ -1485,6 +1490,23 @@ const fr = {
     written_by: 'Écrit par {name}',
   },
   brands: {
+    storefront_products: 'aucun en vitrine | 1 en vitrine | {n} en vitrine',
+    strip: {
+      shown: "Sur la bande de marques de l'accueil",
+      shown_some_visitors:
+        "Sur une bande de marques de l'accueil montrée à une partie des visiteurs seulement (langue, clients connectés ou groupes de prix)",
+      not_validated: 'marque à valider',
+      hidden: 'marque masquée',
+      no_slug: 'sans adresse de page',
+      no_storefront_product: 'aucun produit en vitrine',
+      no_live_strip: "aucune bande de marques publiée sur l'accueil",
+      not_chosen: 'non choisie dans la bande (marques choisies)',
+      beyond_limit: 'au-delà du nombre de marques de la bande',
+    },
+    strip_off: "Hors bande de l'accueil : {reason}",
+    no_live_strip_notice:
+      "Aucune bande de marques n'est publiée sur l'accueil en ce moment : aucune marque n'y apparaît.",
+    open_homepage: "Ouvrir l'accueil",
     ai_propose: 'Proposer un texte (IA)',
     ai_hint:
       'Claude rédige le résumé, le texte long et le bloc devis à partir du catalogue de la boutique ; rien n’est publié sans votre relecture.',
@@ -1959,6 +1981,7 @@ const fr = {
     price_ht: 'Prix HT',
     price_ttc: 'Prix de vente TTC',
     reference: 'prix de référence',
+    rounded_from: 'Calculé : {raw}, arrondi à {rounded} (réglage Prix)',
     title: 'Marge',
     unavailable: 'Marge indisponible.',
     vat: 'TVA {pct}',

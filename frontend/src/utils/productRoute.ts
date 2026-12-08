@@ -16,14 +16,23 @@ export function slugifyProductName(name: string): string {
  * (`/produit/<parent>/<slug>?variante=<variant id>`). */
 export const VARIANT_QUERY = 'variante';
 
-export function getProductRouteByIdAndName(id: string, name: string) {
-  const slug = slugifyProductName(name);
-  if (!slug) return { name: 'product-detail', params: { id } };
-  return { name: 'product-detail', params: { id, slug } };
+/** A product page's route. `slug`: the one the API gives (from the name in
+ *  the shop's source language, the same in every language); without it, the
+ *  slug of `name`. */
+export function getProductRouteByIdAndName(id: string, name: string, slug?: string | null) {
+  const shown = slug || slugifyProductName(name);
+  if (!shown) return { name: 'product-detail', params: { id } };
+  return { name: 'product-detail', params: { id, slug: shown } };
 }
 
-export function getProductRoute(product: ProductPublic) {
-  return getProductRouteByIdAndName(product.id, product.name);
+export function getProductRoute(product: Pick<ProductPublic, 'id' | 'name' | 'slug'>) {
+  return getProductRouteByIdAndName(product.id, product.name, product.slug);
+}
+
+/** `/produit/<id>/<slug>`: a product page's path, for canonical links. */
+export function productPath(product: Pick<ProductPublic, 'id' | 'name' | 'slug'>): string {
+  const slug = product.slug || slugifyProductName(product.name);
+  return `/produit/${encodeURIComponent(product.id)}${slug ? `/${slug}` : ''}`;
 }
 
 type RouteQuery = Record<string, unknown>;
@@ -41,16 +50,19 @@ export function variantOptionsFromQuery(
 }
 
 /** The product's canonical address when the slug shown is not its own, its
- * query (`?variante=`…) kept; null when the slug is already right. */
+ * query (`?variante=`…, `?lang=`) kept; null when the slug is already right.
+ * `slug`: the API's (source-language name), so an English page keeps the
+ * address of the French one. */
 export function canonicalProductRoute<Q extends RouteQuery>(
   id: string,
   name: string,
   currentSlug: string,
   query: Q,
+  slug?: string | null,
 ) {
-  const expectedSlug = slugifyProductName(name);
+  const expectedSlug = slug || slugifyProductName(name);
   if (!expectedSlug || expectedSlug === currentSlug) return null;
-  return { ...getProductRouteByIdAndName(id, name), query };
+  return { ...getProductRouteByIdAndName(id, name, slug), query };
 }
 
 /** A configuration's line: a variant is sold on its parent's page, the link

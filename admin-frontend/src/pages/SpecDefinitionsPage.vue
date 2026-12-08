@@ -25,6 +25,13 @@
       :rows-per-page-options="[0]"
       hide-pagination
     >
+      <template #body-cell-label_fr="props">
+        <q-td :props="props">
+          <RowLink :title="props.row.label_fr" @open="openEdit(props.row)">{{
+            props.row.label_fr
+          }}</RowLink>
+        </q-td>
+      </template>
       <template #body-cell-categories="props">
         <q-td :props="props">
           <q-chip
@@ -248,6 +255,7 @@ import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
 import AiTextAssist from '@/components/ai/AiTextAssist.vue';
 import { provideAiForm } from '@/composables/useAiForm';

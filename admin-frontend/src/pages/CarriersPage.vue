@@ -42,6 +42,13 @@
       :rows-per-page-options="[0]"
       hide-pagination
     >
+      <template #body-cell-name="props">
+        <q-td :props="props">
+          <RowLink :title="props.row.name" @open="openEdit(props.row)">{{
+            props.row.name
+          }}</RowLink>
+        </q-td>
+      </template>
       <template #body-cell-code="props">
         <q-td :props="props" class="font-mono">{{ props.row.code }}</q-td>
       </template>
@@ -168,6 +175,7 @@ import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import {
   createCarrier,
   listCarriers,

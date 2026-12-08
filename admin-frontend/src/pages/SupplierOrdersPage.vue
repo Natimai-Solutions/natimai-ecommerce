@@ -62,9 +62,12 @@
       </template>
       <template #body-cell-customer_order_number="props">
         <q-td :props="props">
-          <span class="font-mono" :title="props.row.customer_order_number">{{
-            props.row.customer_order_number.slice(0, 8)
-          }}</span>
+          <router-link
+            :to="`/orders/${props.row.local_order_id}`"
+            class="admin-link font-mono"
+            :title="props.row.customer_order_number"
+            >{{ props.row.customer_order_number.slice(0, 8) }}</router-link
+          >
         </q-td>
       </template>
       <template #body-cell-supplier_order_number="props">

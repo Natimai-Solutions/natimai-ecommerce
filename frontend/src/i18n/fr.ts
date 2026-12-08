@@ -570,6 +570,9 @@ const fr = {
     pagination: 'Pagination',
     page_of: 'Page {page} sur {total}',
     meta_title: "Catalogue {'|'} {shop}",
+    category_meta_title: "{name} {'|'} {shop}",
+    category_meta_description:
+      '{name} : découvrez notre sélection et filtrez par fabricant et prix.',
     meta_description: 'Explorez notre catalogue de produits avec filtres par fabricant et prix.',
     new_and_refurbished: 'Neuf et reconditionné',
     new: 'Neuf',

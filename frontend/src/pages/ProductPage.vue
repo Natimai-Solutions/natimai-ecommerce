@@ -676,7 +676,8 @@ import { formatDate } from '@app/utils';
 import { useDepartureLabels } from '@/composables/useDepartureLabels';
 import { useTranslate } from '@/composables/useTranslate';
 import { useTurnstile } from '@/composables/useTurnstile';
-import { absoluteUrl, breadcrumbList, jsonLd } from '@/utils/seo';
+import { breadcrumbList, jsonLd } from '@/utils/seo';
+import { useLocaleLinks, usePageLocale } from '@/composables/usePageMeta';
 import { rememberViewed } from '@/utils/recentlyViewed';
 import { categoryLineage } from '@/utils/categories';
 import { useShopModulesStore } from '@/stores/shopModules';
@@ -685,6 +686,7 @@ import { storeToRefs } from 'pinia';
 import {
   canonicalProductRoute,
   getProductRouteByIdAndName,
+  productPath,
   VARIANT_QUERY,
   variantOptionsFromQuery,
 } from '@/utils/productRoute';
@@ -1167,10 +1169,14 @@ const hiddenSpecCount = computed(
 
 const mainImage = computed(() => selectedImage.value ?? gallery.value[0] ?? null);
 
-const canonicalHref = computed(() => {
-  if (!product.value) return '';
-  return absoluteUrl(route.path) ?? '';
-});
+// The product's one address (slug of its source-language name), `?lang=en`
+// for the English page; its `hreflang` alternates with it.
+const pageLang = usePageLocale();
+const localizedLinks = useLocaleLinks();
+const productLinks = computed(() =>
+  product.value ? localizedLinks(productPath(product.value)) : null,
+);
+const canonicalHref = computed(() => productLinks.value?.canonical ?? '');
 
 /** schema.org availability of the shown product (R8 / U6). */
 const schemaAvailability = computed(() => {
@@ -1249,7 +1255,7 @@ useMeta(() => {
     },
   };
 
-  const link: Record<string, { rel: string; href: string }> = {};
+  const link: Record<string, { rel: string; href: string; hreflang?: string }> = {};
   const script: Record<string, Record<string, string>> = {};
   if (mainImage.value) {
     meta['ogImage'] = { property: 'og:image', content: mainImage.value };
@@ -1259,10 +1265,7 @@ useMeta(() => {
       property: 'og:url',
       content: canonicalHref.value,
     };
-    link['canonical'] = {
-      rel: 'canonical',
-      href: canonicalHref.value,
-    };
+    Object.assign(link, productLinks.value?.link ?? {});
   }
   // R8 / U6 : structured data for the engines (rich results, breadcrumb).
   if (productJsonLd.value) script['ldProduct'] = jsonLd(productJsonLd.value);
@@ -1275,7 +1278,7 @@ useMeta(() => {
       crumbs.push({ name: crumb.label, path: `/catalogue?cat=${crumb.id}` });
     }
     crumbs.push({ name: shown.name, path: route.path });
-    const breadcrumb = breadcrumbList(crumbs);
+    const breadcrumb = breadcrumbList(crumbs, pageLang.value);
     if (breadcrumb) script['ldBreadcrumb'] = jsonLd(breadcrumb);
   }
 
@@ -1338,7 +1341,7 @@ async function loadProduct() {
   }
 
   const currentSlug = typeof route.params.slug === 'string' ? route.params.slug : '';
-  const canonical = canonicalProductRoute(data.id, data.name, currentSlug, route.query);
+  const canonical = canonicalProductRoute(data.id, data.name, currentSlug, route.query, data.slug);
   if (canonical) void router.replace(canonical);
 }
 

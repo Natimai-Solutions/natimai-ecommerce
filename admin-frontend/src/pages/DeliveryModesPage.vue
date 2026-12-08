@@ -78,10 +78,10 @@
       >
         <template #body-cell-mode="props">
           <q-td :props="props">
-            <div class="text-weight-medium">
-              {{
-                props.row.customer_label || deliveryTypeLabel(props.row.last_leg_delivery_type, t)
-              }}
+            <div>
+              <RowLink :title="modeLabel(props.row)" @open="openEdit(props.row)">{{
+                modeLabel(props.row)
+              }}</RowLink>
             </div>
             <div v-if="props.row.customer_label" class="text-caption text-muted">
               {{ deliveryTypeLabel(props.row.last_leg_delivery_type, t) }}
@@ -163,6 +163,7 @@ import { useShopConfigStore } from '@/stores/shopConfig';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import HelpPanel, { type HelpItem } from '@/components/HelpPanel.vue';
 import DeliveryModeDialog from '@/components/DeliveryModeDialog.vue';
 import {
@@ -223,6 +224,11 @@ const columns = computed<QTableColumn[]>(() => [
   { name: 'active', label: t('delivery_modes.col_active'), field: 'is_active', align: 'center' },
   { name: 'actions', label: '', field: 'id', align: 'right' },
 ]);
+
+/** The mode's name: the customer label, else its last-leg delivery type (always set on `modes`). */
+function modeLabel(r: ShippingRoute): string {
+  return r.customer_label || deliveryTypeLabel(r.last_leg_delivery_type ?? '', t);
+}
 
 function priceSummary(r: ShippingRoute): string {
   const parts: string[] = [];

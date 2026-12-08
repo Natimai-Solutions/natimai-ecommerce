@@ -1,3 +1,4 @@
+import dataclasses
 from collections.abc import AsyncGenerator, Generator
 
 import pytest
@@ -93,6 +94,35 @@ def _fresh_runtime_settings(
         monkeypatch.setattr(runtime_settings, "_load_rows", _no_rows)
     yield
     runtime_settings.invalidate_cache()
+
+
+@pytest.fixture(autouse=True)
+def _price_rounding_off_by_default(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rounding of computed prices: off unless a test says otherwise.
+
+    The shop ships with ``pricing_rounding_step`` = 100 (rounded up). The
+    price-formula tests assert exact amounts (163 754 F, not 163 800 F), so
+    for them the setting's *default* is "0": the spec in the registry is
+    swapped, which covers unit tests (no row, the default applies) and
+    integration tests reading the real table (no row, same default; a row a
+    test stores still wins). The rounding itself is tested in
+    ``test_price_rounding.py`` (unit and integration), which stores the step
+    it needs or opts out with ``@pytest.mark.shipped_price_rounding`` to get
+    the shipped default.
+    """
+    if request.node.get_closest_marker("shipped_price_rounding"):
+        return
+    from app.core import runtime_settings
+    from app.features.product.services.pricing_parameters import ROUNDING_STEP_KEY
+
+    spec = runtime_settings.require_spec(ROUNDING_STEP_KEY)
+    monkeypatch.setitem(
+        runtime_settings._REGISTRY,
+        ROUNDING_STEP_KEY,
+        dataclasses.replace(spec, default="0"),
+    )
 
 
 @pytest_asyncio.fixture(scope="session")

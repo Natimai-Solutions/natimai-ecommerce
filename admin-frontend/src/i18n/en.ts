@@ -1048,6 +1048,11 @@ const en: MessageSchema = {
     suppliers_title: 'Three ways to source',
   },
   homepage: {
+    brand_strip_auto_hint:
+      'Automatic: the validated, active brands with at least one product shown on the storefront; those with a logo first (best-stocked first), then the others by name, up to the number chosen. The Brands page tells, for each brand, whether it is shown and if not why.',
+    brand_strip_manual_hint:
+      'Chosen: only the brands of the list, in order, up to the number chosen; a brand to validate, hidden or with no product shown on the storefront is left out (flagged below). The Brands page tells, for each brand, whether it is shown and if not why.',
+    brand_not_shown: 'Not shown: {reason}',
     no_product: 'No product found',
     kind_collection: 'Product selection',
     default_collection: 'Our selection',
@@ -1166,7 +1171,8 @@ const en: MessageSchema = {
     icon_tag: 'Tag',
     icon_star: 'Star',
     add_brand: 'Add a brand',
-    add_brand_hint: 'Only validated, active brands show on the shop; without a logo, by name.',
+    add_brand_hint:
+      'Only validated, active brands with a product on the storefront show on the shop; without a logo, by name.',
     limit_brands: 'Number of brands',
     kind_hero: 'Hero (large top banner)',
     link: 'Link',
@@ -1472,6 +1478,23 @@ const en: MessageSchema = {
     written_by: 'Written by {name}',
   },
   brands: {
+    storefront_products: 'none on the storefront | 1 on the storefront | {n} on the storefront',
+    strip: {
+      shown: 'On the homepage brand strip',
+      shown_some_visitors:
+        'On a homepage brand strip shown to some visitors only (language, signed-in customers or price groups)',
+      not_validated: 'brand to validate',
+      hidden: 'brand hidden',
+      no_slug: 'no page address',
+      no_storefront_product: 'no product on the storefront',
+      no_live_strip: 'no brand strip published on the homepage',
+      not_chosen: 'not chosen in the strip (chosen brands)',
+      beyond_limit: "beyond the strip's number of brands",
+    },
+    strip_off: 'Not on the homepage strip: {reason}',
+    no_live_strip_notice:
+      'No brand strip is published on the homepage right now: no brand appears there.',
+    open_homepage: 'Open the homepage',
     ai_propose: 'Suggest a text (AI)',
     ai_hint:
       'Claude drafts the summary, the long text and the quote block from the shop’s catalogue; nothing is published without your review.',
@@ -1944,6 +1967,7 @@ const en: MessageSchema = {
     price_ht: 'Price excl. tax',
     price_ttc: 'Selling price incl. tax',
     reference: 'reference price',
+    rounded_from: 'Computed: {raw}, rounded to {rounded} (Prices setting)',
     title: 'Margin',
     unavailable: 'Margin unavailable.',
     vat: 'VAT {pct}',
