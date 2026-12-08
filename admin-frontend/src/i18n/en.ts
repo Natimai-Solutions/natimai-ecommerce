@@ -3397,7 +3397,9 @@ const en: MessageSchema = {
     h_price: 'Price',
     h_reference: 'Reference',
     h_stock: 'Stock',
-    image: 'Image URL',
+    image: 'Variant image',
+    image_hint: 'Media library, an image dropped here or a URL',
+    media: 'Media library',
     inactive: 'Inactive',
     intro:
       'Each variant (size, colour…) is an item in its own right: reference, price, cost, stock, image. By default the parent page is the shop entry and shows the lowest price; it is not sold as is — unless its variants are declared optional below.',

@@ -3426,7 +3426,9 @@ const fr = {
     h_price: 'Prix',
     h_reference: 'Référence',
     h_stock: 'Stock',
-    image: 'URL image',
+    image: 'Image de la variante',
+    image_hint: 'Médiathèque, image déposée ici ou URL',
+    media: 'Médiathèque',
     inactive: 'Inactive',
     intro:
       "Chaque variante (taille, couleur…) est un article à part entière : référence, prix, coût, stock, image. Par défaut, la fiche parente est l'entrée boutique et affiche le prix le plus bas ; elle n'est pas vendue telle quelle — sauf si ses variantes sont déclarées optionnelles ci-dessous.",

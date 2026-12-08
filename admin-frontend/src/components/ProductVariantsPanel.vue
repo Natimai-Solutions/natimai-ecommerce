@@ -215,13 +215,39 @@
               />
             </div>
             <div class="row q-col-gutter-sm">
-              <q-input
-                v-model="form.image_url"
-                :label="$t('variants.image')"
-                outlined
-                dense
+              <!-- The variant's own image: from the media library, dropped
+                   here, or a pasted URL. -->
+              <ImageDropTarget
                 class="col-8"
-              />
+                kind="product"
+                :label="$t('variants.image')"
+                @uploaded="onImageDropped"
+              >
+                <q-input
+                  v-model="form.image_url"
+                  :label="$t('variants.image')"
+                  :hint="$t('variants.image_hint')"
+                  outlined
+                  dense
+                  clearable
+                  data-testid="variant-image"
+                >
+                  <template v-if="form.image_url" #prepend>
+                    <img :src="form.image_url" alt="" class="variant-image__thumb" />
+                  </template>
+                  <template #append>
+                    <q-btn
+                      flat
+                      dense
+                      no-caps
+                      icon="ph:images"
+                      :label="$t('variants.media')"
+                      data-testid="variant-image-library"
+                      @click="mediaPickerOpen = true"
+                    />
+                  </template>
+                </q-input>
+              </ImageDropTarget>
               <q-input
                 v-model.number="form.weight"
                 :label="$t('variants.weight')"
@@ -292,6 +318,7 @@
         </q-form>
       </q-card>
     </q-dialog>
+    <MediaPicker v-model="mediaPickerOpen" kind="product" @select="onPickImage" />
   </div>
 </template>
 
@@ -306,6 +333,9 @@ import { adjustInventory } from '@/api/inventory';
 import { getSpecForm, setProductSpecs, type SpecFormRow } from '@/api/productSpecs';
 import { extractApiError } from '@/api/errors';
 import { useConfirm } from '@/composables/useConfirm';
+import ImageDropTarget from '@/components/ImageDropTarget.vue';
+import MediaPicker from '@/components/MediaPicker.vue';
+import type { MediaAsset } from '@/api/media';
 import type { ProductPublic } from '@/stores/products';
 import { useShopConfigStore } from '@/stores/shopConfig';
 
@@ -333,6 +363,18 @@ function money(value: unknown): string {
 function qty(value: unknown): string {
   const n = Number(value);
   return Number.isFinite(n) ? String(Math.round(n)) : '0';
+}
+
+const mediaPickerOpen = ref(false);
+
+function onPickImage(asset: MediaAsset) {
+  form.image_url = asset.url;
+}
+
+/** An image dropped on the field, uploaded without opening the library. */
+function onImageDropped(assets: MediaAsset[]) {
+  const asset = assets[assets.length - 1];
+  if (asset) form.image_url = asset.url;
 }
 
 async function load() {
@@ -587,3 +629,12 @@ onMounted(() => {
   void load();
 });
 </script>
+
+<style scoped lang="scss">
+.variant-image__thumb {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: var(--n-radius-sm);
+}
+</style>
