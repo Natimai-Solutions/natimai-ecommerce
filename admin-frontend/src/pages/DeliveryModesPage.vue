@@ -78,10 +78,10 @@
       >
         <template #body-cell-mode="props">
           <q-td :props="props">
-            <div class="text-weight-medium">
-              {{
+            <div>
+              <RowLink @open="openEdit(props.row)">{{
                 props.row.customer_label || deliveryTypeLabel(props.row.last_leg_delivery_type, t)
-              }}
+              }}</RowLink>
             </div>
             <div v-if="props.row.customer_label" class="text-caption text-muted">
               {{ deliveryTypeLabel(props.row.last_leg_delivery_type, t) }}
@@ -163,6 +163,7 @@ import { useShopConfigStore } from '@/stores/shopConfig';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import HelpPanel, { type HelpItem } from '@/components/HelpPanel.vue';
 import DeliveryModeDialog from '@/components/DeliveryModeDialog.vue';
 import {

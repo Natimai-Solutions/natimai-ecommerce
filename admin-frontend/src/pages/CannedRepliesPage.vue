@@ -26,7 +26,9 @@
     <q-list v-else bordered separator class="rounded-borders">
       <q-item v-for="reply in replies" :key="reply.id" data-testid="canned-row">
         <q-item-section>
-          <q-item-label class="text-weight-medium">{{ reply.title }}</q-item-label>
+          <q-item-label class="text-weight-medium">
+            <RowLink wrap :title="reply.title" @open="openEdit(reply)">{{ reply.title }}</RowLink>
+          </q-item-label>
           <q-item-label caption lines="2">{{ reply.body }}</q-item-label>
           <q-item-label caption>
             {{
@@ -150,6 +152,7 @@ import { useI18n } from 'vue-i18n';
 import AppNotice from '@app/ui/AppNotice.vue';
 
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { extractApiError } from '@/api/errors';
 import {

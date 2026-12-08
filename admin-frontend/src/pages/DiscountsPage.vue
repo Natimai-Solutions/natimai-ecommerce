@@ -40,7 +40,11 @@
     >
       <template #body-cell-code="props">
         <q-td :props="props">
-          <span class="font-mono text-weight-medium">{{ props.row.code ?? '—' }}</span>
+          <span class="font-mono">
+            <RowLink :title="props.row.name ?? undefined" @open="openEdit(props.row)">{{
+              props.row.code ?? '—'
+            }}</RowLink>
+          </span>
           <div class="text-caption text-muted">{{ props.row.name }}</div>
         </q-td>
       </template>
@@ -263,6 +267,7 @@ import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import { toneIcon, type StatusTone } from '@app/ui/statusTone';
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import HelpPanel from '@/components/HelpPanel.vue';
 import { pricingHelp } from '@/utils/helpTopics';
 import {

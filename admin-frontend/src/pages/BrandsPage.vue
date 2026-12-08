@@ -78,7 +78,9 @@
         </q-item-section>
         <q-item-section>
           <q-item-label class="text-weight-medium">
-            {{ brand.name }}
+            <RowLink wrap :title="brand.name" data-testid="brand-open" @open="openEdit(brand)">{{
+              brand.name
+            }}</RowLink>
             <q-badge
               v-if="!brand.is_validated"
               color="warning"
@@ -689,6 +691,7 @@ import {
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
 import AiImageAssist from '@/components/ai/AiImageAssist.vue';
 import { useConfirm } from '@/composables/useConfirm';

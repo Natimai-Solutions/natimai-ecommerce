@@ -32,7 +32,9 @@
         </q-item-section>
         <q-item-section>
           <q-item-label>
-            {{ pack.name }}
+            <RowLink wrap :title="pack.name" data-testid="pack-open" @open="openEdit(pack)">{{
+              pack.name
+            }}</RowLink>
             <StatusTag
               :label="pack.is_published ? $t('packs.published') : $t('packs.draft')"
               :tone="pack.is_published ? 'ok' : 'neutral'"
@@ -365,6 +367,7 @@ import AiField from '@/components/ai/AiField.vue';
 import AiTextAssist from '@/components/ai/AiTextAssist.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { extractApiError } from '@/api/errors';

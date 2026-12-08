@@ -43,7 +43,11 @@
     >
       <template #body-cell-name="props">
         <q-td :props="props">
-          <div>{{ props.row.name }}</div>
+          <div>
+            <RowLink :title="props.row.name ?? undefined" @open="openEdit(props.row)">{{
+              props.row.name
+            }}</RowLink>
+          </div>
           <div class="text-caption text-muted">{{ targetLabel(props.row) }}</div>
         </q-td>
       </template>
@@ -217,6 +221,7 @@ import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import { toneIcon, type StatusTone } from '@app/ui/statusTone';
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import HelpPanel from '@/components/HelpPanel.vue';
 import { pricingHelp } from '@/utils/helpTopics';
 import {

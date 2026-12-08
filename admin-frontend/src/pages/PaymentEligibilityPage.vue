@@ -129,7 +129,9 @@
               <td class="text-left">
                 <div class="method-cell">
                   <div>
-                    <div>{{ m.name }}</div>
+                    <div>
+                      <RowLink wrap :title="m.name" @open="openMethod(m)">{{ m.name }}</RowLink>
+                    </div>
                     <div class="text-caption text-subtle">
                       {{ methodSummary(m) }}
                     </div>
@@ -290,6 +292,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import HelpPanel from '@/components/HelpPanel.vue';
 import { paymentHelp } from '@/utils/helpTopics';
 import PaymentMethodDialog from '@/components/PaymentMethodDialog.vue';

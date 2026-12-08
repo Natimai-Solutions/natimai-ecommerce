@@ -130,9 +130,9 @@
               <q-icon name="ph:image" size="18px" />
             </div>
             <div class="col">
-              <button type="button" class="blog__title-link" @click="openEdit(props.row.id)">
-                {{ props.row.title }}
-              </button>
+              <RowLink wrap :title="props.row.title" @open="openEdit(props.row.id)">{{
+                props.row.title
+              }}</RowLink>
               <div class="text-caption text-subtle font-mono">/conseils/{{ props.row.slug }}</div>
               <div v-if="rowFlags(props.row).length" class="blog__flags">
                 <StatusTag
@@ -900,6 +900,7 @@ import StatusTag from '@app/ui/StatusTag.vue';
 import { formatDate, formatDateTime, fromShopDateTimeInput, toShopDateTimeInput } from '@app/utils';
 
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import ColumnChooser from '@/components/table/ColumnChooser.vue';
 import { useColumnChooser, useRowOpen } from '@/composables/useTableView';
 import RichTextEditor from '@/components/RichTextEditor.vue';
@@ -1881,22 +1882,6 @@ onMounted(() => {
 .blog__title-cell {
   white-space: normal;
   min-width: 280px;
-}
-
-.blog__title-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--n-ink);
-  font: inherit;
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-
-  &:hover,
-  &:focus-visible {
-    text-decoration: underline;
-  }
 }
 
 .blog__flags {

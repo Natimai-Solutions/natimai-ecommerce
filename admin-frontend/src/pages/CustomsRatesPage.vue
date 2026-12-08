@@ -60,7 +60,13 @@
     >
       <template #body-cell-category_name="props">
         <q-td :props="props">
-          <span v-if="props.row.category_name">{{ props.row.category_name }}</span>
+          <RowLink
+            v-if="props.row.category_name && props.row.category_id"
+            :title="props.row.category_name"
+            @open="openEdit(props.row)"
+            >{{ props.row.category_name }}</RowLink
+          >
+          <span v-else-if="props.row.category_name">{{ props.row.category_name }}</span>
           <span v-else class="text-subtle text-italic">{{ $t('customs.no_category') }}</span>
         </q-td>
       </template>
@@ -178,6 +184,7 @@ import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import {
   getPublicationReport,
   setCategoryCustomsRate,
