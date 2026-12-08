@@ -121,7 +121,7 @@ async def test_upload_serve_and_list(
         await _fresh(db_session, admin),
         kind="homepage",
     )
-    assert [m.id for m in listed] == [asset.id]
+    assert [m.id for m in listed.data] == [asset.id]
     assert (
         await list_media(
             _request(),
@@ -129,8 +129,7 @@ async def test_upload_serve_and_list(
             await _fresh(db_session, admin),
             kind="product",
         )
-        == []
-    )
+    ).data == []
 
 
 @pytest.mark.asyncio

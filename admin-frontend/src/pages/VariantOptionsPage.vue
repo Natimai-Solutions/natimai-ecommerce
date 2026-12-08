@@ -15,6 +15,7 @@
     </PageHeader>
 
     <AppNotice v-if="error" tone="error" dense class="q-mb-md">{{ error }}</AppNotice>
+    <AppNotice v-if="notice" tone="success" dense class="q-mb-md">{{ notice }}</AppNotice>
 
     <div v-if="loading && options.length === 0" class="text-subtle q-pa-md">
       {{ $t('common.loading') }}
@@ -383,7 +384,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useQuasar } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -409,7 +409,6 @@ import {
 import { useShopConfigStore } from '@/stores/shopConfig';
 
 const { t } = useI18n();
-const $q = useQuasar();
 const shop = useShopConfigStore();
 const { confirmDelete } = useConfirm();
 /** The languages offered besides the shop's own (the source text). */
@@ -422,6 +421,8 @@ const loading = ref(false);
 const busy = ref(false);
 const saving = ref(false);
 const error = ref<string | null>(null);
+/** The outcome of the last merge. */
+const notice = ref<string | null>(null);
 const dialogError = ref<string | null>(null);
 const newValues = reactive<Record<string, string>>({});
 
@@ -625,6 +626,7 @@ const mergeTargets = computed(() =>
 
 function openMerge(option: VariantOption, value: VariantOptionValue | null) {
   dialogError.value = null;
+  notice.value = null;
   mergeOption.value = option;
   mergeValue.value = value;
   mergeTarget.value = null;
@@ -639,15 +641,12 @@ async function performMerge() {
   try {
     if (mergeValue.value) {
       replace(await mergeVariantOptionValue(option.id, mergeValue.value.id, mergeTarget.value));
-      $q.notify({ type: 'positive', message: t('variant_options.merged') });
+      notice.value = t('variant_options.merged');
     } else {
       const result = await mergeVariantOption(option.id, mergeTarget.value);
       options.value = options.value.filter((o) => o.id !== option.id);
       replace(result.target);
-      $q.notify({
-        type: 'positive',
-        message: t('variant_options.merged_n', { n: result.rewritten_variants }),
-      });
+      notice.value = t('variant_options.merged_n', { n: result.rewritten_variants });
     }
     mergeDialog.value = false;
   } catch (err) {

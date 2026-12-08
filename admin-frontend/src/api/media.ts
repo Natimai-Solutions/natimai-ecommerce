@@ -21,10 +21,60 @@ export const MEDIA_KIND_LABELS: Record<MediaKind, string> = labels({
   other: 'api.media_kind.other',
 });
 
-export async function listMedia(kind?: MediaKind | null): Promise<MediaAsset[]> {
-  const { data } = await api.get<MediaAsset[]>('/admin/media', {
-    params: kind ? { kind, limit: 120 } : { limit: 120 },
-  });
+/** The library's orders: newest first (default), oldest, heaviest, by name. */
+export type MediaSort = 'newest' | 'oldest' | 'largest' | 'name';
+
+export interface MediaQuery {
+  kind?: MediaKind | null;
+  /** Searched in the file name and the alternative texts (every language). */
+  q?: string;
+  /** Only the images nothing uses. */
+  unused?: boolean;
+  /** Uploaded since (ISO date-time). */
+  since?: string | null;
+  sort?: MediaSort;
+  limit?: number;
+  offset?: number;
+}
+
+export interface MediaPage {
+  data: MediaAsset[];
+  /** How many images match, all pages together. */
+  count: number;
+}
+
+export async function listMedia(query: MediaQuery = {}): Promise<MediaPage> {
+  const params: Record<string, string | number | boolean> = { limit: query.limit ?? 60 };
+  if (query.kind) params.kind = query.kind;
+  if (query.q?.trim()) params.q = query.q.trim();
+  if (query.unused) params.unused = true;
+  if (query.since) params.since = query.since;
+  if (query.sort) params.sort = query.sort;
+  if (query.offset) params.offset = query.offset;
+  const { data } = await api.get<MediaPage>('/admin/media', { params });
+  return data;
+}
+
+/** One place an image is used: `kind` is translated by the back office. */
+export interface MediaUse {
+  kind: 'homepage' | 'brand' | 'pack' | 'product' | 'category' | 'page' | 'blog';
+  name?: string | null;
+  count: number;
+}
+
+export async function getMediaUses(id: string): Promise<MediaUse[]> {
+  const { data } = await api.get<MediaUse[]>(`/admin/media/${id}/uses`);
+  return data;
+}
+
+/** Deletes several images; those still in use are kept and listed. */
+export async function deleteManyMedia(
+  ids: string[],
+): Promise<{ deleted: string[]; in_use: { id: string; uses: MediaUse[] }[] }> {
+  const { data } = await api.post<{
+    deleted: string[];
+    in_use: { id: string; uses: MediaUse[] }[];
+  }>('/admin/media/delete', { ids });
   return data;
 }
 

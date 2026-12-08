@@ -55,6 +55,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'audit-log', component: () => import('@/pages/AuditLogPage.vue') },
       { path: 'system-status', component: () => import('@/pages/SystemStatusPage.vue') },
       { path: 'pages', component: () => import('@/pages/PagesPage.vue') },
+      { path: 'media', component: () => import('@/pages/MediaPage.vue') },
       { path: 'homepage', component: () => import('@/pages/HomepagePage.vue') },
       // `/blog/<id>` opens an article (the links of the team's notifications).
       { path: 'blog/:id?', component: () => import('@/pages/BlogPage.vue') },

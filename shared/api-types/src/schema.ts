@@ -8738,8 +8738,10 @@ export interface paths {
         };
         /**
          * List Media
-         * @description Latest images first, optionally for one kind (an editorial role sees
-         *     the blog and page images only).
+         * @description A page of images (newest first by default), optionally of one kind,
+         *     matching ``q`` in the file name or the alternative text (any language),
+         *     uploaded since ``since``, or used nowhere (``unused``). An editorial role
+         *     sees the blog and page images only.
          */
         get: operations["media-list_media"];
         put?: never;
@@ -8780,6 +8782,47 @@ export interface paths {
          * @description Change the alternative text, its translations or the kind.
          */
         patch: operations["media-update_media"];
+        trace?: never;
+    };
+    "/api/v1/admin/media/{asset_id}/uses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Media Uses
+         * @description Where an image is used (the library's « utilisée par… »).
+         */
+        get: operations["media-get_media_uses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/media/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Many Media
+         * @description Delete several images at once; one still in use is kept and listed
+         *     with where it is used (the others go).
+         */
+        post: operations["media-delete_many_media"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/homepage": {
@@ -18821,6 +18864,58 @@ export interface components {
                     [key: string]: unknown;
                 };
             } | null;
+        };
+        /**
+         * MediaAssetsPublic
+         * @description A page of the library and how many images match in all.
+         */
+        MediaAssetsPublic: {
+            /** Data */
+            data: components["schemas"]["MediaAssetPublic"][];
+            /** Count */
+            count: number;
+        };
+        /** MediaBulkDelete */
+        MediaBulkDelete: {
+            /** Ids */
+            ids: string[];
+        };
+        /**
+         * MediaBulkDeleteResult
+         * @description The images deleted, and those kept because something uses them.
+         */
+        MediaBulkDeleteResult: {
+            /** Deleted */
+            deleted: string[];
+            /** In Use */
+            in_use: components["schemas"]["MediaInUse"][];
+        };
+        /** MediaInUse */
+        MediaInUse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Uses */
+            uses: components["schemas"]["MediaUse"][];
+        };
+        /**
+         * MediaUse
+         * @description One place an image is used. ``kind`` is a code the back office
+         *     translates (homepage, brand, pack, product, category, page, blog);
+         *     ``name`` the record's own name, ``count`` how many records (products).
+         */
+        MediaUse: {
+            /** Kind */
+            kind: string;
+            /** Name */
+            name?: string | null;
+            /**
+             * Count
+             * @default 1
+             */
+            count: number;
         };
         /**
          * MediaVariantPublic
@@ -45321,6 +45416,10 @@ export interface operations {
         parameters: {
             query?: {
                 kind?: string | null;
+                q?: string | null;
+                unused?: boolean;
+                since?: string | null;
+                sort?: "newest" | "oldest" | "largest" | "name";
                 limit?: number;
                 offset?: number;
             };
@@ -45336,7 +45435,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MediaAssetPublic"][];
+                    "application/json": components["schemas"]["MediaAssetsPublic"];
                 };
             };
             /** @description Validation Error */
@@ -45465,6 +45564,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MediaAssetPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "media-get_media_uses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaUse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "media-delete_many_media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaBulkDelete"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaBulkDeleteResult"];
                 };
             };
             /** @description Validation Error */
