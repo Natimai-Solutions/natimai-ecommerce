@@ -76,6 +76,7 @@ from app.features.product.services.product_update import (
     clean_features,
     product_translations,
     read_product,
+    realign_variants,
     refresh_parent_of,
     resolve_supplier,
 )
@@ -1030,6 +1031,32 @@ async def admin_create_variant(
     await session.commit()
     await session.refresh(variant)
     return (await publish_with_availability(session, [variant]))[0]
+
+
+@router.post(
+    "/{product_id}/variants/realign", response_model=ProductVariantsAdminResponse
+)
+async def admin_realign_variants(
+    session: SessionDep,
+    _current_user: CurrentSuperUser,
+    product_id: uuid.UUID,
+) -> ProductVariantsAdminResponse:
+    """Put every variant back on the parent's pricing mode, cost currency,
+    tax rate and category, and price them again.
+
+    For variants created before they followed their parent (12/2026): one
+    left on « local » under a parent switched to a fixed price showed a
+    computed price, or none, instead of the price typed.
+    """
+    parent = await _load_parent(session, product_id)
+    parent_id = parent.id
+    await realign_variants(session, parent)
+    variants = await list_variants(session, parent_id, include_inactive=True)
+    return ProductVariantsAdminResponse(
+        parent_id=parent_id,
+        axes=option_axes(variants),
+        variants=await publish_with_availability(session, variants),
+    )
 
 
 @router.delete("/{product_id}/variants/{variant_id}", response_model=ProductPublic)

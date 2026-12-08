@@ -232,6 +232,98 @@ async def pass_service_to_variants(session: AsyncSession, parent: Product) -> No
     await session.refresh(parent)
 
 
+#: What a variant takes from its parent and keeps following: a parent edit of
+#: one of these reaches every variant still carrying the parent's old value
+#: (a variant given its own value keeps it). ``is_service`` has its own,
+#: unconditional path (:func:`pass_service_to_variants`).
+VARIANT_FOLLOWED_FIELDS: tuple[str, ...] = (
+    "description",
+    "long_description",
+    "pricing_mode",
+    "cost_currency",
+    "margin_rate_pct",
+    "customs_rate_pct",
+    "supplier_name",
+    "supplier_place_id",
+    "manufacturer",
+    "weight",
+    "dimensions_length",
+    "dimensions_width",
+    "dimensions_height",
+    "tax_rate_id",
+    "category_id",
+)
+#: What « realign » puts back on every variant, whatever it carries: how the
+#: price is obtained and where the article is filed (its characteristics
+#: follow the category).
+VARIANT_REALIGNED_FIELDS: tuple[str, ...] = (
+    "pricing_mode",
+    "cost_currency",
+    "tax_rate_id",
+    "category_id",
+)
+
+
+async def _reprice_variants(
+    session: AsyncSession, parent: Product, variants: list[Product], reason: str
+) -> None:
+    await session.flush()
+    context = await PricingContext.load(session)
+    await crud_product.refresh_cached_prices(
+        session, variants, context=context, reason=reason
+    )
+    await refresh_parent_from_variants(session, parent)
+    await session.commit()
+    await session.refresh(parent)
+
+
+async def pass_changes_to_variants(
+    session: AsyncSession, parent: Product, previous: dict[str, Any]
+) -> int:
+    """The parent's followed fields changed (``previous``: their old values):
+    each variant still carrying the old value takes the new one, and is
+    priced again. Returns how many variants moved.
+
+    Until 12/2026 a variant copied these fields once, when created: switching
+    the parent to a fixed price, or filing it in another category, left its
+    variants on the old pricing mode and the old category's characteristics.
+    """
+    if not previous:
+        return 0
+    touched: list[Product] = []
+    for variant in await list_variants(session, parent.id, include_inactive=True):
+        moved = False
+        for field, old in previous.items():
+            if getattr(variant, field) == old:
+                setattr(variant, field, getattr(parent, field))
+                moved = True
+        if moved:
+            session.add(variant)
+            touched.append(variant)
+    if touched:
+        await _reprice_variants(session, parent, touched, "variant_follows_parent")
+    return len(touched)
+
+
+async def realign_variants(session: AsyncSession, parent: Product) -> int:
+    """Put every variant back on the parent's pricing mode, cost currency,
+    tax rate and category (:data:`VARIANT_REALIGNED_FIELDS`). Returns how
+    many variants moved."""
+    touched: list[Product] = []
+    for variant in await list_variants(session, parent.id, include_inactive=True):
+        moved = False
+        for field in VARIANT_REALIGNED_FIELDS:
+            if getattr(variant, field) != getattr(parent, field):
+                setattr(variant, field, getattr(parent, field))
+                moved = True
+        if moved:
+            session.add(variant)
+            touched.append(variant)
+    if touched:
+        await _reprice_variants(session, parent, touched, "variant_realigned")
+    return len(touched)
+
+
 async def apply_product_update(
     session: AsyncSession,
     product: Product,
@@ -288,6 +380,17 @@ async def apply_product_update(
             if parent is not None:
                 changed["base_price"] = supplemented_price(parent, extra)
 
+    # What its variants follow, as it stood before this edit.
+    followed_before: dict[str, Any] = (
+        {
+            field: getattr(product, field)
+            for field in VARIANT_FOLLOWED_FIELDS
+            if field in changed and changed[field] != getattr(product, field)
+        }
+        if product.parent_product_id is None and product.has_variants
+        else {}
+    )
+
     update_data: dict[str, Any] = {**changed, "overridden_fields": merged}
     updated = await crud_product.update(
         session=session,
@@ -306,6 +409,8 @@ async def apply_product_update(
         await session.refresh(updated)
     if "is_service" in changed and updated.has_variants:
         await pass_service_to_variants(session, updated)
+    if followed_before:
+        await pass_changes_to_variants(session, updated, followed_before)
     await refresh_parent_of(session, updated)
     return updated
 
@@ -317,9 +422,11 @@ __all__ = [
     "apply_supplier_removed_default",
     "clean_features",
     "cost_bought_abroad",
+    "pass_changes_to_variants",
     "pass_service_to_variants",
     "product_translations",
     "read_product",
+    "realign_variants",
     "refresh_parent_of",
     "resolve_supplier",
 ]

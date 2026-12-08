@@ -2899,6 +2899,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/products/{product_id}/variants/realign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Realign Variants
+         * @description Put every variant back on the parent's pricing mode, cost currency,
+         *     tax rate and category, and price them again.
+         *
+         *     For variants created before they followed their parent (12/2026): one
+         *     left on « local » under a parent switched to a fixed price showed a
+         *     computed price, or none, instead of the price typed.
+         */
+        post: operations["admin-product-admin_realign_variants"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/products/{product_id}/variants/{variant_id}": {
         parameters: {
             query?: never;
@@ -33787,6 +33812,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-product-admin_realign_variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductVariantsAdminResponse"];
                 };
             };
             /** @description Validation Error */

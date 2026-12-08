@@ -3453,6 +3453,10 @@ const fr = {
     reason_initial: 'Stock initial de la variante',
     reference: 'Référence',
     reactivate: 'Remettre en vente',
+    drifted:
+      '{n} variante(s) ne suivent plus l’article (mode de calcul du prix, devise de coût, TVA ou catégorie) : leur prix et leurs caractéristiques peuvent être faux.',
+    realign: 'Aligner sur l’article',
+    realign_failed: 'Alignement impossible.',
     reactivate_failed: 'Réactivation impossible.',
     remove: 'Retirer de la vente (réactivable ; les commandes passées gardent la référence)',
     remove_failed: 'Retrait impossible.',

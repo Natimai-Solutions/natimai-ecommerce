@@ -10,6 +10,21 @@
 
     <AppNotice v-if="error" tone="error" dense class="q-mb-sm">{{ error }}</AppNotice>
 
+    <AppNotice v-if="drifted.length" tone="warning" dense class="q-mb-sm" data-testid="variants-drifted">
+      <div>{{ $t('variants.drifted', { n: drifted.length }) }}</div>
+      <q-btn
+        flat
+        dense
+        no-caps
+        color="primary"
+        class="q-mt-xs"
+        :label="$t('variants.realign')"
+        :loading="realigning"
+        data-testid="variants-realign"
+        @click="onRealign"
+      />
+    </AppNotice>
+
     <q-markup-table v-if="variants.length" dense flat bordered class="q-mb-sm">
       <thead>
         <tr>
@@ -183,15 +198,15 @@
             <div class="row q-col-gutter-sm">
               <q-input
                 :model-value="hasExtra ? derivedPrice : form.base_price"
-                :label="priceComputed ? $t('variants.price_computed') : $t('variants.price')"
+                :label="computedPrice ? $t('variants.price_computed') : $t('variants.price')"
                 :hint="
-                  priceComputed
+                  computedPrice
                     ? $t('variants.price_computed_hint')
                     : hasExtra
                       ? $t('variants.price_derived')
                       : undefined
                 "
-                :readonly="hasExtra || priceComputed"
+                :readonly="hasExtra || computedPrice"
                 data-testid="variant-price"
                 type="number"
                 step="1"
@@ -203,8 +218,8 @@
               />
               <q-input
                 v-model="form.cost_amount"
-                :label="priceComputed ? $t('variants.cost_required') : $t('variants.cost')"
-                :hint="priceComputed ? $t('variants.cost_computed_hint') : $t('variants.cost_hint')"
+                :label="computedPrice ? $t('variants.cost_required') : $t('variants.cost')"
+                :hint="computedPrice ? $t('variants.cost_computed_hint') : $t('variants.cost_hint')"
                 data-testid="variant-cost"
                 type="number"
                 step="1"
@@ -356,6 +371,7 @@ import {
   deactivateVariant,
   listVariants,
   reactivateVariant,
+  realignVariants,
   updateVariant,
 } from '@/api/variants';
 import { adjustInventory } from '@/api/inventory';
@@ -380,6 +396,11 @@ const props = defineProps<{
    * mode): so is each variant's, a price typed here would be ignored.
    */
   priceComputed?: boolean;
+  /**
+   * The article as stored: its variants follow its pricing mode, cost
+   * currency, tax rate and category; the ones that do not are reported.
+   */
+  parent?: ProductPublic | null;
 }>();
 const emit = defineEmits<{ changed: [] }>();
 
@@ -411,6 +432,36 @@ function onImageDropped(assets: MediaAsset[]) {
   if (asset) form.image_url = asset.url;
 }
 
+/** What a variant takes from its article unless it was given its own. */
+const FOLLOWED = ['pricing_mode', 'cost_currency', 'tax_rate_id', 'category_id'] as const;
+
+/** The variants that no longer match the article they belong to. */
+const drifted = computed(() => {
+  const parent = props.parent as Record<string, unknown> | null | undefined;
+  if (!parent) return [];
+  return variants.value.filter((v) => {
+    const rec = v as unknown as Record<string, unknown>;
+    return FOLLOWED.some((field) => (rec[field] ?? null) !== (parent[field] ?? null));
+  });
+});
+
+const realigning = ref(false);
+
+async function onRealign() {
+  realigning.value = true;
+  error.value = null;
+  try {
+    const res = await realignVariants(props.productId);
+    variants.value = res.variants;
+    axes.value = res.axes;
+    emit('changed');
+  } catch (err) {
+    error.value = extractApiError(err) ?? t('variants.realign_failed');
+  } finally {
+    realigning.value = false;
+  }
+}
+
 async function load() {
   loading.value = true;
   error.value = null;
@@ -430,6 +481,14 @@ const dialog = ref(false);
 const saving = ref(false);
 const dialogError = ref<string | null>(null);
 const editing = ref<ProductPublic | null>(null);
+
+/**
+ * The price is computed from the cost: by the variant's own pricing mode
+ * once it exists, by the article's for a new one.
+ */
+const computedPrice = computed(() =>
+  editing.value ? editing.value.pricing_mode !== 'fixed' : (props.priceComputed ?? false),
+);
 const optionRows = ref<{ name: string; value: string }[]>([]);
 const form = reactive({
   name: '',

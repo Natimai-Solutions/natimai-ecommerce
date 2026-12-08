@@ -1122,7 +1122,8 @@
               v-if="isEdit && product"
               :product-id="product.id"
               :parent-price="form.pricing_mode === 'fixed' ? form.base_price : null"
-              :price-computed="form.pricing_mode !== 'fixed'"
+              :price-computed="product.pricing_mode !== 'fixed'"
+              :parent="product"
               @changed="emit('saved')"
             />
             <template v-else>

@@ -67,3 +67,14 @@ export async function reactivateVariant(
   );
   return data;
 }
+
+/**
+ * Put every variant back on the article's pricing mode, cost currency, tax
+ * rate and category, and reprice them.
+ */
+export async function realignVariants(productId: string): Promise<ProductVariantsAdminResponse> {
+  const { data } = await api.post<ProductVariantsAdminResponse>(
+    `/admin/products/${productId}/variants/realign`,
+  );
+  return data;
+}

@@ -21,6 +21,7 @@ from app.api.routes.admin_product import (
     admin_deactivate_variant,
     admin_list_variants,
     admin_reactivate_variant,
+    admin_realign_variants,
     admin_update_product,
 )
 from app.api.routes.cart import _get_active_product_or_404
@@ -503,3 +504,87 @@ async def test_a_retired_variant_can_be_put_back_on_sale(
             variant_id=cheap_id,
         )
     assert refused.value.code == "product.variant.duplicate"
+
+
+@pytest.mark.asyncio
+async def test_variants_follow_their_parent_pricing_mode_and_category(
+    db_session: AsyncSession,
+) -> None:
+    """A variant copied the parent's pricing mode and category once, when
+    created: a parent switched to a fixed price afterwards left its variants
+    on « local » — their typed price ignored, no price at all without a cost
+    — and on the old category's characteristics."""
+    from app.features.product.models.category import Category
+
+    admin = await _admin(db_session)
+    old_cat = Category(name="Textile", is_active=True)
+    new_cat = Category(name="T-shirts", is_active=True)
+    db_session.add_all([old_cat, new_cat])
+    await db_session.flush()
+    old_cat_id, new_cat_id = old_cat.id, new_cat.id
+
+    parent = await admin_create_product(
+        session=db_session,
+        current_user=admin,
+        payload=ProductCreate(
+            name="T-shirt",
+            pricing_mode=PricingMode.DOMESTIC,
+            cost_amount=Decimal("0"),
+            category_id=old_cat_id,
+            variants_optional=False,
+        ),
+    )
+    parent_id = parent.id
+
+    async def add(size: str, price: str) -> uuid.UUID:
+        variant = await admin_create_variant(
+            session=db_session,
+            current_user=await _fresh(db_session, admin),
+            product_id=parent_id,
+            payload=VariantCreateRequest(
+                options={"Taille": size}, base_price=Decimal(price)
+            ),
+        )
+        return variant.id
+
+    followed_id = await add("M", "2900")
+    own_id = await add("L", "3100")
+    # One variant is given a pricing mode of its own: it keeps it.
+    await admin_update_product(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=own_id,
+        payload=ProductUpdate(pricing_mode=PricingMode.IMPORT),
+    )
+
+    await admin_update_product(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=parent_id,
+        payload=ProductUpdate(pricing_mode=PricingMode.FIXED, category_id=new_cat_id),
+    )
+
+    async def row(product_id: uuid.UUID) -> Product:
+        found = await db_session.get(Product, product_id)
+        assert found is not None
+        await db_session.refresh(found)
+        return found
+
+    followed = await row(followed_id)
+    assert followed.pricing_mode == PricingMode.FIXED
+    assert followed.category_id == new_cat_id
+    # The price typed on the variant is the one shown, without any cost.
+    assert followed.sale_price_cached == Decimal("2900")
+    own = await row(own_id)
+    assert own.pricing_mode == PricingMode.IMPORT
+    assert own.category_id == new_cat_id
+    assert (await row(parent_id)).sale_price_cached == Decimal("2900")
+
+    # « Realign » brings back the variant that had drifted.
+    listing = await admin_realign_variants(
+        session=db_session,
+        _current_user=await _fresh(db_session, admin),
+        product_id=parent_id,
+    )
+    assert {v.pricing_mode for v in listing.variants} == {PricingMode.FIXED}
+    assert (await row(own_id)).sale_price_cached == Decimal("3100")

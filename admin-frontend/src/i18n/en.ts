@@ -3424,6 +3424,10 @@ const en: MessageSchema = {
     reason_initial: 'Initial stock of the variant',
     reference: 'Reference',
     reactivate: 'Put back on sale',
+    drifted:
+      '{n} variant(s) no longer follow the article (pricing mode, cost currency, tax rate or category): their price and specifications may be wrong.',
+    realign: 'Align with the article',
+    realign_failed: 'Could not align the variants.',
     reactivate_failed: 'Reactivation failed.',
     remove: 'Take off sale (can be put back; past orders keep the reference)',
     remove_failed: 'Removal failed.',
