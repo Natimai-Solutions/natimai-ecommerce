@@ -15,6 +15,7 @@ import {
   otherDraftWaiting,
   pollGeneration,
   proposedIn,
+  takeRegenerate,
   toggleImage,
   warningsFor,
   type AssistDescriptor,
@@ -287,5 +288,32 @@ describe('drafts a field button may review', () => {
     expect(otherDraftWaiting([null, null], ['alt'])).toBe(false);
     expect(otherDraftWaiting([text, null], ['alt'])).toBe(true);
     expect(otherDraftWaiting([null, text], ['alt'])).toBe(true);
+  });
+});
+
+describe('« Régénérer » from a review', () => {
+  it('sends the instructions and facts the review holds, and the panel keeps them', () => {
+    const inputs = { instructions: 'Plus court', humanFacts: '' };
+    const asked = takeRegenerate(inputs, 'OS compatibles : Windows 11', 'Poids : 1,2 kg');
+    expect(asked).toEqual({
+      instructions: 'OS compatibles : Windows 11',
+      humanFacts: 'Poids : 1,2 kg',
+    });
+    expect(inputs).toEqual(asked);
+  });
+
+  it('keeps the panel’s values for what the review does not give', () => {
+    const inputs = { instructions: 'Plus court', humanFacts: 'Garantie 2 ans' };
+    expect(takeRegenerate(inputs)).toEqual(inputs);
+    // A review without a facts input (a translation) leaves the facts alone.
+    expect(takeRegenerate(inputs, 'Ton chaleureux')).toEqual({
+      instructions: 'Ton chaleureux',
+      humanFacts: 'Garantie 2 ans',
+    });
+  });
+
+  it('honours instructions cleared on purpose', () => {
+    const inputs = { instructions: 'Plus court', humanFacts: 'Garantie 2 ans' };
+    expect(takeRegenerate(inputs, '', '')).toEqual({ instructions: '', humanFacts: '' });
   });
 });

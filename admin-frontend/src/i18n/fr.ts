@@ -3503,7 +3503,9 @@ const fr = {
     propose: 'Proposer un texte (IA)',
     propose_hint:
       'Claude rédige un brouillon à partir des faits du catalogue ; rien n’est publié sans votre relecture.',
-    instructions: 'Consignes (facultatif)',
+    instructions: 'Consignes pour ce texte (ton, angle, informations à intégrer)',
+    instructions_help:
+      'Claude les suit ; ce que vous y indiquez (OS compatibles, usage…) compte comme un fait du texte.',
     human_facts: 'Faits à ajouter (un par ligne, facultatif)',
     force: 'Données minces : proposer quand même un titre et un résumé',
     estimate: 'Au plus {cost} USD · ce mois-ci : {spent} USD sur {budget} USD',
@@ -3522,8 +3524,11 @@ const fr = {
     accept_force: 'Remplacer quand même',
     reject: 'Rejeter',
     regenerate: 'Régénérer',
-    regenerate_hint: 'Consigne pour la nouvelle proposition',
-    missing_facts: 'Faits manquants',
+    regenerate_hint: 'Consignes pour la nouvelle proposition',
+    missing_facts: 'Informations manquantes',
+    missing_facts_hint: 'Pour vous seulement : rien de cette liste n’est publié.',
+    missing_facts_hint_add:
+      'Pour vous seulement : rien de cette liste n’est publié. Ajoutez ce que vous savez dans les consignes ou les faits ci-dessous, puis régénérez.',
     facts_used: 'Faits cités',
     fact_source: 'voir la page',
     facts_changed:

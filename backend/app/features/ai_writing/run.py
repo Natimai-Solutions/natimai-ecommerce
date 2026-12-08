@@ -28,7 +28,11 @@ from app.core.errors import AppError
 from app.core.i18n import default_locale
 from app.core.operator_messages import alert
 from app.features.ai_writing import budget, client, costs, prompts, web_research
-from app.features.ai_writing.facts import FactSheet
+from app.features.ai_writing.facts import (
+    FactSheet,
+    add_shop_instructions,
+    provided_by_shop,
+)
 from app.features.ai_writing.models import (
     AiDraft,
     AiGeneration,
@@ -94,13 +98,16 @@ async def load_sheet(
     *,
     human_facts: str | None = None,
     options: dict[str, Any] | None = None,
+    instructions: str | None = None,
 ) -> FactSheet:
     """The fact sheet of an entity (the ``H`` lines typed for one request
-    included, and the ``W`` lines its generation read on the brand's
-    website: ``options`` of that generation)."""
+    included, the shop's instructions of that request as ``C1``, and the
+    ``W`` lines its generation read on the brand's website: ``options`` of
+    that generation)."""
     sheet = await get_adapter(entity_type).sheet(
         session, entity, human_facts=human_facts
     )
+    add_shop_instructions(sheet, instructions)
     return web_research.add_web_facts(sheet, web_research.stored_web_facts(options))
 
 
@@ -568,7 +575,7 @@ async def record_result(
         kind="write",
         fields=fields,
         facts_used=facts_used,
-        missing_facts=[m.strip() for m in copy.missing_facts if m.strip()][:20],
+        missing_facts=_still_missing(copy.missing_facts, sheet),
         warnings=[i.as_dict() for i in issues],
         # The facts the model was given (a batch item may be read hours
         # later: a different digest now shows « data changed »).
@@ -591,6 +598,14 @@ async def record_result(
         error_code="ai.insufficient_data" if insufficient else None,
     )
     return draft
+
+
+def _still_missing(missing: list[str], sheet: FactSheet) -> list[str]:
+    """The model's « missing » notes, without those the shop provided in
+    its facts or instructions for this request (it just gave them)."""
+    notes = [m.strip() for m in missing if m.strip()]
+    given = set(provided_by_shop(sheet, notes))
+    return [m for m in notes if m not in given][:20]
 
 
 def _option_fields(generation: AiGeneration) -> list[str] | None:
@@ -696,6 +711,8 @@ async def run_generation(
             generation, GenerationStatus.FAILED, error_code=adapter.not_found_code
         )
         return await close(session, generation)
+    # What the shop states in its instructions is a fact of this draft.
+    add_shop_instructions(sheet, generation.instructions)
     research = await _read_website(session, generation, entity, sheet)
     style = str(await _setting("ai_style_notes", session) or "")
     result = await client.call_structured(

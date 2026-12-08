@@ -13,6 +13,7 @@ from app.features.ai_writing.facts import (
     BrandFactInput,
     FactSheet,
     ProductMini,
+    add_shop_instructions,
     build_brand_facts,
     build_highlight_facts,
     product_lines,
@@ -148,7 +149,7 @@ def test_brand_prompts_are_stable_cached_and_versioned(task: str) -> None:
     assert blocks[0]["cache_control"] == {"type": "ephemeral"}
     assert blocks[0]["text"] == prompts.SYSTEM_BY_TASK[task]
     assert "[à compléter" in blocks[0]["text"]
-    assert "ONLY from an H line" in blocks[0]["text"]
+    assert "only from an H line or the shop's instructions" in blocks[0]["text"]
     # Long enough to be served from the prompt cache.
     assert len(blocks[0]["text"]) > 4000
     assert prompts.VERSION_BY_TASK[task] != prompts.PROMPT_VERSION
@@ -185,6 +186,14 @@ def test_placeholder_blocks_and_service_claims_need_an_h_line() -> None:
 
     told = build_brand_facts(_brand(human_facts="Garantie 3 ans sur site"))
     issues = check_field("description", "Lenovo avec garantie 3 ans sur site.", told)
+    assert "service_claim_without_fact" not in {i.code for i in issues}
+
+    # The prompt lets the shop's instructions give it too.
+    instructed = build_brand_facts(_brand())
+    add_shop_instructions(instructed, "Garantie 2 ans, SAV local")
+    issues = check_field(
+        "description", "Lenovo avec garantie 2 ans et SAV local.", instructed
+    )
     assert "service_claim_without_fact" not in {i.code for i in issues}
 
 
