@@ -22,17 +22,19 @@ from typing import Any
 import pytest
 from fastapi import Response
 from sqlalchemy import event, text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes import brand_pages, product_catalog
-from app.core.db import connect_args
+from app.api.routes import admin_product, brand_pages, product_catalog
+from app.core.db import make_engine
 from app.features.product.models.brand import Brand
 from app.features.product.models.product import (
     PricingMode,
     Product,
     ProductSearchRequest,
+    ProductUpdate,
 )
+from app.features.user.models.user import User
 from app.tasks.pricing_tasks import refresh_sale_prices
 from app.tests.integration.conftest import TEST_DATABASE_URL
 
@@ -247,11 +249,46 @@ async def test_a_row_without_a_cached_price_is_shown_priced_and_left_alone(
     assert (await _stored(db_session, ids["fixed"]))["sale_price_cached"] is None
 
 
+async def _admin(session: AsyncSession) -> User:
+    admin = User(
+        email="admin@test.local", is_active=True, is_superuser=True, hashed_password="x"
+    )
+    session.add(admin)
+    await session.commit()
+    await session.refresh(admin)  # expired by the commit
+    return admin
+
+
+async def test_an_admin_reference_equal_to_the_shown_price_is_stored(
+    db_session: AsyncSession,
+) -> None:
+    """The admin edit loads the product runtime-priced: typing the shown
+    price as the new reference must still store it (it was compared with the
+    shown price, seen unchanged and left out of the UPDATE)."""
+    ids = await _seed(db_session)
+    admin = await _admin(db_session)
+    before = await _stored(db_session, ids["computed"])
+    shown = Decimal(str(before["sale_price_cached"]))
+    assert shown != Decimal(str(before["base_price"]))
+
+    await admin_product.admin_update_product(
+        session=db_session,
+        current_user=admin,
+        product_id=ids["computed"],
+        payload=ProductUpdate(base_price=shown, name="TS-264 bis"),
+    )
+
+    assert Decimal(str((await _stored(db_session, ids["computed"]))["base_price"])) == (
+        shown
+    )
+
+
 async def test_application_connections_run_without_jit(
     db_session: AsyncSession,
 ) -> None:
-    # The application's connect arguments, on the test database.
-    engine = create_async_engine(TEST_DATABASE_URL, connect_args=connect_args())
+    # The application's engine factory (the one app.core.db.engine is built
+    # with), on the test database.
+    engine = make_engine(TEST_DATABASE_URL)
     try:
         async with engine.connect() as connection:
             assert (await connection.execute(text("SHOW jit"))).scalar() == "off"

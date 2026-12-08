@@ -13,7 +13,14 @@
   supplier sync and the checkout behind it.
 - Catalogue search: a product without a cached price is priced in memory for
   the page and left to the pricing task, instead of being written through a
-  second database connection on every view.
+  second database connection on every view. Until that task runs (on a
+  price-affecting write, or nightly), such a product shows its price but is
+  left out of the price filter and sort, which read the cached price.
+- Back office: editing a product starts from its stored reference price, not
+  from the sale price shown by the storefront pricing. A new reference equal
+  to the shown price is now stored (it was compared with the shown price and
+  silently left out of the update), and the cached price is computed from
+  the reference.
 
 ### Changed
 

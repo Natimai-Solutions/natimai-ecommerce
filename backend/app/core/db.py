@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator, Iterator
 from contextlib import contextmanager
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import AsyncAdaptedQueuePool
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -34,12 +34,21 @@ def connect_args() -> dict[str, str]:
     return {"sslmode": settings.POSTGRES_SSL_MODE, "options": SESSION_OPTIONS}
 
 
-engine = create_async_engine(
-    str(settings.SQLALCHEMY_DATABASE_URI),
-    echo=False,
-    poolclass=AsyncAdaptedQueuePool,
-    connect_args=connect_args(),
-)
+def make_engine(url: str) -> AsyncEngine:
+    """The application's engine on ``url``: every connection without JIT.
+
+    The only way the application builds an engine, so the integration test
+    that checks ``SHOW jit`` checks what production runs.
+    """
+    return create_async_engine(
+        url,
+        echo=False,
+        poolclass=AsyncAdaptedQueuePool,
+        connect_args=connect_args(),
+    )
+
+
+engine = make_engine(str(settings.SQLALCHEMY_DATABASE_URI))
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
