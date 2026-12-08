@@ -21,6 +21,7 @@ from app.core.errors import AppError
 from app.features.content.models import HomepageBlockWrite
 from app.features.product.models.brand import Brand
 from app.features.user.models.user import User
+from app.tests.integration.test_brand_sheets import _product
 from app.tests.integration.test_media_and_homepage import _admin, _fresh, _request
 
 pytestmark = pytest.mark.asyncio
@@ -119,6 +120,12 @@ async def test_brand_strip_and_rich_text(db_session: AsyncSession) -> None:
         is_validated=False,
     )
     db_session.add_all([shown, pending])
+    await db_session.flush()
+    # A brand page is linked only with a product to show (manual mode too).
+    for brand in (shown, pending):
+        product = _product(f"{brand.name} 1", brand.name)
+        product.brand_id = brand.id
+        db_session.add(product)
     ids = [shown.id, pending.id]
     await db_session.commit()
 

@@ -103,8 +103,22 @@
             />
           </q-item-label>
           <q-item-label caption>
+            <StatusTag
+              :tone="stripStatusTone(brand.strip_status)"
+              icon="ph:storefront"
+              :label="stripLabel(brand.strip_status)"
+              class="q-mr-xs"
+              data-testid="brand-strip-status"
+            />
             /marque/{{ brand.slug }} ·
             {{ $t('brands.products', { n: brand.product_count }, brand.product_count) }}
+            ({{
+              $t(
+                'brands.storefront_products',
+                { n: brand.storefront_product_count },
+                brand.storefront_product_count,
+              )
+            }})
             <template v-if="brand.aliases?.length">
               · {{ $t('brands.aliases_short') }} {{ brand.aliases.join(', ') }}
             </template>
@@ -693,6 +707,7 @@ import RichTextEditor from '@/components/RichTextEditor.vue';
 import AiImageAssist from '@/components/ai/AiImageAssist.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { extractApiError } from '@/api/errors';
+import { stripStatusTone, type BrandStripStatus } from '@/utils/brandStrip';
 import {
   deleteBrand,
   getBrandHighlights,
@@ -709,6 +724,13 @@ import type { MediaAsset } from '@/api/media';
 import { useShopConfigStore } from '@/stores/shopConfig';
 
 const { t } = useI18n();
+
+/** The homepage brand strip: shown, or why not (computed by the server). */
+function stripLabel(status: BrandStripStatus): string {
+  return status === 'shown'
+    ? t('brands.strip.shown')
+    : t('brands.strip_off', { reason: t(`brands.strip.${status}`) });
+}
 const shop = useShopConfigStore();
 /** The languages offered besides the shop's own (the source text). */
 const otherLocales = computed<string[]>(() =>

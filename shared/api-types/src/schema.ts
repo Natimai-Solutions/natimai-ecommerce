@@ -10912,7 +10912,11 @@ export interface components {
                 };
             };
         };
-        /** AdminBrand */
+        /**
+         * AdminBrand
+         * @description ``product_count``: its active products (ready to sell or not);
+         *     ``storefront_product_count``: those the storefront shows.
+         */
         AdminBrand: {
             /**
              * Id
@@ -10931,6 +10935,13 @@ export interface components {
              * @default 0
              */
             product_count: number;
+            /** Storefront Product Count */
+            storefront_product_count: number;
+            /**
+             * Strip Status
+             * @enum {string}
+             */
+            strip_status: "shown" | "not_validated" | "hidden" | "no_slug" | "no_storefront_product" | "no_live_strip" | "not_chosen" | "beyond_limit";
             /** Is Validated */
             is_validated: boolean;
             /**
