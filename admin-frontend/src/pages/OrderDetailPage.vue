@@ -376,7 +376,7 @@
                     <span v-else>{{ leg.tracking_ref || '—' }}</span>
                   </td>
                   <td v-if="canManage" class="text-right">
-                    <!-- Commande annulée ou remboursée : colis récupéré ou arrêté. -->
+                    <!-- Order cancelled or refunded: parcel recovered or stopped. -->
                     <q-btn
                       v-if="leg.can_cancel_by_hand"
                       flat

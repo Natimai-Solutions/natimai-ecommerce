@@ -10,11 +10,11 @@ export interface PendingTracking {
   tracking_ref: string | null;
   /** Dernier tronçon du parcours (livraison client) : se clôt par « Livrer ». */
   is_final_leg: boolean;
-  /** Statut de la commande (« Cancelled », « Refunded »…). */
+  /** Order status ("Cancelled", "Refunded"…). */
   order_status: string | null;
 }
 
-/** Colis d'un lot dont la commande est annulée ou remboursée, pas terminé. */
+/** Unfinished parcel of a lot whose order is cancelled or refunded. */
 export interface EndedOrderLeg {
   tracking_id: string;
   order_id: string;
@@ -22,7 +22,7 @@ export interface EndedOrderLeg {
   status_code: string | null;
 }
 
-/** Statuts de commande après lesquels un colis s'annule à la main. */
+/** Order statuses after which a parcel can be cancelled by hand. */
 export const ENDED_ORDER_STATUSES = ['Cancelled', 'Refunded'];
 
 export function isOrderEnded(status: string | null | undefined): boolean {
@@ -38,7 +38,7 @@ export interface Consolidation {
   status_name: string | null;
   total_orders: number;
   tracking_ref: string | null;
-  /** Colis du lot à récupérer puis annuler (commande annulée ou remboursée). */
+  /** Parcels of the lot to recover then cancel (order cancelled or refunded). */
   ended_order_legs: EndedOrderLeg[];
 }
 
@@ -201,7 +201,7 @@ export interface JourneyLeg {
   /** Closes with « Livrer » (customer delivery route or last sequence). */
   is_final_leg: boolean;
   is_terminal: boolean;
-  /** Commande annulée ou remboursée, tronçon pas terminé : « Annuler l'expédition ». */
+  /** Order cancelled or refunded and leg not finished: can be cancelled by hand. */
   can_cancel_by_hand: boolean;
 }
 

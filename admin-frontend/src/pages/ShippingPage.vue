@@ -73,7 +73,7 @@
                 :tone="statusTone(props.row.status_code)"
                 :icon="toneIcon(statusTone(props.row.status_code))"
               />
-              <!-- Commande annulée ou remboursée : colis à récupérer puis annuler. -->
+              <!-- Order cancelled or refunded: parcel to recover, then cancel. -->
               <StatusTag
                 v-if="isOrderEnded(props.row.order_status)"
                 tone="danger"
@@ -200,7 +200,7 @@
         </template>
         <template #body-cell-actions="props">
           <q-td :props="props" align="right">
-            <!-- Colis de commandes annulées partis avec le lot : un par un. -->
+            <!-- Parcels of cancelled orders that left with the lot: one by one. -->
             <q-btn
               v-if="props.row.ended_order_legs.length"
               flat
