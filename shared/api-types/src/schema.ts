@@ -3383,7 +3383,17 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Category
+         * @description Supprimer une catégorie que rien n'utilise (créée par erreur, mal nommée).
+         *
+         *     Refusée tant qu'un produit, une sous-catégorie, une règle fournisseur, une
+         *     remise, une caractéristique ou une tuile d'accueil s'y rattache, et pour
+         *     une catégorie fusionnée : sa ligne est ce qui envoie encore son nom
+         *     fournisseur vers la cible. Si un fournisseur envoie de nouveau ce nom, la
+         *     synchronisation recrée la catégorie.
+         */
+        delete: operations["admin-categories-delete_category"];
         options?: never;
         head?: never;
         /**
@@ -34579,6 +34589,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AdminCategoryItem"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-categories-delete_category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -124,6 +124,8 @@
   "cart.stock.insufficient": "“{product_name}”: only {available} left. Adjust the quantity to continue.",
   "cart.stock.unavailable": "“{product_name}” is no longer available from the supplier: remove it from the cart to continue.",
   "cart.total.invalid": "The cart total is zero.",
+  "category.delete.in_use": "This category is still in use (products, subcategories, merged categories, supplier rules, discounts, characteristics or home page): empty it or merge it into another one.",
+  "category.delete.merged": "This category was merged: it stays so that its supplier name keeps leading to the target.",
   "category.merge.self": "A category cannot be merged into itself.",
   "category.merge.target_below_source": "The target category is a subcategory of the source: move it elsewhere first.",
   "category.merge.target_unavailable": "The target category is inactive or was itself merged.",

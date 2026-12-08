@@ -372,6 +372,10 @@ const fr = {
     name_hint_new: 'Affiché en boutique et dans le back-office ; modifiable à tout moment',
     name_hint_renamed:
       "Nom d'origine : « {name} » (repère de la synchronisation, inchangé). Vide = revenir à ce nom",
+    delete_failed: 'Suppression impossible.',
+    delete_warning:
+      "Possible seulement si rien ne l'utilise (produits, sous-catégories, règles fournisseur, remises…). Définitif ; si un fournisseur envoie encore ce nom, la synchronisation recréera la catégorie.",
+    deleted: 'Catégorie « {title} » supprimée.',
     name_label: 'Nom',
     name_required: 'Donnez un nom à la catégorie.',
     new_intro: 'Seul le nom est obligatoire : le reste peut être complété maintenant ou plus tard.',

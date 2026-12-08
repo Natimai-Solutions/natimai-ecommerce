@@ -193,6 +193,13 @@
               :disable="busyIds.has(props.row.id)"
               @click="onToggleActive(props.row)"
             />
+            <RowAction
+              icon="ph:trash"
+              :label="$t('common.delete')"
+              danger
+              :disable="busyIds.has(props.row.id)"
+              @click="onDelete(props.row)"
+            />
           </RowActionsMenu>
         </q-td>
       </template>
@@ -475,6 +482,7 @@ import { getMedia, updateMedia, type MediaAsset } from '@/api/media';
 import { mediaIdFromUrl } from '@/utils/media';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
 import { provideAiForm } from '@/composables/useAiForm';
+import { useConfirm } from '@/composables/useConfirm';
 import { useDialogGuard, useFormSnapshot } from '@/composables/useUnsavedGuard';
 import {
   cloneTranslations,
@@ -489,6 +497,7 @@ import RowLink from '@/components/table/RowLink.vue';
 import { useColumnChooser, useRowOpen } from '@/composables/useTableView';
 import {
   createAdminCategory,
+  deleteAdminCategory,
   listAdminCategories,
   mergeCategory,
   updateAdminCategory,
@@ -504,6 +513,7 @@ import {
 import { useShopConfigStore } from '@/stores/shopConfig';
 
 const { t } = useI18n();
+const { confirmDelete } = useConfirm();
 const shopConfig = useShopConfigStore();
 /** The customs module decides whether a customs rate is asked here. */
 const customsOn = computed(() => shopConfig.moduleOn('customs'));
@@ -647,6 +657,29 @@ async function onToggleActive(category: AdminCategory) {
     await load();
   } catch (err) {
     error.value = extractApiError(err) ?? t('categories.edit_failed');
+  } finally {
+    const next = new Set(busyIds.value);
+    next.delete(category.id);
+    busyIds.value = next;
+  }
+}
+
+/**
+ * Deleting is for a category nothing uses (created by mistake, misnamed):
+ * the server refuses as long as products, sub-categories, supplier rules…
+ * hang on it, and says so.
+ */
+async function onDelete(category: AdminCategory) {
+  if (!(await confirmDelete(category.title, t('categories.delete_warning')))) return;
+  notice.value = null;
+  error.value = null;
+  busyIds.value = new Set(busyIds.value).add(category.id);
+  try {
+    await deleteAdminCategory(category.id);
+    notice.value = t('categories.deleted', { title: category.title });
+    await load();
+  } catch (err) {
+    error.value = extractApiError(err) ?? t('categories.delete_failed');
   } finally {
     const next = new Set(busyIds.value);
     next.delete(category.id);

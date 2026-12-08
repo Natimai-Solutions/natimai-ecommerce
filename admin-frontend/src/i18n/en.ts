@@ -374,6 +374,10 @@ const en: MessageSchema = {
     name_hint_new: 'Shown in the shop and in the back office; can be changed at any time',
     name_hint_renamed:
       'Original name: “{name}” (what the sync matches on, unchanged). Empty = back to this name',
+    delete_failed: 'Deletion failed.',
+    delete_warning:
+      'Only possible when nothing uses it (products, sub-categories, supplier rules, discounts…). Permanent; if a supplier still sends this name, the sync will create the category again.',
+    deleted: 'Category “{title}” deleted.',
     name_label: 'Name',
     name_required: 'Give the category a name.',
     new_intro: 'Only the name is required: the rest can be filled in now or later.',

@@ -7,6 +7,7 @@ POST  /admin/categories               — créer une catégorie (sous un parent 
 PATCH /admin/categories/{id}          — titre vitrine, description, image, activation,
                                         parent, marge par défaut
 POST  /admin/categories/{id}/merge    — fusionner dans une autre catégorie
+DELETE /admin/categories/{id}         — supprimer une catégorie que rien n'utilise
 
 Hiérarchie (« Réseau > WiFi > Point d'accès WiFi ») : ``parent_id``. Une
 sous-catégorie hérite des valeurs par défaut que sa branche ne fixe pas (TVA,
@@ -29,9 +30,10 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func
+from sqlalchemy import String, func
+from sqlalchemy import cast as sa_cast
 from sqlalchemy import update as sa_update
 from sqlmodel import col, select
 
@@ -41,6 +43,7 @@ from app.core.content_i18n import (
     translation_status,
 )
 from app.core.errors import AppError
+from app.features.content.models import HomepageBlockItem
 from app.features.discount.models import Discount
 from app.features.integrations.models.supplier import Supplier
 from app.features.integrations.models.supplier_category_mapping import (
@@ -50,6 +53,7 @@ from app.features.integrations.services.category_mapping import retarget_after_m
 from app.features.product.crud.category import crud_category
 from app.features.product.models.category import Category
 from app.features.product.models.product import Product
+from app.features.product.models.spec_definition import SpecDefinition
 from app.features.product.services.category_tree import (
     Tree,
     build_tree,
@@ -518,3 +522,93 @@ async def merge_category(
         moved_products=int(moved_products),
         moved_discounts=int(moved_discounts),
     )
+
+
+async def category_usage(session: SessionDep, category: Category) -> dict[str, int]:
+    """What still hangs on a category, by kind (only the kinds in use).
+
+    Anything listed here would be lost, orphaned or silently widened by a
+    deletion: the products and sub-categories, the categories merged into it
+    (their supplier names resolve to it), the supplier rules and discounts
+    aiming at it, the characteristics scoped to it (an emptied scope means
+    « every category ») and the home page tiles showing it.
+    """
+    category_id = category.id
+
+    async def count(model: Any, column: Any) -> int:
+        stmt = select(func.count()).select_from(model).where(column == category_id)
+        return int((await session.exec(stmt)).one())
+
+    usage = {
+        "products": await count(Product, col(Product.category_id)),
+        "subcategories": await count(Category, col(Category.parent_id)),
+        "merged_categories": await count(Category, col(Category.merged_into_id)),
+        "supplier_rules": await count(
+            SupplierCategoryMapping, col(SupplierCategoryMapping.category_id)
+        ),
+        "discounts": await count(Discount, col(Discount.category_id)),
+        "homepage_items": await count(
+            HomepageBlockItem, col(HomepageBlockItem.category_id)
+        ),
+        "spec_definitions": int(
+            (
+                await session.exec(
+                    select(func.count())
+                    .select_from(SpecDefinition)
+                    .where(
+                        sa_cast(col(SpecDefinition.category_ids), String).contains(
+                            str(category_id)
+                        )
+                    )
+                )
+            ).one()
+        ),
+    }
+    return {kind: n for kind, n in usage.items() if n}
+
+
+@router.delete("/{category_id}", status_code=204)
+async def delete_category(
+    category_id: uuid.UUID,
+    session: SessionDep,
+    current_user: CurrentSuperUser,
+) -> Response:
+    """Supprimer une catégorie que rien n'utilise (créée par erreur, mal nommée).
+
+    Refusée tant qu'un produit, une sous-catégorie, une règle fournisseur, une
+    remise, une caractéristique ou une tuile d'accueil s'y rattache, et pour
+    une catégorie fusionnée : sa ligne est ce qui envoie encore son nom
+    fournisseur vers la cible. Si un fournisseur envoie de nouveau ce nom, la
+    synchronisation recrée la catégorie.
+    """
+    category = await _load(session, category_id)
+    if category.merged_into_id is not None:
+        raise AppError(
+            code="category.delete.merged",
+            status_code=409,
+            message=(
+                "This category was merged: it stays so that its supplier name "
+                "keeps leading to the target."
+            ),
+            details={
+                "category_id": str(category_id),
+                "merged_into_id": str(category.merged_into_id),
+            },
+        )
+    usage = await category_usage(session, category)
+    if usage:
+        raise AppError(
+            code="category.delete.in_use",
+            status_code=409,
+            message=(
+                "This category is still in use (products, subcategories, merged "
+                "categories, supplier rules, discounts, characteristics or home "
+                "page): empty it or merge it into another one."
+            ),
+            details={"category_id": str(category_id), "usage": usage},
+        )
+    name, admin_id = category.name, current_user.id
+    await session.delete(category)
+    await session.commit()
+    logger.info("Admin deleted category %s (%s) admin=%s", category_id, name, admin_id)
+    return Response(status_code=204)

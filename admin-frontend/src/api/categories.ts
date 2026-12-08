@@ -156,3 +156,8 @@ export async function createAdminCategory(payload: {
   const { data } = await api.post<AdminCategory>('/admin/categories', payload);
   return data;
 }
+
+/** Refused (409) while anything still uses the category, or once it was merged. */
+export async function deleteAdminCategory(id: string): Promise<void> {
+  await api.delete(`/admin/categories/${id}`);
+}
