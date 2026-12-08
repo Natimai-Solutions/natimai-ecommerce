@@ -20,10 +20,6 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 import app.features.product.services.pricing as pricing_module
 from app.core import runtime_settings
 from app.features.product.models.product import PricingMode
-from app.features.product.services.pricing import (
-    calculate_price_by_mode,
-    calculate_sale_price,
-)
 from app.features.product.services.pricing_parameters import (
     ROUNDING_MODE_KEY,
     ROUNDING_STEP_KEY,
@@ -141,9 +137,9 @@ async def test_rounding_is_on_by_default_up_to_100() -> None:
     ) == Decimal("163800")
     # And through the price formula: 150 805 F computed → 150 900 F.
     product = _product(pricing_mode=PricingMode.DOMESTIC, cost_amount="100003")
-    assert await calculate_sale_price(_session(), product, group=_group()) == Decimal(
-        "150900"
-    )
+    assert await pricing_module.calculate_sale_price(
+        _session(), product, group=_group()
+    ) == Decimal("150900")
 
 
 @pytest.mark.anyio
@@ -152,9 +148,9 @@ async def test_the_suite_runs_with_rounding_off() -> None:
     parameters = await load_pricing_parameters(cast(AsyncSession, None))
     assert parameters.rounding_step == 0
     product = _product(pricing_mode=PricingMode.DOMESTIC, cost_amount="100003")
-    assert await calculate_sale_price(_session(), product, group=_group()) == Decimal(
-        "150805"
-    )
+    assert await pricing_module.calculate_sale_price(
+        _session(), product, group=_group()
+    ) == Decimal("150805")
 
 
 # ---------------------------------------------------------------------------
@@ -205,17 +201,17 @@ async def test_calculate_sale_price_rounds_computed_modes(
     # 100 003 × 1.30 × 1.16 = 150 804.52 → 150 805 F.
     product = _product(pricing_mode=PricingMode.DOMESTIC, cost_amount="100003")
     _with_rounding(monkeypatch, "0")
-    assert await calculate_sale_price(_session(), product, group=_group()) == Decimal(
-        "150805"
-    )
+    assert await pricing_module.calculate_sale_price(
+        _session(), product, group=_group()
+    ) == Decimal("150805")
     _with_rounding(monkeypatch, "100")
-    assert await calculate_sale_price(_session(), product, group=_group()) == Decimal(
-        "150900"
-    )
+    assert await pricing_module.calculate_sale_price(
+        _session(), product, group=_group()
+    ) == Decimal("150900")
     _with_rounding(monkeypatch, "100", "nearest")
-    assert await calculate_sale_price(_session(), product, group=_group()) == Decimal(
-        "150800"
-    )
+    assert await pricing_module.calculate_sale_price(
+        _session(), product, group=_group()
+    ) == Decimal("150800")
 
 
 @pytest.mark.anyio
@@ -224,9 +220,9 @@ async def test_calculate_sale_price_leaves_fixed_prices_alone(
 ) -> None:
     _with_rounding(monkeypatch, "1000")
     product = _product(pricing_mode=PricingMode.FIXED, base_price="163754")
-    assert await calculate_sale_price(_session(), product, group=_group()) == Decimal(
-        "163754"
-    )
+    assert await pricing_module.calculate_sale_price(
+        _session(), product, group=_group()
+    ) == Decimal("163754")
 
 
 @pytest.mark.anyio
@@ -235,12 +231,12 @@ async def test_shipping_mode_prices_are_rounded(
 ) -> None:
     product = _product(cost_amount="100003")
     _with_rounding(monkeypatch, "0")
-    [raw] = await calculate_price_by_mode(
+    [raw] = await pricing_module.calculate_price_by_mode(
         _session(), product, [_route()], group=_group()
     )
     assert raw.sale_price % 100 != 0
     _with_rounding(monkeypatch, "100")
-    [rounded] = await calculate_price_by_mode(
+    [rounded] = await pricing_module.calculate_price_by_mode(
         _session(), product, [_route()], group=_group()
     )
     assert rounded.sale_price == round_price(raw.sale_price, Decimal("100"), "up")
