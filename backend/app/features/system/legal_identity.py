@@ -67,7 +67,8 @@ LEGAL_SETTINGS: tuple[LegalSettingSpec, ...] = (
     ),
     LegalSettingSpec(
         "legal_contact_phone",
-        "Téléphone de contact affiché sur le site et les factures",
+        "Téléphone de contact affiché sur le site et les factures, au format "
+        "international (+indicatif du pays, puis le numéro)",
         "INVOICE_SELLER_PHONE",
     ),
     LegalSettingSpec(

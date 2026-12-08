@@ -330,7 +330,26 @@
     </q-page-container>
 
     <q-footer class="app-footer">
-      <div class="app-footer__inner page-container">
+      <!-- Where the shop is and whom it serves, from its settings: the same
+           name, address and phone as its Google Business Profile. -->
+      <address
+        v-if="footerAddress || footerParts.length"
+        class="app-footer__local page-container"
+        :aria-label="$t('layout.local_info')"
+        data-testid="footer-local"
+      >
+        <span v-if="footerAddress" class="app-footer__local-part"
+          >{{ ownerName }}, {{ footerAddress }}</span
+        >
+        <span v-for="part in footerParts" :key="part.text" class="app-footer__local-part">
+          <a v-if="part.href" :href="part.href">{{ part.text }}</a>
+          <template v-else>{{ part.text }}</template>
+        </span>
+      </address>
+      <div
+        class="app-footer__inner page-container"
+        :class="{ 'app-footer__inner--after-local': footerAddress || footerParts.length }"
+      >
         <span>{{ $t('layout.rights', { year: currentYear, name: ownerName }) }}</span>
         <nav class="app-footer__links" :aria-label="$t('layout.legal_nav')">
           <router-link :to="{ name: 'how-it-works' }">{{ $t('layout.how_it_works') }}</router-link>
@@ -368,6 +387,8 @@ import AnnouncementBar from '@/components/AnnouncementBar.vue';
 import { useAnnouncementStore } from '@/stores/announcement';
 import { useLocale } from '@/composables/useLocale';
 import { useShopModulesStore } from '@/stores/shopModules';
+import { useI18n } from 'vue-i18n';
+import { footerLocalParts, shopAddressLine } from '@/utils/localSeo';
 import { useMessagingStore } from '@/stores/messaging';
 
 const drawerOpen = ref(false);
@@ -409,6 +430,9 @@ watch(
   },
 );
 const ownerName = computed(() => shop.config.shop_name || 'Natimai');
+const { t } = useI18n({ useScope: 'global' });
+const footerAddress = computed(() => shopAddressLine(shop.config));
+const footerParts = computed(() => footerLocalParts(shop.config, t));
 // The logo chosen in the back-office (R9 / T9); the shop name in text otherwise.
 const logo = computed(() => shop.config.branding?.logo ?? null);
 // The shop configuration is read during the server render too: the header
@@ -750,6 +774,35 @@ onBeforeUnmount(() => {
     align-items: flex-start;
     gap: 14px;
     padding-bottom: 32px;
+  }
+}
+
+.app-footer__inner--after-local {
+  padding-top: 12px;
+}
+
+// Parts separated by a rule, not a « · » character: nothing for a screen
+// reader to read out, and no separator at the start of a wrapped line.
+.app-footer__local {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  padding-top: 20px;
+  font-size: 13px;
+  font-style: normal;
+
+  a {
+    color: inherit;
+  }
+}
+
+.app-footer__local-part {
+  padding-right: 12px;
+  margin-right: 12px;
+  border-right: 1px solid var(--n-line);
+
+  &:last-child {
+    border-right: 0;
   }
 }
 

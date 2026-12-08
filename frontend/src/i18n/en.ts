@@ -52,6 +52,9 @@ const en: MessageSchema = {
     cgv: 'Terms of sale',
     legal_notice: 'Legal notice',
     privacy: 'Privacy & cookies',
+    local_info: 'The shop',
+    local_delivery: 'Delivery: {areas}',
+    local_pickup: 'Pickup in {locality}',
   },
   cart_drawer: {
     aria: 'Cart',
@@ -215,6 +218,9 @@ const en: MessageSchema = {
     meta_title: "{name} {'|'} {shop}",
     meta_title_default: "Product {'|'} {shop}",
     meta_description: "See the product's details and specifications.",
+    meta_description_named: '{name} available at {shop}: price, availability and specifications.',
+    meta_description_named_local:
+      '{name} available at {shop}, delivered in {place}: price, availability and specifications.',
     not_found: 'Product not found',
     unknown_error: 'Unknown error',
     choose_variant: 'Choose a variant.',
@@ -439,8 +445,9 @@ const en: MessageSchema = {
     load_failed: 'The configuration cannot be shown at the moment.',
     breadcrumb: 'Breadcrumb',
     meta_title: '{name} — {shop}',
-    meta_description:
-      'The {name} configuration at {shop}, delivered in French Polynesia: items, price and quote.',
+    meta_description: 'The {name} configuration at {shop}: items, price and quote.',
+    meta_description_local:
+      'The {name} configuration at {shop}, delivered in {place}: items, price and quote.',
     brand_title: 'Ready-to-use configurations',
     n_parts: 'No item | 1 item | {n} items',
     part_of: 'Part of:',
@@ -524,7 +531,8 @@ const en: MessageSchema = {
     empty: 'No product of this brand is on sale right now.',
     see_all: 'All {name} products in the catalogue',
     meta_title: '{name} — {shop}',
-    meta_description: '{name} products available at {shop}, delivered in French Polynesia.',
+    meta_description: '{name} products available at {shop}.',
+    meta_description_local: '{name} products available at {shop}, delivered in {place}.',
     strip_title: 'Our brands',
     picks_title: 'Our selection',
     all_products: 'All {name} products',
@@ -536,7 +544,8 @@ const en: MessageSchema = {
     empty: 'No brand is presented yet.',
     load_failed: 'The brands cannot be shown right now.',
     meta_title: 'Brands — {shop}',
-    meta_description: 'Every brand available at {shop}, delivered in French Polynesia.',
+    meta_description: 'Every brand available at {shop}.',
+    meta_description_local: 'Every brand available at {shop}, delivered in {place}.',
   },
   catalogue: {
     brand_page: 'See the {name} page',
@@ -567,7 +576,10 @@ const en: MessageSchema = {
     page_of: 'Page {page} of {total}',
     meta_title: "Catalogue {'|'} {shop}",
     category_meta_title: "{name} {'|'} {shop}",
+    category_meta_title_local: "{name} in {place} {'|'} {shop}",
     category_meta_description: '{name}: browse our selection and filter by manufacturer and price.',
+    category_meta_description_local:
+      '{name} in {place}: browse our selection and filter by manufacturer and price.',
     meta_description: 'Explore our product catalogue with filters by manufacturer and price.',
     new_and_refurbished: 'New and refurbished',
     new: 'New',
@@ -834,7 +846,10 @@ const en: MessageSchema = {
     lead: 'Price, availability and lead time are on every product page. Order online or request a quote from your cart.',
     meta_description:
       'Computer equipment: price, availability and lead time shown on every page. Order online or on quote.',
-    meta_title: "Home {'|'} {shop}",
+    meta_description_local:
+      'Computer equipment in {place}: price, availability and lead time shown on every page. Order online or on quote.',
+    meta_title: '{shop} – Computer equipment',
+    meta_title_local: '{shop} – Computer equipment in {place}',
     popular: 'Most viewed',
     latest_articles: 'Latest advice',
     latest_articles_all: 'All our advice',

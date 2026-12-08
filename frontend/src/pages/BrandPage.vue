@@ -208,6 +208,8 @@ import { useShopModulesStore } from '@/stores/shopModules';
 import { useUiStore } from '@/stores/ui';
 import { breadcrumbList, jsonLd, localizedUrl, NOINDEX } from '@/utils/seo';
 import { useLocaleLinks, usePageLocale } from '@/composables/usePageMeta';
+import { useShopPlace } from '@/composables/useShopPlace';
+import { localText } from '@/utils/localSeo';
 import { getProductRoute } from '@/utils/productRoute';
 
 type ProductPublic = components['schemas']['ProductPublic'];
@@ -268,11 +270,14 @@ async function onAddToCart(product: ProductPublic) {
 
 const pageLang = usePageLocale();
 const localizedLinks = useLocaleLinks();
+const place = useShopPlace();
 useMeta(() => {
   const shop = shopModules.config.shop_name || 'Natimai';
   const brand = page.brand;
   if (!brand) return { title: t('brand.not_found'), meta: NOINDEX };
-  const description = brand.description || t('brand.meta_description', { name: brand.name, shop });
+  const description =
+    brand.description ||
+    localText(t, 'brand.meta_description', place.value, { name: brand.name, shop });
   const localized = localizedLinks(`/marque/${brand.slug}`);
   const breadcrumb = breadcrumbList(
     [
