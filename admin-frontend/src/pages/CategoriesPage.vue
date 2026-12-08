@@ -80,7 +80,7 @@
                 </span>
               </div>
               <div v-if="props.row.display_name" class="text-caption text-muted">
-                {{ $t('categories.supplier_name', { name: props.row.name }) }}
+                {{ $t('categories.original_name', { name: props.row.name }) }}
               </div>
               <div v-if="props.row.depth > 0" class="text-caption text-subtle">
                 {{ props.row.path.slice(0, -1).join(' › ') }}
@@ -205,7 +205,8 @@
       {{ $t('categories.count', { n: visibleRows.length }) }}
     </div>
 
-    <!-- Édition -->
+    <!-- One form to create and to edit: a new category is filled in here,
+         in one go, instead of a name-only dialog followed by this one. -->
     <q-dialog
       :model-value="editDialog"
       :persistent="guard.persistent.value"
@@ -214,8 +215,11 @@
       <q-card class="app-dialog">
         <q-card-section class="app-dialog__head">
           <div class="row items-center no-wrap q-gutter-sm">
-            <h2 class="app-dialog__title col">{{ editing?.name }}</h2>
+            <h2 class="app-dialog__title col">
+              {{ editing ? editing.title : $t('categories.new_title') }}
+            </h2>
             <AiTextAssist
+              v-if="editing"
               entity-type="category"
               :entity-id="editing?.id"
               :field-label="categoryFieldLabel"
@@ -224,7 +228,9 @@
               @accepted="onCategoryAccepted"
             />
           </div>
-          <p class="app-dialog__text">{{ $t('categories.sync_safe') }}</p>
+          <p class="app-dialog__text">
+            {{ editing ? $t('categories.sync_safe') : $t('categories.new_intro') }}
+          </p>
         </q-card-section>
         <q-form @submit.prevent="submitEdit">
           <q-card-section class="q-gutter-sm">
@@ -246,11 +252,13 @@
                 lang: content.lang.value,
               }"
               :field-label="categoryFieldLabel"
-              :label="$t('categories.shop_title')"
-              :hint="$t('categories.title_hint', { name: editing?.name ?? '' })"
+              :label="$t('categories.name')"
+              :hint="nameHint"
               outlined
               dense
               clearable
+              :autofocus="!editing"
+              data-testid="category-name"
             />
             <AiField
               v-model="texts.description"
@@ -388,8 +396,9 @@
               color="primary"
               unelevated
               no-caps
-              :label="$t('common.save')"
+              :label="editing ? $t('common.save') : $t('categories.create')"
               :loading="saving"
+              data-testid="category-save"
             />
           </q-card-actions>
         </q-form>
@@ -436,61 +445,6 @@
               :label="$t('categories.merge')"
               :loading="saving"
               :disable="!mergeTarget"
-            />
-          </q-card-actions>
-        </q-form>
-      </q-card>
-    </q-dialog>
-    <q-dialog v-model="createDialog">
-      <q-card class="app-dialog">
-        <q-card-section class="app-dialog__head">
-          <h2 class="app-dialog__title">{{ $t('categories.new_title') }}</h2>
-        </q-card-section>
-        <q-form @submit.prevent="submitCreate">
-          <q-card-section class="q-gutter-sm">
-            <AppNotice v-if="createError" tone="error" dense>{{ createError }}</AppNotice>
-            <q-input
-              v-model="createForm.name"
-              :label="$t('categories.name')"
-              :hint="$t('categories.key_hint')"
-              outlined
-              dense
-              autofocus
-              :rules="[(v: string) => !!v?.trim() || $t('common.required')]"
-              data-testid="category-create-name"
-            />
-            <q-input
-              v-model="createForm.display_name"
-              :label="$t('categories.shop_title')"
-              :hint="$t('categories.name_hint')"
-              outlined
-              dense
-            />
-            <q-select
-              v-model="createForm.parent_id"
-              :options="parentOptions"
-              :label="$t('categories.parent')"
-              :hint="$t('categories.parent_hint')"
-              emit-value
-              map-options
-              outlined
-              dense
-              clearable
-              use-input
-              input-debounce="0"
-              data-testid="category-create-parent"
-              @filter="filterParents"
-            />
-          </q-card-section>
-          <q-card-actions align="right" class="app-dialog__actions">
-            <q-btn v-close-popup flat no-caps :label="$t('common.cancel')" />
-            <q-btn
-              type="submit"
-              color="primary"
-              unelevated
-              no-caps
-              :label="$t('categories.create')"
-              :loading="creating"
             />
           </q-card-actions>
         </q-form>
@@ -607,24 +561,6 @@ const onRowClick = useRowOpen<AdminCategory>((row) => {
   if (!row.merged_into_id) openEdit(row);
 });
 
-const createDialog = ref(false);
-const creating = ref(false);
-const createError = ref<string | null>(null);
-const createForm = reactive<{ name: string; display_name: string; parent_id: string | null }>({
-  name: '',
-  display_name: '',
-  parent_id: null,
-});
-
-function openCreate() {
-  createForm.name = '';
-  createForm.display_name = '';
-  createForm.parent_id = null;
-  createError.value = null;
-  parentOptions.value = allParents();
-  createDialog.value = true;
-}
-
 // --- Hiérarchie : parents proposés (actives, non fusionnées, hors la
 // catégorie éditée et ses sous-catégories, qui boucleraient).
 const parentOptions = ref<{ label: string; value: string }[]>([]);
@@ -685,29 +621,6 @@ function inheritedHint(kind: 'tax' | 'customs' | 'margin'): string | null {
     });
   }
   return null;
-}
-
-async function submitCreate() {
-  creating.value = true;
-  createError.value = null;
-  try {
-    const created = await createAdminCategory({
-      name: createForm.name.trim(),
-      display_name: createForm.display_name.trim() || null,
-      parent_id: createForm.parent_id,
-    });
-    createDialog.value = false;
-    notice.value = t('categories.created', { title: created.title });
-    await load();
-    // Enchaîner sur la fiche complète (image, description, marge, TVA) :
-    // la création ne demande que le nom, qui ne change plus ensuite.
-    const row = rows.value.find((r) => r.id === created.id);
-    if (row) openEdit(row);
-  } catch (err) {
-    createError.value = extractApiError(err) ?? t('categories.create_failed');
-  } finally {
-    creating.value = false;
-  }
 }
 
 async function load() {
@@ -786,7 +699,7 @@ const texts = content.texts;
 
 /** The AI help (lot 6): the server saved the texts; the form shows them. */
 function categoryFieldLabel(field: string): string {
-  return field === 'display_name' ? t('categories.shop_title') : t('categories.description');
+  return field === 'display_name' ? t('categories.name_label') : t('categories.description');
 }
 
 function onCategoryAccepted(payload: {
@@ -879,10 +792,46 @@ function onMediaUpdated(asset: MediaAsset) {
   loadedImageAlt.value = asset.alt ?? '';
 }
 
+/**
+ * The « Name » field is the storefront title (`display_name`), shown with
+ * the original name while none was chosen. The original name itself stays
+ * what the supplier sync matches on, so renaming here never detaches a
+ * category from its supplier rows.
+ */
+const nameHint = computed(() => {
+  const row = editing.value;
+  if (!row) return t('categories.name_hint_new');
+  const shown = (editForm.display_name ?? '').trim();
+  return shown === row.name
+    ? t('categories.name_hint')
+    : t('categories.name_hint_renamed', { name: row.name });
+});
+
+function openCreate() {
+  dialogError.value = null;
+  notice.value = null;
+  editing.value = null;
+  editForm.display_name = '';
+  editForm.description = '';
+  editForm.image_url = '';
+  editForm.image_alt = '';
+  loadedImageAlt.value = '';
+  editForm.default_margin_rate_pct = '';
+  editForm.default_customs_rate_pct = '';
+  editForm.default_tax_rate_id = null;
+  editForm.parent_id = null;
+  parentOptions.value = allParents();
+  editForm.translations = {};
+  editForm.suggested_category_ids = [];
+  content.reset();
+  snapshot.take();
+  editDialog.value = true;
+}
+
 function openEdit(category: AdminCategory) {
   dialogError.value = null;
   editing.value = category;
-  editForm.display_name = category.display_name ?? '';
+  editForm.display_name = category.display_name ?? category.name;
   editForm.description = category.description ?? '';
   editForm.image_url = category.image_url ?? '';
   editForm.image_alt = '';
@@ -901,10 +850,23 @@ function openEdit(category: AdminCategory) {
 }
 
 async function submitEdit() {
-  if (!editing.value) return;
+  const name = (editForm.display_name ?? '').trim().replace(/\s+/g, ' ');
+  if (!editing.value && !name) {
+    content.reset();
+    dialogError.value = t('categories.name_required');
+    return;
+  }
   saving.value = true;
   dialogError.value = null;
+  notice.value = null;
+  let created: AdminCategory | null = null;
   try {
+    if (!editing.value) {
+      created = await createAdminCategory({ name, parent_id: editForm.parent_id });
+      // From here on the form edits the new category: a later step that
+      // fails leaves it open on it, and saving again does not create twice.
+      editing.value = created;
+    }
     await updateAdminCategory(editing.value.id, {
       display_name: (editForm.display_name ?? '').trim() || null,
       description: editForm.description.trim() || null,
@@ -926,9 +888,18 @@ async function submitEdit() {
       await updateMedia(mediaId, { alt: editForm.image_alt.trim() || null });
     }
     editDialog.value = false;
+    if (created) notice.value = t('categories.created', { title: created.title });
     await load();
   } catch (err) {
-    dialogError.value = extractApiError(err) ?? t('common.save_failed');
+    const reason = extractApiError(err);
+    if (created) {
+      const partly = t('categories.created_partly', { title: created.title });
+      dialogError.value = `${partly} ${reason ?? t('common.save_failed')}`;
+      void load();
+    } else {
+      dialogError.value =
+        reason ?? t(editing.value ? 'common.save_failed' : 'categories.create_failed');
+    }
   } finally {
     saving.value = false;
   }
