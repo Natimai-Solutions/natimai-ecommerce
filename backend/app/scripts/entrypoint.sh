@@ -146,10 +146,16 @@ print('Event handlers loaded successfully')
                 --http httptools
         else
             log "Starting API server with $WORKERS workers"
+            # Uvicorn closes an idle connection after 5 s by default, while the
+            # proxy keeps it in its pool: a POST sent on a connection closed at
+            # that moment is not replayed (it has a body) and ends as a 502 the
+            # API never logs. Kept open longer than the proxy keeps it
+            # (infra/caddy/Caddyfile: keepalive 30s).
             exec uvicorn app.main:app \
                 --host $HOST \
                 --port $PORT \
                 --workers $WORKERS \
+                --timeout-keep-alive ${KEEP_ALIVE_TIMEOUT:-75} \
                 --log-level $(echo $LOG_LEVEL | tr '[:upper:]' '[:lower:]') \
                 --access-log \
                 --loop uvloop \
