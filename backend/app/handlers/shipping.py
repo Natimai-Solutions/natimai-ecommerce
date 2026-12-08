@@ -3,6 +3,8 @@
 Handlers:
 - on_tracking_status_changed → email for 'progress', 'shipped' and 'delivered'
   milestones. Respects user.preference.notification_shipping_steps.
+- on_order_cancelled_alert_parcels → operator alert when a cancelled order
+  still has parcels with a carrier (they are kept, to be recovered by hand).
 
 Email bodies live in app/templates/email/<lang>/ and are rendered via
 app.features.notification.email_renderer.render_email.
@@ -17,11 +19,17 @@ from typing import Any
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import runtime_settings
+from app.core.operator_messages import alert
 from app.features.notification.email_renderer import RenderedEmail, render_email
 from app.features.notification.mailer import send_email
 from app.features.order.models.order import Order
 from app.features.order.services.order_number import resolve_order_ref
+from app.features.order.services.status import (
+    EVENT_ORDER_STATUS_CHANGED,
+    ORDER_STATUS_CANCELLED,
+)
 from app.features.order.services.tracking_link import tracking_url_from_payload
+from app.features.shipping.services.cancellation import parcels_with_carrier
 from app.features.user.crud.user_preference import get_preference_for_user
 from app.features.user.models.user import User
 from app.outbox.decorators import outbox_handler
@@ -167,4 +175,34 @@ async def on_tracking_status_changed(
         html=email.html,
         event_type=event_label,
         payload=payload,
+    )
+
+
+@outbox_handler(EVENT_ORDER_STATUS_CHANGED)
+async def on_order_cancelled_alert_parcels(
+    session: AsyncSession, payload: dict[str, Any]
+) -> None:
+    """A cancelled order whose parcels are already with a carrier: the
+    cancellation kept those shipments (the goods exist, they must be
+    recovered or stopped), the operator is told which ones.
+
+    Run after the cancellation committed (outbox), on the legs as they are
+    now: a cancellation rolled back alerts nobody.
+    """
+    if payload.get("new_status") != ORDER_STATUS_CANCELLED:
+        return
+    try:
+        order_id = uuid.UUID(str(payload.get("order_id")))
+    except (TypeError, ValueError):
+        return
+    parcels = await parcels_with_carrier(session, order_id=order_id)
+    if not parcels:
+        return
+    refs = ", ".join(leg.tracking_ref or str(leg.id)[:8] for leg in parcels)
+    await alert(
+        "shipping.cancelled_order_in_transit",
+        source="shipping",
+        order=await resolve_order_ref(session, payload),
+        count=len(parcels),
+        refs=refs,
     )
