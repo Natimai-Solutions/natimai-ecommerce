@@ -19,3 +19,10 @@
 ### Changed
 
 - `GET /admin/media` returns `{ data, count }` instead of a bare list.
+
+### Fixed
+
+- An image used only in a product's long description, in a homepage text
+  section (any language) or as the shop's logo or icon counted as used
+  nowhere: it could be deleted and leave a broken image. These places now
+  count as uses.

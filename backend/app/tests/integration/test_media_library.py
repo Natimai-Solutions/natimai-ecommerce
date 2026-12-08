@@ -23,8 +23,11 @@ from app.api.routes.media import (
     update_media,
     upload_media,
 )
+from app.core import runtime_settings
 from app.core.config import settings
 from app.features.attachment.storage.factory import reset_file_storage_cache
+from app.features.content.models import HomepageBlock
+from app.features.media.branding import ICON_SETTING, LOGO_SETTING
 from app.features.media.models import MediaAsset, MediaAssetUpdate
 from app.features.product.models.category import Category
 from app.features.product.models.product import Product
@@ -237,3 +240,58 @@ async def test_bulk_delete_keeps_the_images_in_use(
     # The deleted images' files are gone, the kept one's stay.
     stored = {p.parent.name for p in local_storage.rglob("*.webp")}
     assert stored == {str(used)}
+
+
+@pytest.mark.asyncio
+async def test_rich_texts_and_the_shop_logo_count_as_uses(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin = await _admin(db_session)
+    in_description = await _upload(db_session, admin, "desc.jpg")
+    in_section = await _upload(db_session, admin, "section.jpg", kind="homepage")
+    logo = await _upload(db_session, admin, "logo.jpg", kind="branding")
+    unused = await _upload(db_session, admin, "free.jpg")
+    urls = {
+        a.id: a.url
+        for a in (
+            await list_media(_request(), db_session, await _fresh(db_session, admin))
+        ).data
+    }
+    db_session.add_all(
+        [
+            Product(
+                name="Fiche longue",
+                translations={
+                    "en": {"long_description": f'<img src="{urls[in_description]}">'}
+                },
+            ),
+            HomepageBlock(
+                kind="rich_text",
+                title="Notre atelier",
+                body_html=f'<p><img src="{urls[in_section]}"></p>',
+            ),
+        ]
+    )
+    await db_session.commit()
+    settings_values = {LOGO_SETTING: str(logo), ICON_SETTING: None}
+
+    async def fake_get(key: str, *_: object, **__: object) -> object:
+        return settings_values.get(key)
+
+    monkeypatch.setattr(runtime_settings, "get", fake_get)
+
+    assert await _ids(db_session, admin, unused=True) == [unused]
+    uses = await get_media_uses(
+        in_description, db_session, await _fresh(db_session, admin)
+    )
+    assert [(u.kind, u.count) for u in uses] == [("product", 1)]
+    uses = await get_media_uses(in_section, db_session, await _fresh(db_session, admin))
+    assert [(u.kind, u.name) for u in uses] == [("homepage", "Notre atelier")]
+    uses = await get_media_uses(logo, db_session, await _fresh(db_session, admin))
+    assert [u.kind for u in uses] == ["logo"]
+    result = await delete_many_media(
+        MediaBulkDelete(ids=[logo, unused]),
+        db_session,
+        await _fresh(db_session, admin),
+    )
+    assert result.deleted == [unused]

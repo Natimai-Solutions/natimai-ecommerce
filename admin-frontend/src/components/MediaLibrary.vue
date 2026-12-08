@@ -238,6 +238,9 @@
         <div class="media-detail__uses">
           <div class="text-weight-medium q-mb-xs">{{ $t('media.used_by') }}</div>
           <q-spinner v-if="usesLoading" size="1em" />
+          <div v-else-if="usesFailed" class="text-muted" data-testid="media-uses-unknown">
+            {{ $t('media.uses_unknown') }}
+          </div>
           <div v-else-if="!uses.length" class="text-muted" data-testid="media-unused-note">
             {{ $t('media.used_nowhere') }}
           </div>
@@ -307,7 +310,7 @@
           icon="ph:trash"
           class="q-mt-sm"
           :label="$t('common.delete')"
-          :disable="uses.length > 0"
+          :disable="uses.length > 0 || usesLoading || usesFailed"
           :loading="deleting"
           data-testid="media-delete"
           @click="remove(selected)"
@@ -343,6 +346,7 @@ import {
   deleteManyMedia,
   deleteMedia,
   EDITORIAL_MEDIA_KINDS,
+  getMedia,
   getMediaUses,
   listMedia,
   MEDIA_KIND_LABELS,
@@ -503,6 +507,8 @@ const editAltEn = ref('');
 const savingAlt = ref(false);
 const uses = ref<MediaUse[]>([]);
 const usesLoading = ref(false);
+/** The uses could not be read: neither « nowhere » nor a free delete. */
+const usesFailed = ref(false);
 
 function altEnOf(asset: MediaAsset | null): string {
   const en = (asset?.translations as Record<string, Record<string, unknown>> | null | undefined)
@@ -510,27 +516,41 @@ function altEnOf(asset: MediaAsset | null): string {
   return typeof en?.alt === 'string' ? en.alt : '';
 }
 
+// The alt fields follow the selected image, also when the same image comes
+// back changed (saved here, or by the image help).
+watch(
+  () => [selected.value?.id, selected.value?.alt, altEnOf(selected.value)],
+  () => {
+    editAlt.value = selected.value?.alt ?? '';
+    editAltEn.value = altEnOf(selected.value);
+  },
+);
+
 watch(
   () => selected.value?.id,
   async (id) => {
-    editAlt.value = selected.value?.alt ?? '';
-    editAltEn.value = altEnOf(selected.value);
     uses.value = [];
-    if (!id) return;
+    usesFailed.value = false;
+    if (!id) {
+      usesLoading.value = false;
+      return;
+    }
     usesLoading.value = true;
     try {
       const found = await getMediaUses(id);
       if (selected.value?.id === id) uses.value = found;
     } catch {
-      // The panel still shows the image; the delete guard is the server's.
+      if (selected.value?.id === id) usesFailed.value = true;
     } finally {
-      usesLoading.value = false;
+      // A later selection owns the spinner until its own answer.
+      if (selected.value?.id === id) usesLoading.value = false;
     }
   },
 );
 
 function useLabel(use: MediaUse): string {
   if (use.kind === 'product') return t('media.use_products', { n: use.count }, use.count);
+  if (!use.name) return t(`media.use_kind.${use.kind}`);
   return t('media.use_named', { kind: t(`media.use_kind.${use.kind}`), name: use.name ?? '' });
 }
 
@@ -595,14 +615,16 @@ const aiOffered = computed(
     (isAdmin.value || (EDITORIAL_MEDIA_KINDS as readonly string[]).includes(selected.value.kind)),
 );
 
-/** An alternative text accepted: the server saved it, reload the image. */
+/** An alternative text accepted: the server saved it, reload that image
+ * alone (the grid keeps its pages and its filters). */
 async function onAiAccepted() {
   const id = selected.value?.id;
-  await load();
-  const fresh = assets.value.find((a) => a.id === id);
-  if (fresh) {
-    selected.value = fresh;
-    emit('updated', fresh);
+  if (!id) return;
+  try {
+    const fresh = await getMedia(id);
+    if (selected.value?.id === id) replaceAsset(fresh);
+  } catch (err) {
+    error.value = extractApiError(err) ?? t('common.load_failed');
   }
 }
 

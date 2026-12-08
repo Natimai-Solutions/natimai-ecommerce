@@ -2038,7 +2038,10 @@ const en: MessageSchema = {
       category: 'Category',
       page: 'Page',
       blog: 'Article',
+      logo: 'Shop logo',
+      icon: 'Shop icon',
     },
+    uses_unknown: "Uses unknown: the image cannot be deleted from here.",
     recommended: 'Recommended format:',
     format_hero:
       'Hero: 1600 × 1200 px (4:3), JPEG or WebP, 8 MB max. Cropped to 4:3: keep the subject centred and the text out of the picture.',

@@ -18,8 +18,10 @@ from sqlalchemy import Text, cast
 from sqlmodel import SQLModel, col, func, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core import runtime_settings
 from app.features.blog.models import BlogPost
 from app.features.content.models import ContentPage, HomepageBlock, HomepageBlockItem
+from app.features.media.branding import ICON_SETTING, LOGO_SETTING
 from app.features.product.models.brand import Brand
 from app.features.product.models.category import Category
 from app.features.product.models.pack import Pack
@@ -28,16 +30,27 @@ from app.features.product.models.product import Product
 #: ``…/media/<uuid>/<width>.webp`` in a URL or a rich text.
 _MEDIA_URL = re.compile(r"/media/([0-9a-fA-F-]{36})/")
 _ANY_MEDIA = "%/media/%"
+#: The shop's logo and icon, kept as system settings (``media/branding``).
+_BRANDING = (("logo", LOGO_SETTING), ("icon", ICON_SETTING))
 
 
 class MediaUse(SQLModel):
     """One place an image is used. ``kind`` is a code the back office
-    translates (homepage, brand, pack, product, category, page, blog);
+    translates (homepage, brand, pack, product, category, page, blog, logo,
+    icon);
     ``name`` the record's own name, ``count`` how many records (products)."""
 
     kind: str
     name: str | None = None
     count: int = 1
+
+
+async def _branding_id(session: AsyncSession, setting: str) -> uuid.UUID | None:
+    raw = await runtime_settings.get(setting, session)
+    try:
+        return uuid.UUID(str(raw)) if raw else None
+    except (TypeError, ValueError):
+        return None
 
 
 async def media_uses(session: AsyncSession, asset_id: uuid.UUID) -> list[MediaUse]:
@@ -50,6 +63,8 @@ async def media_uses(session: AsyncSession, asset_id: uuid.UUID) -> list[MediaUs
                 or_(
                     col(HomepageBlock.media_id) == asset_id,
                     col(HomepageBlock.image_url).like(pattern),
+                    col(HomepageBlock.body_html).like(pattern),
+                    cast(col(HomepageBlock.translations), Text).like(pattern),
                 )
             )
         )
@@ -102,6 +117,8 @@ async def media_uses(session: AsyncSession, asset_id: uuid.UUID) -> list[MediaUs
                 or_(
                     col(Product.image_url).like(pattern),
                     cast(col(Product.gallery_urls), Text).like(pattern),
+                    col(Product.long_description).like(pattern),
+                    cast(col(Product.translations), Text).like(pattern),
                 )
             )
         )
@@ -137,6 +154,9 @@ async def media_uses(session: AsyncSession, asset_id: uuid.UUID) -> list[MediaUs
         )
     ).all()
     uses += [MediaUse(kind="blog", name=title) for title in posts]
+    for kind, setting in _BRANDING:
+        if await _branding_id(session, setting) == asset_id:
+            uses.append(MediaUse(kind=kind))
     return uses
 
 
@@ -150,6 +170,8 @@ _LABELS = {
     "category": "Catégorie : {name}",
     "page": "Page : {name}",
     "blog": "Article : {name}",
+    "logo": "Logo de la boutique",
+    "icon": "Icône de la boutique",
 }
 
 
@@ -180,6 +202,12 @@ async def used_media_ids(session: AsyncSession) -> set[uuid.UUID]:
         select(HomepageBlock.image_url).where(
             col(HomepageBlock.image_url).like(_ANY_MEDIA)
         ),
+        select(HomepageBlock.body_html).where(
+            col(HomepageBlock.body_html).like(_ANY_MEDIA)
+        ),
+        select(cast(col(HomepageBlock.translations), Text)).where(
+            cast(col(HomepageBlock.translations), Text).like(_ANY_MEDIA)
+        ),
         select(HomepageBlockItem.media_id),
         select(Brand.media_id),
         select(Brand.hero_media_id),
@@ -198,6 +226,12 @@ async def used_media_ids(session: AsyncSession) -> set[uuid.UUID]:
         select(cast(col(Product.gallery_urls), Text)).where(
             cast(col(Product.gallery_urls), Text).like(_ANY_MEDIA)
         ),
+        select(Product.long_description).where(
+            col(Product.long_description).like(_ANY_MEDIA)
+        ),
+        select(cast(col(Product.translations), Text)).where(
+            cast(col(Product.translations), Text).like(_ANY_MEDIA)
+        ),
         select(Category.image_url).where(col(Category.image_url).like(_ANY_MEDIA)),
         select(ContentPage.body_html).where(
             col(ContentPage.body_html).like(_ANY_MEDIA)
@@ -214,6 +248,9 @@ async def used_media_ids(session: AsyncSession) -> set[uuid.UUID]:
     used: set[uuid.UUID] = set()
     for statement in columns:
         used |= _ids_in((await session.exec(statement)).all())
+    for _kind, setting in _BRANDING:
+        if (branding_id := await _branding_id(session, setting)) is not None:
+            used.add(branding_id)
     return used
 
 
