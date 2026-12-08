@@ -30,6 +30,7 @@ const fr = {
     blog: 'Conseils',
     brands: 'Marques',
     catalogue: 'Catalogue',
+    footer_categories: 'Catégories principales',
     search_label: 'Rechercher dans le catalogue',
     search_placeholder: 'Produit, référence ou EAN',
     suggest_label: 'Suggestions',

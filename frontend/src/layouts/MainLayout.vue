@@ -346,6 +346,7 @@
           <router-link :to="{ name: 'confidentialite' }">{{ $t('layout.privacy') }}</router-link>
         </nav>
       </div>
+      <FooterCategories />
     </q-footer>
   </q-layout>
 </template>
@@ -355,6 +356,7 @@ import { computed, onBeforeUnmount, onMounted, onServerPrefetch, ref, watch } fr
 import { useRoute, useRouter } from 'vue-router';
 import CartDrawer from '@/components/CartDrawer.vue';
 import CompareBar from '@/components/CompareBar.vue';
+import FooterCategories from '@/components/FooterCategories.vue';
 import { useCartStore } from '@/stores/cart';
 import SearchSuggestions from '@/components/SearchSuggestions.vue';
 import { useAuthStore } from '@/stores/auth';
