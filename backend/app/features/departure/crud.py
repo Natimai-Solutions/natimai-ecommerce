@@ -18,6 +18,10 @@ from app.features.departure.models import (
     GroupedDepartureUpdate,
 )
 from app.features.order.models.order import Order
+from app.features.order.models.order_status import OrderStatus
+
+#: Orders that no longer travel with a departure.
+DEAD_ORDER_STATUSES: frozenset[str] = frozenset({"Cancelled", "Refunded"})
 
 
 def utcnow() -> datetime:
@@ -69,10 +73,17 @@ class GroupedDepartureCrud(
     async def order_totals(
         self, session: AsyncSession, departure_ids: Iterable[uuid.UUID]
     ) -> dict[uuid.UUID, tuple[int, Decimal]]:
-        """``{departure_id: (orders_count, orders_total)}`` in one query."""
+        """``{departure_id: (orders_count, orders_total)}`` in one query.
+
+        A cancelled or refunded order is not counted: it travels with no
+        departure (one cancelled after its departure closed stays attached,
+        for the record)."""
         ids = list(departure_ids)
         if not ids:
             return {}
+        dead_status_ids = select(OrderStatus.id).where(
+            col(OrderStatus.name).in_(DEAD_ORDER_STATUSES)
+        )
         statement = (
             select(
                 col(Order.grouped_departure_id),
@@ -82,6 +93,10 @@ class GroupedDepartureCrud(
             .where(
                 col(Order.grouped_departure_id).in_(ids),
                 col(Order.is_active).is_(True),
+                or_(
+                    col(Order.order_status_id).is_(None),
+                    col(Order.order_status_id).not_in(dead_status_ids),
+                ),
             )
             .group_by(col(Order.grouped_departure_id))
         )

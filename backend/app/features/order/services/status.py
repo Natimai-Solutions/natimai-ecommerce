@@ -119,9 +119,18 @@ async def get_or_create_order_status(session: AsyncSession, name: str) -> OrderS
 ORDER_STATUS_CANCELLED = "Cancelled"
 
 
-async def release_cancelled_order_holds(session: AsyncSession, *, order: Order) -> int:
+async def release_cancelled_order_holds(
+    session: AsyncSession,
+    *,
+    order: Order,
+    changed_by_id: uuid.UUID | None = None,
+) -> int:
     """What a cancelled order gives back: its pending stock reservations and
-    the use of its promo code (audit 2026-11, B1).
+    the use of its promo code (audit 2026-11, B1), and its shipments that
+    have not left (:func:`~app.features.shipping.services.cancellation.cancel_order_shipments`;
+    a parcel already with a carrier is kept, and the operator alerted), and
+    its place in a grouped departure not closed yet
+    (:func:`~app.features.departure.detach.detach_from_open_departure`).
 
     Called by :func:`set_order_status` on the move to ``Cancelled`` — the
     customer's cancellation, the admin's, any other path — and only on the
@@ -131,8 +140,10 @@ async def release_cancelled_order_holds(session: AsyncSession, *, order: Order) 
     """
     from sqlalchemy import update
 
+    from app.features.departure.detach import detach_from_open_departure
     from app.features.discount.models import Discount
     from app.features.inventory.services.stock_release import release_order_stock
+    from app.features.shipping.services.cancellation import cancel_order_shipments
 
     released = await release_order_stock(session, order_id=order.id)
     if order.discount_id is not None:
@@ -144,6 +155,12 @@ async def release_cancelled_order_holds(session: AsyncSession, *, order: Order) 
             .values(current_uses=Discount.current_uses - 1)
         )
     await _close_pending_payments(session, order_id=order.id)
+    await cancel_order_shipments(
+        session,
+        order_id=order.id,
+        changed_by=str(changed_by_id) if changed_by_id else "system",
+    )
+    await detach_from_open_departure(session, order=order)
     return released
 
 
@@ -221,7 +238,9 @@ async def set_order_status(
     check_status_transition(old_name, status_name)
 
     if status_name == ORDER_STATUS_CANCELLED:
-        await release_cancelled_order_holds(session, order=order)
+        await release_cancelled_order_holds(
+            session, order=order, changed_by_id=changed_by_id
+        )
 
     target = await get_or_create_order_status(session, status_name)
     order.order_status_id = target.id

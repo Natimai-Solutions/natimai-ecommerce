@@ -27,11 +27,18 @@ async def test_seed_shipping_statuses_idempotent_and_validates(
         "shipped",
         "completed",
         "delivered",
+        "cancelled",
     }
-    assert consol_codes == {"pending", "shipped", "delivered"}
+    assert consol_codes == {"pending", "shipped", "delivered", "cancelled"}
+    # Cancelled is terminal, not an error (no « segment_failure » scenario).
+    cancelled = [d for d in definitions if d.code == "cancelled"]
+    assert all(d.is_terminal and not d.is_error for d in cancelled)
 
     transitions = list((await db_session.exec(select(StatusTransition))).all())
-    assert len(transitions) == 9
+    assert len(transitions) == 12
+    # Nothing leaves `cancelled`: a supplier webhook (force=False) cannot
+    # revive a shipment cancelled with its order.
+    assert not [t for t in transitions if t.from_code == "cancelled"]
 
     # A seeded transition is allowed; an unseeded one is rejected — this is what
     # makes the force=False /update-status route usable.

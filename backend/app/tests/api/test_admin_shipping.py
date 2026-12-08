@@ -28,6 +28,21 @@ def anyio_backend() -> str:
     return "asyncio"
 
 
+@pytest.fixture(autouse=True)
+def _live_legs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The legs here were not cancelled with their order (the row lock and
+    the cancelled-leg guard read the database: covered by
+    ``integration/test_order_cancel_shipments.py``)."""
+    monkeypatch.setattr(
+        "app.api.routes.admin_shipping._locked_tracking_or_404",
+        AsyncMock(return_value=SimpleNamespace()),
+    )
+    monkeypatch.setattr(
+        "app.api.routes.admin_shipping.tracking_is_cancelled",
+        AsyncMock(return_value=False),
+    )
+
+
 def _status(code: str, name: str) -> SimpleNamespace:
     return SimpleNamespace(id=uuid4(), code=code, name=name)
 
@@ -160,7 +175,12 @@ async def test_pending_grouping_enriches_status_and_flags_final_leg(
     routes_result.all = Mock(return_value=[last_leg.route_id])
     sequences_result = Mock()
     sequences_result.all = Mock(return_value=[(order_id, 2)])
-    session.exec = AsyncMock(side_effect=[routes_result, sequences_result])
+    # Third: the order's status (a cancelled order's leg is flagged).
+    order_statuses = Mock()
+    order_statuses.all = Mock(return_value=[(order_id, "Cancelled")])
+    session.exec = AsyncMock(
+        side_effect=[routes_result, sequences_result, order_statuses]
+    )
 
     items = await list_pending_grouping(session=session, _admin=admin)
 
@@ -168,6 +188,7 @@ async def test_pending_grouping_enriches_status_and_flags_final_leg(
     assert items[0].tracking_id == first_leg.id
     assert items[0].status_code == "pending"
     assert items[0].status_name == "En attente"
+    assert items[0].order_status == "Cancelled"
     # Leg 1/2 is intermediate → « Tronçon suivant » ; leg 2/2 is the customer
     # delivery → « Livrer ».
     assert items[0].is_final_leg is False
@@ -184,7 +205,11 @@ async def test_advance_tracking_refuses_customer_delivery_leg(
 
     tracking = SimpleNamespace(id=uuid4(), route_id=uuid4())
     route = SimpleNamespace(id=tracking.route_id, is_to_customer=True)
-    session.get = AsyncMock(side_effect=[tracking, route])
+    monkeypatch.setattr(
+        "app.api.routes.admin_shipping._locked_tracking_or_404",
+        AsyncMock(return_value=tracking),
+    )
+    session.get = AsyncMock(side_effect=[route])
 
     activate = AsyncMock()
     monkeypatch.setattr(crud_shipping_route_tracking, "activate_next_route", activate)

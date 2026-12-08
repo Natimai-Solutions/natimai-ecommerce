@@ -2086,7 +2086,7 @@ const fr = {
     status_confirm_title: 'Passer la commande en « {status} » ?',
     status_confirm: 'Le client est prévenu par e-mail.',
     status_confirm_cancel:
-      'Le stock réservé et l’utilisation du code promo sont rendus, le client est prévenu par e-mail. Une commande annulée ne peut plus changer de statut.',
+      'Le stock réservé et l’utilisation du code promo sont rendus, les expéditions pas encore parties sont annulées (un colis déjà chez le transporteur reste à récupérer : vous serez alerté), le client est prévenu par e-mail. Une commande annulée ne peut plus changer de statut.',
     status_confirm_ok: 'Changer le statut',
     actions: 'Actions',
     amount: 'Montant',
@@ -2925,6 +2925,13 @@ const fr = {
     title: 'Paramètres',
   },
   shipping: {
+    already_cancelled: 'Cette expédition était déjà annulée.',
+    cancel_failed: "Annulation de l'expédition impossible.",
+    cancel_shipment: "Annuler l'expédition",
+    cancel_shipment_msg:
+      "Seulement pour un colis récupéré ou arrêté (retourné, intercepté chez le transporteur) : la commande est annulée ou remboursée et le colis n'ira pas au client. Le tronçon passe à « Annulée » et quitte son lot (un lot vidé est annulé). Le client n'est pas prévenu : il a reçu l'e-mail de la commande.",
+    cancel_shipment_ok: "Annuler l'expédition",
+    cancel_shipment_title: "Annuler l'expédition de la commande #{order} ?",
     carrier: 'Transporteur',
     col_code: 'Code',
     col_leg: 'Tronçon',
@@ -2943,6 +2950,9 @@ const fr = {
     deliver_batch: 'Livrer le lot',
     deliver_batch_msg: 'Chaque colis sera dégroupé et marqué « livré ». Continuer ?',
     delivered: 'Colis marqué livré.',
+    ended_legs: '{n} colis de commande annulée',
+    ended_legs_hint:
+      'Commandes annulées ou remboursées dont le colis est parti avec ce lot : récupérez-le ou arrêtez-le, puis annulez son expédition.',
     hand_over: 'Remettre au transporteur',
     hand_over_all: 'Tout remettre au transporteur',
     hand_over_all_tip:
@@ -2970,12 +2980,14 @@ const fr = {
     no_leg: 'Aucun tronçon.',
     none: 'Aucun colis à traiter.',
     order: 'Commande',
+    order_ended: 'Commande : {status}',
     ref: 'réf.',
     route: 'Parcours',
     route_failed: 'Chargement du parcours impossible.',
     route_title: 'Parcours du colis',
     same_leg: 'Les colis sélectionnés doivent appartenir au même tronçon (route).',
     ship_failed: 'Expédition impossible.',
+    shipment_cancelled: 'Expédition annulée.',
     show_done: 'Afficher les terminés',
     title: 'Expéditions',
     to_group: 'Colis à grouper / traiter',
