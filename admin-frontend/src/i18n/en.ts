@@ -1048,8 +1048,10 @@ const en: MessageSchema = {
     suppliers_title: 'Three ways to source',
   },
   homepage: {
-    brand_strip_modes_hint:
-      'Automatic: the validated, active brands with at least one product shown on the storefront; those with a logo first (best-stocked first), then the others by name, up to the number chosen. Chosen: only the brands of the list, in order; a brand with no product on the storefront is left out. The Brands page tells, for each brand, whether it is shown and if not why.',
+    brand_strip_auto_hint:
+      'Automatic: the validated, active brands with at least one product shown on the storefront; those with a logo first (best-stocked first), then the others by name, up to the number chosen. The Brands page tells, for each brand, whether it is shown and if not why.',
+    brand_strip_manual_hint:
+      'Chosen: only the brands of the list, in order, up to the number chosen; a brand to validate, hidden or with no product shown on the storefront is left out (flagged below). The Brands page tells, for each brand, whether it is shown and if not why.',
     brand_not_shown: 'Not shown: {reason}',
     no_product: 'No product found',
     kind_collection: 'Product selection',
@@ -1479,6 +1481,8 @@ const en: MessageSchema = {
     storefront_products: 'none on the storefront | 1 on the storefront | {n} on the storefront',
     strip: {
       shown: 'On the homepage brand strip',
+      shown_some_visitors:
+        'On a homepage brand strip shown to some visitors only (language, signed-in customers or price groups)',
       not_validated: 'brand to validate',
       hidden: 'brand hidden',
       no_slug: 'no page address',
@@ -1488,6 +1492,9 @@ const en: MessageSchema = {
       beyond_limit: "beyond the strip's number of brands",
     },
     strip_off: 'Not on the homepage strip: {reason}',
+    no_live_strip_notice:
+      'No brand strip is published on the homepage right now: no brand appears there.',
+    open_homepage: 'Open the homepage',
     ai_propose: 'Suggest a text (AI)',
     ai_hint:
       'Claude drafts the summary, the long text and the quote block from the shop’s catalogue; nothing is published without your review.',

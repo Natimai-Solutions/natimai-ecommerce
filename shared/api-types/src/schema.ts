@@ -10938,10 +10938,15 @@ export interface components {
             /** Storefront Product Count */
             storefront_product_count: number;
             /**
+             * Strip Eligibility
+             * @enum {string}
+             */
+            strip_eligibility: "ok" | "not_validated" | "hidden" | "no_slug" | "no_storefront_product";
+            /**
              * Strip Status
              * @enum {string}
              */
-            strip_status: "shown" | "not_validated" | "hidden" | "no_slug" | "no_storefront_product" | "no_live_strip" | "not_chosen" | "beyond_limit";
+            strip_status: "shown" | "shown_some_visitors" | "not_validated" | "hidden" | "no_slug" | "no_storefront_product" | "no_live_strip" | "not_chosen" | "beyond_limit";
             /** Is Validated */
             is_validated: boolean;
             /**

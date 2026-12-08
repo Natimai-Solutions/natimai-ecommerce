@@ -484,7 +484,13 @@
               class="admin-hint q-ma-none"
               data-testid="homepage-brands-modes"
             >
-              {{ $t('homepage.brand_strip_modes_hint') }}
+              {{
+                $t(
+                  form.mode === 'manual'
+                    ? 'homepage.brand_strip_manual_hint'
+                    : 'homepage.brand_strip_auto_hint',
+                )
+              }}
             </p>
             <template v-if="form.kind === 'brand_strip' && form.mode === 'auto' && brandStatus">
               <AppNotice
@@ -570,12 +576,12 @@
                     <div class="row items-center q-gutter-xs">
                       <span>{{ entry.name }}</span>
                       <StatusTag
-                        v-if="form.kind === 'brand_strip' && chosenBrandIssue(entry.id)"
+                        v-if="form.kind === 'brand_strip' && chosenIssues[index]"
                         tone="warn"
                         icon="ph:eye-slash"
                         :label="
                           $t('homepage.brand_not_shown', {
-                            reason: $t(`brands.strip.${chosenBrandIssue(entry.id)}`),
+                            reason: $t(`brands.strip.${chosenIssues[index]}`),
                           })
                         "
                         data-testid="homepage-brand-not-shown"
@@ -934,7 +940,7 @@ import RichTextEditor from '@/components/RichTextEditor.vue';
 import AiField from '@/components/ai/AiField.vue';
 import AiTextAssist from '@/components/ai/AiTextAssist.vue';
 import type { AiFieldTarget } from '@/utils/aiAssist';
-import { chosenBrandProblem, type BrandStripStatus } from '@/utils/brandStrip';
+import { chosenBrandIssues } from '@/utils/brandStrip';
 import { imageFormatLabelKey } from '@/utils/imageFormats';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
 import { provideAiForm } from '@/composables/useAiForm';
@@ -1438,11 +1444,13 @@ const brandOptions = computed(() =>
       label: b.is_validated ? b.name : `${b.name} (${t('brands.to_validate')})`,
     })),
 );
-/** Why a brand chosen in a manual strip will be left out (`null`: it shows). */
-function chosenBrandIssue(id: string): BrandStripStatus | null {
-  const brand = brands.value.find((b) => b.id === id);
-  return brand ? chosenBrandProblem(brand) : null;
-}
+/** Per brand chosen in a manual strip, why it will be left out (`null`: it
+ * shows): the server's eligibility of each brand, then the strip's limit. */
+const chosenIssues = computed(() => {
+  if (form.kind !== 'brand_strip' || form.mode !== 'manual') return [];
+  const eligibility = new Map(brands.value.map((b) => [b.id, b.strip_eligibility]));
+  return chosenBrandIssues(form.items, (id) => eligibility.get(id), form.limit);
+});
 /** The section lists products (manual selection) or categories (manual mode). */
 const listsItems = computed(
   () =>

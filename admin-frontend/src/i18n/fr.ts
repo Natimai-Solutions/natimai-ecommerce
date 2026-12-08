@@ -1055,8 +1055,10 @@ const fr = {
     suppliers_title: "Trois façons d'approvisionner",
   },
   homepage: {
-    brand_strip_modes_hint:
-      "Automatique : les marques validées et actives ayant au moins un produit visible en vitrine ; celles avec logo d'abord (les plus fournies en premier), puis les autres par leur nom, jusqu'au nombre choisi. Choisies : seulement les marques de la liste, dans l'ordre ; une marque sans produit en vitrine est laissée de côté. La page Marques indique, pour chaque marque, si elle est affichée et sinon pourquoi.",
+    brand_strip_auto_hint:
+      "Automatique : les marques validées et actives ayant au moins un produit visible en vitrine ; celles avec logo d'abord (les plus fournies en premier), puis les autres par leur nom, jusqu'au nombre choisi. La page Marques indique, pour chaque marque, si elle est affichée et sinon pourquoi.",
+    brand_strip_manual_hint:
+      "Choisies : seulement les marques de la liste, dans l'ordre, jusqu'au nombre choisi ; une marque à valider, masquée ou sans produit visible en vitrine est laissée de côté (signalée ci-dessous). La page Marques indique, pour chaque marque, si elle est affichée et sinon pourquoi.",
     brand_not_shown: 'Non affichée : {reason}',
     no_product: 'Aucun produit trouvé',
     kind_collection: 'Sélection de produits',
@@ -1491,6 +1493,8 @@ const fr = {
     storefront_products: 'aucun en vitrine | 1 en vitrine | {n} en vitrine',
     strip: {
       shown: "Sur la bande de marques de l'accueil",
+      shown_some_visitors:
+        "Sur une bande de marques de l'accueil montrée à une partie des visiteurs seulement (langue, clients connectés ou groupes de prix)",
       not_validated: 'marque à valider',
       hidden: 'marque masquée',
       no_slug: 'sans adresse de page',
@@ -1499,7 +1503,10 @@ const fr = {
       not_chosen: 'non choisie dans la bande (marques choisies)',
       beyond_limit: 'au-delà du nombre de marques de la bande',
     },
-    strip_off: 'Hors bande de l’accueil : {reason}',
+    strip_off: "Hors bande de l'accueil : {reason}",
+    no_live_strip_notice:
+      "Aucune bande de marques n'est publiée sur l'accueil en ce moment : aucune marque n'y apparaît.",
+    open_homepage: "Ouvrir l'accueil",
     ai_propose: 'Proposer un texte (IA)',
     ai_hint:
       'Claude rédige le résumé, le texte long et le bloc devis à partir du catalogue de la boutique ; rien n’est publié sans votre relecture.',
