@@ -337,7 +337,7 @@ class ShippingRouteTrackingCrud(
         from app.features.shipping.models.status import StatusDefinition
 
         terminal_status_subq = select(StatusDefinition.id).where(
-            col(StatusDefinition.code).in_(["completed", "delivered"])
+            col(StatusDefinition.code).in_(["completed", "delivered", "cancelled"])
         )
         statement = (
             select(ShippingRouteTracking)
@@ -357,13 +357,19 @@ class ShippingRouteTrackingCrud(
         session: AsyncSession,
         order_id: uuid.UUID,
         current_sequence: int,
+        lock: bool = False,
     ) -> ShippingRouteTracking | None:
-        """Get the next route in sequence for an order"""
+        """Get the next route in sequence for an order (``lock``: row-locked
+        and read fresh, for a caller about to change it)."""
         statement = select(ShippingRouteTracking).where(
             ShippingRouteTracking.order_id == order_id,
             col(ShippingRouteTracking.is_active).is_(True),
             ShippingRouteTracking.sequence_order == current_sequence + 1,
         )
+        if lock:
+            statement = statement.with_for_update().execution_options(
+                populate_existing=True
+            )
 
         result = await session.exec(statement)
         return result.first()
@@ -405,13 +411,32 @@ class ShippingRouteTrackingCrud(
         """Mark the current leg as completed and activate the next leg in the
         order's multi-hop sequence (e.g. Fournisseur → Entrepôt → Client).
 
-        Returns the now-active next leg, or None if the current leg was the last.
+        Returns the now-active next leg, or None if the current leg was the last
+        — or if the next leg was cancelled with its order: it is not revived.
+        A cancelled current leg is refused (``TrackingCancelledError``).
+        Both legs are read row-locked and fresh: an order cancellation
+        committed meanwhile is seen (the session's cached rows would not show
+        it), and none can slip between the check and the forced update.
         ``order_id``/``sequence_order`` are read up-front: ``update_status`` commits
         internally, which expires ``current_tracking`` (MissingGreenlet on re-read).
         """
-        current_tracking = await session.get(self.model, current_tracking_id)
+        from app.features.shipping.services.cancellation import (
+            TrackingCancelledError,
+            tracking_is_cancelled,
+        )
+
+        current_tracking = (
+            await session.exec(
+                select(ShippingRouteTracking)
+                .where(col(ShippingRouteTracking.id) == current_tracking_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).first()
         if not current_tracking:
             return None
+        if await tracking_is_cancelled(session, current_tracking):
+            raise TrackingCancelledError(current_tracking_id)
 
         order_id = current_tracking.order_id
         current_sequence = current_tracking.sequence_order
@@ -433,8 +458,11 @@ class ShippingRouteTrackingCrud(
             session=session,
             order_id=order_id,
             current_sequence=current_sequence,
+            lock=True,
         )
         if next_tracking is None:
+            return None
+        if await tracking_is_cancelled(session, next_tracking):
             return None
 
         # Activate the next leg; update_status returns the refreshed instance.

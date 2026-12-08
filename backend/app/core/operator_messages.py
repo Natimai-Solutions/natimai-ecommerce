@@ -120,6 +120,21 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "capture. Capturer depuis Paiements, ou annuler la commande pour la "
         "libérer.",
     ),
+    "shipping.cancelled_order_in_transit": (
+        "Order {order} cancelled while {count} parcel(s) are already with the "
+        "carrier ({refs}): recover or stop them, then close their shipment.",
+        "Commande {order} annulée alors que {count} colis sont déjà chez le "
+        "transporteur ({refs}) : à récupérer ou arrêter, puis clôturer leur "
+        "expédition.",
+    ),
+    "shipping.refunded_order_in_transit": (
+        "Order {order} fully refunded while {count} parcel(s) are with the "
+        "carrier: recover or stop them, or close their shipment if the goods "
+        "stay with the customer.",
+        "Commande {order} remboursée en totalité alors que {count} colis sont "
+        "chez le transporteur : à récupérer ou arrêter, ou clôturer leur "
+        "expédition si la marchandise reste au client.",
+    ),
     "stock.paid_without_stock": (
         "Order {order} paid without stock: its reservation had been released "
         "and {count} item(s) are no longer available ({items}). Restock or "

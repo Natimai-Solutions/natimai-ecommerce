@@ -2068,7 +2068,7 @@ const en: MessageSchema = {
     status_confirm_title: 'Move the order to “{status}”?',
     status_confirm: 'The customer is told by e-mail.',
     status_confirm_cancel:
-      'The reserved stock and the promo code use are given back, and the customer is told by e-mail. A cancelled order cannot change status again.',
+      'The reserved stock and the promo code use are given back, the shipments that have not left are cancelled (a parcel already with the carrier is to be recovered: you will be alerted), and the customer is told by e-mail. A cancelled order cannot change status again.',
     status_confirm_ok: 'Change the status',
     actions: 'Actions',
     amount: 'Amount',
@@ -2898,6 +2898,13 @@ const en: MessageSchema = {
     title: 'Settings',
   },
   shipping: {
+    already_cancelled: 'This shipment was already cancelled.',
+    cancel_failed: 'The shipment could not be cancelled.',
+    cancel_shipment: 'Cancel shipment',
+    cancel_shipment_msg:
+      'Only for a parcel recovered or stopped (returned, intercepted at the carrier): the order is cancelled or refunded and the parcel will not reach the customer. The leg moves to “Cancelled” and leaves its batch (an emptied batch is cancelled). The customer is not notified: they received the order’s e-mail.',
+    cancel_shipment_ok: 'Cancel shipment',
+    cancel_shipment_title: 'Cancel the shipment of order #{order}?',
     carrier: 'Carrier',
     col_code: 'Code',
     col_leg: 'Leg',
@@ -2916,6 +2923,9 @@ const en: MessageSchema = {
     deliver_batch: 'Deliver the batch',
     deliver_batch_msg: 'Each parcel will be ungrouped and marked “delivered”. Continue?',
     delivered: 'Parcel marked delivered.',
+    ended_legs: '{n} parcel(s) of a cancelled order',
+    ended_legs_hint:
+      'Cancelled or refunded orders whose parcel left with this batch: recover or stop it, then cancel its shipment.',
     hand_over: 'Hand over to the carrier',
     hand_over_all: 'Hand everything over to the carrier',
     hand_over_all_tip:
@@ -2942,12 +2952,14 @@ const en: MessageSchema = {
     no_leg: 'No legs.',
     none: 'No parcels to handle.',
     order: 'Order',
+    order_ended: 'Order: {status}',
     ref: 'ref.',
     route: 'Route',
     route_failed: 'Could not load the route.',
     route_title: 'Parcel route',
     same_leg: 'The selected parcels must belong to the same leg (route).',
     ship_failed: 'Shipping failed.',
+    shipment_cancelled: 'Shipment cancelled.',
     show_done: 'Show finished',
     title: 'Shipments',
     to_group: 'Parcels to group / handle',
