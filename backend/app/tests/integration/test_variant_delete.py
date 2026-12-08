@@ -14,7 +14,9 @@ from app.api.routes.admin_product import (
     VariantCreateRequest,
     admin_create_product,
     admin_create_variant,
+    admin_deactivate_variant,
     admin_delete_variant,
+    admin_reactivate_variant,
 )
 from app.core.errors import AppError
 from app.features.cart.models.cart import Cart, CartItem
@@ -46,7 +48,7 @@ async def _fresh(session: AsyncSession, user: User) -> User:
 
 
 async def _setup(session: AsyncSession) -> tuple[User, uuid.UUID, uuid.UUID, uuid.UUID]:
-    """An admin, a parent and two variants (S and M)."""
+    """An admin, a parent and two retired variants (S and M)."""
     admin = await _admin(session)
     for size in ("S", "M"):
         await register_options(session, {"Taille": size})
@@ -69,6 +71,13 @@ async def _setup(session: AsyncSession) -> tuple[User, uuid.UUID, uuid.UUID, uui
             ),
         )
         ids.append(variant.id)
+    for variant_id in ids:
+        await admin_deactivate_variant(
+            session=session,
+            current_user=await _fresh(session, admin),
+            product_id=parent_id,
+            variant_id=variant_id,
+        )
     return admin, parent_id, ids[0], ids[1]
 
 
@@ -100,12 +109,6 @@ async def test_a_variant_without_history_is_deleted_with_what_served_it(
                 unit_price=Decimal("1500"),
             ),
             Inventory(product_id=small_id, quantity=Decimal("0")),
-            InventoryStockMovement(
-                movement_type="adjustment",
-                reference_type="manual",
-                product_id=small_id,
-                quantity=Decimal("0"),
-            ),
         ]
     )
     await db_session.commit()
@@ -113,19 +116,18 @@ async def test_a_variant_without_history_is_deleted_with_what_served_it(
     await _delete(db_session, admin, parent_id, small_id)
 
     assert await db_session.get(Product, small_id) is None
-    for model in (CartItem, Inventory, InventoryStockMovement):
+    for model in (CartItem, Inventory):
         rows = (
             await db_session.exec(
                 select(model).where(col(model.product_id) == small_id)
             )
         ).all()
         assert rows == []
-    parent = await db_session.get(Product, parent_id)
-    assert parent is not None
-    await db_session.refresh(parent)
-    assert parent.has_variants is True
+    assert await db_session.get(Product, medium_id) is not None
 
     await _delete(db_session, admin, parent_id, medium_id)
+    parent = await db_session.get(Product, parent_id)
+    assert parent is not None
     await db_session.refresh(parent)
     # The last variant gone: the parent is a plain product again.
     assert parent.has_variants is False
@@ -177,3 +179,44 @@ async def test_an_ordered_or_stocked_variant_is_kept(db_session: AsyncSession) -
     with pytest.raises(AppError) as elsewhere:
         await _delete(db_session, admin, uuid.uuid4(), small_id)
     assert elsewhere.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_stock_history_or_an_active_variant_blocks_the_delete(
+    db_session: AsyncSession,
+) -> None:
+    admin, parent_id, small_id, medium_id = await _setup(db_session)
+    # Stock back to zero, but its movements are the audited history.
+    db_session.add_all(
+        [
+            Inventory(product_id=small_id, quantity=Decimal("0")),
+            InventoryStockMovement(
+                movement_type="adjustment",
+                reference_type="manual",
+                product_id=small_id,
+                quantity=Decimal("5"),
+            ),
+            InventoryStockMovement(
+                movement_type="adjustment",
+                reference_type="manual",
+                product_id=small_id,
+                quantity=Decimal("-5"),
+            ),
+        ]
+    )
+    await db_session.commit()
+    with pytest.raises(AppError) as moved:
+        await _delete(db_session, admin, parent_id, small_id)
+    assert moved.value.details == {"reasons": ["stock"]}
+
+    # A variant on sale is retired first.
+    await admin_reactivate_variant(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=parent_id,
+        variant_id=medium_id,
+    )
+    with pytest.raises(AppError) as active:
+        await _delete(db_session, admin, parent_id, medium_id)
+    assert active.value.code == "product.variant.delete.active"
+    assert await db_session.get(Product, medium_id) is not None

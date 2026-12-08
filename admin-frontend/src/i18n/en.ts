@@ -3526,14 +3526,14 @@ const en: MessageSchema = {
     own_mode: 'Own mode: {mode}',
     delete_forever: 'Delete for good (only if it has no history)',
     delete_forever_warning:
-      'The variant and its cart, wishlist and price rows go away. Not possible once it has been ordered, quoted, bought or has stock.',
+      'The variant and its cart, wishlist and price rows go away. Not possible once it has been ordered, quoted, bought or once its stock has moved.',
     delete_blocked: 'Cannot be deleted ({reasons}): leave it retired.',
     delete_reason: {
       ordered: 'ordered',
       quoted: 'in a quote',
       supplier_order: 'in a supplier order',
       received: 'received in stock',
-      stock: 'stock not zero',
+      stock: 'stock history',
       pack: 'in a configuration',
       review: 'has reviews',
       discount: 'targeted by a discount',

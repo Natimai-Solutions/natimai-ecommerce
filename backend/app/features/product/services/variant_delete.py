@@ -8,13 +8,14 @@ trace of it that a delete would break or falsify:
 * **quoted**: a quote request's lines;
 * **supplier_order**: an order to a supplier;
 * **received**: a reception tally of a grouped departure;
-* **stock**: stock on hand somewhere (to be adjusted to zero first);
+* **stock**: stock on hand somewhere, or any stock movement (a reception,
+  an adjustment, a write-off: the audited stock history stays);
 * **pack**: a component of a configuration;
 * **review**: a customer review;
 * **discount**: a discount or promotion targets it.
 
 What only serves the variant goes with it: its carts and wishlists lines,
-stock alerts, empty stock rows and their movements, price history, group
+stock alerts, empty stock rows (never moved), price history, group
 prices, characteristics, links, view counts, supplier mappings and
 analytics.
 """
@@ -93,6 +94,12 @@ async def deletion_blockers(session: AsyncSession, variant_id: uuid.UUID) -> lis
             .limit(1),
         ),
         (
+            "stock",
+            select(InventoryStockMovement.id)
+            .where(col(InventoryStockMovement.product_id) == variant_id)
+            .limit(1),
+        ),
+        (
             "pack",
             select(PackItem.id).where(col(PackItem.product_id) == variant_id).limit(1),
         ),
@@ -105,7 +112,11 @@ async def deletion_blockers(session: AsyncSession, variant_id: uuid.UUID) -> lis
             select(Discount.id).where(col(Discount.product_id) == variant_id).limit(1),
         ),
     ]
-    return [code for code, statement in checks if await _exists(session, statement)]
+    found: list[str] = []
+    for code, statement in checks:
+        if code not in found and await _exists(session, statement):
+            found.append(code)
+    return found
 
 
 async def delete_variant_rows(session: AsyncSession, variant: Product) -> None:
@@ -118,9 +129,6 @@ async def delete_variant_rows(session: AsyncSession, variant: Product) -> None:
         delete(CartItem).where(col(CartItem.product_id) == variant_id),
         delete(WishlistItem).where(col(WishlistItem.product_id) == variant_id),
         delete(StockAlert).where(col(StockAlert.product_id) == variant_id),
-        delete(InventoryStockMovement).where(
-            col(InventoryStockMovement.product_id) == variant_id
-        ),
         delete(Inventory).where(col(Inventory.id).in_(inventory_ids)),
         delete(ProductPriceEntry).where(
             col(ProductPriceEntry.product_id) == variant_id

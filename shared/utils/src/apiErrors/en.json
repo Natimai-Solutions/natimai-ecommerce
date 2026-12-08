@@ -387,6 +387,7 @@
   "product.spec.invalid": "Invalid specification.",
   "product.spec.unknown": "Unknown specification.",
   "product.translations.invalid": "Invalid translations.",
+  "product.variant.delete.active": "Retire the variant before deleting it.",
   "product.variant.delete.blocked": "This variant has a history (order, quote, stock…): retire it instead.",
   "product.variant.duplicate": "A variant with these options already exists.",
   "product.variant.nested": "A variant cannot have variants of its own.",

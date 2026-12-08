@@ -387,6 +387,7 @@
   "product.spec.invalid": "Caractéristique invalide.",
   "product.spec.unknown": "Caractéristique inconnue.",
   "product.translations.invalid": "Traductions invalides.",
+  "product.variant.delete.active": "Retirez la déclinaison de la vente avant de la supprimer.",
   "product.variant.delete.blocked": "Cette déclinaison a un historique (commande, devis, stock…) : retirez-la plutôt de la vente.",
   "product.variant.duplicate": "Une déclinaison avec ces options existe déjà.",
   "product.variant.nested": "Une déclinaison ne peut pas avoir ses propres déclinaisons.",

@@ -2956,9 +2956,9 @@ export interface paths {
         post?: never;
         /**
          * Admin Delete Variant
-         * @description Delete a variant for good: one created by mistake, never ordered,
-         *     quoted, received, stocked, reviewed nor part of a configuration or a
-         *     discount (``product.variant.delete.blocked`` lists why otherwise).
+         * @description Delete a retired variant for good: one created by mistake, never
+         *     ordered, quoted, received, stocked, reviewed nor part of a configuration
+         *     or a discount (``product.variant.delete.blocked`` lists why otherwise).
          */
         delete: operations["admin-product-admin_delete_variant"];
         options?: never;

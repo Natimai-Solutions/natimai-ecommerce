@@ -3556,14 +3556,14 @@ const fr = {
     own_mode: 'Mode propre : {mode}',
     delete_forever: "Supprimer définitivement (seulement si elle n'a aucun historique)",
     delete_forever_warning:
-      'La déclinaison et ses lignes de panier, de favoris et de prix disparaissent. Impossible si elle a déjà été commandée, mise en devis, achetée ou si elle a du stock.',
+      'La déclinaison et ses lignes de panier, de favoris et de prix disparaissent. Impossible si elle a déjà été commandée, mise en devis, achetée ou si son stock a déjà bougé.',
     delete_blocked: 'Suppression impossible ({reasons}) : laissez-la retirée de la vente.',
     delete_reason: {
       ordered: 'commandée',
       quoted: 'dans un devis',
       supplier_order: 'dans une commande fournisseur',
       received: 'reçue en stock',
-      stock: 'stock non nul',
+      stock: 'historique de stock',
       pack: 'dans une configuration',
       review: 'a des avis',
       discount: 'visée par une remise',

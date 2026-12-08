@@ -1107,17 +1107,32 @@ async def admin_delete_variant(
     product_id: uuid.UUID,
     variant_id: uuid.UUID,
 ) -> Response:
-    """Delete a variant for good: one created by mistake, never ordered,
-    quoted, received, stocked, reviewed nor part of a configuration or a
-    discount (``product.variant.delete.blocked`` lists why otherwise)."""
+    """Delete a retired variant for good: one created by mistake, never
+    ordered, quoted, received, stocked, reviewed nor part of a configuration
+    or a discount (``product.variant.delete.blocked`` lists why otherwise)."""
     parent = await _load_parent(session, product_id)
-    variant = await session.get(Product, variant_id)
+    # Locked: a reactivation or an edit waits for the delete, not the reverse.
+    variant = (
+        await session.exec(
+            select(Product)
+            .where(col(Product.id) == variant_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).first()
     if variant is None or variant.parent_product_id != parent.id:
         raise AppError(
             code="product.variant.not_found",
             status_code=404,
             message="Variant not found.",
             details={"product_id": str(product_id), "variant_id": str(variant_id)},
+        )
+    if variant.is_active:
+        raise AppError(
+            code="product.variant.delete.active",
+            status_code=409,
+            message="Retire the variant before deleting it.",
+            details={"variant_id": str(variant_id)},
         )
     reasons = await deletion_blockers(session, variant_id)
     if reasons:
