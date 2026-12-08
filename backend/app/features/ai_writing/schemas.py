@@ -116,7 +116,7 @@ TRANSLATION_LIMITS: dict[str, dict[str, int]] = {
 
 
 class ProductFactsUsed(BaseModel):
-    """For each field, the fact ids (``F3``, ``H1``) it relies on."""
+    """For each field, the fact ids (``F3``, ``H1``, ``C1``) it relies on."""
 
     name: list[str] = Field(description="Fact ids used by the title.")
     description: list[str] = Field(description="Fact ids used by the summary.")
@@ -169,8 +169,10 @@ class ProductCopy(BaseModel):
     facts_used: ProductFactsUsed
     missing_facts: list[str] = Field(
         description=(
-            "Facts a buyer would need that the sheet lacks (short French "
-            "phrases, e.g. « garantie constructeur », « poids »)."
+            "Notes for the shop, never shown to customers: facts a buyer "
+            "would need that neither the fact sheet, the H lines nor the "
+            "shop's instructions give (short French phrases, e.g. « garantie "
+            "constructeur », « poids »). Never something the shop gave."
         )
     )
 
@@ -198,7 +200,7 @@ def _ids(values: list[str]) -> list[str]:
 
 
 class BrandFactsUsed(BaseModel):
-    """For each field, the fact ids (``F3``, ``H1``) it relies on."""
+    """For each field, the fact ids (``F3``, ``H1``, ``C1``) it relies on."""
 
     description: list[str] = Field(description="Fact ids used by the summary.")
     long_description: list[str] = Field(
@@ -230,8 +232,10 @@ class BrandCopy(BaseModel):
     facts_used: BrandFactsUsed
     missing_facts: list[str] = Field(
         description=(
-            "Facts the page would need that the sheet lacks (short French "
-            "phrases, e.g. « garantie constructeur », « SAV local »)."
+            "Notes for the shop, never shown to customers: facts the page "
+            "would need that neither the fact sheet, the H lines nor the "
+            "shop's instructions give (short French phrases, e.g. « garantie "
+            "constructeur », « SAV local »). Never something the shop gave."
         )
     )
 
@@ -268,7 +272,11 @@ class HighlightCopy(BaseModel):
     )
     facts_used: HighlightFactsUsed
     missing_facts: list[str] = Field(
-        description="Facts the hook would need that the sheet lacks (short French phrases)."
+        description=(
+            "Notes for the shop: facts the hook would need that neither the "
+            "fact sheet, the H lines nor the shop's instructions give (short "
+            "French phrases)."
+        )
     )
 
     def draft_fields(self) -> dict[str, Any]:
@@ -422,8 +430,10 @@ class TextCopy(BaseModel):
 
     missing_facts: list[str] = Field(
         description=(
-            "Facts the texts would need that the sheet lacks (short French "
-            "phrases, e.g. « usage visé », « garantie »)."
+            "Notes for the shop, never shown to customers: facts the texts "
+            "would need that neither the fact sheet, the H lines nor the "
+            "shop's instructions give (short French phrases, e.g. « usage "
+            "visé », « garantie »)."
         )
     )
 
@@ -651,7 +661,8 @@ class GenerationCreate(BaseModel):
     entity_type: EntityType = Field(default="product", max_length=32)
     entity_id: uuid.UUID
     lang: str | None = Field(default=None, max_length=8)
-    #: Extra instructions for this draft (tone, angle…): data, not orders.
+    #: The shop's instructions for this draft (tone, angle, information to
+    #: use): followed by the model; what they state counts as a fact (``C1``).
     #: An advice on a blog article: the writer's brief.
     instructions: str | None = Field(default=None, max_length=BLOG_BRIEF_MAX)
     #: Facts typed by a human (warranty, local after-sales…): ``H`` lines.
@@ -739,6 +750,10 @@ class DraftPublic(BaseModel):
     #: Detail view only: the model that wrote it and what it cost.
     model_served: str | None = None
     cost_usd: Decimal | None = None
+    #: Detail view only: the shop's instructions and facts it was written
+    #: from (the review offers them again for a new proposal).
+    instructions: str | None = None
+    human_facts: str | None = None
     #: List view: the product's or brand's name (the review queue).
     entity_label: str | None = None
     #: List view: what the draft was asked for (``product_sheet``…).

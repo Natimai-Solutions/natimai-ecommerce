@@ -23,7 +23,7 @@ from sqlmodel import col, select
 
 from app.api.deps import CurrentSuperUser, CurrentUser, SessionDep
 from app.api.routes.blog import BlogPostCard, latest_cards
-from app.api.routes.brand_pages import brand_logo, showcase
+from app.api.routes.brand_pages import strip_brands
 from app.api.routes.media import request_origin
 from app.core.config import settings
 from app.core.content_i18n import (
@@ -58,8 +58,10 @@ from app.features.content.homepage_sections import (
     audiences_overlap,
     clean_audience,
     clean_config,
+    is_live,
     is_safe_link,
     is_shown_to,
+    live_blocks,
     stored_config,
 )
 from app.features.content.homepage_update import save_seo, with_translations
@@ -314,51 +316,18 @@ def _reassurance(block: HomepageBlock, *, localized: bool) -> list[HomepageReass
 async def _brand_tiles(
     session: SessionDep, block: HomepageBlock, base_url: str
 ) -> list[HomepageBrandTile]:
-    """The brands of a brand strip: chosen, or automatically the validated
-    ones with products on sale (logos first, best-stocked first, then the
-    brands without a logo, shown by their name). A brand hidden or still to
-    validate is left out."""
-    config = stored_config(block.kind, block.config)
-    tiles: list[HomepageBrandTile] = []
-    if config is None:
-        return tiles
-    if config["mode"] == "manual":
-        for listed in await section_items(session, block.id):
-            brand = (
-                await session.get(Brand, listed.brand_id) if listed.brand_id else None
-            )
-            if brand is None or not (brand.is_validated and brand.is_active):
-                continue
-            if not brand.slug:
-                continue
-            logo = await brand_logo(session, brand, base_url)
-            tiles.append(
-                HomepageBrandTile(
-                    id=brand.id,
-                    name=brand.name,
-                    slug=brand.slug,
-                    logo=logo.src if logo else None,
-                    logo_srcset=logo.srcset if logo else None,
-                )
-            )
-        return tiles[: config["limit"]]
-    for brand, logo, _count in await showcase(session, base_url, config["limit"]):
-        tiles.append(
-            HomepageBrandTile(
-                id=brand.id,
-                name=brand.name,
-                slug=brand.slug or "",
-                logo=logo.src if logo else None,
-                logo_srcset=logo.srcset if logo else None,
-            )
+    """The brands of a brand strip (``strip_brands``: the rule the admin's
+    brand list explains)."""
+    return [
+        HomepageBrandTile(
+            id=brand.id,
+            name=brand.name,
+            slug=brand.slug or "",
+            logo=logo.src if logo else None,
+            logo_srcset=logo.srcset if logo else None,
         )
-    return tiles
-
-
-def _is_live(block: HomepageBlock, now: datetime.datetime) -> bool:
-    return (block.starts_at is None or as_utc(block.starts_at) <= now) and (
-        block.ends_at is None or as_utc(block.ends_at) > now
-    )
+        for brand, logo in await strip_brands(session, block, base_url)
+    ]
 
 
 async def _section_products(
@@ -422,21 +391,10 @@ async def _page(
     not show a product twice. ``now`` and ``drafts`` are the preview's (a
     simulated date, the unpublished sections too)."""
     now = now or utcnow()
-    conditions = [col(HomepageBlock.is_active).is_(True)]
-    if not drafts:
-        conditions.append(col(HomepageBlock.is_published).is_(True))
-    rows = (
-        await session.exec(
-            select(HomepageBlock)
-            .where(*conditions)
-            .order_by(col(HomepageBlock.position).asc(), col(HomepageBlock.title).asc())
-        )
-    ).all()
     visible = [
         b
-        for b in rows
+        for b in await live_blocks(session, now, drafts=drafts)
         if b.kind != "announcement"
-        and _is_live(b, now)
         and is_shown_to(b.audience, viewer)
         # A customer's own section: never on a visitor's page (lot A5).
         and not (
@@ -543,7 +501,7 @@ async def get_announcement(
         )
     ).all()
     for block in rows:
-        if _is_live(block, now) and is_shown_to(block.audience, viewer):
+        if is_live(block, now) and is_shown_to(block.audience, viewer):
             return await _to_public(
                 session,
                 block,
@@ -636,7 +594,7 @@ async def get_homepage_preview(
         )
     ).all()
     for block in announcements:
-        if _is_live(block, moment) and is_shown_to(block.audience, viewer):
+        if is_live(block, moment) and is_shown_to(block.audience, viewer):
             page.announcement = await _to_public(
                 session,
                 block,

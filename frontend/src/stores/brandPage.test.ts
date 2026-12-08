@@ -107,3 +107,19 @@ describe('brand page: switching brands', () => {
     await next;
   });
 });
+
+describe('brand page: the product list', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    getBrandPage.mockReset().mockResolvedValue({ id: 'b1', highlights: [] });
+    searchProducts.mockReset().mockResolvedValue({ data: [], count: 0 });
+    accessToken.value = null;
+  });
+
+  it('asks the search for no facets: the page shows no filter', async () => {
+    await useBrandPageStore().load('hp', 'fr');
+    expect(searchProducts).toHaveBeenCalledWith(
+      expect.objectContaining({ brand_id: 'b1', with_facets: false }),
+    );
+  });
+});

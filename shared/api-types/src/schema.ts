@@ -10943,7 +10943,11 @@ export interface components {
                 };
             };
         };
-        /** AdminBrand */
+        /**
+         * AdminBrand
+         * @description ``product_count``: its active products (ready to sell or not);
+         *     ``storefront_product_count``: those the storefront shows.
+         */
         AdminBrand: {
             /**
              * Id
@@ -10962,6 +10966,18 @@ export interface components {
              * @default 0
              */
             product_count: number;
+            /** Storefront Product Count */
+            storefront_product_count: number;
+            /**
+             * Strip Eligibility
+             * @enum {string}
+             */
+            strip_eligibility: "ok" | "not_validated" | "hidden" | "no_slug" | "no_storefront_product";
+            /**
+             * Strip Status
+             * @enum {string}
+             */
+            strip_status: "shown" | "shown_some_visitors" | "not_validated" | "hidden" | "no_slug" | "no_storefront_product" | "no_live_strip" | "not_chosen" | "beyond_limit";
             /** Is Validated */
             is_validated: boolean;
             /**
@@ -16283,6 +16299,10 @@ export interface components {
             model_served?: string | null;
             /** Cost Usd */
             cost_usd?: string | null;
+            /** Instructions */
+            instructions?: string | null;
+            /** Human Facts */
+            human_facts?: string | null;
             /** Entity Label */
             entity_label?: string | null;
             /** Task */
@@ -23319,6 +23339,12 @@ export interface components {
              * @default true
              */
             group_offers: boolean;
+            /**
+             * With Facets
+             * @description Compute the facets (manufacturers, categories, price ranges, stock, condition). A page that shows no filter (the brand page) sends false: four aggregate queries fewer, facets left empty
+             * @default true
+             */
+            with_facets: boolean;
         };
         /**
          * ProductSearchResponse

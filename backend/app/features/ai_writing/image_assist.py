@@ -41,7 +41,7 @@ from app.core import runtime_settings
 from app.core.errors import AppError
 from app.core.i18n import default_locale
 from app.features.ai_writing import client, costs, images, prompts
-from app.features.ai_writing.facts import FactSheet, neutralise
+from app.features.ai_writing.facts import FactSheet, add_shop_instructions, neutralise
 from app.features.ai_writing.models import (
     AiDraft,
     AiGeneration,
@@ -600,6 +600,8 @@ async def run_image(session: AsyncSession, generation: AiGeneration) -> AiGenera
         )
         prepared = [await images.prepare(c, purpose) for c in selection.chosen]
         sheet = await adapter.sheet(session, entity, human_facts=generation.human_facts)
+        # What the shop's instructions state is a fact of this request (C1).
+        add_shop_instructions(sheet, generation.instructions)
     except AppError as exc:
         return await _fail(session, generation, exc.code)
     except (LookupError, ValueError):

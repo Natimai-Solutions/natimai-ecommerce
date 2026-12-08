@@ -3,7 +3,7 @@
 Real Postgres. Filters (price, stock, specs through ``product_specs``), one
 row per physical item with ``offers_count``, exact ``count`` and pagination,
 facets by aggregate, ``group_offers=false``, and the fallback that prices a
-not-yet-cached row landing in the page.
+not-yet-cached row landing in the page (in memory only).
 """
 
 from __future__ import annotations
@@ -235,9 +235,11 @@ async def test_facets_are_aggregated_on_the_grouped_result(
 
 
 @pytest.mark.asyncio
-async def test_unpriced_rows_in_the_page_are_priced_and_persisted(
+async def test_unpriced_rows_in_the_page_are_priced_in_memory_only(
     db_session: AsyncSession,
 ) -> None:
+    """Shown at its price, never written by the read: persisting the cached
+    price is the pricing task's job."""
     await _seed(db_session)
     late = _product("Souris sans prix calculé", "2500", manufacturer="Logi")
     db_session.add(late)
@@ -249,9 +251,11 @@ async def test_unpriced_rows_in_the_page_are_priced_and_persisted(
     assert [p.name for p in result["data"]] == ["Souris sans prix calculé"]
     assert result["data"][0].base_price == Decimal("2500.00")
 
+    assert result["data"][0].sale_price_cached == Decimal("2500.00")
+    assert not db_session.dirty
+
     await db_session.refresh(late)
-    assert late.sale_price_cached == Decimal("2500.00")
-    assert late.sale_price_cached_at is not None
+    assert late.sale_price_cached is None
 
 
 @pytest.mark.asyncio
