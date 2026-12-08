@@ -216,7 +216,8 @@ const tableRows = computed<CustomsRow[]>(() => {
       .map((r) => [r.category_id as string, r]),
   );
   const rows: CustomsRow[] = categories.value
-    .filter((c) => c.is_active && !c.merged_into_id)
+    // A mirror holds no product and takes no customs rate.
+    .filter((c) => c.is_active && !c.merged_into_id && !c.mirror_of_id)
     .map((c) => {
       const counted = counts.get(c.id);
       return {

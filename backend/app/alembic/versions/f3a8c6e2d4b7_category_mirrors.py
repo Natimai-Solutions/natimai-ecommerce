@@ -45,6 +45,11 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Un miroir porte le nom de sa catégorie principale : redevenu une
+    # catégorie ordinaire, la synchronisation fournisseur pourrait y ranger
+    # des produits. Il ne contient rien : on le supprime.
+    op.execute("DELETE FROM category_links WHERE category_id IN (SELECT id FROM categories WHERE mirror_of_id IS NOT NULL)")
+    op.execute("DELETE FROM categories WHERE mirror_of_id IS NOT NULL")
     op.drop_constraint("ck_categories_mirror_not_self", "categories", type_="check")
     op.drop_constraint(
         "fk_categories_mirror_of_id_categories", "categories", type_="foreignkey"

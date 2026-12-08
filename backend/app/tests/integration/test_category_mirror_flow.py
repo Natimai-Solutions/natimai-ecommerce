@@ -37,7 +37,11 @@ from app.api.routes.admin_categories import (
 from app.api.routes.category import category_sitemap
 from app.api.routes.discount import router as discount_router
 from app.core.errors import AppError
-from app.features.discount.models import DiscountCreate
+from app.features.discount.models import (
+    DiscountCreate,
+    DiscountTarget,
+    DiscountType,
+)
 from app.features.product.crud.category import crud_category
 from app.features.product.models.category import Category
 from app.features.product.models.product import PricingMode, Product, ProductUpdate
@@ -173,9 +177,9 @@ async def test_a_mirror_takes_its_main_category_name_and_title_but_never_its_pro
             cast(Any, db_session),
             DiscountCreate(
                 name="Promo miroir",
-                discount_type="promotion",
+                discount_type=DiscountType.PROMOTION,
                 percentage=Decimal("10"),
-                target="category",
+                target=DiscountTarget.CATEGORY,
                 category_id=mirror.id,
             ),
         ),
@@ -360,3 +364,39 @@ async def test_a_mirrored_category_is_kept_merged_with_its_mirrors_and_never_int
     assert response.status_code == 204
     await db_session.refresh(admin)
     assert await db_session.get(Category, mirror.id) is None
+
+
+@pytest.mark.asyncio
+async def test_a_move_may_not_put_a_mirrored_category_next_to_its_mirror(
+    db_session: AsyncSession,
+) -> None:
+    admin = await _admin(db_session)
+    t = await _tree(db_session)
+    ids = {k: v.id for k, v in t.items()}
+    a = await _category(db_session, "A")
+    b = await _category(db_session, "B")
+    a_id, b_id = a.id, b.id
+    await db_session.commit()
+    await _mirror(db_session, admin, ids["composants"], ids["ssd"])
+
+    # The main category, or the branch holding it, under its mirror's parent.
+    for moved in ("ssd", "stockage"):
+        await _refused(
+            update_category(
+                ids[moved],
+                AdminCategoryUpdate(parent_id=ids["composants"]),
+                db_session,
+                await _fresh(db_session, admin),
+            ),
+            "category.mirror.redundant",
+        )
+    # Ordinary moves and merges elsewhere are not concerned.
+    await update_category(
+        ids["nvme"],
+        AdminCategoryUpdate(parent_id=ids["stockage"]),
+        db_session,
+        await _fresh(db_session, admin),
+    )
+    await merge_category(
+        a_id, MergeBody(target_id=b_id), db_session, await _fresh(db_session, admin)
+    )

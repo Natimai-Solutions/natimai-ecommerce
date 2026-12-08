@@ -140,14 +140,29 @@ def check_category_parent(
                 details={"field": "parent_id", "parent_id": str(parent_id)},
             ) from exc
     current = tree.get(category_id) if category_id is not None else None
-    check_navigation(
-        _placed(
-            tree,
-            category_id,
-            parent_id,
-            current.mirror_of_id if current is not None else None,
-        )
+    placed = _placed(
+        tree,
+        category_id,
+        parent_id,
+        current.mirror_of_id if current is not None else None,
     )
+    check_navigation(placed)
+    # Moving a main category (or a branch holding it) under the parent of
+    # one of its mirrors would show it twice there.
+    duplicates = set(_redundant_mirrors(placed)) - set(_redundant_mirrors(tree))
+    if duplicates:
+        raise AppError(
+            code="category.mirror.redundant",
+            status_code=409,
+            message=(
+                "This parent already shows the main category: the mirror would be a duplicate."
+            ),
+            details={
+                "field": "parent_id",
+                "parent_id": str(parent_id),
+                "mirror_ids": sorted(str(m) for m in duplicates),
+            },
+        )
 
 
 def check_mirror(
@@ -246,7 +261,10 @@ def check_merged_tree(tree: Tree, source_id: uuid.UUID, target_id: uuid.UUID) ->
             changes["merged_into_id"] = target_id
             changes["parent_id"] = None
         merged[node_id] = replace(node, **changes) if changes else node
-    redundant = _redundant_mirrors(merged)
+    # Only what the merge itself creates: a duplicate left from before must
+    # not block every merge.
+    before = set(_redundant_mirrors(tree))
+    redundant = [m for m in _redundant_mirrors(merged) if m not in before]
     if redundant:
         raise AppError(
             code="category.mirror.redundant",
