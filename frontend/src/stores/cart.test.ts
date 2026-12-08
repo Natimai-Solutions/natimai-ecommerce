@@ -1,14 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 
-const { getMyCart, mergeGuestCart, replaceMyCartItems, replaceGuestCartItems } = vi.hoisted(() => ({
-  getMyCart: vi.fn(),
-  mergeGuestCart: vi.fn(),
-  replaceMyCartItems: vi.fn(),
-  replaceGuestCartItems: vi.fn(),
-}));
+const { getMyCart, getGuestCart, mergeGuestCart, replaceMyCartItems, replaceGuestCartItems, auth } =
+  vi.hoisted(() => ({
+    getMyCart: vi.fn(),
+    getGuestCart: vi.fn(),
+    mergeGuestCart: vi.fn(),
+    replaceMyCartItems: vi.fn(),
+    replaceGuestCartItems: vi.fn(),
+    auth: { isAuthenticated: true },
+  }));
 vi.mock('@/api/cart', () => ({
   getMyCart,
+  getGuestCart,
   mergeGuestCart,
   attachGuestCartEmail: vi.fn(),
   clearGuestCart: vi.fn(),
@@ -21,7 +25,7 @@ vi.mock('@/api/cart', () => ({
 vi.mock('@/api/products', () => ({
   getProductById: vi.fn(() => Promise.reject(new Error('n/a'))),
 }));
-vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isAuthenticated: true }) }));
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }));
 vi.mock('@/i18n/global', () => ({ gt: (key: string) => key, currentLocale: () => 'fr' }));
 
 import { useCartStore } from './cart';
@@ -291,5 +295,199 @@ describe('whether a line follows the import mode', () => {
     expect(store.isImportPriced('service')).toBe(false);
     expect(store.isImportPriced('imported')).toBe(true);
     expect(store.isImportPriced('unknown')).toBe(true);
+  });
+});
+
+describe('a price that moved since the customer last saw the cart', () => {
+  const memory = new Map<string, string>();
+
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    getMyCart.mockReset();
+    getGuestCart.mockReset();
+    replaceMyCartItems.mockReset();
+    auth.isAuthenticated = true;
+    memory.clear();
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => memory.set(key, value),
+      removeItem: (key: string) => memory.delete(key),
+    });
+  });
+
+  function localCart(
+    lines: { product_id: string; unit_price: string; level?: string | null }[],
+  ): ReturnType<typeof useCartStore> {
+    const store = useCartStore();
+    store.adoptServerCart({
+      currency: 'XPF',
+      items: lines.map((line) => ({
+        product_id: line.product_id,
+        quantity: 2,
+        unit_price: line.unit_price,
+        import_service_level: line.level ?? null,
+      })),
+    } as never);
+    return store;
+  }
+
+  it('takes the server price on the next visit and says so, once', async () => {
+    const store = localCart([
+      { product_id: 'p1', unit_price: '12300' },
+      { product_id: 'p2', unit_price: '5000' },
+    ]);
+    getMyCart.mockResolvedValue({
+      currency: 'XPF',
+      items: [
+        { product_id: 'p1', quantity: 2, unit_price: '11900', import_service_level: 'rapide' },
+        { product_id: 'p2', quantity: 2, unit_price: '5000', import_service_level: 'rapide' },
+      ],
+      price_changes: [
+        {
+          product_id: 'p1',
+          product_name: 'Disque',
+          previous_unit_price: '12300',
+          current_unit_price: '11900',
+        },
+      ],
+    });
+
+    await store.refreshPrices();
+
+    expect(store.items.map((item) => [item.product_id, item.unit_price])).toEqual([
+      ['p1', '11900.00'],
+      ['p2', '5000.00'],
+    ]);
+    expect(store.totalAmount).toBe(33800);
+    expect(store.priceChanges).toEqual([
+      { product_id: 'p1', previous_unit_price: 12300, current_unit_price: 11900 },
+    ]);
+    // The browser copy keeps the new price for the next visit.
+    expect(memory.get('frontend.cart.v1')).toContain('11900.00');
+
+    // A second check within the minute does not call the server again.
+    await store.refreshPrices();
+    expect(getMyCart).toHaveBeenCalledTimes(1);
+
+    store.dismissPriceChanges();
+    expect(store.priceChanges).toEqual([]);
+  });
+
+  it('compares with the price this device showed, not the server report', async () => {
+    // Another device already saw the new price: nothing to tell here.
+    const store = localCart([{ product_id: 'p1', unit_price: '11900' }]);
+    getMyCart.mockResolvedValue({
+      currency: 'XPF',
+      items: [{ product_id: 'p1', quantity: 2, unit_price: '11900' }],
+      price_changes: [
+        {
+          product_id: 'p1',
+          product_name: 'Disque',
+          previous_unit_price: '12300',
+          current_unit_price: '11900',
+        },
+      ],
+    });
+
+    await store.refreshPrices();
+
+    expect(store.priceChanges).toEqual([]);
+  });
+
+  it('leaves a quote line, a line gone on quote and another mode alone', async () => {
+    const store = useCartStore();
+    store.adoptServerCart(
+      { currency: 'XPF', items: [{ product_id: 'q', quantity: 1, unit_price: '40000' }] } as never,
+      { fromQuote: true },
+    );
+    await store.addItem('gone', 1, { id: 'gone', base_price: '900' } as never);
+    await store.addItem('eco', 1, { id: 'eco', base_price: '1000' } as never, {
+      serviceLevel: 'economique',
+      unitPrice: 1000,
+    });
+    getMyCart.mockResolvedValue({
+      currency: 'XPF',
+      items: [
+        { product_id: 'q', quantity: 1, unit_price: '45000' },
+        {
+          product_id: 'gone',
+          quantity: 1,
+          unit_price: '0',
+          unavailable_code: 'cart.item.quote_only',
+        },
+        { product_id: 'eco', quantity: 1, unit_price: '1400', import_service_level: 'rapide' },
+      ],
+    });
+
+    await store.refreshPrices();
+
+    expect(store.items.map((item) => [item.product_id, item.unit_price])).toEqual([
+      ['q', '40000.00'],
+      ['gone', '900.00'],
+      ['eco', '1000.00'],
+    ]);
+    expect(store.priceChanges).toEqual([]);
+  });
+
+  it('checks a visitor cart through its token', async () => {
+    auth.isAuthenticated = false;
+    memory.set('frontend.cart.token.v1', 'g-visitor');
+    const store = localCart([{ product_id: 'p1', unit_price: '12300' }]);
+    getGuestCart.mockResolvedValue({
+      currency: 'XPF',
+      items: [{ product_id: 'p1', quantity: 2, unit_price: '12500' }],
+    });
+
+    await store.refreshPrices();
+
+    expect(getGuestCart).toHaveBeenCalledWith('g-visitor');
+    expect(getMyCart).not.toHaveBeenCalled();
+    expect(store.items[0]?.unit_price).toBe('12500.00');
+    expect(store.priceChanges).toEqual([
+      { product_id: 'p1', previous_unit_price: 12300, current_unit_price: 12500 },
+    ]);
+  });
+
+  it('adopts the price a cart mirror returns, keeping the first price seen', async () => {
+    const store = localCart([{ product_id: 'p1', unit_price: '12300' }]);
+    getMyCart.mockResolvedValue({
+      currency: 'XPF',
+      items: [{ product_id: 'p1', quantity: 2, unit_price: '11900' }],
+    });
+    await store.refreshPrices();
+    replaceMyCartItems.mockResolvedValue({
+      currency: 'XPF',
+      items: [{ product_id: 'p1', quantity: 3, unit_price: '11500' }],
+    });
+    vi.useFakeTimers();
+    try {
+      store.updateItemQuantity('p1', 3);
+      await vi.runAllTimersAsync();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(store.items[0]).toMatchObject({ quantity: 3, unit_price: '11500.00' });
+    expect(store.priceChanges).toEqual([
+      { product_id: 'p1', previous_unit_price: 12300, current_unit_price: 11500 },
+    ]);
+  });
+
+  it('tells about the moves of a merged cart at sign-in', async () => {
+    const store = localCart([{ product_id: 'p1', unit_price: '12300' }]);
+    memory.set('frontend.cart.token.v1', 'g-visitor');
+    replaceGuestCartItems.mockResolvedValue({});
+    mergeGuestCart.mockResolvedValue({
+      currency: 'XPF',
+      items: [{ product_id: 'p1', quantity: 2, unit_price: '11900' }],
+    });
+
+    await store.mergeAfterLogin();
+
+    expect(store.items[0]?.unit_price).toBe('11900.00');
+    expect(store.priceChanges).toEqual([
+      { product_id: 'p1', previous_unit_price: 12300, current_unit_price: 11900 },
+    ]);
   });
 });

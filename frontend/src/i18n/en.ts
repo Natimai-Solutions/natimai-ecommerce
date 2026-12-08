@@ -365,6 +365,13 @@ const en: MessageSchema = {
     title: 'Delivery',
   },
   cart: {
+    price_down_one:
+      'Good news: the price of “{name}” went from {from} to {to} since your last visit.',
+    price_up_one: 'The price of “{name}” went from {from} to {to} since your last visit.',
+    price_changed_many: 'Some prices changed since your last visit:',
+    price_changed_line: '“{name}”: {from} → {to}',
+    price_changed_note: 'Your cart shows the new prices.',
+    price_changed_dismiss: 'Got it',
     pack_discount:
       'Configuration « {name} » complete | Configuration « {name} » complete | Configuration « {name} » complete × {n}',
     import_mode: 'Import mode',

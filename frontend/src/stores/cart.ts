@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import type { components } from '@app/api-types';
 import {
   getMyCart,
+  getGuestCart,
   attachGuestCartEmail,
   clearGuestCart,
   clearMyCart,
@@ -43,6 +44,21 @@ type LocalCart = {
   items: LocalCartItem[];
 };
 
+/**
+ * A line whose unit price moved since the customer last saw it: the cart
+ * adopted the server's price and tells the customer (amounts in the cart
+ * currency, XPF; the notice formats them).
+ */
+export type CartPriceChange = {
+  product_id: string;
+  /** The server's name, used when the product is not loaded on this page. */
+  product_name?: string;
+  previous_unit_price: number;
+  current_unit_price: number;
+};
+
+type ServerCartLine = NonNullable<CartDetailPublic['items']>[number];
+
 type CartItemWithProduct = {
   item: LocalCartItem;
   product: ProductPublic | null;
@@ -55,6 +71,8 @@ export const QUOTE_ONLY_CODE = 'cart.item.quote_only';
 const TOKEN_KEY = 'frontend.cart.token.v1';
 /** Debounce of the server mirror: one PUT per burst of clicks, not per click. */
 const MIRROR_DELAY_MS = 1500;
+/** The cart's prices are checked against the server at most this often. */
+const PRICE_REFRESH_INTERVAL_MS = 60_000;
 
 export const useCartStore = defineStore('cart', () => {
   const cart = ref<LocalCart>(emptyCart());
@@ -76,6 +94,11 @@ export const useCartStore = defineStore('cart', () => {
   /** `product_id → ` whether the line's price follows the import mode, as the
    * server last said (an article of the shop's warehouse does not). */
   const serverImportPriced = ref<Record<string, boolean>>({});
+  /**
+   * The lines whose price moved since the customer last saw it, until they
+   * dismiss the notice. Not persisted: a later visit compares again.
+   */
+  const priceChanges = ref<CartPriceChange[]>([]);
 
   const items = computed(() => cart.value.items);
 
@@ -155,14 +178,14 @@ export const useCartStore = defineStore('cart', () => {
     try {
       if (auth.isAuthenticated) {
         if (payload.items.length === 0) await clearMyCart();
-        else noteServerCart(await replaceMyCartItems(payload));
+        else adoptServerPrices(await replaceMyCartItems(payload));
         return;
       }
       // A visitor: no token and nothing to send means no server cart at all.
       const token = guestToken(payload.items.length > 0);
       if (!token) return;
       if (payload.items.length === 0) await clearGuestCart(token);
-      else noteServerCart(await replaceGuestCartItems(token, payload));
+      else adoptServerPrices(await replaceGuestCartItems(token, payload));
     } catch {
       // ignored on purpose: the local cart is the source of truth until checkout
     }
@@ -226,7 +249,7 @@ export const useCartStore = defineStore('cart', () => {
       try {
         const mine = await getMyCart();
         if (cart.value.items.length === 0 && (mine.items ?? []).length > 0) {
-          adoptServerCart(mine);
+          adoptServerCart(mine, { notifyPrices: true });
         }
       } catch {
         // no server cart, or offline: the local one stays the truth
@@ -246,7 +269,7 @@ export const useCartStore = defineStore('cart', () => {
       if (local.length === 0) await clearGuestCart(token);
       else await replaceGuestCartItems(token, { items: local });
       const merged = await mergeGuestCart(token);
-      adoptServerCart(merged);
+      adoptServerCart(merged, { notifyPrices: true });
       forgetGuestToken();
     } catch {
       scheduleServerMirror();
@@ -281,12 +304,32 @@ export const useCartStore = defineStore('cart', () => {
    * `fromQuote`: the cart an accepted quote installed (« Commander » on a
    * quote) — its lines are ordered through the quote, at the quoted prices.
    * A line already from a quote stays so while the server does not mark it.
+   *
+   * `notifyPrices`: tell the customer about the lines whose price moved —
+   * against the price this device showed, or, for a line it did not hold,
+   * as the server reports it (`price_changes`).
    */
-  function adoptServerCart(detail: CartDetailPublic, options: { fromQuote?: boolean } = {}) {
+  function adoptServerCart(
+    detail: CartDetailPublic,
+    options: { fromQuote?: boolean; notifyPrices?: boolean } = {},
+  ) {
     // The server's cart wins: a mirror still pending would overwrite it.
     if (mirrorTimer !== null) {
       clearTimeout(mirrorTimer);
       mirrorTimer = null;
+    }
+    if (options.notifyPrices === true && options.fromQuote !== true) {
+      const moved: CartPriceChange[] = [];
+      for (const line of detail.items ?? []) {
+        const local = cart.value.items.find((item) => item.product_id === line.product_id);
+        if (local) {
+          const change = priceMove(local, line);
+          if (change) moved.push(change);
+        }
+      }
+      const held = new Set(cart.value.items.map((item) => item.product_id));
+      moved.push(...reportedChanges(detail).filter((change) => !held.has(change.product_id)));
+      notePriceChanges(moved);
     }
     noteServerCart(detail);
     const quoted = new Set(
@@ -343,6 +386,7 @@ export const useCartStore = defineStore('cart', () => {
       recomputeTotals();
       await hydrateProducts(cart.value.items);
       requiresAuth.value = false;
+      void refreshPrices();
     } catch (err) {
       handleError(err, gt('stores.cart_load'));
     } finally {
@@ -571,6 +615,131 @@ export const useCartStore = defineStore('cart', () => {
   }
 
   /**
+   * How a local line's price compares to the server's line, when the server
+   * priced the same thing: not a line of an accepted quote (billed at its
+   * quoted price), not one the server cannot order (gone on quote,
+   * unpriced), and on the import mode this device holds (a mode switched
+   * here while the request was in flight is not a price move).
+   */
+  function priceMove(local: LocalCartItem, line: ServerCartLine): CartPriceChange | null {
+    if (local.from_quote || line.unavailable_code) return null;
+    const localLevel = local.import_service_level ?? null;
+    if (localLevel !== null && localLevel !== (line.import_service_level ?? null)) return null;
+    const previous = parseMoney(local.unit_price);
+    const current = parseMoney(line.unit_price);
+    if (toMoneyString(previous) === toMoneyString(current)) return null;
+    return {
+      product_id: line.product_id,
+      previous_unit_price: previous,
+      current_unit_price: current,
+    };
+  }
+
+  /** The moves the server reports in its answer (`price_changes`). */
+  function reportedChanges(detail: CartDetailPublic): CartPriceChange[] {
+    return (detail.price_changes ?? []).map((change) => ({
+      product_id: change.product_id,
+      product_name: change.product_name,
+      previous_unit_price: parseMoney(change.previous_unit_price),
+      current_unit_price: parseMoney(change.current_unit_price),
+    }));
+  }
+
+  /**
+   * Add moves to the notice: a line already listed keeps the price the
+   * customer first saw and takes the latest one; a line back at that price
+   * leaves the notice.
+   */
+  function notePriceChanges(moves: CartPriceChange[]) {
+    if (moves.length === 0) return;
+    const next = [...priceChanges.value];
+    for (const move of moves) {
+      const index = next.findIndex((entry) => entry.product_id === move.product_id);
+      const earlier = index >= 0 ? next[index] : undefined;
+      const merged: CartPriceChange = earlier
+        ? {
+            ...earlier,
+            ...move,
+            previous_unit_price: earlier.previous_unit_price,
+          }
+        : move;
+      if (index >= 0) next.splice(index, 1);
+      if (toMoneyString(merged.previous_unit_price) !== toMoneyString(merged.current_unit_price)) {
+        next.push(merged);
+      }
+    }
+    priceChanges.value = next;
+  }
+
+  /** The customer closed the notice. */
+  function dismissPriceChanges() {
+    priceChanges.value = [];
+  }
+
+  /**
+   * Take the server's prices for the lines this device holds, and tell the
+   * customer about those that moved. Quantities, lines and modes stay the
+   * local ones (the browser is the source of truth until checkout); only
+   * the price, which the server owns, is adopted.
+   */
+  function adoptServerPrices(detail: CartDetailPublic) {
+    noteServerCart(detail);
+    const moved: CartPriceChange[] = [];
+    for (const line of detail.items ?? []) {
+      const local = cart.value.items.find((item) => item.product_id === line.product_id);
+      if (!local) continue;
+      const change = priceMove(local, line);
+      if (!change) continue;
+      local.unit_price = toMoneyString(change.current_unit_price);
+      moved.push(change);
+    }
+    if (moved.length > 0) {
+      recomputeTotals();
+      persistCart(cart.value);
+      notePriceChanges(moved);
+    }
+  }
+
+  /**
+   * Check the cart's prices against the server's (a customer back after a
+   * while: the catalogue moved). The server re-prices its copy of the cart
+   * when it is read; the lines this device holds take those prices and the
+   * customer is told. Silent on failure: the checkout re-checks every price.
+   * Content is not written: a cart left on another device is not replaced.
+   */
+  let refreshInFlight: Promise<void> | null = null;
+  let lastRefreshAt = 0;
+  function refreshPrices(): Promise<void> {
+    if (typeof window === 'undefined' || cart.value.items.length === 0) {
+      return Promise.resolve();
+    }
+    if (refreshInFlight) return refreshInFlight;
+    if (Date.now() - lastRefreshAt < PRICE_REFRESH_INTERVAL_MS) return Promise.resolve();
+    refreshInFlight = refreshOnce().finally(() => {
+      refreshInFlight = null;
+    });
+    return refreshInFlight;
+  }
+  async function refreshOnce(): Promise<void> {
+    // The sign-in merge reads and adopts the account's cart itself.
+    if (mergeInFlight) await mergeInFlight;
+    lastRefreshAt = Date.now();
+    try {
+      const auth = useAuthStore();
+      let detail: CartDetailPublic | null = null;
+      if (auth.isAuthenticated) {
+        detail = await getMyCart();
+      } else {
+        const token = guestToken(false);
+        if (token) detail = await getGuestCart(token);
+      }
+      if (detail) adoptServerPrices(detail);
+    } catch {
+      // offline or refused: the local prices stay, the checkout re-checks
+    }
+  }
+
+  /**
    * Adopt the server's prices after a `cart.price.changed` checkout refusal.
    *
    * The local cart snapshots the price at the moment the line is added, but
@@ -622,6 +791,8 @@ export const useCartStore = defineStore('cart', () => {
     productsById.value = {};
     serverUnavailable.value = {};
     serverImportPriced.value = {};
+    priceChanges.value = [];
+    lastRefreshAt = 0;
     error.value = null;
     quoteMessage.value = null;
     persistCart(cart.value);
@@ -661,6 +832,9 @@ export const useCartStore = defineStore('cart', () => {
     forgetLocalCart,
     adoptServerCart,
     applyServerPrices,
+    priceChanges,
+    refreshPrices,
+    dismissPriceChanges,
     sendQuoteByEmail,
     clearMessages,
   };

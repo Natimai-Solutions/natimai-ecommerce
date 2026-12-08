@@ -4784,7 +4784,7 @@ export interface paths {
         };
         /**
          * Get My Cart
-         * @description Get my cart.
+         * @description Get my cart, its lines priced as of now (``price_changes``: what moved).
          */
         get: operations["cart-get_my_cart"];
         put?: never;
@@ -4805,6 +4805,9 @@ export interface paths {
         /**
          * Get Guest Cart
          * @description The visitor's server cart; empty (and not created) when there is none.
+         *
+         *     Its lines are priced as of now, at the reference price (``price_changes``:
+         *     what moved since they were put in the cart).
          */
         get: operations["cart-get_guest_cart"];
         put?: never;
@@ -13799,6 +13802,8 @@ export interface components {
             is_checked_out: boolean;
             /** Items */
             items?: components["schemas"]["CartItemDetail"][];
+            /** Price Changes */
+            price_changes?: components["schemas"]["CartPriceChange"][];
         };
         /**
          * CartItemAddRequest
@@ -13864,6 +13869,28 @@ export interface components {
              * @description New quantity
              */
             quantity: number;
+        };
+        /**
+         * CartPriceChange
+         * @description A cart line whose unit price moved since it was put in the cart.
+         *
+         *     The cart re-prices its lines when it is read (the same rule as adding to
+         *     the cart and as the checkout); a line that drifted is updated and listed
+         *     here, once — in the response that made the update. The storefront builds
+         *     its notice from these figures (amounts in the cart currency).
+         */
+        CartPriceChange: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Name */
+            product_name: string;
+            /** Previous Unit Price */
+            previous_unit_price: string;
+            /** Current Unit Price */
+            current_unit_price: string;
         };
         /**
          * CartReplaceRequest

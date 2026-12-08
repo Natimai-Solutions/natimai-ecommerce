@@ -265,6 +265,21 @@ class CartItemDetail(SQLModel):
     unavailable_code: str | None = None
 
 
+class CartPriceChange(SQLModel):
+    """A cart line whose unit price moved since it was put in the cart.
+
+    The cart re-prices its lines when it is read (the same rule as adding to
+    the cart and as the checkout); a line that drifted is updated and listed
+    here, once — in the response that made the update. The storefront builds
+    its notice from these figures (amounts in the cart currency).
+    """
+
+    product_id: uuid.UUID
+    product_name: str
+    previous_unit_price: Decimal
+    current_unit_price: Decimal
+
+
 class CartDetailPublic(SQLModel):
     """Represents cart detail public."""
 
@@ -274,6 +289,9 @@ class CartDetailPublic(SQLModel):
     total_amount: Decimal
     is_checked_out: bool
     items: list[CartItemDetail] = Field(default_factory=list)
+    #: The lines this response re-priced (see ``CartPriceChange``); empty
+    #: when no price moved, and on any later read of the same cart.
+    price_changes: list[CartPriceChange] = Field(default_factory=list)
 
 
 class CheckoutShippingPreference(StrEnum):

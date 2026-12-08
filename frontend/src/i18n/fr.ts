@@ -368,6 +368,13 @@ const fr = {
     title: 'Livraison',
   },
   cart: {
+    price_down_one:
+      'Bonne nouvelle : le prix de « {name} » est passé de {from} à {to} depuis votre dernière visite.',
+    price_up_one: 'Le prix de « {name} » est passé de {from} à {to} depuis votre dernière visite.',
+    price_changed_many: 'Des prix ont changé depuis votre dernière visite :',
+    price_changed_line: '« {name} » : {from} → {to}',
+    price_changed_note: 'Votre panier affiche les nouveaux prix.',
+    price_changed_dismiss: 'Compris',
     pack_discount:
       'Configuration « {name} » complète | Configuration « {name} » complète | Configuration « {name} » complète × {n}',
     import_mode: 'Mode d’import',

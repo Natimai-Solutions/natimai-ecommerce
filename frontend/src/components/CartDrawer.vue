@@ -22,6 +22,8 @@
         <q-btn flat round dense icon="ph:x" :aria-label="$t('cart_drawer.close')" @click="close" />
       </header>
 
+      <CartPriceNotice dense class="cart-drawer__notice" />
+
       <div v-if="lines.length === 0" class="cart-drawer__empty">
         <q-icon name="ph:shopping-bag" size="40px" class="text-subtle" />
         <p>{{ $t('cart_drawer.empty') }}</p>
@@ -74,6 +76,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import CartPriceNotice from '@/components/CartPriceNotice.vue';
 import ProductImage from '@/components/ProductImage.vue';
 import { useCartStore } from '@/stores/cart';
 import { useCurrencyStore } from '@/stores/currency';
@@ -124,6 +127,11 @@ function close() {
   align-items: center;
   gap: 10px;
   border-bottom: 1px solid var(--n-line);
+}
+
+.cart-drawer__notice {
+  flex-shrink: 0;
+  margin: 16px 24px 0;
 }
 
 .cart-drawer__check {

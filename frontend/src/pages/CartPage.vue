@@ -14,6 +14,8 @@
       </template>
     </AppNotice>
 
+    <CartPriceNotice class="cart__notice" />
+
     <div v-if="cartStore.loading" class="cart__layout" aria-busy="true">
       <div class="cart__lines">
         <div v-for="n in 3" :key="n" class="cart-line">
@@ -276,6 +278,7 @@ import { coveredByLocalStock } from '@/utils/deliveryEstimate';
 import { getRelatedToProducts } from '@/api/products';
 import { listImportModes, type ImportMode } from '@/api/cart';
 import QuoteRequestDialog from '@/components/QuoteRequestDialog.vue';
+import CartPriceNotice from '@/components/CartPriceNotice.vue';
 import { checkCartPacks, type PackCartCheck } from '@/api/packs';
 import { useShopModulesStore } from '@/stores/shopModules';
 import type { components } from '@app/api-types';

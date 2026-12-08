@@ -10,6 +10,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import func
+from sqlalchemy import update as sa_update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlmodel import SQLModel, and_, col, or_, select
@@ -38,6 +39,7 @@ from app.features.cart.models.cart import (
     CartItemAddRequest,
     CartItemDetail,
     CartItemQuantityUpdateRequest,
+    CartPriceChange,
     CartReplaceRequest,
     CheckoutPackDiscount,
     CheckoutQuoteResponse,
@@ -1653,6 +1655,174 @@ async def _cart_detail(
     return _build_cart_detail(cart, items, unavailable, priced)
 
 
+async def _repriced_cart_detail(
+    session: SessionDep, cart: Cart, items: list[CartItem], user: Any = None
+) -> CartDetailPublic:
+    """``_cart_detail`` of a cart just read, its lines re-priced first.
+
+    ``CartItem.unit_price`` is the price of the day the line was added; a
+    customer coming back later saw that stale price until the checkout
+    refused it (``cart.price.changed``) at the last step. Reading the cart
+    now prices each line again with the checkout's rule and reports what
+    moved (``price_changes``), once.
+    """
+    changes = await _reprice_cart_lines(session, cart, items, user)
+    detail = await _cart_detail(session, cart, items)
+    detail.price_changes = changes
+    return detail
+
+
+#: ``product_id → (unit price, import mode)`` of a cart's lines before a
+#: mirror rewrites them (``_mirrored_price_changes``).
+LineSnapshot = dict[uuid.UUID, tuple[Decimal, str | None]]
+
+
+def _line_snapshot(items: Iterable[CartItem]) -> LineSnapshot:
+    """The lines' prices and modes, copied before a write changes the rows."""
+    return {
+        item.product_id: (Decimal(item.unit_price), item.import_service_level)
+        for item in items
+    }
+
+
+def _mirrored_price_changes(
+    detail: CartDetailPublic,
+    before: LineSnapshot,
+    names: Mapping[uuid.UUID, str],
+    quoted: Mapping[uuid.UUID, Decimal] | None = None,
+) -> list[CartPriceChange]:
+    """The lines a mirror (``PUT``) re-priced on the same import mode.
+
+    A mirror prices every line again; a line that was already in the server
+    cart on the same mode and whose price moved is reported like a read
+    reports it (``_reprice_cart_lines``). A new line, a mode the customer
+    just switched, an article gone on quote (unpriced) and a line at a
+    quoted price are not drift.
+    """
+    changes: list[CartPriceChange] = []
+    for line in detail.items:
+        previous = before.get(line.product_id)
+        if previous is None or line.unavailable_code is not None:
+            continue
+        price, level = previous
+        if level != line.import_service_level:
+            continue
+        quoted_price = (quoted or {}).get(line.product_id)
+        if quoted_price is not None and quoted_price in (price, line.unit_price):
+            continue
+        old = quantize_amount(price, detail.currency)
+        new = quantize_amount(line.unit_price, detail.currency)
+        if old == new:
+            continue
+        changes.append(
+            CartPriceChange(
+                product_id=line.product_id,
+                product_name=names.get(line.product_id, ""),
+                previous_unit_price=old,
+                current_unit_price=new,
+            )
+        )
+    return changes
+
+
+async def _reprice_cart_lines(
+    session: SessionDep, cart: Cart, items: list[CartItem], user: Any = None
+) -> list[CartPriceChange]:
+    """Bring the lines' snapshot prices up to date; the lines that moved.
+
+    The rule is the checkout's (``_get_active_product_or_404`` then
+    ``_revalidate_checkout_prices``): the customer's price on the line's
+    import mode. Lines whose price is deliberately fixed keep it: a line of
+    one of the customer's issued quotes (at its quoted price), an article
+    on quote (marked, unpriced), and a line no longer for sale (left as it
+    stands: the cart marks or the checkout refuses it, as before).
+
+    The prices are computed first, with no write; the drifted lines are then
+    written in one short transaction, each conditional on the snapshot read
+    (``unit_price`` unchanged): two tabs reading at once update a line once,
+    and only the one whose write landed reports it.
+    """
+    if not items:
+        return []
+    cart_id = cart.id
+    currency = cart.currency
+    quoted = await _quoted_unit_prices(session, cart.user_id)
+    drifted: list[tuple[CartItem, Decimal, Decimal, str]] = []
+    for item in items:
+        stored = Decimal(item.unit_price)
+        if item.product_id in quoted and stored == quoted[item.product_id]:
+            continue
+        try:
+            product, quote_only = await _resolve_product(
+                session,
+                product_id=item.product_id,
+                user=user,
+                service_level=getattr(item, "import_service_level", None),
+                allow_quote_only=True,
+            )
+        except AppError:
+            continue
+        if quote_only:
+            continue
+        current = quantize_amount(product.base_price, currency)
+        if current == quantize_amount(stored, currency):
+            continue
+        drifted.append((item, stored, current, product.name))
+    if not drifted:
+        return []
+
+    changes: list[CartPriceChange] = []
+    for item, stored, current, name in drifted:
+        written = (
+            await session.exec(
+                sa_update(CartItem)
+                .where(
+                    col(CartItem.id) == item.id,
+                    col(CartItem.unit_price) == stored,
+                    col(CartItem.is_active).is_(True),
+                )
+                .values(unit_price=current)
+                .returning(col(CartItem.id))
+            )
+        ).first()
+        if written is None:
+            continue
+        changes.append(
+            CartPriceChange(
+                product_id=item.product_id,
+                product_name=name,
+                previous_unit_price=quantize_amount(stored, currency),
+                current_unit_price=current,
+            )
+        )
+    # The total follows the lines as they stand now (another tab's write
+    # included): a sum over the rows, in the same transaction.
+    total = (
+        await session.exec(
+            select(
+                func.coalesce(
+                    func.sum(col(CartItem.unit_price) * col(CartItem.quantity)), 0
+                )
+            ).where(
+                col(CartItem.cart_id) == cart_id,
+                col(CartItem.is_active).is_(True),
+                col(CartItem.is_admin_active).is_(True),
+            )
+        )
+    ).one()
+    await session.exec(
+        sa_update(Cart)
+        .where(col(Cart.id) == cart_id)
+        .values(total_amount=quantize_amount(Decimal(total), currency))
+    )
+    await session.commit()
+    # The commit expired the rows: read back what the response shows.
+    await session.refresh(cart)
+    for item in items:
+        await session.refresh(item)
+    return changes
+
+
 async def _mirror_line(
     session: SessionDep,
     *,
@@ -1927,13 +2097,13 @@ async def get_my_cart(
     session: SessionDep,
     current_user: CurrentUser,
 ) -> CartDetailPublic:
-    """Get my cart."""
+    """Get my cart, its lines priced as of now (``price_changes``: what moved)."""
     cart = await crud_cart.get_or_create_active_cart(
         session=session,
         user_id=current_user.id,
     )
     items = await crud_cart_item.get_by_cart_id(session=session, cart_id=cart.id)
-    return await _cart_detail(session, cart, items)
+    return await _repriced_cart_detail(session, cart, items, current_user)
 
 
 #: The random token a visitor's browser keeps for its server cart (R8 / U9).
@@ -1962,7 +2132,10 @@ class GuestCartEmail(BaseModel):
 async def get_guest_cart(
     session: SessionDep, guest_token: GuestCartToken
 ) -> CartDetailPublic:
-    """The visitor's server cart; empty (and not created) when there is none."""
+    """The visitor's server cart; empty (and not created) when there is none.
+
+    Its lines are priced as of now, at the reference price (``price_changes``:
+    what moved since they were put in the cart)."""
     cart = await crud_cart.get_active_guest_cart(session, guest_token=guest_token)
     if cart is None:
         return CartDetailPublic(
@@ -1974,7 +2147,7 @@ async def get_guest_cart(
             items=[],
         )
     items = await crud_cart_item.get_by_cart_id(session=session, cart_id=cart.id)
-    return await _cart_detail(session, cart, items)
+    return await _repriced_cart_detail(session, cart, items)
 
 
 @router.put(
@@ -1998,6 +2171,9 @@ async def replace_guest_cart_items(
         )
     cart = await crud_cart.get_or_create_guest_cart(session, guest_token=guest_token)
     cart_id = cart.id
+    before = _line_snapshot(
+        await crud_cart_item.get_by_cart_id(session=session, cart_id=cart_id)
+    )
     levels = await _levels_of(session, payload.items)
     entries: list[tuple[Product, int]] = []
     for product_id, quantity in merged.items():
@@ -2005,13 +2181,17 @@ async def replace_guest_cart_items(
             session, product_id=product_id, service_level=levels.get(product_id)
         )
         entries.append((product, quantity))
+    # Read before the commits below expire the products.
+    names = {product.id: product.name for product, _ in entries}
     await crud_cart_item.replace_cart_items(
         session=session, cart_id=cart_id, entries=entries, levels=levels
     )
     await crud_cart.sync_total(session=session, cart_id=cart_id)
     await session.refresh(cart)
     items = await crud_cart_item.get_by_cart_id(session=session, cart_id=cart_id)
-    return await _cart_detail(session, cart, items)
+    detail = await _cart_detail(session, cart, items)
+    detail.price_changes = _mirrored_price_changes(detail, before, names)
+    return detail
 
 
 @router.delete(
@@ -2365,6 +2545,9 @@ async def replace_my_cart_items(
     # Capture before replace/sync_total commit (which expire `cart`) — reading
     # cart.id from an expired instance triggers a sync lazy-load (MissingGreenlet).
     cart_id = cart.id
+    before = _line_snapshot(
+        await crud_cart_item.get_by_cart_id(session=session, cart_id=cart_id)
+    )
 
     levels = await _levels_of(session, payload.items)
     entries: list[tuple[Product, int]] = []
@@ -2377,6 +2560,8 @@ async def replace_my_cart_items(
             quoted=quoted,
         )
         entries.append((product, quantity))
+    # Read before the commits below expire the products.
+    names = {product.id: product.name for product, _ in entries}
 
     await crud_cart_item.replace_cart_items(
         session=session,
@@ -2388,7 +2573,9 @@ async def replace_my_cart_items(
     await session.refresh(cart)
 
     items = await crud_cart_item.get_by_cart_id(session=session, cart_id=cart_id)
-    return await _cart_detail(session, cart, items)
+    detail = await _cart_detail(session, cart, items)
+    detail.price_changes = _mirrored_price_changes(detail, before, names, quoted)
+    return detail
 
 
 @router.delete("/items", response_model=CartDetailPublic)

@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.api.routes import cart as cart_routes
 from app.api.routes.cart import (
     add_cart_item,
     clear_my_cart,
@@ -57,6 +58,9 @@ async def test_get_my_cart_returns_detail_payload(
 
     monkeypatch.setattr(crud_cart, "get_or_create_active_cart", get_or_create_mock)
     monkeypatch.setattr(crud_cart_item, "get_by_cart_id", get_items_mock)
+    # The re-pricing on read needs a real catalogue: covered on a real
+    # database (integration/test_cart_price_refresh.py).
+    monkeypatch.setattr(cart_routes, "_reprice_cart_lines", AsyncMock(return_value=[]))
 
     result = await get_my_cart(session=session, current_user=current_user)
 
@@ -65,6 +69,7 @@ async def test_get_my_cart_returns_detail_payload(
     assert len(result.items) == 1
     assert result.items[0].product_id == product_id
     assert result.items[0].line_total == Decimal("21")
+    assert result.price_changes == []
 
 
 @pytest.mark.anyio
