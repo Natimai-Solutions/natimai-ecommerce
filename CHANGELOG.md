@@ -8,6 +8,88 @@ takes a tag as its `ref`.
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-08
+
+### Added
+
+- Release from the GitHub interface, with no command on a workstation
+  (DEPLOYMENT.md §8.1): *Actions → « Préparer une version »*
+  (`.github/workflows/prepare-release.yml`) takes a version (`X.Y.Z`,
+  `patch`, `minor` or `major`; empty = next patch), checks it is above the
+  latest release and not tagged yet, folds `changelog.d/` into
+  `CHANGELOG.md` on a branch `release/vX.Y.Z`, starts the CI on it and opens
+  the pull request « Version X.Y.Z » (or, when the repository does not let
+  Actions open pull requests, gives the link to open it by hand).
+- `.github/workflows/tag-release.yml`: when a merge on `main` brings a
+  `## [X.Y.Z]` section whose tag is missing, it tags the merge commit
+  `vX.Y.Z` and starts `release.yml` on that tag. An existing tag is never
+  moved; a tag created by hand keeps working as before.
+- CI: on a `release/v*` pull request, the « Périmètre des changements » job
+  fails when `changelog.d/` still holds fragments (brought in by *Update
+  branch*), since they would not be folded into that version.
+- `scripts/release/changelog.py latest`, `next [patch|minor|major|X.Y.Z]`
+  and `notes X.Y.Z`.
+- Release: `release.yml` (and `deploy.yml`) refuse to build when
+  `VITE_API_URL` is not `https://api.<domain>`, the only origin Caddy serves
+  the API on, or does not match `VITE_PUBLIC_SITE_URL`
+  (`scripts/release/check-vite-urls.py`); a missing `VITE_PUBLIC_SITE_URL`
+  is a warning, and a `www.` storefront origin is refused (Caddy redirects
+  it to the bare domain). v1.0.1 was built with the storefront origin as the API's and
+  took the shop down once deployed.
+- The frontend images carry the origins they were built with as labels
+  (`solutions.natimai.vite-api-url`, `solutions.natimai.vite-public-site-url`
+  on the storefront), set by their Dockerfiles.
+- `scripts/deploy/deploy.sh` compares that label with `VITE_API_URL` in the
+  server's `.env` before the dump, the migrations and the switch, and stops
+  with both values when they differ. After the API health check it also
+  checks that the storefront and the admin answer on their public URLs
+  (`DOMAIN` from `.env`) and that the storefront's scripts call the `.env`'s
+  API origin; otherwise it rolls back like a failed API health check.
+
+### Changed
+
+- Background jobs: the services that queue a job (e-mails, `tasks.enqueue`, AI writing) get their Redis pool from `app.core.arq_pool` instead of `app.core.arq_worker`. The worker imports every task module to register it, so importing it from a service closed one import cycle through all the tasks, and CodeQL flagged every new task. A test keeps `arq_worker` out of the services.
+- `release.yml` can also be started by hand (or by `tag-release.yml`) on a
+  tag reference, never on a branch; the signature identity stays
+  `release.yml@refs/tags/vX.Y.Z`. The GitHub release it creates takes the
+  version's `CHANGELOG.md` section as its notes (generated notes when the
+  tag has none).
+- `scripts/deploy/deploy.sh` shows the previous version as its tag
+  (`v1.0.1`, it printed `1.0.1`) and says « même version, redéployée » when
+  the running version is deployed again; its rollback message names the
+  previous version the same way.
+- `scripts/release/changelog.py release` also moves the `[Unreleased]`
+  compare link to the new tag and adds the version's own link.
+
+### Fixed
+
+- Outbox health checker: the container never started. Its compose command
+  (`python -m app.outbox.health_scheduler`) was handed to the image's
+  entrypoint, which rejected it (« Unknown command: python ») and exited;
+  the container crash-looped, Docker reported it unhealthy while it
+  restarted, and the autoheal restarted it again every 5 minutes. The
+  command now goes through the entrypoint's `run` (unprivileged user), in
+  `docker-compose.prod.yml` and `docker-compose.health.yml`; a test checks
+  that every backend service's compose command is one the entrypoint knows.
+- Outbox health checker: the container's healthcheck only tells whether the
+  scheduler loop is alive: a heartbeat file written after every cycle,
+  read by a standard-library script (`app/outbox/heartbeat.py`) instead of
+  re-running the whole outbox check, with the application imported, under
+  the container's 0.2 CPU / 256 MB. An unwell outbox (Redis or database
+  down) is still posted to `ALERT_WEBHOOK_URL` on every status change;
+  restarting the container would not fix it.
+- Outbox health check: it no longer always answers « error ». It read an
+  attribute arq's Redis client no longer has, and read queued jobs as
+  hashes when arq stores strings; it now finds outbox jobs by key name, and
+  closes its Redis connection after each run (it leaked one every 5
+  minutes).
+- Outbox health check: an event the poller has just marked RUNNING (being
+  enqueued) is no longer put back to PENDING as a « missing job », which
+  would have delivered it twice; only events RUNNING for longer than the
+  poller's own stale window are, counted as an attempt and abandoned past
+  the maximum like the poller does. A queued job retried long after its
+  event is no longer reported as orphaned.
+
 ## [1.0.1] - 2026-12-05
 
 ### Added
@@ -1712,7 +1794,8 @@ synchronisation (Ingram Micro), Icecat enrichment, dynamic pricing with customs
 and FX, PayZen and manual payments, legal invoicing, Docker Compose deployment
 behind Caddy.
 
-[Unreleased]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v0.0.1...v1.0.0
 [0.0.1]: https://github.com/Natimai-Solutions/natimai-ecommerce/releases/tag/v0.0.1
