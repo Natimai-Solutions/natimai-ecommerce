@@ -376,6 +376,17 @@
                     <span v-else>{{ leg.tracking_ref || '—' }}</span>
                   </td>
                   <td v-if="canManage" class="text-right">
+                    <!-- Commande annulée ou remboursée : colis récupéré ou arrêté. -->
+                    <q-btn
+                      v-if="leg.can_cancel_by_hand"
+                      flat
+                      dense
+                      no-caps
+                      color="negative"
+                      icon="ph:prohibit"
+                      :label="$t('shipping.cancel_shipment')"
+                      @click="cancelLeg(leg)"
+                    />
                     <q-btn
                       flat
                       dense
@@ -1054,6 +1065,7 @@ import ReceiptDialog from '@/components/ReceiptDialog.vue';
 import PaymentDecisionActions from '@/components/PaymentDecisionActions.vue';
 import {
   advanceTracking,
+  cancelTracking,
   deliverTracking,
   getOrderJourney,
   listCarriers,
@@ -1373,6 +1385,26 @@ async function deliverLeg(leg: JourneyLeg) {
     await loadJourney();
   } catch (err) {
     journeyError.value = extractApiError(err) ?? t('order.deliver_failed');
+  }
+}
+
+async function cancelLeg(leg: JourneyLeg) {
+  const reason = await askWithReason({
+    title: t('shipping.cancel_shipment_title', { order: orderId.value.slice(0, 8) }),
+    message: t('shipping.cancel_shipment_msg'),
+    okLabel: t('shipping.cancel_shipment_ok'),
+    destructive: true,
+  });
+  if (reason === null) return;
+  journeyError.value = null;
+  try {
+    const cancelled = await cancelTracking(leg.tracking_id, reason.trim() || null);
+    journeyNotice.value = cancelled
+      ? t('shipping.shipment_cancelled')
+      : t('shipping.already_cancelled');
+    await loadJourney();
+  } catch (err) {
+    journeyError.value = extractApiError(err) ?? t('shipping.cancel_failed');
   }
 }
 

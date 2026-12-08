@@ -626,6 +626,9 @@ _SHIPPING_STATUS_DEFINITIONS: tuple[dict[str, Any], ...] = (
 
 # Allowed transitions consulted by update_status when force=False (e.g. the
 # /shipping/tracking/{id}/update-status route). (entity, from_code, to_code).
+# No `shipped → cancelled`: a parcel with a carrier is cancelled only by hand
+# (« Annuler l'expédition », order cancelled or refunded), which checks the
+# order and takes the leg out of its lot; that path does not read this table.
 _SHIPPING_STATUS_TRANSITIONS: tuple[tuple[str, str, str], ...] = (
     ("route_tracking", "pending", "in_progress"),
     ("route_tracking", "pending", "shipped"),

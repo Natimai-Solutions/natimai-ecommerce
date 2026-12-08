@@ -1,3 +1,19 @@
+### Added
+
+- Shipping: a parcel of a cancelled or fully refunded order that was kept
+  because it was already with a carrier (shipped, or in a shipped lot) can now
+  be cancelled by hand once recovered or stopped: « Annuler l'expédition » on
+  « Expéditions » (on the leg, in the lot's menu and in the journey) and on the
+  order's « Transport » section, with a confirmation and an optional reason
+  (`POST /admin/shipping/trackings/{id}/cancel`). The leg moves to « cancelled »
+  and leaves its lot (a lot left without a parcel is cancelled), and its history
+  records who did it (`cancelled_by_hand`). Refused for an order still running
+  (`shipping.tracking.order_active`, 409) and for a delivered or finished leg
+  (`shipping.tracking.finished`, 409); an already cancelled leg is a no-op. The
+  customer is not e-mailed (the order's own e-mail told them).
+- Shipping: « Expéditions » flags the legs of a cancelled or refunded order
+  (« Commande : Annulée ») and the lots carrying such parcels.
+
 ### Fixed
 
 - Orders: cancelling an order (from the back office or by the customer) now

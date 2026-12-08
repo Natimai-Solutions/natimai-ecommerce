@@ -13,6 +13,9 @@ An order's journey is a list of legs (``ShippingRouteTracking``), created
   operator is alerted (:func:`app.handlers.shipping.on_order_cancelled_alert_parcels`);
 * a finished leg (``completed``, ``delivered``) is history and stays.
 
+Once the parcel with a carrier is recovered or stopped, staff cancel its leg
+by hand (:func:`cancel_leg_by_hand`, « Annuler l'expédition »).
+
 Called from :func:`app.features.order.services.status.release_cancelled_order_holds`,
 on the move to ``Cancelled`` itself, under the order's row lock: every path
 (admin, customer) cancels the shipments exactly once. No commit here.
@@ -27,6 +30,8 @@ from datetime import UTC, datetime
 from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.features.order.models.order import Order
+from app.features.order.models.order_status import OrderStatus
 from app.features.shipping.models.route_tracking import (
     ShippingRouteTracking,
     ShippingRouteTrackingConsolidation,
@@ -49,8 +54,16 @@ SHIPPED_TRACKING_CODES: frozenset[str] = frozenset(
 )
 #: Lots that can still lose a parcel (not on their way).
 OPEN_CONSOLIDATION_CODES: frozenset[str] = frozenset({"pending"})
+#: ``change_type`` of a leg cancelled by hand once its order ended (the
+#: parcel was recovered or stopped).
+CHANGE_TYPE_CANCELLED_BY_HAND = "cancelled_by_hand"
+#: Orders whose remaining parcels may be cancelled by hand.
+ENDED_ORDER_STATUSES: frozenset[str] = frozenset({"Cancelled", "Refunded"})
+#: Leg statuses that are history: never cancelled, by hand or otherwise.
+FINISHED_TRACKING_CODES: frozenset[str] = frozenset({"completed", "delivered"})
 _CANCELLED_NAME = "Annulée"
 _REASON = "Order cancelled"
+_REASON_BY_HAND = "Parcel recovered or stopped"
 
 
 class TrackingCancelledError(ValueError):
@@ -59,6 +72,17 @@ class TrackingCancelledError(ValueError):
     def __init__(self, tracking_id: uuid.UUID) -> None:
         super().__init__(f"Leg {tracking_id} was cancelled with its order")
         self.tracking_id = tracking_id
+
+
+class HandCancelRefusedError(ValueError):
+    """A leg may not be cancelled by hand. ``reason``: ``order_active`` (its
+    order is neither cancelled nor refunded) or ``finished`` (delivered or
+    completed, or in a lot that is)."""
+
+    def __init__(self, tracking_id: uuid.UUID, reason: str) -> None:
+        super().__init__(f"Leg {tracking_id} cannot be cancelled by hand: {reason}")
+        self.tracking_id = tracking_id
+        self.reason = reason
 
 
 @dataclass
@@ -207,6 +231,74 @@ async def parcels_with_carrier(
     return found
 
 
+def _cancel_leg(
+    session: AsyncSession,
+    leg: ShippingRouteTracking,
+    *,
+    lots: dict[uuid.UUID, ShippingRouteTrackingConsolidation],
+    cancelled: StatusDefinition,
+    change_type: str,
+    changed_by: str,
+    reason: str,
+    now: datetime,
+) -> uuid.UUID | None:
+    """Move ``leg`` to ``cancelled`` and out of its lot (one parcel fewer),
+    with its history line. Returns the lot it left, if any. ``lots`` holds
+    the leg's lot, row-locked by the caller."""
+    old_lot_id = leg.consolidation_id
+    if old_lot_id is not None:
+        lot = lots[old_lot_id]
+        lot.total_orders = max(lot.total_orders - 1, 0)
+        session.add(lot)
+    session.add(
+        ShippingRouteTrackingLogs(
+            tracking_id=leg.id,
+            from_status_id=leg.status_id,
+            to_status_id=cancelled.id,
+            change_type=change_type,
+            consolidation_id=old_lot_id,
+            changed_by=changed_by,
+            reason=reason,
+        )
+    )
+    leg.status_id = cancelled.id
+    leg.consolidation_id = None
+    leg.last_status_update = now
+    session.add(leg)
+    return old_lot_id
+
+
+async def _cancel_emptied_lots(
+    session: AsyncSession,
+    lot_ids: set[uuid.UUID],
+    *,
+    lots: dict[uuid.UUID, ShippingRouteTrackingConsolidation],
+) -> None:
+    """Cancel those of ``lot_ids`` left without an active leg."""
+    if not lot_ids:
+        return
+    await session.flush()
+    remaining = await session.exec(
+        select(
+            ShippingRouteTracking.consolidation_id,
+            func.count(col(ShippingRouteTracking.id)),
+        )
+        .where(
+            col(ShippingRouteTracking.consolidation_id).in_(lot_ids),
+            col(ShippingRouteTracking.is_active).is_(True),
+        )
+        .group_by(col(ShippingRouteTracking.consolidation_id))
+    )
+    still_holding = {row[0] for row in remaining.all() if row[1]}
+    lot_cancelled: StatusDefinition | None = None
+    for lot_id in lot_ids - still_holding:
+        if lot_cancelled is None:
+            lot_cancelled = await cancelled_status(session, entity=ENTITY_CONSOLIDATION)
+        lot = lots[lot_id]
+        lot.status_id = lot_cancelled.id
+        session.add(lot)
+
+
 async def cancel_order_shipments(
     session: AsyncSession, *, order_id: uuid.UUID, changed_by: str
 ) -> ShipmentCancellation:
@@ -241,53 +333,93 @@ async def cancel_order_shipments(
             continue  # a lot past « en attente » (delivered…): history
         if tracking_cancelled is None:
             tracking_cancelled = await cancelled_status(session, entity=ENTITY_TRACKING)
-        old_lot_id = leg.consolidation_id
-        if old_lot_id is not None:
-            lot = lots[old_lot_id]
-            lot.total_orders = max(lot.total_orders - 1, 0)
-            session.add(lot)
-            emptied.add(old_lot_id)
-        session.add(
-            ShippingRouteTrackingLogs(
-                tracking_id=leg.id,
-                from_status_id=leg.status_id,
-                to_status_id=tracking_cancelled.id,
-                change_type=CHANGE_TYPE_ORDER_CANCELLED,
-                consolidation_id=old_lot_id,
-                changed_by=changed_by,
-                reason=_REASON,
-            )
+        lot_id = _cancel_leg(
+            session,
+            leg,
+            lots=lots,
+            cancelled=tracking_cancelled,
+            change_type=CHANGE_TYPE_ORDER_CANCELLED,
+            changed_by=changed_by,
+            reason=_REASON,
+            now=now,
         )
-        leg.status_id = tracking_cancelled.id
-        leg.consolidation_id = None
-        leg.last_status_update = now
-        session.add(leg)
+        if lot_id is not None:
+            emptied.add(lot_id)
         result.cancelled.append(leg.id)
 
-    if emptied:
-        await session.flush()
-        remaining = await session.exec(
-            select(
-                ShippingRouteTracking.consolidation_id,
-                func.count(col(ShippingRouteTracking.id)),
-            )
-            .where(
-                col(ShippingRouteTracking.consolidation_id).in_(emptied),
-                col(ShippingRouteTracking.is_active).is_(True),
-            )
-            .group_by(col(ShippingRouteTracking.consolidation_id))
-        )
-        still_holding = {row[0] for row in remaining.all() if row[1]}
-        lot_cancelled: StatusDefinition | None = None
-        for lot_id in emptied - still_holding:
-            if lot_cancelled is None:
-                lot_cancelled = await cancelled_status(
-                    session, entity=ENTITY_CONSOLIDATION
-                )
-            lot = lots[lot_id]
-            lot.status_id = lot_cancelled.id
-            session.add(lot)
+    await _cancel_emptied_lots(session, emptied, lots=lots)
     return result
+
+
+async def order_status_names(
+    session: AsyncSession, order_ids: set[uuid.UUID]
+) -> dict[uuid.UUID, str]:
+    """The status name of each of ``order_ids`` (« Cancelled », « Paid »…)."""
+    if not order_ids:
+        return {}
+    rows = await session.exec(
+        select(Order.id, OrderStatus.name)
+        .join(OrderStatus, col(OrderStatus.id) == col(Order.order_status_id))
+        .where(col(Order.id).in_(order_ids))
+    )
+    return {row[0]: row[1] for row in rows.all()}
+
+
+async def cancel_leg_by_hand(
+    session: AsyncSession,
+    leg: ShippingRouteTracking,
+    *,
+    changed_by: str,
+    reason: str | None = None,
+) -> bool:
+    """Cancel one leg of a cancelled or refunded order by hand, whatever its
+    progress short of the end — also a parcel already with a carrier, or in
+    a lot on its way: the staff member says it was recovered or stopped,
+    which :func:`cancel_order_shipments` cannot know.
+
+    ``leg`` is row-locked by the caller. The leg leaves its lot (a lot left
+    without a parcel is cancelled) and its history records who did it and
+    why. Returns False when the leg was already cancelled (nothing to do).
+    Raises :class:`HandCancelRefusedError` for an order still running or a
+    finished leg. No commit, no customer notification (the order's own
+    e-mail told them)."""
+    leg_status = await session.get(StatusDefinition, leg.status_id)
+    leg_code = leg_status.code if leg_status else None
+    if leg_code == CODE_CANCELLED:
+        return False
+    statuses = await order_status_names(session, {leg.order_id})
+    if statuses.get(leg.order_id) not in ENDED_ORDER_STATUSES:
+        raise HandCancelRefusedError(leg.id, "order_active")
+    if leg_code in FINISHED_TRACKING_CODES or (
+        leg_status is not None and leg_status.is_terminal
+    ):
+        raise HandCancelRefusedError(leg.id, "finished")
+    lots = await _lots(
+        session,
+        {leg.consolidation_id} if leg.consolidation_id else set(),
+        lock=True,
+    )
+    lot = lots.get(leg.consolidation_id) if leg.consolidation_id else None
+    if lot is not None:
+        lot_status = await session.get(StatusDefinition, lot.status_id)
+        if lot_status is not None and lot_status.code in FINISHED_TRACKING_CODES:
+            raise HandCancelRefusedError(leg.id, "finished")
+
+    cancelled = await cancelled_status(session, entity=ENTITY_TRACKING)
+    lot_id = _cancel_leg(
+        session,
+        leg,
+        lots=lots,
+        cancelled=cancelled,
+        change_type=CHANGE_TYPE_CANCELLED_BY_HAND,
+        changed_by=changed_by,
+        reason=reason.strip() if reason and reason.strip() else _REASON_BY_HAND,
+        now=datetime.now(UTC),
+    )
+    await _cancel_emptied_lots(
+        session, {lot_id} if lot_id is not None else set(), lots=lots
+    )
+    return True
 
 
 async def tracking_is_cancelled(
@@ -300,13 +432,19 @@ async def tracking_is_cancelled(
 
 __all__ = [
     "CANCELLABLE_TRACKING_CODES",
+    "CHANGE_TYPE_CANCELLED_BY_HAND",
     "CHANGE_TYPE_ORDER_CANCELLED",
     "CODE_CANCELLED",
+    "ENDED_ORDER_STATUSES",
+    "FINISHED_TRACKING_CODES",
+    "HandCancelRefusedError",
     "ShipmentCancellation",
     "TrackingCancelledError",
+    "cancel_leg_by_hand",
     "cancel_order_shipments",
     "cancelled_status",
     "order_has_shipped_parcels",
+    "order_status_names",
     "parcels_with_carrier",
     "tracking_is_cancelled",
 ]

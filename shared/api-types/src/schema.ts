@@ -2298,6 +2298,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/shipping/trackings/{tracking_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Tracking
+         * @description Cancel a leg of a cancelled or refunded order by hand, even one with
+         *     a carrier or in a lot on its way: the staff member confirms the parcel
+         *     was recovered or stopped. It leaves its lot (a lot left empty is
+         *     cancelled). Already cancelled: nothing to do, ``cancelled=False``.
+         */
+        post: operations["admin-shipping-cancel_tracking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/shipping/consolidations/{consolidation_id}/advance-all": {
         parameters: {
             query?: never;
@@ -11183,6 +11206,11 @@ export interface components {
             total_orders: number;
             /** Tracking Ref */
             tracking_ref?: string | null;
+            /**
+             * Ended Order Legs
+             * @description Parcels of the lot whose order was cancelled or refunded and that are not finished (to recover, then cancel by hand).
+             */
+            ended_order_legs?: components["schemas"]["EndedOrderLeg"][];
         };
         /**
          * AdminDashboard
@@ -11273,6 +11301,11 @@ export interface components {
              * @default false
              */
             is_terminal: boolean;
+            /**
+             * Can Cancel By Hand
+             * @default false
+             */
+            can_cancel_by_hand: boolean;
         };
         /**
          * AdminOrderDetail
@@ -11764,6 +11797,11 @@ export interface components {
              * @default false
              */
             is_final_leg: boolean;
+            /**
+             * Order Status
+             * @description Status of the leg's order (« Cancelled », « Refunded »…): a leg of a cancelled or refunded order can be cancelled by hand.
+             */
+            order_status?: string | null;
         };
         /**
          * AdminQuoteRequestDetail
@@ -13531,6 +13569,22 @@ export interface components {
              * @default 0
              */
             count: number;
+        };
+        /**
+         * CancelTrackingRequest
+         * @description Cancel a leg by hand (parcel recovered or stopped).
+         */
+        CancelTrackingRequest: {
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * CancelTrackingResponse
+         * @description ``cancelled=False``: the leg was already cancelled, nothing changed.
+         */
+        CancelTrackingResponse: {
+            /** Cancelled */
+            cancelled: boolean;
         };
         /** CannedReplyPublic */
         CannedReplyPublic: {
@@ -16207,6 +16261,27 @@ export interface components {
             blocking: boolean;
             /** Detail */
             detail?: string | null;
+        };
+        /**
+         * EndedOrderLeg
+         * @description A parcel of a lot whose order was cancelled or refunded, not finished:
+         *     to recover or stop, then cancel by hand.
+         */
+        EndedOrderLeg: {
+            /**
+             * Tracking Id
+             * Format: uuid
+             */
+            tracking_id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Order Status */
+            order_status: string;
+            /** Status Code */
+            status_code?: string | null;
         };
         /**
          * EnrichmentRequest
@@ -32520,6 +32595,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdvanceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-shipping-cancel_tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tracking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelTrackingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelTrackingResponse"];
                 };
             };
             /** @description Validation Error */

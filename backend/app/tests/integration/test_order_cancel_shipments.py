@@ -21,12 +21,16 @@ from app.api.routes.admin_orders import OrderStatusChangeRequest, change_order_s
 from app.api.routes.admin_shipping import (
     AddTrackingsRequest,
     AdvanceConsolidationRequest,
+    CancelTrackingRequest,
     ShipRequest,
     add_trackings,
     advance_consolidation,
     advance_tracking,
+    cancel_tracking,
     deliver_consolidation,
     deliver_tracking,
+    list_consolidations,
+    list_pending_grouping,
     order_journey,
     ship_consolidation,
     ship_tracking,
@@ -696,3 +700,165 @@ async def test_a_lot_action_skips_a_leg_cancelled_meanwhile(
     assert await _code(db_session, (await _lot(db_session, lot_id)).status_id) == (
         "shipped"
     )
+
+
+async def _ship_lot_and_legs(session: AsyncSession, seed: Any) -> None:
+    """Every leg of the seeded lot, and the lot, are with the carrier."""
+    shipped = await _status(session, "route_tracking", "shipped")
+    lot_shipped = await _status(session, "consolidation", "shipped")
+    for tracking_id in seed.tracking_ids:
+        leg = await _leg(session, tracking_id)
+        leg.status_id = shipped.id
+        session.add(leg)
+    lot = await _lot(session, seed.consolidation_id)
+    lot.status_id = lot_shipped.id
+    session.add(lot)
+
+
+@pytest.mark.asyncio
+async def test_a_shipped_parcel_of_a_cancelled_order_is_cancelled_by_hand(
+    db_session: AsyncSession,
+) -> None:
+    """The order's cancellation keeps the parcels of a shipped lot; once
+    recovered, staff cancel each by hand: it leaves the lot, and the lot is
+    cancelled with its last parcel."""
+    seed = await seed_shipping_scenario(db_session, n_trackings=2)
+    admin_id, order_id, lot_id = seed.admin.id, seed.order_id, seed.consolidation_id
+    await _ship_lot_and_legs(db_session, seed)
+    await db_session.commit()
+    await _admin_cancel(db_session, order_id, admin_id)
+    admin = cast(Any, SimpleNamespace(id=admin_id))
+    first_id, second_id = seed.tracking_ids
+
+    # Kept by the cancellation, and shown as such.
+    assert await _code(db_session, (await _leg(db_session, first_id)).status_id) == (
+        "shipped"
+    )
+    lots = await list_consolidations(db_session, admin)
+    row = next(item for item in lots if item.id == lot_id)
+    assert {leg.tracking_id for leg in row.ended_order_legs} == {first_id, second_id}
+    assert {leg.order_status for leg in row.ended_order_legs} == {"Cancelled"}
+    journey = await order_journey(order_id, db_session, admin)
+    assert all(leg.can_cancel_by_hand for leg in journey)
+
+    response = await cancel_tracking(
+        first_id, CancelTrackingRequest(reason="Colis récupéré"), db_session, admin
+    )
+    assert response.cancelled is True
+    first = await _leg(db_session, first_id)
+    assert await _code(db_session, first.status_id) == "cancelled"
+    assert first.consolidation_id is None
+    logs = await _logs(db_session, first_id)
+    assert len(logs) == 1
+    assert logs[0].change_type == "cancelled_by_hand"
+    assert logs[0].changed_by == str(admin_id)
+    assert logs[0].reason == "Colis récupéré"
+    assert logs[0].consolidation_id == lot_id
+    assert await _code(db_session, logs[0].from_status_id) == "shipped"
+    lot = await _lot(db_session, lot_id)
+    assert lot.total_orders == 1
+    assert await _code(db_session, lot.status_id) == "shipped"  # still holds one
+
+    # Twice: nothing more happens (a double click, two staff members).
+    again = await cancel_tracking(first_id, CancelTrackingRequest(), db_session, admin)
+    assert again.cancelled is False
+    assert len(await _logs(db_session, first_id)) == 1
+
+    await cancel_tracking(second_id, CancelTrackingRequest(), db_session, admin)
+    lot = await _lot(db_session, lot_id)
+    assert lot.total_orders == 0
+    assert await _code(db_session, lot.status_id) == "cancelled"
+    second_logs = await _logs(db_session, second_id)
+    assert second_logs[0].reason == "Parcel recovered or stopped"
+    lots = await list_consolidations(db_session, admin)
+    row = next(item for item in lots if item.id == lot_id)
+    assert row.ended_order_legs == []
+    journey = await order_journey(order_id, db_session, admin)
+    assert not any(leg.can_cancel_by_hand for leg in journey)
+    # No shipping e-mail: the order's own one told the customer.
+    events = (
+        await db_session.exec(
+            select(OutboxEvent).where(
+                col(OutboxEvent.type) == "tracking.status_changed"
+            )
+        )
+    ).all()
+    assert events == []
+
+
+@pytest.mark.asyncio
+async def test_a_parcel_of_a_running_order_cannot_be_cancelled_by_hand(
+    db_session: AsyncSession,
+) -> None:
+    seed = await seed_shipping_scenario(db_session, n_trackings=1)
+    admin_id, lot_id = seed.admin.id, seed.consolidation_id
+    await _ship_lot_and_legs(db_session, seed)
+    await db_session.commit()
+    admin = cast(Any, SimpleNamespace(id=admin_id))
+
+    pending = await list_pending_grouping(db_session, admin)
+    assert all(item.order_status == "Pending" for item in pending)
+    journey = await order_journey(seed.order_id, db_session, admin)
+    assert not any(leg.can_cancel_by_hand for leg in journey)
+
+    with pytest.raises(AppError) as refused:
+        await cancel_tracking(
+            seed.tracking_ids[0], CancelTrackingRequest(), db_session, admin
+        )
+    assert refused.value.code == "shipping.tracking.order_active"
+    assert refused.value.status_code == 409
+    await db_session.rollback()
+    leg = await _leg(db_session, seed.tracking_ids[0])
+    assert await _code(db_session, leg.status_id) == "shipped"
+    assert leg.consolidation_id == lot_id
+    assert await _logs(db_session, leg.id) == []
+
+
+@pytest.mark.asyncio
+async def test_a_delivered_parcel_of_a_refunded_order_is_not_cancelled_by_hand(
+    db_session: AsyncSession,
+) -> None:
+    """Refunded counts as ended (its other parcel can be cancelled), but a
+    delivered leg is history."""
+    seed = await seed_shipping_scenario(db_session, n_trackings=2)
+    admin_id = seed.admin.id
+    delivered = await _status(db_session, "route_tracking", "delivered")
+    delivered.is_terminal = True
+    db_session.add(delivered)
+    shipped = await _status(db_session, "route_tracking", "shipped")
+    first = await _leg(db_session, seed.tracking_ids[0])
+    first.status_id = delivered.id
+    first.consolidation_id = None
+    db_session.add(first)
+    second = await _leg(db_session, seed.tracking_ids[1])
+    second.status_id = shipped.id
+    second.consolidation_id = None
+    db_session.add(second)
+    lot = await _lot(db_session, seed.consolidation_id)
+    lot.total_orders = 0
+    db_session.add(lot)
+    await _set_order_status(db_session, seed.order_id, "Refunded")
+    await db_session.commit()
+    admin = cast(Any, SimpleNamespace(id=admin_id))
+
+    pending = await list_pending_grouping(db_session, admin)
+    assert {item.order_status for item in pending} == {"Refunded"}
+    journey = await order_journey(seed.order_id, db_session, admin)
+    assert [leg.can_cancel_by_hand for leg in journey] == [False, True]
+
+    with pytest.raises(AppError) as refused:
+        await cancel_tracking(
+            seed.tracking_ids[0], CancelTrackingRequest(), db_session, admin
+        )
+    assert refused.value.code == "shipping.tracking.finished"
+    assert refused.value.status_code == 409
+    await db_session.rollback()
+    first = await _leg(db_session, seed.tracking_ids[0])
+    assert await _code(db_session, first.status_id) == "delivered"
+
+    response = await cancel_tracking(
+        seed.tracking_ids[1], CancelTrackingRequest(), db_session, admin
+    )
+    assert response.cancelled is True
+    second = await _leg(db_session, seed.tracking_ids[1])
+    assert await _code(db_session, second.status_id) == "cancelled"

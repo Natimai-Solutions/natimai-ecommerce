@@ -175,7 +175,12 @@ async def test_pending_grouping_enriches_status_and_flags_final_leg(
     routes_result.all = Mock(return_value=[last_leg.route_id])
     sequences_result = Mock()
     sequences_result.all = Mock(return_value=[(order_id, 2)])
-    session.exec = AsyncMock(side_effect=[routes_result, sequences_result])
+    # Third: the order's status (a cancelled order's leg is flagged).
+    order_statuses = Mock()
+    order_statuses.all = Mock(return_value=[(order_id, "Cancelled")])
+    session.exec = AsyncMock(
+        side_effect=[routes_result, sequences_result, order_statuses]
+    )
 
     items = await list_pending_grouping(session=session, _admin=admin)
 
@@ -183,6 +188,7 @@ async def test_pending_grouping_enriches_status_and_flags_final_leg(
     assert items[0].tracking_id == first_leg.id
     assert items[0].status_code == "pending"
     assert items[0].status_name == "En attente"
+    assert items[0].order_status == "Cancelled"
     # Leg 1/2 is intermediate → « Tronçon suivant » ; leg 2/2 is the customer
     # delivery → « Livrer ».
     assert items[0].is_final_leg is False

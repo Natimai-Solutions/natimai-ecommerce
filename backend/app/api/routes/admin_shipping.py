@@ -17,6 +17,8 @@ from sqlmodel import col, func, select
 from app.api.deps import CurrentJourneyReader, CurrentLogisticsAdmin, SessionDep
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
+from app.features.order.models.order import Order
+from app.features.order.models.order_status import OrderStatus
 from app.features.shipping.crud import (
     crud_shipping_route_tracking,
     crud_shipping_route_tracking_consolidation,
@@ -32,7 +34,11 @@ from app.features.shipping.models.route_tracking import (
 from app.features.shipping.models.status import StatusDefinition, StatusDefinitionCreate
 from app.features.shipping.services.cancellation import (
     CODE_CANCELLED,
+    ENDED_ORDER_STATUSES,
+    HandCancelRefusedError,
     TrackingCancelledError,
+    cancel_leg_by_hand,
+    order_status_names,
     tracking_is_cancelled,
 )
 from app.features.shipping.services.tracking_url import (
@@ -70,6 +76,23 @@ class AdminPendingTrackingItem(BaseModel):
             "sequence) — close it with « Livrer », not « Tronçon suivant »."
         ),
     )
+    order_status: str | None = Field(
+        default=None,
+        description=(
+            "Status of the leg's order (« Cancelled », « Refunded »…): a "
+            "leg of a cancelled or refunded order can be cancelled by hand."
+        ),
+    )
+
+
+class EndedOrderLeg(BaseModel):
+    """A parcel of a lot whose order was cancelled or refunded, not finished:
+    to recover or stop, then cancel by hand."""
+
+    tracking_id: uuid.UUID
+    order_id: uuid.UUID
+    order_status: str
+    status_code: str | None = None
 
 
 class AdminConsolidationItem(BaseModel):
@@ -83,6 +106,13 @@ class AdminConsolidationItem(BaseModel):
     status_name: str | None = None
     total_orders: int
     tracking_ref: str | None = None
+    ended_order_legs: list[EndedOrderLeg] = Field(
+        default_factory=list,
+        description=(
+            "Parcels of the lot whose order was cancelled or refunded and "
+            "that are not finished (to recover, then cancel by hand)."
+        ),
+    )
 
 
 class ConsolidationCreateRequest(BaseModel):
@@ -104,6 +134,18 @@ class ShipRequest(BaseModel):
 
     tracking_ref: str | None = Field(default=None, max_length=100)
     carrier_id: uuid.UUID | None = None
+
+
+class CancelTrackingRequest(BaseModel):
+    """Cancel a leg by hand (parcel recovered or stopped)."""
+
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class CancelTrackingResponse(BaseModel):
+    """``cancelled=False``: the leg was already cancelled, nothing changed."""
+
+    cancelled: bool
 
 
 class AdvanceConsolidationRequest(BaseModel):
@@ -154,6 +196,9 @@ class AdminJourneyLeg(BaseModel):
     # a terminal leg has no action left.
     is_final_leg: bool = False
     is_terminal: bool = False
+    # The order was cancelled or refunded and the leg is not finished: staff
+    # may cancel it by hand once the parcel is recovered or stopped.
+    can_cancel_by_hand: bool = False
 
 
 class CarrierWriteRequest(BaseModel):
@@ -401,6 +446,43 @@ async def _advance_tracking(
     return updated
 
 
+async def _ended_order_legs_by_lot(
+    session: SessionDep,
+) -> dict[uuid.UUID, list[EndedOrderLeg]]:
+    """Per lot, its unfinished parcels whose order was cancelled or refunded
+    (kept by the order's cancellation because they were with a carrier)."""
+    rows = (
+        await session.exec(
+            select(ShippingRouteTracking, OrderStatus.name)
+            .join(Order, col(Order.id) == col(ShippingRouteTracking.order_id))
+            .join(OrderStatus, col(OrderStatus.id) == col(Order.order_status_id))
+            .where(
+                col(ShippingRouteTracking.consolidation_id).is_not(None),
+                col(ShippingRouteTracking.is_active).is_(True),
+                col(OrderStatus.name).in_(ENDED_ORDER_STATUSES),
+            )
+        )
+    ).all()
+    if not rows:
+        return {}
+    status_by_id = await _status_map(session, entity=_ENTITY_TRACKING)
+    by_lot: dict[uuid.UUID, list[EndedOrderLeg]] = {}
+    for leg, order_status in rows:
+        status = status_by_id.get(leg.status_id)
+        lot_id = leg.consolidation_id
+        if lot_id is None or (status is not None and status.is_terminal):
+            continue
+        by_lot.setdefault(lot_id, []).append(
+            EndedOrderLeg(
+                tracking_id=leg.id,
+                order_id=leg.order_id,
+                order_status=order_status,
+                status_code=status.code if status else None,
+            )
+        )
+    return by_lot
+
+
 # --------------------------------------------------------------------------- #
 # Endpoints
 # --------------------------------------------------------------------------- #
@@ -438,6 +520,7 @@ async def list_pending_grouping(
             .group_by(col(ShippingRouteTracking.order_id))
         )
         max_sequence_by_order = {row[0]: row[1] for row in sequence_rows.all()}
+    order_statuses = await order_status_names(session, {t.order_id for t in trackings})
 
     items: list[AdminPendingTrackingItem] = []
     for t in trackings:
@@ -455,6 +538,7 @@ async def list_pending_grouping(
                 status_name=status.name if status else None,
                 tracking_ref=t.tracking_ref,
                 is_final_leg=is_final,
+                order_status=order_statuses.get(t.order_id),
             )
         )
     return items
@@ -473,6 +557,7 @@ async def list_consolidations(
     )
     consolidations = list(result.all())
     status_by_id = await _status_map(session, entity=_ENTITY_CONSOLIDATION)
+    ended_by_lot = await _ended_order_legs_by_lot(session)
     items: list[AdminConsolidationItem] = []
     for c in consolidations:
         status = status_by_id.get(c.status_id)
@@ -486,6 +571,7 @@ async def list_consolidations(
                 status_name=status.name if status else None,
                 total_orders=c.total_orders,
                 tracking_ref=c.tracking_ref,
+                ended_order_legs=ended_by_lot.get(c.id, []),
             )
         )
     return items
@@ -900,6 +986,41 @@ async def advance_tracking(
     )
 
 
+@router.post("/trackings/{tracking_id}/cancel", response_model=CancelTrackingResponse)
+async def cancel_tracking(
+    tracking_id: uuid.UUID,
+    body: CancelTrackingRequest,
+    session: SessionDep,
+    admin: CurrentLogisticsAdmin,
+) -> CancelTrackingResponse:
+    """Cancel a leg of a cancelled or refunded order by hand, even one with
+    a carrier or in a lot on its way: the staff member confirms the parcel
+    was recovered or stopped. It leaves its lot (a lot left empty is
+    cancelled). Already cancelled: nothing to do, ``cancelled=False``."""
+    changed_by = str(admin.id)
+    tracking = await _locked_tracking_or_404(session, tracking_id)
+    try:
+        done = await cancel_leg_by_hand(
+            session, tracking, changed_by=changed_by, reason=body.reason
+        )
+    except HandCancelRefusedError as exc:
+        if exc.reason == "order_active":
+            raise AppError(
+                code="shipping.tracking.order_active",
+                status_code=409,
+                message="This shipment's order is neither cancelled nor refunded.",
+                details={"tracking_id": str(tracking_id)},
+            ) from exc
+        raise AppError(
+            code="shipping.tracking.finished",
+            status_code=409,
+            message="This shipment is already delivered or finished.",
+            details={"tracking_id": str(tracking_id)},
+        ) from exc
+    await session.commit()
+    return CancelTrackingResponse(cancelled=done)
+
+
 @router.post(
     "/consolidations/{consolidation_id}/advance-all", response_model=OkResponse
 )
@@ -1135,6 +1256,10 @@ async def order_journey(
         )
         carrier_by_id = {c.id: c for c in carriers_result.all()}
 
+    order_ended = (await order_status_names(session, {order_id})).get(
+        order_id
+    ) in ENDED_ORDER_STATUSES
+
     legs: list[AdminJourneyLeg] = []
     for t in trackings:
         st = status_by_id.get(t.status_id)
@@ -1163,6 +1288,8 @@ async def order_journey(
                 is_final_leg=bool(route and route.is_to_customer)
                 or t.sequence_order >= max_sequence,
                 is_terminal=bool(st is not None and st.is_terminal),
+                can_cancel_by_hand=order_ended
+                and not (st is not None and st.is_terminal),
             )
         )
     return legs

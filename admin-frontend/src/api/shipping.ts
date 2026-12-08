@@ -10,6 +10,23 @@ export interface PendingTracking {
   tracking_ref: string | null;
   /** Dernier tronçon du parcours (livraison client) : se clôt par « Livrer ». */
   is_final_leg: boolean;
+  /** Statut de la commande (« Cancelled », « Refunded »…). */
+  order_status: string | null;
+}
+
+/** Colis d'un lot dont la commande est annulée ou remboursée, pas terminé. */
+export interface EndedOrderLeg {
+  tracking_id: string;
+  order_id: string;
+  order_status: string;
+  status_code: string | null;
+}
+
+/** Statuts de commande après lesquels un colis s'annule à la main. */
+export const ENDED_ORDER_STATUSES = ['Cancelled', 'Refunded'];
+
+export function isOrderEnded(status: string | null | undefined): boolean {
+  return ENDED_ORDER_STATUSES.includes(status ?? '');
 }
 
 export interface Consolidation {
@@ -21,6 +38,8 @@ export interface Consolidation {
   status_name: string | null;
   total_orders: number;
   tracking_ref: string | null;
+  /** Colis du lot à récupérer puis annuler (commande annulée ou remboursée). */
+  ended_order_legs: EndedOrderLeg[];
 }
 
 export interface Carrier {
@@ -114,6 +133,19 @@ export async function deliverTracking(trackingId: string): Promise<void> {
   await api.post(`/admin/shipping/trackings/${trackingId}/deliver`);
 }
 
+/**
+ * Cancel a leg of a cancelled or refunded order by hand (parcel recovered or
+ * stopped), even one with a carrier. Resolves false when it was already
+ * cancelled.
+ */
+export async function cancelTracking(trackingId: string, reason: string | null): Promise<boolean> {
+  const { data } = await api.post<{ cancelled: boolean }>(
+    `/admin/shipping/trackings/${trackingId}/cancel`,
+    { reason: reason || null },
+  );
+  return data.cancelled;
+}
+
 export interface AdvanceResult {
   has_next: boolean;
   next_tracking_id: string | null;
@@ -169,6 +201,8 @@ export interface JourneyLeg {
   /** Closes with « Livrer » (customer delivery route or last sequence). */
   is_final_leg: boolean;
   is_terminal: boolean;
+  /** Commande annulée ou remboursée, tronçon pas terminé : « Annuler l'expédition ». */
+  can_cancel_by_hand: boolean;
 }
 
 /** Ordered legs (tronçons 1..N) of an order's journey, names resolved. */

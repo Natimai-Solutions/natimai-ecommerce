@@ -67,11 +67,22 @@
         </template>
         <template #body-cell-status="props">
           <q-td :props="props">
-            <StatusTag
-              :label="props.row.status_name || props.row.status_code || '—'"
-              :tone="statusTone(props.row.status_code)"
-              :icon="toneIcon(statusTone(props.row.status_code))"
-            />
+            <div class="row items-center q-gutter-xs">
+              <StatusTag
+                :label="props.row.status_name || props.row.status_code || '—'"
+                :tone="statusTone(props.row.status_code)"
+                :icon="toneIcon(statusTone(props.row.status_code))"
+              />
+              <!-- Commande annulée ou remboursée : colis à récupérer puis annuler. -->
+              <StatusTag
+                v-if="isOrderEnded(props.row.order_status)"
+                tone="danger"
+                icon="ph:prohibit"
+                :label="
+                  $t('shipping.order_ended', { status: orderStatusLabel(props.row.order_status) })
+                "
+              />
+            </div>
           </q-td>
         </template>
         <template #body-cell-ref="props">
@@ -79,6 +90,16 @@
         </template>
         <template #body-cell-actions="props">
           <q-td :props="props" align="right">
+            <q-btn
+              v-if="isOrderEnded(props.row.order_status) && !isTerminal(props.row)"
+              flat
+              dense
+              no-caps
+              color="negative"
+              icon="ph:prohibit"
+              :label="$t('shipping.cancel_shipment')"
+              @click="cancelLeg(props.row.tracking_id, props.row.order_id)"
+            />
             <q-btn
               flat
               dense
@@ -156,11 +177,19 @@
         </template>
         <template #body-cell-status="props">
           <q-td :props="props">
-            <StatusTag
-              :label="props.row.status_name || props.row.status_code || '—'"
-              :tone="statusTone(props.row.status_code)"
-              :icon="toneIcon(statusTone(props.row.status_code))"
-            />
+            <div class="row items-center q-gutter-xs">
+              <StatusTag
+                :label="props.row.status_name || props.row.status_code || '—'"
+                :tone="statusTone(props.row.status_code)"
+                :icon="toneIcon(statusTone(props.row.status_code))"
+              />
+              <StatusTag
+                v-if="props.row.ended_order_legs.length"
+                tone="danger"
+                icon="ph:prohibit"
+                :label="$t('shipping.ended_legs', { n: props.row.ended_order_legs.length })"
+              />
+            </div>
           </q-td>
         </template>
         <template #body-cell-total_orders="props">
@@ -171,6 +200,47 @@
         </template>
         <template #body-cell-actions="props">
           <q-td :props="props" align="right">
+            <!-- Colis de commandes annulées partis avec le lot : un par un. -->
+            <q-btn
+              v-if="props.row.ended_order_legs.length"
+              flat
+              dense
+              no-caps
+              color="negative"
+              icon="ph:prohibit"
+              :label="$t('shipping.cancel_shipment')"
+            >
+              <q-menu>
+                <q-list dense style="max-width: 360px">
+                  <q-item-label header class="text-caption">
+                    {{ $t('shipping.ended_legs_hint') }}
+                  </q-item-label>
+                  <q-item v-for="leg in props.row.ended_order_legs" :key="leg.tracking_id">
+                    <q-item-section>
+                      <router-link
+                        :to="`/orders/${leg.order_id}`"
+                        class="admin-link font-mono"
+                        :title="leg.order_id"
+                        >#{{ leg.order_id.slice(0, 8) }}</router-link
+                      >
+                      <q-item-label caption>{{ orderStatusLabel(leg.order_status) }}</q-item-label>
+                    </q-item-section>
+                    <q-item-section side>
+                      <q-btn
+                        v-close-popup
+                        flat
+                        dense
+                        no-caps
+                        color="negative"
+                        icon="ph:prohibit"
+                        :label="$t('shipping.cancel_shipment')"
+                        @click="cancelLeg(leg.tracking_id, leg.order_id)"
+                      />
+                    </q-item-section>
+                  </q-item>
+                </q-list>
+              </q-menu>
+            </q-btn>
             <q-btn
               flat
               dense
@@ -330,6 +400,16 @@
                   icon="ph:crosshair"
                   :label="$t('shipping.current')"
                 />
+                <q-btn
+                  v-if="leg.can_cancel_by_hand"
+                  flat
+                  dense
+                  no-caps
+                  color="negative"
+                  icon="ph:prohibit"
+                  :label="$t('shipping.cancel_shipment')"
+                  @click="cancelJourneyLeg(leg)"
+                />
               </div>
             </q-timeline-entry>
           </q-timeline>
@@ -390,11 +470,13 @@ import {
   addTrackings,
   advanceConsolidation,
   advanceTracking,
+  cancelTracking,
   createConsolidation,
   deliverConsolidation,
   deliverTracking,
   getOrderJourney,
   getUngroupHint,
+  isOrderEnded,
   listCarriers,
   listConsolidations,
   listPendingGrouping,
@@ -406,6 +488,8 @@ import {
   type PendingTracking,
 } from '@/api/shipping';
 import { extractApiError } from '@/api/errors';
+import { orderStatusLabel } from '@/api/orders';
+import { useConfirm } from '@/composables/useConfirm';
 
 const { t } = useI18n();
 // Aide : le parcours d'un colis, étape par étape.
@@ -563,6 +647,45 @@ async function advanceTrackingRow(row: PendingTracking) {
     await load();
   } catch (err) {
     error.value = extractApiError(err) ?? t('common.op_failed');
+  }
+}
+
+// --- Cancel a parcel by hand (order cancelled or refunded, parcel recovered) ---
+const { askWithReason } = useConfirm();
+
+/** Resolves true when the leg was cancelled (or already was). */
+async function askAndCancel(trackingId: string, orderId: string): Promise<boolean> {
+  const reason = await askWithReason({
+    title: t('shipping.cancel_shipment_title', { order: orderId.slice(0, 8) }),
+    message: t('shipping.cancel_shipment_msg'),
+    okLabel: t('shipping.cancel_shipment_ok'),
+    destructive: true,
+  });
+  if (reason === null) return false;
+  const cancelled = await cancelTracking(trackingId, reason.trim() || null);
+  notice.value = cancelled ? t('shipping.shipment_cancelled') : t('shipping.already_cancelled');
+  return true;
+}
+
+async function cancelLeg(trackingId: string, orderId: string) {
+  error.value = null;
+  try {
+    if (await askAndCancel(trackingId, orderId)) await load();
+  } catch (err) {
+    error.value = extractApiError(err) ?? t('shipping.cancel_failed');
+  }
+}
+
+async function cancelJourneyLeg(leg: JourneyLeg) {
+  const orderId = journeyOrderId.value;
+  if (!orderId) return;
+  journeyError.value = null;
+  try {
+    if (!(await askAndCancel(leg.tracking_id, orderId))) return;
+    journey.value = await getOrderJourney(orderId);
+    await load();
+  } catch (err) {
+    journeyError.value = extractApiError(err) ?? t('shipping.cancel_failed');
   }
 }
 
