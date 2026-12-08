@@ -12,13 +12,18 @@ a signed-in customer's page is asked again from the browser.
 
 from __future__ import annotations
 
+import datetime
 import uuid
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlmodel import col, select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.datetimes import as_utc
 from app.core.i18n import normalize_locale, offered_locales
+from app.features.content.models import HomepageBlock
 
 
 class InvalidSection(ValueError):
@@ -329,10 +334,44 @@ def audiences_overlap(a: dict[str, Any] | None, b: dict[str, Any] | None) -> boo
     return True
 
 
+def is_live(block: HomepageBlock, now: datetime.datetime) -> bool:
+    """The section is within its dates at ``now``."""
+    return (block.starts_at is None or as_utc(block.starts_at) <= now) and (
+        block.ends_at is None or as_utc(block.ends_at) > now
+    )
+
+
+async def live_blocks(
+    session: AsyncSession,
+    now: datetime.datetime,
+    *,
+    drafts: bool = False,
+    kind: str | None = None,
+) -> list[HomepageBlock]:
+    """The sections on the homepage at ``now``, in display order: active,
+    published (``drafts``: unpublished too, for the preview) and within their
+    dates. Who sees each one (its audience) is the caller's to check."""
+    conditions: list[Any] = [col(HomepageBlock.is_active).is_(True)]
+    if not drafts:
+        conditions.append(col(HomepageBlock.is_published).is_(True))
+    if kind is not None:
+        conditions.append(col(HomepageBlock.kind) == kind)
+    rows = (
+        await session.exec(
+            select(HomepageBlock)
+            .where(*conditions)
+            .order_by(col(HomepageBlock.position).asc(), col(HomepageBlock.title).asc())
+        )
+    ).all()
+    return [block for block in rows if is_live(block, now)]
+
+
 __all__ = [
     "ACCOUNT_SOURCES",
     "REASSURANCE_ICONS",
+    "is_live",
     "is_safe_link",
+    "live_blocks",
     "Audience",
     "InvalidSection",
     "Viewer",

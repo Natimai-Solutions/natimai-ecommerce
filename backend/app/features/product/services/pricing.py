@@ -29,7 +29,7 @@ from app.features.product.services.category_tree import (
 from app.features.product.services.margin import MarginFigures, compute_margin
 from app.features.product.services.pricing_parameters import (
     apply_fx_safety_margin,
-    apply_payment_commission,
+    finalize_computed_price,
     load_pricing_parameters,
 )
 from app.features.product.services.tax_settings import load_tax_codes, normalize_code
@@ -533,7 +533,12 @@ async def calculate_sale_price(
             * (Decimal("1.00") + (margin_rate_pct / Decimal("100")))
             * (Decimal("1.00") + (tax_rate_pct / Decimal("100")))
         )
-        return apply_payment_commission(_quantize_money(sale_price), commission_pct)
+        return finalize_computed_price(
+            _quantize_money(sale_price),
+            commission_pct=commission_pct,
+            rounding_step=parameters.rounding_step,
+            rounding_mode=parameters.rounding_mode,
+        )
 
     # None (neither product nor category rate) prices as 0 here, but such a
     # product is not publishable and cannot reach the cart — see
@@ -579,7 +584,12 @@ async def calculate_sale_price(
         * (Decimal("1.00") + (tax_rate_pct / Decimal("100")))
     )
 
-    return apply_payment_commission(_quantize_money(sale_price), commission_pct)
+    return finalize_computed_price(
+        _quantize_money(sale_price),
+        commission_pct=commission_pct,
+        rounding_step=parameters.rounding_step,
+        rounding_mode=parameters.rounding_mode,
+    )
 
 
 async def calculate_price_by_mode(
@@ -703,6 +713,9 @@ class PricingContext:
     payment_commission_pct: Decimal = Decimal("0")
     #: Cushion on costs converted from a foreign currency (same module).
     fx_safety_margin_pct: Decimal = Decimal("0")
+    #: Rounding of computed prices (0 = off) and its direction (same module).
+    rounding_step: Decimal = Decimal("0")
+    rounding_mode: str = "up"
     #: The route a price is computed on when none is given (never « no
     #: freight »: see shipping/services/import_routes.py).
     default_import_route: ImportRoute | None = None
@@ -847,6 +860,8 @@ class PricingContext:
             free_countries=origin.free_countries,
             payment_commission_pct=parameters.payment_commission_pct,
             fx_safety_margin_pct=parameters.fx_safety_margin_pct,
+            rounding_step=parameters.rounding_step,
+            rounding_mode=parameters.rounding_mode,
             default_import_route=await default_import_route(session),
         )
 
@@ -1016,8 +1031,12 @@ class PricingContext:
         product: Product,
         *,
         import_route: ShippingRoute | ImportRoute | None = None,
+        rounded: bool = True,
     ) -> Decimal:
-        """Same formula as :func:`calculate_sale_price`, no database access."""
+        """Same formula as :func:`calculate_sale_price`, no database access.
+
+        ``rounded=False`` skips the owner's rounding of computed prices (the
+        admin preview shows the raw figure next to the rounded one)."""
         mode = self.effective_mode(product)
         if mode is PricingMode.FIXED:
             # A price typed by the admin, in whole francs in XPF too.
@@ -1037,13 +1056,13 @@ class PricingContext:
         tax = self.tax_rate_pct(product)
 
         if mode is PricingMode.DOMESTIC:
-            return apply_payment_commission(
+            return self._finalize(
                 _quantize_money(
                     cost
                     * (Decimal("1.00") + margin / Decimal("100"))
                     * (Decimal("1.00") + tax / Decimal("100"))
                 ),
-                self.payment_commission_pct,
+                rounded=rounded,
             )
 
         customs = _as_decimal(self.customs_rate_pct(product))
@@ -1062,12 +1081,22 @@ class PricingContext:
             freight = import_freight_rate(import_route) * billable
         insurance = (cost + freight) * (self.insurance_rate_pct / Decimal("100"))
         caf = cost + freight + insurance
-        return apply_payment_commission(
+        return self._finalize(
             _quantize_money(
                 caf
                 * (Decimal("1.00") + customs / Decimal("100"))
                 * (Decimal("1.00") + margin / Decimal("100"))
                 * (Decimal("1.00") + tax / Decimal("100"))
             ),
-            self.payment_commission_pct,
+            rounded=rounded,
+        )
+
+    def _finalize(self, price: Decimal, *, rounded: bool) -> Decimal:
+        """Commission then rounding, as :func:`calculate_sale_price` does."""
+        return finalize_computed_price(
+            price,
+            commission_pct=self.payment_commission_pct,
+            rounding_step=self.rounding_step,
+            rounding_mode=self.rounding_mode,
+            rounded=rounded,
         )

@@ -130,7 +130,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 
 import BlogPostCard from '@/components/BlogPostCard.vue';
-import { usePageMeta } from '@/composables/usePageMeta';
+import { usePageLocale, usePageMeta } from '@/composables/usePageMeta';
 import { useBlogIndexStore } from '@/stores/blogIndex';
 import { useShopModulesStore } from '@/stores/shopModules';
 import {
@@ -164,15 +164,19 @@ async function load() {
   await store.load(kind.value, page.value, locale.value);
 }
 
+const pageLang = usePageLocale();
 usePageMeta(() => {
   const section = kind.value ? t(`blog.kind_plural.${kind.value}`) : null;
   const title = section
     ? t('blog.meta_title_kind', { kind: section, shop: shopName.value })
     : t('blog.meta_title', { shop: shopName.value });
-  const breadcrumb = breadcrumbList([
-    { name: t('layout.home'), path: '/' },
-    { name: t('blog.title'), path: BLOG_PATH },
-  ]);
+  const breadcrumb = breadcrumbList(
+    [
+      { name: t('layout.home'), path: '/' },
+      { name: t('blog.title'), path: BLOG_PATH },
+    ],
+    pageLang.value,
+  );
   return {
     title,
     description: t('blog.meta_description', { shop: shopName.value }),
