@@ -170,6 +170,7 @@
               :can-force="canForce"
               :field-label="fieldLabel"
               :translatable="detail.kind !== 'translate'"
+              :with-facts="detail.kind !== 'translate'"
               @accept="onAccept"
               @reject="onReject"
               @regenerate="onRegenerate"
@@ -719,7 +720,7 @@ async function onReject() {
 }
 
 /** A new proposal one by one: it replaces this draft once written. */
-async function onRegenerate(instructions: string) {
+async function onRegenerate(instructions: string, humanFacts?: string) {
   const item = queue.value[current.value];
   if (!detail.value || !item || !detailIsCurrent()) return;
   const task = (item.task as AiTask | null) ?? 'product_sheet';
@@ -737,6 +738,7 @@ async function onRegenerate(instructions: string) {
       await requestAiDraft(task, {
         entity_id: detail.value.entity_id,
         instructions,
+        human_facts: humanFacts ?? null,
       });
     }
     $q.notify({ type: 'info', message: t('ai_page.regenerating') });

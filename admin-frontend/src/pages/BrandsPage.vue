@@ -85,7 +85,9 @@
         </q-item-section>
         <q-item-section>
           <q-item-label class="text-weight-medium">
-            {{ brand.name }}
+            <RowLink wrap data-testid="brand-open" @open="openEdit(brand)">{{
+              brand.name
+            }}</RowLink>
             <q-badge
               v-if="!brand.is_validated"
               color="warning"
@@ -644,6 +646,7 @@
             :can-force="reviewAi.canForce.value"
             :field-label="aiFieldLabel"
             :translatable="reviewKind !== 'translation' && otherLocales.length > 0"
+            :with-facts="reviewKind !== 'translation'"
             @accept="onAiAccept"
             @reject="onAiReject"
             @regenerate="onAiRegenerate"
@@ -711,6 +714,7 @@ import {
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
 import AiImageAssist from '@/components/ai/AiImageAssist.vue';
 import { useConfirm } from '@/composables/useConfirm';
@@ -1411,12 +1415,16 @@ async function onAiReject() {
   void load();
 }
 
-async function onAiRegenerate(instructions: string) {
+async function onAiRegenerate(instructions: string, humanFacts?: string) {
   if (reviewKind.value === 'translation') {
     await generateTranslation(instructions);
     return;
   }
+  // The panel keeps what the review asked with (facts are shared by the
+  // brand and its hooks).
+  if (humanFacts !== undefined) aiFacts.value = humanFacts;
   if (reviewKind.value === 'brand') {
+    aiInstructions.value = instructions;
     await generateBrand(instructions);
     return;
   }

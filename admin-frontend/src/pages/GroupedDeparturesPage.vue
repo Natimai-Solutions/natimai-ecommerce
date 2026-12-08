@@ -538,6 +538,14 @@
           :rows-per-page-options="[0]"
           hide-pagination
         >
+          <template #body-cell-when="props">
+            <q-td :props="props">
+              <RowLink v-if="props.row.status !== 'sent'" @open="openReminder(props.row)">{{
+                props.value
+              }}</RowLink>
+              <template v-else>{{ props.value }}</template>
+            </q-td>
+          </template>
           <template #body-cell-status="props">
             <q-td :props="props">
               <StatusTag

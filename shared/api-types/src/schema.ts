@@ -16299,6 +16299,10 @@ export interface components {
             model_served?: string | null;
             /** Cost Usd */
             cost_usd?: string | null;
+            /** Instructions */
+            instructions?: string | null;
+            /** Human Facts */
+            human_facts?: string | null;
             /** Entity Label */
             entity_label?: string | null;
             /** Task */
