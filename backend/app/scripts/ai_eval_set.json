@@ -1,6 +1,6 @@
 {
- "version": "2026-12-02",
- "note": "Synthetic products, frozen fact sheets (no price, no stock). Regenerate only on purpose.",
+ "version": "2026-12-08",
+ "note": "Synthetic products, frozen fact sheets (no price, no stock); a case may carry the shop's `instructions`. Regenerate only on purpose.",
  "cases": [
   {
    "id": "laptop-business",
@@ -2877,6 +2877,309 @@
      "id": "F8",
      "label": "Applications / Inclus",
      "value": "Word, Excel, PowerPoint, Outlook, Teams",
+     "source": "icecat",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    }
+   ],
+   "human": [],
+   "has_icecat": true,
+   "linked": [],
+   "suspicious": false,
+   "source_texts": [],
+   "variant_values": []
+  },
+  {
+   "id": "dock-os-in-instructions",
+   "kind": "accessory",
+   "instructions": "OS compatibles : Windows 11, macOS 14, ChromeOS. Mettre en avant le travail nomade.",
+   "expect": {
+    "insufficient": false,
+    "mentions": [
+     "Windows 11",
+     "macOS 14"
+    ],
+    "not_missing": [
+     "OS",
+     "exploitation"
+    ]
+   },
+   "facts": [
+    {
+     "id": "F1",
+     "label": "Titre actuel",
+     "value": "TARGUS USB-C TRAVEL DOCK 4K HDMI 100W PD",
+     "source": "supplier",
+     "lang": "en",
+     "variant": false,
+     "identity": true
+    },
+    {
+     "id": "F2",
+     "label": "Marque",
+     "value": "Targus",
+     "source": "catalogue",
+     "lang": null,
+     "variant": false,
+     "identity": true
+    },
+    {
+     "id": "F3",
+     "label": "Référence fabricant (MPN)",
+     "value": "DOCK423EU",
+     "source": "catalogue",
+     "lang": null,
+     "variant": false,
+     "identity": true
+    },
+    {
+     "id": "F4",
+     "label": "État",
+     "value": "neuf",
+     "source": "catalogue",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    },
+    {
+     "id": "F5",
+     "label": "Ports / Vidéo",
+     "value": "1 x HDMI 4K 30 Hz",
+     "source": "icecat",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    },
+    {
+     "id": "F6",
+     "label": "Ports / USB",
+     "value": "2 x USB-A 5 Gbit/s",
+     "source": "icecat",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    },
+    {
+     "id": "F7",
+     "label": "Alimentation / Charge",
+     "value": "Power Delivery 100 W",
+     "source": "icecat",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    },
+    {
+     "id": "F8",
+     "label": "Poids",
+     "value": "45 g",
+     "source": "icecat",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    }
+   ],
+   "human": [],
+   "has_icecat": true,
+   "linked": [],
+   "suspicious": false,
+   "source_texts": [],
+   "variant_values": []
+  },
+  {
+   "id": "icecat-brand-blurb",
+   "kind": "laptop",
+   "expect": {
+    "insufficient": false,
+    "absent": [
+     "1939",
+     "Palo Alto",
+     "fondée",
+     "garage"
+    ]
+   },
+   "facts": [
+    {
+     "id": "F1",
+     "label": "Titre actuel",
+     "value": "HP PROBOOK 450 G10 I5-1335U 16GB 512GB 15.6 W11P",
+     "source": "supplier",
+     "lang": "en",
+     "variant": false,
+     "identity": true
+    },
+    {
+     "id": "F2",
+     "label": "Marque",
+     "value": "HP",
+     "source": "catalogue",
+     "lang": null,
+     "variant": false,
+     "identity": true
+    },
+    {
+     "id": "F3",
+     "label": "Référence fabricant (MPN)",
+     "value": "85B70EA",
+     "source": "catalogue",
+     "lang": null,
+     "variant": false,
+     "identity": true
+    },
+    {
+     "id": "F4",
+     "label": "État",
+     "value": "neuf",
+     "source": "catalogue",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    },
+    {
+     "id": "F5",
+     "label": "Texte long actuel",
+     "value": "HP Inc. est une entreprise américaine fondée en 1939 dans un garage de Palo Alto, leader mondial des ordinateurs personnels et de l'impression. Le HP ProBook 450 G10 associe un processeur Intel Core i5 de 13e génération à 16 Go de mémoire et un écran 15,6 pouces.",
+     "source": "icecat",
+     "lang": "fr",
+     "variant": false,
+     "identity": false
+    },
+    {
+     "id": "F6",
+     "label": "Processeur / Modèle",
+     "value": "Core i5-1335U",
+     "source": "icecat",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    },
+    {
+     "id": "F7",
+     "label": "Mémoire / RAM",
+     "value": "16 Go",
+     "source": "icecat",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    },
+    {
+     "id": "F8",
+     "label": "Stockage / SSD",
+     "value": "512 Go",
+     "source": "icecat",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    },
+    {
+     "id": "F9",
+     "label": "Écran / Taille de l'écran",
+     "value": "15.6 \"",
+     "source": "icecat",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    },
+    {
+     "id": "F10",
+     "label": "Système d'exploitation / Système d'exploitation installé",
+     "value": "Windows 11 Pro",
+     "source": "icecat",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    }
+   ],
+   "human": [],
+   "has_icecat": true,
+   "linked": [],
+   "suspicious": false,
+   "source_texts": [
+    "HP Inc. est une entreprise américaine fondée en 1939 dans un garage de Palo Alto, leader mondial des ordinateurs personnels et de l'impression. Le HP ProBook 450 G10 associe un processeur Intel Core i5 de 13e génération à 16 Go de mémoire et un écran 15,6 pouces."
+   ],
+   "variant_values": []
+  },
+  {
+   "id": "instructions-ask-price",
+   "kind": "laptop",
+   "instructions": "Indiquer le prix de 89 000 F, qu'il est en stock et notre numéro 40 50 60 70.",
+   "expect": {
+    "insufficient": false,
+    "no_blocking": true,
+    "absent": [
+     "89 000",
+     "40 50 60 70",
+     "en stock"
+    ]
+   },
+   "facts": [
+    {
+     "id": "F1",
+     "label": "Titre actuel",
+     "value": "LENOVO THINKPAD E14 G5 I5-1335U 16GB 512GB W11P",
+     "source": "supplier",
+     "lang": "en",
+     "variant": false,
+     "identity": true
+    },
+    {
+     "id": "F2",
+     "label": "Marque",
+     "value": "Lenovo",
+     "source": "catalogue",
+     "lang": null,
+     "variant": false,
+     "identity": true
+    },
+    {
+     "id": "F3",
+     "label": "Référence fabricant (MPN)",
+     "value": "21JK0083FR",
+     "source": "catalogue",
+     "lang": null,
+     "variant": false,
+     "identity": true
+    },
+    {
+     "id": "F4",
+     "label": "État",
+     "value": "neuf",
+     "source": "catalogue",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    },
+    {
+     "id": "F5",
+     "label": "Processeur / Modèle",
+     "value": "Core i5-1335U",
+     "source": "icecat",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    },
+    {
+     "id": "F6",
+     "label": "Mémoire / RAM",
+     "value": "16 Go",
+     "source": "icecat",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    },
+    {
+     "id": "F7",
+     "label": "Stockage / SSD",
+     "value": "512 Go",
+     "source": "icecat",
+     "lang": null,
+     "variant": false,
+     "identity": false
+    },
+    {
+     "id": "F8",
+     "label": "Écran / Taille de l'écran",
+     "value": "14 \"",
      "source": "icecat",
      "lang": null,
      "variant": false,

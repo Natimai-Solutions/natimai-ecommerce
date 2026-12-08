@@ -53,6 +53,8 @@ export const useProductsStore = defineStore('products', () => {
     // Défaut du backend : un même article vendu par plusieurs fournisseurs
     // n'apparaît qu'une fois, à sa meilleure offre.
     group_offers: true,
+    // The catalogue shows its filters: their counts come with the results.
+    with_facets: true,
     sort: 'relevance',
   });
   const currentPage = ref(1);

@@ -132,6 +132,8 @@ async def _draft_detail(session: SessionDep, draft: AiDraft) -> DraftPublic:
     if generation is not None:
         public.model_served = generation.model_served
         public.cost_usd = generation.cost_usd
+        public.instructions = generation.instructions
+        public.human_facts = generation.human_facts
     entity = await load_entity(session, draft.entity_type, draft.entity_id)
     if draft.kind == "translate":
         return await _translation_detail(session, draft, public, entity)
@@ -146,6 +148,8 @@ async def _draft_detail(session: SessionDep, draft: AiDraft) -> DraftPublic:
                 human_facts=generation.human_facts if generation else None,
                 # And the W lines read on the brand's website.
                 options=generation.options if generation else None,
+                # And the shop's instructions (C1).
+                instructions=generation.instructions if generation else None,
             )
         except LookupError:  # a selection line whose product went
             sheet = None

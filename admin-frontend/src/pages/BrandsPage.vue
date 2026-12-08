@@ -43,6 +43,13 @@
       </template>
     </AppNotice>
 
+    <AppNotice v-if="noLiveStrip" tone="info" class="q-mb-md" data-testid="brands-no-live-strip">
+      {{ $t('brands.no_live_strip_notice') }}
+      <template #action>
+        <q-btn flat dense no-caps :label="$t('brands.open_homepage')" to="/homepage" />
+      </template>
+    </AppNotice>
+
     <div class="row items-center q-gutter-sm q-mb-md">
       <q-input
         v-model="search"
@@ -78,7 +85,9 @@
         </q-item-section>
         <q-item-section>
           <q-item-label class="text-weight-medium">
-            {{ brand.name }}
+            <RowLink wrap data-testid="brand-open" @open="openEdit(brand)">{{
+              brand.name
+            }}</RowLink>
             <q-badge
               v-if="!brand.is_validated"
               color="warning"
@@ -103,8 +112,23 @@
             />
           </q-item-label>
           <q-item-label caption>
+            <StatusTag
+              v-if="showsStripTag(brand.strip_status)"
+              :tone="stripStatusTone(brand.strip_status)"
+              icon="ph:storefront"
+              :label="stripLabel(brand.strip_status)"
+              class="q-mr-xs"
+              data-testid="brand-strip-status"
+            />
             /marque/{{ brand.slug }} ·
             {{ $t('brands.products', { n: brand.product_count }, brand.product_count) }}
+            ({{
+              $t(
+                'brands.storefront_products',
+                { n: brand.storefront_product_count },
+                brand.storefront_product_count,
+              )
+            }})
             <template v-if="brand.aliases?.length">
               · {{ $t('brands.aliases_short') }} {{ brand.aliases.join(', ') }}
             </template>
@@ -622,6 +646,7 @@
             :can-force="reviewAi.canForce.value"
             :field-label="aiFieldLabel"
             :translatable="reviewKind !== 'translation' && otherLocales.length > 0"
+            :with-facts="reviewKind !== 'translation'"
             @accept="onAiAccept"
             @reject="onAiReject"
             @regenerate="onAiRegenerate"
@@ -689,10 +714,12 @@ import {
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
 import AiImageAssist from '@/components/ai/AiImageAssist.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { extractApiError } from '@/api/errors';
+import { showsStripTag, stripStatusTone, type BrandStripStatus } from '@/utils/brandStrip';
 import {
   deleteBrand,
   getBrandHighlights,
@@ -709,6 +736,13 @@ import type { MediaAsset } from '@/api/media';
 import { useShopConfigStore } from '@/stores/shopConfig';
 
 const { t } = useI18n();
+
+/** The homepage brand strip: shown, or why not (computed by the server). */
+function stripLabel(status: BrandStripStatus): string {
+  return status === 'shown' || status === 'shown_some_visitors'
+    ? t(`brands.strip.${status}`)
+    : t('brands.strip_off', { reason: t(`brands.strip.${status}`) });
+}
 const shop = useShopConfigStore();
 /** The languages offered besides the shop's own (the source text). */
 const otherLocales = computed<string[]>(() =>
@@ -717,6 +751,8 @@ const otherLocales = computed<string[]>(() =>
 const { confirmDelete } = useConfirm();
 
 const brands = ref<AdminBrand[]>([]);
+/** No brand strip is live on the homepage (said once, not on every row). */
+const noLiveStrip = computed(() => brands.value.some((b) => b.strip_status === 'no_live_strip'));
 const toValidate = ref(0);
 const loading = ref(false);
 const linking = ref(false);
@@ -1379,12 +1415,16 @@ async function onAiReject() {
   void load();
 }
 
-async function onAiRegenerate(instructions: string) {
+async function onAiRegenerate(instructions: string, humanFacts?: string) {
   if (reviewKind.value === 'translation') {
     await generateTranslation(instructions);
     return;
   }
+  // The panel keeps what the review asked with (facts are shared by the
+  // brand and its hooks).
+  if (humanFacts !== undefined) aiFacts.value = humanFacts;
   if (reviewKind.value === 'brand') {
+    aiInstructions.value = instructions;
     await generateBrand(instructions);
     return;
   }

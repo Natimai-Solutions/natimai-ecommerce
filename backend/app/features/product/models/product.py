@@ -895,6 +895,14 @@ class ProductSearchRequest(SQLModel):
             "cheapest offer (offers_count tells how many it stands for)"
         ),
     )
+    with_facets: bool = Field(
+        default=True,
+        description=(
+            "Compute the facets (manufacturers, categories, price ranges, "
+            "stock, condition). A page that shows no filter (the brand page) "
+            "sends false: four aggregate queries fewer, facets left empty"
+        ),
+    )
 
 
 class ProductSearchFacets(SQLModel):

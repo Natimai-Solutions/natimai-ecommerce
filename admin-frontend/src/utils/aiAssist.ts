@@ -138,6 +138,27 @@ export function fillBody(entityType: string, entityId: string, options: FillOpti
   };
 }
 
+/** The panel's inputs a new proposal is asked with. */
+export interface RegenerateInputs {
+  instructions: string;
+  humanFacts: string;
+}
+
+/**
+ * « Régénérer » from a review: the instructions (and facts) as the review
+ * now holds them, else the panel's. The panel takes them, so that it shows
+ * what was last asked and a later proposal starts from it.
+ */
+export function takeRegenerate(
+  inputs: RegenerateInputs,
+  instructions?: string,
+  humanFacts?: string,
+): RegenerateInputs {
+  if (instructions !== undefined) inputs.instructions = instructions;
+  if (humanFacts !== undefined) inputs.humanFacts = humanFacts;
+  return { instructions: inputs.instructions, humanFacts: inputs.humanFacts };
+}
+
 /** The body of `POST /admin/ai/generations` for an advice. */
 export function adviseBody(entityType: string, entityId: string, options: AdviseOptions) {
   const context: Record<string, string> = {};

@@ -73,6 +73,13 @@
       <template #body-cell-slug="props">
         <q-td :props="props" class="font-mono">{{ props.row.slug }}</q-td>
       </template>
+      <template #body-cell-title="props">
+        <q-td :props="props">
+          <RowLink :title="props.row.title" @open="openEdit(props.row)">{{
+            props.row.title
+          }}</RowLink>
+        </q-td>
+      </template>
       <template #body-cell-published="props">
         <q-td :props="props">
           <StatusTag
@@ -256,6 +263,7 @@ import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import { formatDateTime } from '@app/utils';
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import RichTextEditor from '@/components/RichTextEditor.vue';
 import AiImageAssist from '@/components/ai/AiImageAssist.vue';
 import AiField from '@/components/ai/AiField.vue';

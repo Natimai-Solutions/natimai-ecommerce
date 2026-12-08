@@ -5,6 +5,9 @@
     <q-input
       v-model="inputs.instructions"
       :label="$t('ai.instructions')"
+      :hint="$t('ai.instructions_help')"
+      type="textarea"
+      autogrow
       outlined
       dense
       maxlength="1000"

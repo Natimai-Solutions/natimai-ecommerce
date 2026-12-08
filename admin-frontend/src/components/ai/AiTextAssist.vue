@@ -66,6 +66,7 @@
           :can-force="assist.canForce.value"
           :field-label="fieldLabel"
           :translatable="translatableAfter"
+          with-facts
           @accept="onAccept"
           @reject="onReject"
           @regenerate="onRegenerate"
@@ -167,7 +168,7 @@ import { useAiForm } from '@/composables/useAiForm';
 import { useAiTranslation } from '@/composables/useAiTranslation';
 import { useAiContentTypesStore } from '@/stores/aiContentTypes';
 import { useShopConfigStore } from '@/stores/shopConfig';
-import { draftWithin, keptTexts } from '@/utils/aiAssist';
+import { draftWithin, keptTexts, takeRegenerate } from '@/utils/aiAssist';
 
 defineOptions({ inheritAttrs: false });
 
@@ -287,11 +288,10 @@ function onHide() {
   adviceAi.stop();
 }
 
-async function onRegenerate(instructions?: string) {
+async function onRegenerate(instructions?: string, humanFacts?: string) {
   if (!props.entityId || unsaved.value) return;
   await assist.generate(props.entityId, {
-    instructions: instructions ?? assist.inputs.instructions,
-    humanFacts: assist.inputs.humanFacts,
+    ...takeRegenerate(assist.inputs, instructions, humanFacts),
     force: assist.inputs.force,
     fields: props.fields ?? null,
   });

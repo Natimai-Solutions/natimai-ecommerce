@@ -22,6 +22,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.errors import AppError
 from app.core.i18n import default_locale
+from app.features.ai_writing.facts import add_shop_instructions
 from app.features.ai_writing.models import (
     AiDraft,
     AiGeneration,
@@ -121,17 +122,21 @@ async def accept_draft(
     # The facts the human typed for the generation still support the text
     # (a warranty on a brand page, a compatibility…).
     human_facts = None
+    instructions = None
     web_facts: list[dict[str, Any]] = []
     if draft.generation_id is not None:
         generation = await session.get(AiGeneration, draft.generation_id)
         if generation is not None:
             human_facts = generation.human_facts
+            # What the shop stated in its instructions (an OS list…).
+            instructions = generation.instructions
             # And what its reading of the brand's website found (W lines).
             web_facts = stored_web_facts(generation.options)
     try:
         sheet = await adapter.sheet(session, entity, human_facts=human_facts)
     except LookupError as exc:  # a selection line whose product went
         raise adapter.not_found(entity.id) from exc
+    add_shop_instructions(sheet, instructions)
     add_web_facts(sheet, web_facts)
     for field, value in kept.items():
         issues = check_field(

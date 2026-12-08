@@ -101,6 +101,9 @@
 
     <section v-if="draft.missing_facts.length" class="ai-compare__missing">
       <h4 class="ai-compare__title">{{ $t('ai.missing_facts') }}</h4>
+      <p class="admin-hint q-mb-xs">
+        {{ withFacts ? $t('ai.missing_facts_hint_add') : $t('ai.missing_facts_hint') }}
+      </p>
       <ul>
         <li v-for="(fact, i) in draft.missing_facts" :key="i">{{ fact }}</li>
       </ul>
@@ -125,21 +128,38 @@
     </section>
 
     <div class="ai-compare__regen">
-      <q-input
-        v-model="regenInstructions"
-        :label="$t('ai.regenerate_hint')"
-        outlined
-        dense
-        maxlength="1000"
-        class="col"
-      />
+      <div class="ai-compare__regen-inputs col">
+        <q-input
+          v-model="regenInstructions"
+          type="textarea"
+          autogrow
+          :label="$t('ai.regenerate_hint')"
+          :hint="withFacts ? $t('ai.instructions_help') : undefined"
+          outlined
+          dense
+          maxlength="1000"
+          data-testid="ai-regen-instructions"
+        />
+        <q-input
+          v-if="withFacts"
+          v-model="regenFacts"
+          type="textarea"
+          autogrow
+          :label="$t('ai.human_facts')"
+          outlined
+          dense
+          maxlength="2000"
+          data-testid="ai-regen-facts"
+        />
+      </div>
       <q-btn
         flat
         no-caps
         icon="ph:arrows-clockwise"
         :label="$t('ai.regenerate')"
         :disable="busy"
-        @click="emit('regenerate', regenInstructions)"
+        data-testid="ai-regenerate"
+        @click="regenerate"
       />
     </div>
 
@@ -214,11 +234,14 @@ const props = defineProps<{
   /** Offer « also propose the translation » (ticked by default) on a
    * writing draft; the parent passes it on to the accept call. */
   translatable?: boolean;
+  /** The new proposal may take facts to add (H lines): a writing draft. */
+  withFacts?: boolean;
 }>();
 const emit = defineEmits<{
   accept: [fields: Record<string, string | string[] | null>, force: boolean, translate: boolean];
   reject: [];
-  regenerate: [instructions: string];
+  /** ``humanFacts`` is given only with ``withFacts``. */
+  regenerate: [instructions: string, humanFacts?: string];
 }>();
 
 const { t } = useI18n();
@@ -226,6 +249,7 @@ const { t } = useI18n();
 const reviews = ref<FieldReview[]>([]);
 const editing = reactive<Record<string, boolean>>({});
 const regenInstructions = ref('');
+const regenFacts = ref('');
 const alsoTranslate = ref(true);
 
 /** A translation draft: the source texts are shown beside it. */
@@ -243,10 +267,21 @@ watch(
       entityType: props.draft.entity_type,
     });
     alsoTranslate.value = true;
+    // A new proposal starts from what this one was asked with: nothing
+    // typed in the panel is silently dropped by « Régénérer ».
+    regenInstructions.value = props.draft.instructions ?? '';
+    regenFacts.value = props.draft.human_facts ?? '';
     for (const key of Object.keys(editing)) delete editing[key];
   },
   { immediate: true },
 );
+
+/** « Régénérer »: the instructions (and the facts on a writing draft) as
+ *  they now stand in the review. */
+function regenerate() {
+  if (props.withFacts) emit('regenerate', regenInstructions.value, regenFacts.value);
+  else emit('regenerate', regenInstructions.value);
+}
 
 const accepting = computed(() => canAccept(reviews.value, props.draft.warnings));
 const sheetSuspicious = computed(() =>
@@ -379,6 +414,12 @@ function shown(field: AiDraftField, value: string): string {
 }
 .ai-compare__actions {
   justify-content: flex-end;
+}
+.ai-compare__regen-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 240px;
 }
 
 .ai-compare__source {
