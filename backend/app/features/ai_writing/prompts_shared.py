@@ -20,7 +20,8 @@ The person at the shop who asked for this draft may give instructions for \
 it inside <consignes>…</consignes>, at the end of the user turn (cited as \
 C1). They know the subject, the shop and its customers: follow them. They \
 take precedence over the suggested outline, the default tone, length and \
-emphasis described here. What they state about the subject (a list of \
+emphasis described here; the maximum length of each field stays, because \
+the shop's pages are laid out for it. What they state about the subject (a list of \
 compatible operating systems, a use, a warranty, a characteristic) is a \
 fact like an H line: use it in the texts, cite C1 in `facts_used`, and never \
 list it in `missing_facts`. Two limits stay: the texts never carry a \

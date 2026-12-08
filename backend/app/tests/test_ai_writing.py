@@ -817,6 +817,13 @@ def test_shop_instructions_are_a_citable_indexed_fact() -> None:
         ("Garantie constructeur 2 ans", "poids", False),
         ("Plus court", "autonomie de la batterie", False),
         ("Compatibilité : Windows 11", "OS compatibles", True),
+        ("Poids : 1,6 kg. Plus court", "poids", True),
+        # Naming a topic is not giving it: the note stays for the shop.
+        ("Parlez de l'autonomie", "autonomie", False),
+        ("Ne parlez pas du poids, plus court", "poids", False),
+        ("Ne pas mentionner la garantie", "garantie", False),
+        ("Plus court.\nGarantie 2 ans", "garantie", True),
+        ("Parlez du poids. Autonomie : 8 h", "poids", False),
     ],
 )
 def test_missing_notes_the_shop_provided(given: str, note: str, provided: bool) -> None:

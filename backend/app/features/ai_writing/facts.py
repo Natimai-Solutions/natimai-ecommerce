@@ -1111,13 +1111,35 @@ def _stems(text: str) -> set[str]:
     return {_stem(w) for w in words if w not in _MISSING_FILLER}
 
 
+#: A segment of the shop's instructions: a line, or a sentence of one.
+_SEGMENT_END = re.compile(r"[\n;]|\.(?:\s|$)")
+#: A segment carries a value: a number, a « label : value » pair.
+_VALUE = re.compile(r"\d|:\s*\S")
+
+
+def _instruction_stems(text: str) -> set[str]:
+    """The words of the instruction segments that give a value. Naming a
+    topic (« parlez de l'autonomie », « ne parlez pas du poids ») does not
+    answer a « missing » note about it; « Poids : 1,6 kg », « garantie
+    2 ans » or « fonctionne sous Windows 11 » does."""
+    given: set[str] = set()
+    for segment in _SEGMENT_END.split(text):
+        stems = _stems(segment)
+        if _VALUE.search(segment) or stems & _OS_STEMS:
+            given |= stems
+    return given
+
+
 def provided_by_shop(sheet: FactSheet, missing: Iterable[str]) -> list[str]:
     """The « missing » notes the shop has in fact provided for this request:
-    every word of the note is in its ``H`` lines or its instructions
-    (« liste des OS compatibles » when the instructions list them)."""
+    every word of the note is in its ``H`` lines, or in a segment of its
+    instructions that gives a value (« liste des OS compatibles » when the
+    instructions list them)."""
     given: set[str] = set()
-    for fact in (*sheet.human, *sheet.shop):
+    for fact in sheet.human:
         given |= _stems(fact.value)
+    for fact in sheet.shop:
+        given |= _instruction_stems(fact.value)
     if not given:
         return []
     if given & _OS_STEMS:

@@ -30,7 +30,8 @@ customers: businesses, schools, public bodies and individuals, reading \
 French first. Write for them, never for the shop: what they gain, what they \
 need to know. A person at the shop reviews your draft, edits it and decides \
 what is published; notes for that person go in `missing_facts`, never in \
-the texts.
+the texts, except the « [à compléter : …] » placeholders the rules ask for, \
+which the shop fills in before publishing.
 
 """
 

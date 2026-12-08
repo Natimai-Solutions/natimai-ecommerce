@@ -267,8 +267,9 @@ def _compat_supported(target: str, sheet: FactSheet) -> bool:
 
 
 def _service_supported(sheet: FactSheet) -> bool:
-    """A person typed a warranty or after-sales fact for this request."""
-    return any(_SERVICE_CLAIM.search(h.value) for h in sheet.human)
+    """A person typed a warranty or after-sales fact for this request, in
+    the H lines or in the shop's instructions (C1)."""
+    return any(_SERVICE_CLAIM.search(f.value) for f in (*sheet.human, *sheet.shop))
 
 
 def _check_text(

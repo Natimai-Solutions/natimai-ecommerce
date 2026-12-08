@@ -13,6 +13,7 @@ from app.features.ai_writing.facts import (
     BrandFactInput,
     FactSheet,
     ProductMini,
+    add_shop_instructions,
     build_brand_facts,
     build_highlight_facts,
     product_lines,
@@ -185,6 +186,14 @@ def test_placeholder_blocks_and_service_claims_need_an_h_line() -> None:
 
     told = build_brand_facts(_brand(human_facts="Garantie 3 ans sur site"))
     issues = check_field("description", "Lenovo avec garantie 3 ans sur site.", told)
+    assert "service_claim_without_fact" not in {i.code for i in issues}
+
+    # The prompt lets the shop's instructions give it too.
+    instructed = build_brand_facts(_brand())
+    add_shop_instructions(instructed, "Garantie 2 ans, SAV local")
+    issues = check_field(
+        "description", "Lenovo avec garantie 2 ans et SAV local.", instructed
+    )
     assert "service_claim_without_fact" not in {i.code for i in issues}
 
 
