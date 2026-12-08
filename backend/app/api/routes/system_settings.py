@@ -54,6 +54,7 @@ from app.features.system.settings_service import (
     shown,
     write_setting,
 )
+from app.features.system.shop_identity import ShopIdentityPublic, load_shop_identity
 
 router = APIRouter(tags=["system"])
 
@@ -85,6 +86,9 @@ class ShopConfigPublic(BaseModel):
     #: The shop's pages on social networks (https only): the homepage's
     #: ``Organization.sameAs``.
     social_links: list[str] = []
+    #: The shop as a place (address, hours, areas served, Google Business
+    #: Profile) for local search; unset parts are null or empty.
+    shop_identity: ShopIdentityPublic = Field(default_factory=ShopIdentityPublic)
 
 
 class RuntimeSettingPublic(BaseModel):
@@ -190,6 +194,7 @@ async def get_shop_config(request: Request, session: SessionDep) -> ShopConfigPu
             for link in (await rs.get("shop_social_links", session) or [])
             if str(link).strip().startswith("https://")
         ],
+        shop_identity=await load_shop_identity(session),
     )
 
 

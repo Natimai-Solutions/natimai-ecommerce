@@ -677,7 +677,10 @@ import { formatDate } from '@app/utils';
 import { useDepartureLabels } from '@/composables/useDepartureLabels';
 import { useTranslate } from '@/composables/useTranslate';
 import { useTurnstile } from '@/composables/useTurnstile';
-import { breadcrumbList, jsonLd } from '@/utils/seo';
+import { breadcrumbList, jsonLd, publicSiteUrl } from '@/utils/seo';
+import { offerSeller, productIdentifiers } from '@/utils/structuredData';
+import { localText } from '@/utils/localSeo';
+import { useShopPlace } from '@/composables/useShopPlace';
 import { useLocaleLinks, usePageLocale } from '@/composables/usePageMeta';
 import { rememberViewed } from '@/utils/recentlyViewed';
 import { categoryLineage } from '@/utils/categories';
@@ -1199,8 +1202,8 @@ const productJsonLd = computed<Record<string, unknown> | null>(() => {
     url: canonicalHref.value,
     image: gallery.value.slice(0, 5),
     description: plainDescription.value || undefined,
-    sku: p.vendor_part_number ?? p.supplier_sku ?? undefined,
-    gtin13: p.ean ?? undefined,
+    // mpn / gtin only: the shop keeps no reference of its own (no sku).
+    ...productIdentifiers(p),
     brand:
       p.brand_name || p.manufacturer
         ? { '@type': 'Brand', name: p.brand_name || p.manufacturer }
@@ -1220,11 +1223,21 @@ const productJsonLd = computed<Record<string, unknown> | null>(() => {
       priceCurrency: currencyStore.reference,
       availability: schemaAvailability.value,
       itemCondition: data['itemCondition'],
+      // The homepage's shop node (same @id): who sells, and where.
+      seller: offerSeller(
+        shopModules.config,
+        shopModules.config.shop_name || 'Natimai',
+        publicSiteUrl(),
+      ),
     };
+    // No shippingDetails: the delivery fee and delay depend on the
+    // destination and on the mode chosen at checkout (the modes are loaded
+    // in the browser only), so no single public rate holds.
   }
   return data;
 });
 
+const place = useShopPlace();
 useMeta(() => {
   const shopName = shopModules.config.shop_name || 'Natimai';
   // The SEO title / description written in the back office win (lot 1 of
@@ -1237,7 +1250,12 @@ useMeta(() => {
     : t('product.meta_title_default', { shop: shopName });
   const description =
     (shown && (shown.seo_description?.trim() || plainDescription.value)) ||
-    t('product.meta_description');
+    (shown
+      ? localText(t, 'product.meta_description_named', place.value, {
+          name: shown.name,
+          shop: shopName,
+        })
+      : t('product.meta_description'));
   const meta: Record<string, { name?: string; property?: string; content: string }> = {
     description: {
       name: 'description',
