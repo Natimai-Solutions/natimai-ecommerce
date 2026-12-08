@@ -1,6 +1,10 @@
 """Integration tests (real DB): rounding of computed prices — the settings,
 both price paths agreeing, the catalogue re-priced on a change, the admin
-margin preview showing the raw figure, and fixed prices left alone."""
+margin preview showing the raw figure, and fixed prices left alone.
+
+The suite runs with the step's default at "0" (``conftest.py``): the first
+test stores the steps it needs; the second opts out to check the default the
+shop ships with (step 100, up)."""
 
 from __future__ import annotations
 
@@ -64,7 +68,18 @@ async def test_rounding_setting_drives_prices_preview_and_refresh(
     computed_id, fixed_id = computed.id, fixed.id
     await db_session.commit()
 
-    # Default: off, nothing changes.
+    scheduled: list[Any] = []
+
+    async def _schedule(**kwargs: Any) -> str | None:
+        scheduled.append(kwargs)
+        return "job"
+
+    monkeypatch.setattr(pricing_tasks, "schedule_price_refresh", _schedule)
+
+    # Step 0: off, nothing changes.
+    await admin_upsert_setting(
+        ROUNDING_STEP_KEY, SystemSettingUpdate(value="0"), db_session, admin_view
+    )
     parameters = await load_pricing_parameters(db_session)
     assert parameters.rounding_step == 0 and parameters.rounding_mode == "up"
     computed = cast(Product, await db_session.get(Product, computed_id))
@@ -78,13 +93,7 @@ async def test_rounding_setting_drives_prices_preview_and_refresh(
         )
     assert refused.value.code == "system_setting.invalid_value"
 
-    scheduled: list[Any] = []
-
-    async def _schedule(**kwargs: Any) -> str | None:
-        scheduled.append(kwargs)
-        return "job"
-
-    monkeypatch.setattr(pricing_tasks, "schedule_price_refresh", _schedule)
+    scheduled.clear()
     saved = await admin_upsert_setting(
         ROUNDING_STEP_KEY, SystemSettingUpdate(value="100"), db_session, admin_view
     )
@@ -139,3 +148,38 @@ async def test_rounding_setting_drives_prices_preview_and_refresh(
     assert await calculate_sale_price(db_session, computed) == round_price(
         raw, Decimal("100"), "nearest"
     )
+
+
+@pytest.mark.shipped_price_rounding
+@pytest.mark.asyncio
+async def test_a_fresh_shop_rounds_up_to_100(db_session: AsyncSession) -> None:
+    """No row stored: the shipped default (step 100, up) prices the catalogue."""
+    computed = Product(
+        name="Prix calculé",
+        pricing_mode=PricingMode.DOMESTIC,
+        cost_amount=Decimal("125963"),
+        cost_currency="XPF",
+        margin_rate_pct=Decimal("30"),
+        is_enriched=True,
+    )
+    db_session.add(computed)
+    await db_session.flush()
+    computed_id = computed.id
+    await db_session.commit()
+    computed = cast(Product, await db_session.get(Product, computed_id))
+
+    parameters = await load_pricing_parameters(db_session)
+    assert parameters.rounding_step == Decimal("100")
+    assert parameters.rounding_mode == "up"
+
+    context = await PricingContext.load(db_session)
+    raw = context.price(computed, rounded=False)
+    assert raw > 10_000 and raw % 100 != 0
+    rounded = await calculate_sale_price(db_session, computed)
+    assert rounded == round_price(raw, Decimal("100"), "up")
+    assert rounded % 100 == 0 and raw < rounded < raw + 100
+    assert context.price(computed) == rounded
+
+    await refresh_sale_prices(db_session, product_ids=[computed_id])
+    computed = cast(Product, await db_session.get(Product, computed_id))
+    assert computed.sale_price_cached == rounded

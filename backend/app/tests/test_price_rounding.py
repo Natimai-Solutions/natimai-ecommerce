@@ -2,26 +2,35 @@
 ``pricing_rounding_mode``): the rounding function, its guard for cheap items,
 and both price paths (``calculate_sale_price`` and ``PricingContext.price``).
 Fixed prices typed by the admin are never rounded. Mock sessions, no DB.
+
+The suite runs with the step's default at "0" (``conftest.py``): each test
+here sets the step it needs, or opts out with ``shipped_price_rounding`` to
+check the default the shop ships with.
 """
 
 from __future__ import annotations
 
 import dataclasses
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 import pytest
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 import app.features.product.services.pricing as pricing_module
+from app.core import runtime_settings
 from app.features.product.models.product import PricingMode
 from app.features.product.services.pricing import (
     calculate_price_by_mode,
     calculate_sale_price,
 )
 from app.features.product.services.pricing_parameters import (
+    ROUNDING_MODE_KEY,
+    ROUNDING_STEP_KEY,
     PricingParameters,
     effective_rounding_step,
     finalize_computed_price,
+    load_pricing_parameters,
     round_price,
 )
 from app.tests.test_pricing_context import _context
@@ -108,6 +117,44 @@ def test_rounding_comes_after_the_commission() -> None:
         rounding_mode="up",
         rounded=False,
     ) == Decimal("102041")
+
+
+# ---------------------------------------------------------------------------
+# Defaults
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.shipped_price_rounding
+@pytest.mark.anyio
+async def test_rounding_is_on_by_default_up_to_100() -> None:
+    assert runtime_settings.require_spec(ROUNDING_STEP_KEY).default == "100"
+    assert runtime_settings.require_spec(ROUNDING_MODE_KEY).default == "up"
+    # No stored row (unit tests read none): the shipped default applies.
+    parameters = await load_pricing_parameters(cast(AsyncSession, None))
+    assert parameters.rounding_step == Decimal("100")
+    assert parameters.rounding_mode == "up"
+    assert finalize_computed_price(
+        Decimal("163754"),
+        commission_pct=parameters.payment_commission_pct,
+        rounding_step=parameters.rounding_step,
+        rounding_mode=parameters.rounding_mode,
+    ) == Decimal("163800")
+    # And through the price formula: 150 805 F computed → 150 900 F.
+    product = _product(pricing_mode=PricingMode.DOMESTIC, cost_amount="100003")
+    assert await calculate_sale_price(_session(), product, group=_group()) == Decimal(
+        "150900"
+    )
+
+
+@pytest.mark.anyio
+async def test_the_suite_runs_with_rounding_off() -> None:
+    """The conftest fixture the formula tests rely on (exact amounts)."""
+    parameters = await load_pricing_parameters(cast(AsyncSession, None))
+    assert parameters.rounding_step == 0
+    product = _product(pricing_mode=PricingMode.DOMESTIC, cost_amount="100003")
+    assert await calculate_sale_price(_session(), product, group=_group()) == Decimal(
+        "150805"
+    )
 
 
 # ---------------------------------------------------------------------------

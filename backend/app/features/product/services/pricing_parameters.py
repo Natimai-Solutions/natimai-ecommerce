@@ -101,14 +101,21 @@ def parse_pricing_value(key: str, raw: str) -> Decimal:
 
 @dataclass(frozen=True)
 class PricingParameters:
-    """The knobs the formula reads, already parsed (defaults when unset)."""
+    """The knobs the formula reads, already parsed.
+
+    Built by :func:`load_pricing_parameters`, which always fills every field
+    from the runtime settings (an absent row is the setting's default, e.g.
+    rounding step 100). The field defaults are only the neutral value of the
+    value object (no commission, no margin, no rounding), for code and tests
+    that build one by hand; they are not the shop's defaults."""
 
     payment_commission_pct: Decimal = Decimal("0")
     fx_safety_margin_pct: Decimal = Decimal("0")
     #: Transport insurance, % of the goods + freight (runtime setting
     #: ``insurance_rate_pct``, fallback ``INSURANCE_RATE_PCT``).
     insurance_rate_pct: Decimal = Decimal("0")
-    #: Rounding of computed prices (0 = off) and its direction.
+    #: Rounding of computed prices (0 = off) and its direction. The shipped
+    #: setting default (step 100) lives in the settings catalogue only.
     rounding_step: Decimal = Decimal("0")
     rounding_mode: str = ROUNDING_UP
 

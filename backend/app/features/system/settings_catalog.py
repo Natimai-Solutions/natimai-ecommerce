@@ -271,7 +271,7 @@ register(
         "sa valeur : 10 dès 1 000, 50 dès 5 000, 100 dès 10 000, 500 dès "
         "50 000, 1000 dès 100 000 ; en dessous, le plus grand pas permis est "
         "utilisé. Modifier cette valeur recalcule tous les prix.",
-        default="0",
+        default="100",
         choices=ROUNDING_STEP_CHOICES,
         on_change=("reprice",),
         order=40,

@@ -300,7 +300,7 @@ takes precedence silently — check the badge before editing a `.env`.
 |---|---|
 | Boutique | `shop_name` ← `SHOP_NAME`, `email_support` ← `EMAIL_SUPPORT`, `email_contact` ← `EMAIL_CONTACT`, `cgv_version` ← `CGV_VERSION` |
 | Identité légale | `legal_*` (23 keys, public) — seeded once from `INVOICE_SELLER_*` |
-| Prix | `pricing_payment_commission_pct`, `pricing_fx_safety_margin_pct`, `insurance_rate_pct` ← `INSURANCE_RATE_PCT`, `pricing_rounding_step` (rounding of computed prices to a multiple of 0/10/50/100/500/1000 reference-currency units, default 0 = off; fixed prices are never rounded; the step used is capped at 1 % of the price), `pricing_rounding_mode` (`up` default, never below the computed price, or `nearest`) (each change re-prices the catalogue) |
+| Prix | `pricing_payment_commission_pct`, `pricing_fx_safety_margin_pct`, `insurance_rate_pct` ← `INSURANCE_RATE_PCT`, `pricing_rounding_step` (rounding of computed prices to a multiple of 0/10/50/100/500/1000 reference-currency units, default 100, 0 = off; fixed prices are never rounded; the step used is capped at 1 % of the price), `pricing_rounding_mode` (`up` default, never below the computed price, or `nearest`) (each change re-prices the catalogue) |
 | Taxes | `tax_default_code` ← `DEFAULT_TAX_CODE`, `tax_fees_code` ← `INVOICE_FEES_TAX_CODE` |
 | Factures | `invoice_legal_footer` ← `INVOICE_LEGAL_FOOTER` |
 | Boutique | `shop_name`, `shop_logo_media_id`, `shop_icon_media_id` (R9 / T9 — logo and site icon chosen in Système → Identité visuelle; the API derives `/branding/{id}/icon-{16,32,180,192,512}.png`, `site.webmanifest` and `logo.webp`), contact e-mails, CGV version |
