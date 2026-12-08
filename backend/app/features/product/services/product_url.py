@@ -18,5 +18,5 @@ _NON_ALNUM = re.compile(r"[^a-z0-9]+")
 def product_slug(name: str | None) -> str:
     """``Écran 27" Dell`` → ``ecran-27-dell`` (at most 90 characters)."""
     decomposed = unicodedata.normalize("NFD", (name or "").lower())
-    stripped = "".join(ch for ch in decomposed if not ("̀" <= ch <= "ͯ"))
+    stripped = "".join(ch for ch in decomposed if not ("\u0300" <= ch <= "\u036f"))
     return _NON_ALNUM.sub("-", stripped).strip("-")[:90]

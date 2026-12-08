@@ -132,6 +132,11 @@ async def category_sitemap(session: SessionDep) -> list[CategorySitemapEntry]:
     whose page lists at least one product: one of the storefront's products
     sits in it or in a category below it (the catalogue lists a category with
     its descendants' products). An empty category page is not worth indexing.
+
+    Only the category's own flags count, not its ancestors': the storefront
+    lifts a shown category whose parent is hidden to the first level of its
+    tree (``categoryChildren`` / ``pickCategoryTiles``), so that page is
+    reachable from the navigation and belongs here.
     """
     # The whole tree is a few dozen rows: read at once, walked in memory.
     categories = (await session.exec(select(Category))).all()

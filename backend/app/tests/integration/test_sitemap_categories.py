@@ -52,7 +52,9 @@ async def test_category_sitemap_lists_visible_categories_with_products(
     db_session.add_all([child, empty, only_hidden, switched_off, inactive, target])
     await db_session.flush()
     merged = Category(name="Fusionnée sitemap", merged_into_id=target.id)
-    db_session.add(merged)
+    # Shown under a hidden parent: the storefront lifts it to the first level.
+    orphan = Category(name="Orpheline sitemap", parent_id=inactive.id)
+    db_session.add_all([merged, orphan])
     await db_session.flush()
     db_session.add_all(
         [
@@ -63,6 +65,7 @@ async def test_category_sitemap_lists_visible_categories_with_products(
             _product("Produit éteinte sitemap", switched_off),
             _product("Produit inactive sitemap", inactive),
             _product("Produit fusionnée sitemap", merged),
+            _product("Produit orpheline sitemap", orphan),
         ]
     )
     ids = {
@@ -74,6 +77,7 @@ async def test_category_sitemap_lists_visible_categories_with_products(
         "inactive": inactive.id,
         "merged": merged.id,
         "target": target.id,
+        "orphan": orphan.id,
     }
     await db_session.commit()
 
@@ -81,6 +85,7 @@ async def test_category_sitemap_lists_visible_categories_with_products(
 
     assert ids["root"] in entries
     assert ids["child"] in entries
+    assert ids["orphan"] in entries
     for hidden in (
         "empty",
         "only_hidden",

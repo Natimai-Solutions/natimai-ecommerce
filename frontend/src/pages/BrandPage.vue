@@ -206,8 +206,8 @@ import { useCartStore } from '@/stores/cart';
 import { COMPARE_MAX } from '@/stores/compare';
 import { useShopModulesStore } from '@/stores/shopModules';
 import { useUiStore } from '@/stores/ui';
-import { absoluteUrl, breadcrumbList, jsonLd, NOINDEX } from '@/utils/seo';
-import { useLocaleLinks } from '@/composables/usePageMeta';
+import { breadcrumbList, jsonLd, localizedUrl, NOINDEX } from '@/utils/seo';
+import { useLocaleLinks, usePageLocale } from '@/composables/usePageMeta';
 import { getProductRoute } from '@/utils/productRoute';
 
 type ProductPublic = components['schemas']['ProductPublic'];
@@ -266,6 +266,7 @@ async function onAddToCart(product: ProductPublic) {
   cartError.value = cartStore.error ?? t('catalogue.add_failed');
 }
 
+const pageLang = usePageLocale();
 const localizedLinks = useLocaleLinks();
 useMeta(() => {
   const shop = shopModules.config.shop_name || 'Natimai';
@@ -273,10 +274,13 @@ useMeta(() => {
   if (!brand) return { title: t('brand.not_found'), meta: NOINDEX };
   const description = brand.description || t('brand.meta_description', { name: brand.name, shop });
   const localized = localizedLinks(`/marque/${brand.slug}`);
-  const breadcrumb = breadcrumbList([
-    { name: t('layout.brands'), path: '/marques' },
-    { name: brand.name, path: `/marque/${brand.slug}` },
-  ]);
+  const breadcrumb = breadcrumbList(
+    [
+      { name: t('layout.brands'), path: '/marques' },
+      { name: brand.name, path: `/marque/${brand.slug}` },
+    ],
+    pageLang.value,
+  );
   return {
     title: t('brand.meta_title', { name: brand.name, shop }),
     meta: {
@@ -298,7 +302,10 @@ useMeta(() => {
                 '@type': 'ListItem',
                 position: index + 1,
                 name: pick.product.name,
-                url: absoluteUrl(router.resolve(getProductRoute(pick.product)).href),
+                url: localizedUrl(
+                  router.resolve(getProductRoute(pick.product)).href,
+                  pageLang.value,
+                ),
               })),
             }),
           }

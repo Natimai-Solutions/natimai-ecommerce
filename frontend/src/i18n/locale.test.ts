@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  carriedLocale,
   fromAcceptLanguage,
   localeFromQuery,
   localeFromSearch,
   localizedPath,
   normalizeLocale,
+  offeredLocales,
+  pageLocale,
   resolveLocale,
 } from './locale';
 
@@ -55,5 +58,35 @@ describe('a page address per language', () => {
     expect(localizedPath('/catalogue?cat=abc&lang=en', 'fr')).toBe('/catalogue?cat=abc');
     expect(localizedPath('/catalogue?lang=fr', 'en')).toBe('/catalogue?lang=en');
     expect(localizedPath('/conseils/x#plan', 'en')).toBe('/conseils/x?lang=en');
+  });
+});
+
+describe('the language a page address names', () => {
+  it('is its ?lang= when the shop offers it, else the default', () => {
+    expect(pageLocale('en')).toBe('en');
+    expect(pageLocale(['en', 'fr'], ['fr', 'en'])).toBe('en');
+    expect(pageLocale(undefined, ['fr', 'en'])).toBe('fr');
+    expect(pageLocale('de', ['fr', 'en'])).toBe('fr');
+    // A French-only shop: ?lang=en names no page of its own.
+    expect(pageLocale('en', ['fr'])).toBe('fr');
+  });
+
+  it('offers the shop languages among the supported ones, all when unnamed', () => {
+    expect(offeredLocales(['fr-PF', 'de'])).toEqual(['fr']);
+    expect(offeredLocales(null)).toEqual(['fr', 'en']);
+  });
+});
+
+describe('carrying ?lang= onto the next page', () => {
+  it('keeps the language of the page left while it is still shown', () => {
+    expect(carriedLocale('en', {}, 'en')).toBe('en');
+    expect(carriedLocale('en', { cat: 'abc' }, 'en')).toBe('en');
+  });
+
+  it('leaves a target that names its language, a plain page, or a switch alone', () => {
+    expect(carriedLocale('en', { lang: 'fr' }, 'en')).toBeNull();
+    expect(carriedLocale(undefined, {}, 'en')).toBeNull();
+    // The switcher changed the language before dropping the parameter.
+    expect(carriedLocale('en', {}, 'fr')).toBeNull();
   });
 });

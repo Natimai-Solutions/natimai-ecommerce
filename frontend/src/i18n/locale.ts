@@ -33,6 +33,21 @@ export function normalizeLocale(value: string | null | undefined): AppLocale | n
   return (SUPPORTED_LOCALES as readonly string[]).includes(base) ? (base as AppLocale) : null;
 }
 
+/**
+ * The languages the shop offers (`available_locales`, in its order) among
+ * the supported ones; all of them when the shop names none.
+ */
+export function offeredLocales(available?: readonly string[] | null): AppLocale[] {
+  const offered = [
+    ...new Set(
+      (available ?? [])
+        .map((code) => normalizeLocale(code))
+        .filter((code): code is AppLocale => code !== null),
+    ),
+  ];
+  return offered.length ? offered : [...SUPPORTED_LOCALES];
+}
+
 /** First supported language of an `Accept-Language` header (by q-value). */
 export function fromAcceptLanguage(header: string | null | undefined): AppLocale | null {
   if (!header) return null;
@@ -59,11 +74,39 @@ export function localeFromQuery(value: unknown): AppLocale | null {
   return typeof first === 'string' ? normalizeLocale(first) : null;
 }
 
+/**
+ * The language a page's address names, which decides its canonical link and
+ * structured data: its `?lang=` value when the shop offers that language,
+ * else the default (the plain address is the French page, whatever language
+ * a cookie or `Accept-Language` shows it in).
+ */
+export function pageLocale(param: unknown, available?: readonly string[] | null): AppLocale {
+  const named = localeFromQuery(param);
+  return named && offeredLocales(available).includes(named) ? named : DEFAULT_LOCALE;
+}
+
 /** The `lang` parameter of a URL's query string (`?cat=x&lang=en`). */
 export function localeFromSearch(search: string | null | undefined): AppLocale | null {
   if (!search) return null;
   const query = search.includes('?') ? search.slice(search.indexOf('?') + 1) : search;
   return localeFromQuery(new URLSearchParams(query.split('#')[0]).get(LOCALE_QUERY));
+}
+
+/**
+ * The `?lang=` to carry onto a link followed from a page that has one (the
+ * visitor stays on English addresses, so a reload or a shared link keeps the
+ * language): the language of the page left, when the target names none and
+ * that language is still the one shown — after a switch it is not, and the
+ * switcher's own navigation drops the parameter.
+ */
+export function carriedLocale(
+  fromParam: unknown,
+  toQuery: Record<string, unknown>,
+  shown: string | null | undefined,
+): AppLocale | null {
+  if (LOCALE_QUERY in toQuery) return null;
+  const carried = localeFromQuery(fromParam);
+  return carried && carried === normalizeLocale(shown) ? carried : null;
 }
 
 export function resolveLocale(options: {

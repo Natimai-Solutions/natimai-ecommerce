@@ -5,13 +5,13 @@
  */
 import {
   DEFAULT_LOCALE,
-  SUPPORTED_LOCALES,
   localizedPath,
   normalizeLocale,
+  offeredLocales,
   type AppLocale,
 } from '@/i18n/locale';
 
-export { localizedPath };
+export { localizedPath, offeredLocales };
 
 /** Public storefront origin, from the build (`VITE_PUBLIC_SITE_URL`); '' when unset. */
 export function publicSiteUrl(): string {
@@ -32,21 +32,14 @@ export interface LocaleLinks {
   link: Record<string, { rel: string; href: string; hreflang?: string }>;
 }
 
-/** The offered languages among the supported ones (all when none is named). */
-export function offeredLocales(available?: readonly string[] | null): AppLocale[] {
-  const offered = (available ?? [])
-    .map((code) => normalizeLocale(code))
-    .filter((code): code is AppLocale => code !== null);
-  return offered.length
-    ? SUPPORTED_LOCALES.filter((c) => offered.includes(c))
-    : [...SUPPORTED_LOCALES];
-}
-
 /**
- * Canonical and `hreflang` links of an indexable page shown in `locale`
- * (`path`: its canonical path, query included, without `lang`); null when
- * the public site URL is unknown. The `hreflang` links name the languages
- * the shop offers (`available`), none when it offers only one.
+ * Canonical and `hreflang` links of an indexable page (`path`: its canonical
+ * path, query included, without `lang`) whose address names `locale`
+ * ({@link pageLocale}: the plain address is French, `?lang=en` English); null
+ * when the public site URL is unknown. A language the shop does not offer
+ * gets the default language's address as its canonical. The `hreflang` links
+ * name the languages the shop offers (`available`), none when it offers only
+ * one.
  */
 export function localeLinks(
   path: string,
@@ -57,10 +50,11 @@ export function localeLinks(
   if (!base) return null;
   const url = (code: string) =>
     `${base}${localizedPath(path.startsWith('/') ? path : `/${path}`, code)}`;
-  const shown: AppLocale = normalizeLocale(locale) ?? DEFAULT_LOCALE;
+  const offered = offeredLocales(available);
+  const named = normalizeLocale(locale);
+  const shown: AppLocale = named && offered.includes(named) ? named : DEFAULT_LOCALE;
   const canonical = url(shown);
   const link: LocaleLinks['link'] = { canonical: { rel: 'canonical', href: canonical } };
-  const offered = offeredLocales(available);
   if (offered.length < 2) return { canonical, link };
   for (const code of offered) {
     link[`hreflang_${code}`] = { rel: 'alternate', hreflang: code, href: url(code) };
@@ -71,6 +65,12 @@ export function localeLinks(
     href: url(DEFAULT_LOCALE),
   };
   return { canonical, link };
+}
+
+/** The absolute URL of a page in a language (`?lang=en` added for English),
+ *  for JSON-LD; null when the public site URL is unknown. */
+export function localizedUrl(path: string, locale: string = DEFAULT_LOCALE): string | null {
+  return absoluteUrl(localizedPath(path.startsWith('/') ? path : `/${path}`, locale));
 }
 
 /** `<meta name="robots">` of a page search engines must not index. */
@@ -88,9 +88,11 @@ export function jsonLd(data: Record<string, unknown>): Record<string, string> {
   };
 }
 
-/** One BreadcrumbList item list for JSON-LD (`absoluteUrl` applied to paths). */
+/** One BreadcrumbList item list for JSON-LD: the paths made absolute, in the
+ *  page's language (`locale`, the one its address names). */
 export function breadcrumbList(
   items: { name: string; path: string }[],
+  locale: string = DEFAULT_LOCALE,
 ): Record<string, unknown> | null {
   if (!publicSiteUrl() || items.length === 0) return null;
   return {
@@ -100,7 +102,7 @@ export function breadcrumbList(
       '@type': 'ListItem',
       position: index + 1,
       name: item.name,
-      item: absoluteUrl(item.path),
+      item: localizedUrl(item.path, locale),
     })),
   };
 }

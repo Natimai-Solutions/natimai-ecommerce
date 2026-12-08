@@ -1315,7 +1315,9 @@ curl -s https://example.com/robots.txt      # Disallow on private paths + Sitema
 curl -s https://example.com/sitemap.xml | head   # static pages, categories, products…
 ```
 
-- **`sitemap.xml`** (rebuilt at most once an hour) lists the static pages, the
+- **`sitemap.xml`** (rebuilt at most once an hour; every 5 minutes while the
+  API fails to give the products, the categories or the shop's languages, and
+  then in the default language only) lists the static pages, the
   category pages (`/catalogue?cat=<id>`: the categories the storefront offers
   that hold at least one product on sale, themselves or below them —
   `GET /api/v1/category/sitemap`), the products (`GET /api/v1/product/sitemap`),
@@ -1325,12 +1327,21 @@ curl -s https://example.com/sitemap.xml | head   # static pages, categories, pro
   (`/catalogue?cat=<id>&lang=en`, `/produit/<id>/<slug>?lang=en`). The
   parameter wins over the visitor's cookie and `Accept-Language` for that
   page only; it is not saved (the language switcher saves a choice, and drops
-  the parameter from the address). A product keeps the slug of its French name
-  in every language. Each indexable page carries `<link rel="canonical">` (its
-  own address in the language shown: the `?lang=en` one for English) and
-  `<link rel="alternate" hreflang="fr|en|x-default">`; the sitemap lists every
-  address in each language the shop offers (`available_locales`), each with
+  the parameter from the address). Links followed from a `?lang=en` page keep
+  `?lang=en` in the address while English is shown. A product keeps the slug
+  of its French name in every language. Each indexable page carries
+  `<link rel="canonical">` and `<link rel="alternate" hreflang="fr|en|x-default">`;
+  the canonical, `og:url` and JSON-LD addresses follow the language the
+  **address** names, not the one shown: `?lang=en` → the `?lang=en` address,
+  a plain address → the plain address even when a cookie or
+  `Accept-Language` shows it in English (so the address marked
+  `hreflang="fr"` never names the English one as canonical). A `?lang=` for a
+  language the shop does not offer (`available_locales`) still renders it for
+  the visitor but takes the plain address as canonical and is never listed.
+  The sitemap lists every address in each language the shop offers, each with
   the same `xhtml:link` alternates. A shop offering one language gets neither.
+  Crawlers find the English addresses through `hreflang` and the sitemap: the
+  links in the HTML are the plain ones.
 - **Size.** A sitemap file holds at most 50 000 addresses: with two languages,
   that is about 25 000 pages. Beyond it the products changed least recently
   are left out (the other pages always stay); a sitemap index would be the
@@ -1342,7 +1353,7 @@ curl -s https://example.com/sitemap.xml | head   # static pages, categories, pro
 ```bash
 curl -s https://example.com/sitemap.xml | grep -c '<url>'          # addresses listed
 curl -s https://example.com/sitemap.xml | grep -m3 'catalogue?cat='  # category pages + alternates
-curl -s 'https://example.com/catalogue?lang=en' | grep -o '<html[^>]*>'     # lang="en"
+curl -s 'https://example.com/catalogue?lang=en' | grep -o '<html[^>]*>'     # lang="en-GB" (Quasar's English pack)
 curl -s 'https://example.com/catalogue?lang=en' | grep -oE '<link (rel="(canonical|alternate)")[^>]*>'
 curl -sI https://example.com/ | grep -i '^vary'                     # Accept-Language, Cookie
 ```

@@ -200,7 +200,7 @@ import { usePackPageStore } from '@/stores/packPage';
 import { useShopModulesStore } from '@/stores/shopModules';
 import { packLineRoute } from '@/utils/productRoute';
 import { breadcrumbList, jsonLd, NOINDEX } from '@/utils/seo';
-import { useLocaleLinks } from '@/composables/usePageMeta';
+import { useLocaleLinks, usePageLocale } from '@/composables/usePageMeta';
 
 type PackLine = PackPage['lines'][number];
 
@@ -314,6 +314,7 @@ async function load() {
   await store.load(slug.value, locale.value);
 }
 
+const pageLang = usePageLocale();
 const localizedLinks = useLocaleLinks();
 useMeta(() => {
   const shop = shopModules.config.shop_name || 'Natimai';
@@ -327,7 +328,7 @@ useMeta(() => {
     crumbs.push({ name: current.brand_name, path: `/marque/${current.brand_slug}` });
   }
   crumbs.push({ name: current.name, path });
-  const breadcrumb = breadcrumbList(crumbs);
+  const breadcrumb = breadcrumbList(crumbs, pageLang.value);
   return {
     title: t('pack.meta_title', { name: current.name, shop }),
     meta: {

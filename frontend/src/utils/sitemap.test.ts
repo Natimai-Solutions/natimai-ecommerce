@@ -76,6 +76,14 @@ describe('sitemap.xml', () => {
     expect(xml).not.toContain('lang=en');
   });
 
+  it("uses the product page's slug the API gives", () => {
+    const xml = buildSitemap('https://shop.pf', {
+      locales: ['fr'],
+      products: [{ id: 'p1', name: 'Demo screen', slug: 'ecran-de-demonstration' }],
+    });
+    expect(locs(xml)).toContain('https://shop.pf/produit/p1/ecran-de-demonstration');
+  });
+
   it('never exceeds the URLs a sitemap file may hold: the oldest products go', () => {
     const products = Array.from({ length: SITEMAP_MAX_URLS }, (_, i) => ({
       id: `p${i}`,

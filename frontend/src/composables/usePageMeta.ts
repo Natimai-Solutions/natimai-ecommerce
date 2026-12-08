@@ -1,18 +1,32 @@
+import { computed, type ComputedRef } from 'vue';
 import { useMeta } from 'quasar';
-import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 
+import { LOCALE_QUERY, pageLocale, type AppLocale } from '@/i18n/locale';
 import { useShopModulesStore } from '@/stores/shopModules';
 import { NOINDEX, localeLinks, type LocaleLinks } from '@/utils/seo';
 
 /**
- * The canonical and `hreflang` links of an indexable page in the language it
- * is shown in (`localeLinks`), for the pages that call `useMeta` themselves.
- * Call at setup; the returned function reads the current language, so a
- * `useMeta` callback using it follows a language switch.
+ * The language the page's address names (`?lang=en`, else the default):
+ * the one its canonical link, `og:url` and JSON-LD addresses use. Not the
+ * language it is shown in — a plain address shown in English (cookie,
+ * `Accept-Language`) stays the French page, so the address `hreflang="fr"`
+ * names never points its canonical at the English one.
+ */
+export function usePageLocale(): ComputedRef<AppLocale> {
+  const route = useRoute();
+  const shop = useShopModulesStore();
+  return computed(() => pageLocale(route.query[LOCALE_QUERY], shop.config.available_locales));
+}
+
+/**
+ * The canonical and `hreflang` links of an indexable page (`localeLinks`, in
+ * the language its address names), for the pages that call `useMeta`
+ * themselves. Call at setup; the returned function reads the current route,
+ * so a `useMeta` callback using it follows a navigation.
  */
 export function useLocaleLinks(): (path: string) => LocaleLinks | null {
-  const { locale } = useI18n({ useScope: 'global' });
+  const locale = usePageLocale();
   const shop = useShopModulesStore();
   return (path) => localeLinks(path, locale.value, shop.config.available_locales);
 }
@@ -36,7 +50,7 @@ export interface PageMetaInput {
   publishedTime?: string | null;
   modifiedTime?: string | null;
   /** Path of the canonical link when it is not the route's path (a query
-   *  kept, without `lang`: the language is added for the English page). */
+   *  kept, without `lang`: the language is added for a `?lang=en` page). */
   canonicalPath?: string | null;
   /** An RSS feed to advertise (`<link rel="alternate" type="application/rss+xml">`). */
   feed?: { title: string; href: string } | null;
@@ -48,8 +62,8 @@ type MetaTag = { name?: string; property?: string; content: string };
 
 /**
  * Title, description, Open Graph tags, canonical and `hreflang` links (when
- * the public site URL is known; the canonical of the English page is its
- * `?lang=en` address) and the `robots` tag of a storefront page (R8 / U6).
+ * the public site URL is known; the canonical of a `?lang=en` page is its
+ * `?lang=en` address, of a plain one the plain address) and the `robots` tag of a storefront page (R8 / U6).
  * The callback is reactive, like `useMeta`'s.
  */
 export function usePageMeta(input: () => PageMetaInput): void {

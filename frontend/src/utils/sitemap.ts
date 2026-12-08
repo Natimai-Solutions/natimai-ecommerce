@@ -13,16 +13,19 @@
  * catalogue would exceed it, the products changed least recently (the API
  * sends them newest first) are left out, never the other pages.
  */
-import { DEFAULT_LOCALE, localizedPath, normalizeLocale, type AppLocale } from '../i18n/locale';
+import { DEFAULT_LOCALE, localizedPath, offeredLocales, type AppLocale } from '../i18n/locale';
 import { escapeXml } from './blogRss';
+import { productPath } from './productRoute';
 
 /** The most `<url>` entries one sitemap file may hold (sitemaps.org). */
 export const SITEMAP_MAX_URLS = 50_000;
 
-/** A product of `GET /product/sitemap` (the name in the source language). */
+/** A product of `GET /product/sitemap` (the name in the source language;
+ *  `slug`: the product page's own, the one its canonical link names). */
 export interface SitemapProduct {
   id: string;
   name: string;
+  slug?: string | null;
   modify_at?: string | null;
 }
 
@@ -65,31 +68,15 @@ const STATIC_PAGES: Page[] = [
   { path: '/confidentialite', changefreq: 'yearly', priority: '0.2' },
 ];
 
-const ALL_LOCALES: readonly AppLocale[] = ['fr', 'en'];
-
-/** Same rule as `slugifyProductName` in the app and `product_slug` in the
- *  API (kept in sync by hand). */
-export function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 90);
-}
-
 function day(stamp: string | null | undefined): string | null {
   return stamp ? stamp.slice(0, 10) : null;
 }
 
 /** The languages to list, the default first; all when none is named. */
 function sitemapLocales(available: readonly string[] | null | undefined): AppLocale[] {
-  const offered = new Set(
-    (available ?? []).map((code) => normalizeLocale(code)).filter((c) => c !== null),
+  return offeredLocales(available).sort(
+    (a, b) => Number(b === DEFAULT_LOCALE) - Number(a === DEFAULT_LOCALE),
   );
-  const locales = offered.size ? ALL_LOCALES.filter((c) => offered.has(c)) : [...ALL_LOCALES];
-  return locales.sort((a, b) => Number(b === DEFAULT_LOCALE) - Number(a === DEFAULT_LOCALE));
 }
 
 function urlEntries(origin: string, page: Page, locales: AppLocale[]): string[] {
@@ -161,15 +148,12 @@ export function buildSitemap(origin: string, sources: SitemapSources = {}): stri
     0,
     Math.floor(SITEMAP_MAX_URLS / locales.length) - before.length - after.length,
   );
-  const products: Page[] = (sources.products ?? []).slice(0, room).map((product) => {
-    const slug = slugify(product.name);
-    return {
-      path: `/produit/${encodeURIComponent(product.id)}${slug ? `/${slug}` : ''}`,
-      lastmod: product.modify_at,
-      changefreq: 'weekly',
-      priority: '0.7',
-    };
-  });
+  const products: Page[] = (sources.products ?? []).slice(0, room).map((product) => ({
+    path: productPath(product),
+    lastmod: product.modify_at,
+    changefreq: 'weekly',
+    priority: '0.7',
+  }));
 
   const urls = [...before, ...products, ...after].flatMap((page) =>
     urlEntries(base, page, locales),

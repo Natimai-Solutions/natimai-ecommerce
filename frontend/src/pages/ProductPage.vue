@@ -677,7 +677,7 @@ import { useDepartureLabels } from '@/composables/useDepartureLabels';
 import { useTranslate } from '@/composables/useTranslate';
 import { useTurnstile } from '@/composables/useTurnstile';
 import { breadcrumbList, jsonLd } from '@/utils/seo';
-import { useLocaleLinks } from '@/composables/usePageMeta';
+import { useLocaleLinks, usePageLocale } from '@/composables/usePageMeta';
 import { rememberViewed } from '@/utils/recentlyViewed';
 import { categoryLineage } from '@/utils/categories';
 import { useShopModulesStore } from '@/stores/shopModules';
@@ -1171,6 +1171,7 @@ const mainImage = computed(() => selectedImage.value ?? gallery.value[0] ?? null
 
 // The product's one address (slug of its source-language name), `?lang=en`
 // for the English page; its `hreflang` alternates with it.
+const pageLang = usePageLocale();
 const localizedLinks = useLocaleLinks();
 const productLinks = computed(() =>
   product.value ? localizedLinks(productPath(product.value)) : null,
@@ -1277,7 +1278,7 @@ useMeta(() => {
       crumbs.push({ name: crumb.label, path: `/catalogue?cat=${crumb.id}` });
     }
     crumbs.push({ name: shown.name, path: route.path });
-    const breadcrumb = breadcrumbList(crumbs);
+    const breadcrumb = breadcrumbList(crumbs, pageLang.value);
     if (breadcrumb) script['ldBreadcrumb'] = jsonLd(breadcrumb);
   }
 

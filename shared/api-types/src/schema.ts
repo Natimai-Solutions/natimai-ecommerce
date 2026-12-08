@@ -4461,7 +4461,7 @@ export interface paths {
         };
         /**
          * Sitemap Products
-         * @description Id, name and last change of every product the storefront shows.
+         * @description Id, name, slug and last change of every product the storefront shows.
          *
          *     Read by the storefront's SSR server to build ``/sitemap.xml`` (R8 / U6):
          *     the same visibility rules as the catalogue search, no price nor stock,
@@ -5193,6 +5193,11 @@ export interface paths {
          *     whose page lists at least one product: one of the storefront's products
          *     sits in it or in a category below it (the catalogue lists a category with
          *     its descendants' products). An empty category page is not worth indexing.
+         *
+         *     Only the category's own flags count, not its ancestors': the storefront
+         *     lifts a shown category whose parent is hidden to the first level of its
+         *     tree (``categoryChildren`` / ``pickCategoryTiles``), so that page is
+         *     reachable from the navigation and belongs here.
          */
         get: operations["category-category_sitemap"];
         put?: never;
@@ -26001,6 +26006,11 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /**
+             * Slug
+             * @default
+             */
+            slug: string;
             /** Modify At */
             modify_at?: string | null;
         };

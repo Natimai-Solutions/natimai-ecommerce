@@ -390,7 +390,7 @@ import CartErrorToast from '@/components/CartErrorToast.vue';
 import { computed, onMounted, onServerPrefetch, ref, watch } from 'vue';
 import { useMeta } from 'quasar';
 import { breadcrumbList, cataloguePath, jsonLd } from '@/utils/seo';
-import { useLocaleLinks } from '@/composables/usePageMeta';
+import { useLocaleLinks, usePageLocale } from '@/composables/usePageMeta';
 import { LOCALE_QUERY } from '@/i18n/locale';
 import { catalogueCategoryChoices, categoryChildren, categoryLineage } from '@/utils/categories';
 import { useI18n } from 'vue-i18n';
@@ -509,6 +509,7 @@ const categoryCrumbs = computed(() => {
 
 // Après les refs et `categoryOptions` : Quasar évalue ce callback dès l'appel,
 // une déclaration `const` plus bas serait lue avant son initialisation.
+const pageLang = usePageLocale();
 const localizedLinks = useLocaleLinks();
 useMeta(() => {
   const shop = shopModules.config.shop_name || 'Natimai';
@@ -545,7 +546,7 @@ useMeta(() => {
   for (const category of categoryLineageList.value) {
     crumbs.push({ name: category.title ?? category.name, path: cataloguePath(category.id) });
   }
-  const breadcrumb = breadcrumbList(crumbs);
+  const breadcrumb = breadcrumbList(crumbs, pageLang.value);
   if (breadcrumb) script['ldBreadcrumb'] = jsonLd(breadcrumb);
   return { title, meta, link, script };
 });

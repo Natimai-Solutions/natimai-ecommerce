@@ -52,8 +52,9 @@ Figées par Vite au moment du build (`frontend/.env`, `docker compose` ou
   `?lang=en` avec ses liens `hreflang`), `render.ts` rend les pages.
 - Langue d'une page : `?lang=en` dans l'adresse l'emporte sur le cookie et
   `Accept-Language` (`src/i18n/locale.ts`) ; `usePageMeta` /
-  `useLocaleLinks` posent le lien canonique de la langue affichée et les
-  `hreflang` (`src/utils/seo.ts`).
+  `useLocaleLinks` posent le lien canonique de la langue que nomme l'adresse
+  (`usePageLocale`) et les `hreflang` (`src/utils/seo.ts`) ; un lien suivi
+  depuis une page `?lang=en` garde le paramètre (`boot/i18n.ts`).
 
 ## Conventions
 

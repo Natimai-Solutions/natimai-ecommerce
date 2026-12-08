@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { cataloguePath, localeLinks, offeredLocales } from './seo';
+import { breadcrumbList, cataloguePath, localeLinks, localizedUrl, offeredLocales } from './seo';
 
 describe('canonical and hreflang links', () => {
   beforeEach(() => vi.stubEnv('VITE_PUBLIC_SITE_URL', 'https://shop.pf/'));
@@ -36,8 +36,39 @@ describe('canonical and hreflang links', () => {
   it('names only the languages the shop offers, none when it offers one', () => {
     const links = localeLinks('/', 'fr', ['fr']);
     expect(links?.link).toEqual({ canonical: { rel: 'canonical', href: 'https://shop.pf/' } });
-    expect(offeredLocales(['en', 'fr', 'de'])).toEqual(['fr', 'en']);
+    expect(offeredLocales(['en', 'fr', 'de', 'en'])).toEqual(['en', 'fr']);
     expect(offeredLocales([])).toEqual(['fr', 'en']);
+  });
+
+  it('gives a language the shop does not offer the default address as canonical', () => {
+    const links = localeLinks('/catalogue?cat=abc', 'en', ['fr']);
+    expect(links?.canonical).toBe('https://shop.pf/catalogue?cat=abc');
+    expect(links?.link).toEqual({
+      canonical: { rel: 'canonical', href: 'https://shop.pf/catalogue?cat=abc' },
+    });
+  });
+
+  it('puts the JSON-LD addresses of an English page in English', () => {
+    expect(localizedUrl('/conseils/quel-nas', 'en')).toBe(
+      'https://shop.pf/conseils/quel-nas?lang=en',
+    );
+    expect(localizedUrl('/conseils/quel-nas')).toBe('https://shop.pf/conseils/quel-nas');
+    const crumbs = breadcrumbList(
+      [
+        { name: 'Accueil', path: '/' },
+        { name: 'Réseau', path: '/catalogue?cat=abc' },
+      ],
+      'en',
+    );
+    expect(crumbs?.['itemListElement']).toEqual([
+      { '@type': 'ListItem', position: 1, name: 'Accueil', item: 'https://shop.pf/?lang=en' },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: 'Réseau',
+        item: 'https://shop.pf/catalogue?cat=abc&lang=en',
+      },
+    ]);
   });
 
   it('gives nothing without a public site URL', () => {

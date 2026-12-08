@@ -12,9 +12,9 @@ import {
   LOCALE_COOKIE_OPTIONS,
   LOCALE_LABELS,
   LOCALE_QUERY,
-  SUPPORTED_LOCALES,
   localeFromQuery,
   normalizeLocale,
+  offeredLocales,
   type AppLocale,
 } from '@/i18n/locale';
 import { useAuthStore } from '@/stores/auth';
@@ -35,12 +35,7 @@ export function useLocale() {
   const router = useRouter();
 
   const current = computed(() => normalizeLocale(locale.value) ?? 'fr');
-  const available = computed<AppLocale[]>(() => {
-    const offered = (shop.config.available_locales ?? [...SUPPORTED_LOCALES])
-      .map((code) => normalizeLocale(code))
-      .filter((code): code is AppLocale => code !== null);
-    return offered.length ? [...new Set(offered)] : [...SUPPORTED_LOCALES];
-  });
+  const available = computed<AppLocale[]>(() => offeredLocales(shop.config.available_locales));
   const options = computed(() =>
     available.value.map((code) => ({ value: code, label: LOCALE_LABELS[code] })),
   );
