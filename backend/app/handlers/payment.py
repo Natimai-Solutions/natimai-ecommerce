@@ -814,7 +814,7 @@ async def _end_refunded_order_shipments(
     left as it is. Finished and delivered legs stay (a refund after delivery
     is a return); a parcel with a carrier is kept and the operator alerted —
     unless the order was cancelled first, which already did all this."""
-    from app.features.departure.services import detach_from_open_departure
+    from app.features.departure.detach import detach_from_open_departure
     from app.features.order.services.order_number import resolve_order_ref
     from app.features.shipping.services.cancellation import cancel_order_shipments
 
