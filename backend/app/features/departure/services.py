@@ -19,7 +19,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
 from app.core.webhook import post_json
-from app.features.departure.crud import crud_grouped_departure, utcnow
+from app.features.departure.crud import (
+    DEAD_ORDER_STATUSES,
+    crud_grouped_departure,
+    utcnow,
+)
 from app.features.departure.models import (
     DEFAULT_REMINDERS,
     DepartureReminder,
@@ -83,6 +87,9 @@ async def _attached_orders(
             .where(
                 col(Order.grouped_departure_id) == departure_id,
                 col(Order.is_active).is_(True),
+                # A cancelled or refunded order is no « unpaid order » of the
+                # departure: it is out of it.
+                col(OrderStatus.name).not_in(DEAD_ORDER_STATUSES),
             )
         )
     ).all()
