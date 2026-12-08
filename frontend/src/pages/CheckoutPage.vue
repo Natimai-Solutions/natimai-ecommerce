@@ -29,6 +29,9 @@
             />
           </template>
         </AppNotice>
+        <!-- A price that moved since the customer last saw the cart: the
+             summary's total changed, say why. -->
+        <CartPriceNotice v-if="!orderPlaced" class="checkout__notice" />
         <AppNotice
           v-if="quoteRequestId && !orderPlaced"
           tone="info"
@@ -577,6 +580,7 @@ import { optionEtaDays } from '@/utils/deliveryEstimate';
 
 import AppNotice from '@app/ui/AppNotice.vue';
 import AddressDialog from '@/components/AddressDialog.vue';
+import CartPriceNotice from '@/components/CartPriceNotice.vue';
 import ChoiceList, { type ChoiceOption } from '@/components/ChoiceList.vue';
 import GuestAccountOffer from '@/components/GuestAccountOffer.vue';
 import GuestCheckoutForm from '@/components/GuestCheckoutForm.vue';
@@ -1146,6 +1150,9 @@ watch(
 
 onMounted(async () => {
   await cartStore.loadCart();
+  // The prices as of now (the notice says what moved) before the quote is
+  // computed on them.
+  await cartStore.refreshPrices();
   if (!isAuthenticated.value) {
     loadingMethods.value = false;
     return;
