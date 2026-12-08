@@ -95,7 +95,9 @@
           </q-item-section>
           <q-item-section>
             <q-item-label class="text-weight-medium">
-              {{ block.title || defaultTitle(block.kind) }}
+              <RowLink wrap @open="openEdit(block)">{{
+                block.title || defaultTitle(block.kind)
+              }}</RowLink>
             </q-item-label>
             <q-item-label caption>
               {{ kindLabel(block.kind)
@@ -930,6 +932,7 @@ import StatusTag from '@app/ui/StatusTag.vue';
 import type { StatusTone } from '@app/ui/statusTone';
 import { formatDateTime, fromShopDateTimeInput, toShopDateTimeInput } from '@app/utils';
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import AiImageAssist from '@/components/ai/AiImageAssist.vue';
@@ -1518,7 +1521,8 @@ function openEdit(block: HomepageBlock) {
       (block.config as Record<string, number> | undefined)?.['max_age_days'] ?? 60,
     ),
     image_side: ((block.config as { image_side?: string } | undefined)?.image_side ?? 'right') as
-      'left' | 'right',
+      | 'left'
+      | 'right',
     reassurance: (
       (block.config as { items?: Partial<ReassuranceEntry>[] } | undefined)?.items ?? []
     ).map((entry) => ({

@@ -107,7 +107,11 @@
     >
       <template #body-cell-code="props">
         <q-td :props="props">
-          <span class="font-mono">{{ props.row.code }}</span>
+          <span class="font-mono">
+            <RowLink :title="props.row.label" @open="openEdit(props.row)">{{
+              props.row.code
+            }}</RowLink>
+          </span>
           <StatusTag
             v-if="settings && props.row.code === settings.default_code"
             :label="$t('tax.default')"
@@ -277,6 +281,7 @@ import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RowLink from '@/components/table/RowLink.vue';
 import {
   createTaxRate,
   getTaxSettings,
