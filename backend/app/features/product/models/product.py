@@ -794,6 +794,9 @@ class ProductPublic(ProductBase, BasePublic):
     #: shown (lot BR) — the manufacturer's name links to it.
     brand_name: str | None = None
     brand_slug: str | None = None
+    #: The page's slug (``/produit/<id>/<slug>``), from the name in the
+    #: shop's source language: the same address in every language.
+    slug: str | None = None
     supplier_name: str | None = None
     supplier_category: str | None = None
     supplier_subcategory: str | None = None

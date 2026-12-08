@@ -1,10 +1,13 @@
+import datetime
 import uuid
 from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastapi import Depends, Query
+from pydantic import BaseModel
+from sqlmodel import col, func, select
 
-from app.api.base_router import BaseRouter
+from app.api.base_router import BaseRouter, Routes
 from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
 from app.core.content_i18n import CATEGORY_FIELDS, localize_all
 from app.core.errors import AppError
@@ -12,6 +15,7 @@ from app.core.i18n import request_locale
 from app.features.base.crud import RecordNotFoundError
 from app.features.media.service import alts_for_urls
 from app.features.product.crud.category import CategoryCrud, crud_category
+from app.features.product.crud.product import crud_product
 from app.features.product.models.category import (
     CategoriesPublic,
     Category,
@@ -19,6 +23,8 @@ from app.features.product.models.category import (
     CategoryPublic,
     CategoryUpdate,
 )
+from app.features.product.models.product import Product
+from app.features.product.services.category_tree import MAX_DEPTH
 
 
 async def _fill_image_alts(
@@ -108,6 +114,71 @@ class CategoryRouter(
         return read
 
 
+class CategorySitemapEntry(BaseModel):
+    """One catalogue category page (``/catalogue?cat=<id>``) for the
+    storefront's ``sitemap.xml``."""
+
+    id: uuid.UUID
+    #: The later of the category's own change and its products' last change
+    #: (the page lists them); None when neither is known.
+    modify_at: datetime.datetime | None = None
+
+
+async def category_sitemap(session: SessionDep) -> list[CategorySitemapEntry]:
+    """The category pages search engines should know.
+
+    A category the storefront offers (active, switched on by the admin, not
+    merged into another — the rule of the storefront's category filter) and
+    whose page lists at least one product: one of the storefront's products
+    sits in it or in a category below it (the catalogue lists a category with
+    its descendants' products). An empty category page is not worth indexing.
+    """
+    # The whole tree is a few dozen rows: read at once, walked in memory.
+    categories = (await session.exec(select(Category))).all()
+    # Latest change of the storefront's products, per category holding them.
+    product_rows = (
+        await session.exec(
+            select(Product.category_id, func.max(Product.modify_at))
+            .where(
+                col(Product.category_id).is_not(None),
+                *crud_product.storefront_conditions(),
+            )
+            .group_by(col(Product.category_id))
+        )
+    ).all()
+    parent_of = {c.id: c.parent_id for c in categories}
+    has_products: set[uuid.UUID] = set()
+    latest: dict[uuid.UUID, datetime.datetime] = {}
+    for category_id, last_change in product_rows:
+        # Up the chain: a product makes every ancestor's page non-empty too.
+        current: uuid.UUID | None = category_id
+        seen: set[uuid.UUID] = set()
+        while current is not None and current not in seen and len(seen) <= MAX_DEPTH:
+            seen.add(current)
+            has_products.add(current)
+            if last_change is not None and (
+                current not in latest or last_change > latest[current]
+            ):
+                latest[current] = last_change
+            current = parent_of.get(current)
+    entries: list[CategorySitemapEntry] = []
+    for category in categories:
+        if not (category.is_active and category.is_admin_active):
+            continue
+        if category.merged_into_id is not None or category.id not in has_products:
+            continue
+        stamps = [
+            d for d in (category.modify_at, latest.get(category.id)) if d is not None
+        ]
+        entries.append(
+            CategorySitemapEntry(
+                id=category.id, modify_at=max(stamps) if stamps else None
+            )
+        )
+    entries.sort(key=lambda e: str(e.id))
+    return entries
+
+
 class Auth:
     """Represents auth."""
 
@@ -130,5 +201,15 @@ router = CategoryRouter(
     schema_create=CategoryCreate,
     schema_update=CategoryUpdate,
     auth=Auth(),
+    # Before ``/{id}``: « sitemap » is never read as a category id.
+    routes_before=[
+        Routes(
+            path="/sitemap",
+            endpoint=category_sitemap,
+            methods=["GET"],
+            tags=["category"],
+            response_model=list[CategorySitemapEntry],
+        )
+    ],
     auto=True,
 )

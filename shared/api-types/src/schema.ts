@@ -5177,6 +5177,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/category/sitemap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Category Sitemap
+         * @description The category pages search engines should know.
+         *
+         *     A category the storefront offers (active, switched on by the admin, not
+         *     merged into another — the rule of the storefront's category filter) and
+         *     whose page lists at least one product: one of the storefront's products
+         *     sits in it or in a category below it (the catalogue lists a category with
+         *     its descendants' products). An empty category page is not worth indexing.
+         */
+        get: operations["category-category_sitemap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/category/": {
         parameters: {
             query?: never;
@@ -14020,6 +14046,20 @@ export interface components {
              * @default 0
              */
             blocked_count: number;
+        };
+        /**
+         * CategorySitemapEntry
+         * @description One catalogue category page (``/catalogue?cat=<id>``) for the
+         *     storefront's ``sitemap.xml``.
+         */
+        CategorySitemapEntry: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Modify At */
+            modify_at?: string | null;
         };
         /**
          * CategorySpecFacetsResponse
@@ -23021,6 +23061,8 @@ export interface components {
             brand_name?: string | null;
             /** Brand Slug */
             brand_slug?: string | null;
+            /** Slug */
+            slug?: string | null;
             /** Storefront Blockers */
             storefront_blockers?: string[] | null;
             /**
@@ -37586,6 +37628,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "category-category_sitemap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorySitemapEntry"][];
                 };
             };
         };

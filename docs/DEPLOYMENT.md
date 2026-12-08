@@ -1312,7 +1312,39 @@ carries the `DEMO-` marker, so the purge touches nothing else.
 **SEO (R8 / U6)** — served by the storefront's SSR server:
 ```bash
 curl -s https://example.com/robots.txt      # Disallow on private paths + Sitemap line
-curl -s https://example.com/sitemap.xml | head   # static pages, then one <url> per product
+curl -s https://example.com/sitemap.xml | head   # static pages, categories, products…
+```
+
+- **`sitemap.xml`** (rebuilt at most once an hour) lists the static pages, the
+  category pages (`/catalogue?cat=<id>`: the categories the storefront offers
+  that hold at least one product on sale, themselves or below them —
+  `GET /api/v1/category/sitemap`), the products (`GET /api/v1/product/sitemap`),
+  the brand pages, the configurations and the blog articles.
+- **Languages.** A page has one address per language: the plain address is
+  French (the default, also `x-default`), `?lang=en` gives the English page
+  (`/catalogue?cat=<id>&lang=en`, `/produit/<id>/<slug>?lang=en`). The
+  parameter wins over the visitor's cookie and `Accept-Language` for that
+  page only; it is not saved (the language switcher saves a choice, and drops
+  the parameter from the address). A product keeps the slug of its French name
+  in every language. Each indexable page carries `<link rel="canonical">` (its
+  own address in the language shown: the `?lang=en` one for English) and
+  `<link rel="alternate" hreflang="fr|en|x-default">`; the sitemap lists every
+  address in each language the shop offers (`available_locales`), each with
+  the same `xhtml:link` alternates. A shop offering one language gets neither.
+- **Size.** A sitemap file holds at most 50 000 addresses: with two languages,
+  that is about 25 000 pages. Beyond it the products changed least recently
+  are left out (the other pages always stay); a sitemap index would be the
+  next step if the catalogue ever gets there.
+- **Caches.** Rendered pages answer `Vary: Accept-Language, Cookie` (a page
+  without `?lang=` follows them); there is no render cache, and `?lang=` is
+  part of the address, so no cache can serve one language for the other.
+
+```bash
+curl -s https://example.com/sitemap.xml | grep -c '<url>'          # addresses listed
+curl -s https://example.com/sitemap.xml | grep -m3 'catalogue?cat='  # category pages + alternates
+curl -s 'https://example.com/catalogue?lang=en' | grep -o '<html[^>]*>'     # lang="en"
+curl -s 'https://example.com/catalogue?lang=en' | grep -oE '<link (rel="(canonical|alternate)")[^>]*>'
+curl -sI https://example.com/ | grep -i '^vary'                     # Accept-Language, Cookie
 ```
 
 **Health**

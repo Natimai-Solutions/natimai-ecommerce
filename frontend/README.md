@@ -47,7 +47,13 @@ Figées par Vite au moment du build (`frontend/.env`, `docker compose` ou
 - `src/composables/` — `useLocale`, `useTranslate`, `useTurnstile` (captcha
   des formulaires publics), `usePageMeta`.
 - `src-ssr/` — serveur Express : `middlewares/seo.ts` sert `robots.txt` et
-  `sitemap.xml`, `render.ts` rend les pages.
+  `sitemap.xml` (construit par `src/utils/sitemap.ts` : pages, catégories,
+  produits, marques, configurations, articles, chacun en français et en
+  `?lang=en` avec ses liens `hreflang`), `render.ts` rend les pages.
+- Langue d'une page : `?lang=en` dans l'adresse l'emporte sur le cookie et
+  `Accept-Language` (`src/i18n/locale.ts`) ; `usePageMeta` /
+  `useLocaleLinks` posent le lien canonique de la langue affichée et les
+  `hreflang` (`src/utils/seo.ts`).
 
 ## Conventions
 

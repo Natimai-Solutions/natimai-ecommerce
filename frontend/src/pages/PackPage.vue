@@ -199,7 +199,8 @@ import { useUiStore } from '@/stores/ui';
 import { usePackPageStore } from '@/stores/packPage';
 import { useShopModulesStore } from '@/stores/shopModules';
 import { packLineRoute } from '@/utils/productRoute';
-import { absoluteUrl, breadcrumbList, jsonLd, NOINDEX } from '@/utils/seo';
+import { breadcrumbList, jsonLd, NOINDEX } from '@/utils/seo';
+import { useLocaleLinks } from '@/composables/usePageMeta';
 
 type PackLine = PackPage['lines'][number];
 
@@ -313,13 +314,14 @@ async function load() {
   await store.load(slug.value, locale.value);
 }
 
+const localizedLinks = useLocaleLinks();
 useMeta(() => {
   const shop = shopModules.config.shop_name || 'Natimai';
   const current = pack.value;
   if (!current) return { title: t('pack.not_found'), meta: NOINDEX };
   const description = current.summary || t('pack.meta_description', { name: current.name, shop });
   const path = `/configuration/${current.slug}`;
-  const url = absoluteUrl(path);
+  const localized = localizedLinks(path);
   const crumbs = [{ name: t('layout.catalogue'), path: '/catalogue' }];
   if (current.brand_slug && current.brand_name) {
     crumbs.push({ name: current.brand_name, path: `/marque/${current.brand_slug}` });
@@ -334,7 +336,7 @@ useMeta(() => {
       ogDescription: { property: 'og:description', content: description },
       ...(current.image ? { ogImage: { property: 'og:image', content: current.image.src } } : {}),
     },
-    link: url ? { canonical: { rel: 'canonical', href: url } } : {},
+    link: localized?.link ?? {},
     script: breadcrumb ? { ldBreadcrumb: jsonLd(breadcrumb) } : {},
   };
 });
