@@ -6,39 +6,55 @@
       class="catalogue__cats"
       :aria-label="$t('catalogue.categories')"
     >
-      <button
-        type="button"
-        class="chip"
-        :class="{ 'chip--active': selectedCategory === null }"
-        :aria-pressed="selectedCategory === null"
-        @click="onCategoryChange(null)"
-      >
-        {{ $t('catalogue.all') }}
-      </button>
+      <!-- Real links to each category page (search engines follow them); a
+           plain click filters in place, as before. -->
+      <router-link v-slot="{ href }" :to="categoryHref(null, pageLang)" custom>
+        <a
+          :href="href"
+          class="chip"
+          :class="{ 'chip--active': selectedCategory === null }"
+          :aria-current="selectedCategory === null ? 'true' : undefined"
+          @click="onCategoryLink($event, null)"
+        >
+          {{ $t('catalogue.all') }}
+        </a>
+      </router-link>
       <!-- Niveaux : « Réseau › WiFi » puis les rayons de ce niveau. Un parent
            choisi liste aussi les produits de ses sous-catégories. -->
-      <button
+      <router-link
         v-for="crumb in categoryCrumbs"
         :key="crumb.id"
-        type="button"
-        class="chip chip--parent"
-        :aria-label="$t('catalogue.back_to', { name: crumb.label })"
-        @click="onCategoryChange(crumb.id)"
+        v-slot="{ href }"
+        :to="categoryHref(crumb.id, pageLang)"
+        custom
       >
-        <q-icon name="ph:caret-left" size="12px" />
-        {{ crumb.label }}
-      </button>
-      <button
+        <a
+          :href="href"
+          class="chip chip--parent"
+          :aria-label="$t('catalogue.back_to', { name: crumb.label })"
+          @click="onCategoryLink($event, crumb.id)"
+        >
+          <q-icon name="ph:caret-left" size="12px" />
+          {{ crumb.label }}
+        </a>
+      </router-link>
+      <router-link
         v-for="cat in categoryOptions"
         :key="cat.value"
-        type="button"
-        class="chip"
-        :class="{ 'chip--active': selectedCategory === cat.value }"
-        :aria-pressed="selectedCategory === cat.value"
-        @click="onCategoryChange(cat.value)"
+        v-slot="{ href }"
+        :to="categoryHref(cat.value, pageLang)"
+        custom
       >
-        {{ cat.label }}
-      </button>
+        <a
+          :href="href"
+          class="chip"
+          :class="{ 'chip--active': selectedCategory === cat.value }"
+          :aria-current="selectedCategory === cat.value ? 'true' : undefined"
+          @click="onCategoryLink($event, cat.value)"
+        >
+          {{ cat.label }}
+        </a>
+      </router-link>
     </nav>
 
     <div class="catalogue__layout">
@@ -365,8 +381,11 @@
           <span class="font-mono text-subtle">{{
             $t('catalogue.page_of', { page: currentPage, total: store.totalPages })
           }}</span>
+          <!-- Links (`to-fn`), rendered by the server: search engines reach
+               every page; the route change loads it. -->
           <q-pagination
-            v-model="currentPage"
+            :model-value="currentPage"
+            :to-fn="pageLink"
             :max="store.totalPages"
             :max-pages="5"
             boundary-numbers
@@ -377,7 +396,6 @@
             active-color="primary"
             active-text-color="white"
             class="font-mono"
-            @update:model-value="onPageChange"
           />
         </nav>
       </section>
@@ -395,6 +413,7 @@ import { useShopPlace } from '@/composables/useShopPlace';
 import { localText } from '@/utils/localSeo';
 import { LOCALE_QUERY } from '@/i18n/locale';
 import { catalogueCategoryChoices, categoryChildren, categoryLineage } from '@/utils/categories';
+import { categoryHref, isPlainClick, PAGE_QUERY, pageQuery } from '@/utils/catalogueLinks';
 import { useI18n } from 'vue-i18n';
 import { intlLocale } from '@app/utils';
 import { useShopModulesStore } from '@/stores/shopModules';
@@ -538,10 +557,18 @@ useMeta(() => {
   // Filters, sort and pages are facets of one listing: a category's page is
   // its own canonical (`/catalogue?cat=<id>`, the sitemap lists it), the
   // rest of the catalogue has `/catalogue`.
-  const localized = localizedLinks(cataloguePath(selectedCategory.value));
-  if (localized) {
-    meta['ogUrl'] = { property: 'og:url', content: localized.canonical };
-    Object.assign(link, localized.link);
+  // An internal search's results (`?q=`) are not a page to index — endless
+  // and thin — but their products are worth following: `noindex, follow`,
+  // without canonical or `hreflang` links (as `usePageMeta` does).
+  const q = route.query['q'];
+  if (typeof q === 'string' && q.trim()) {
+    meta['robots'] = { name: 'robots', content: 'noindex, follow' };
+  } else {
+    const localized = localizedLinks(cataloguePath(selectedCategory.value));
+    if (localized) {
+      meta['ogUrl'] = { property: 'og:url', content: localized.canonical };
+      Object.assign(link, localized.link);
+    }
   }
   const crumbs = [
     { name: t('layout.home'), path: '/' },
@@ -703,17 +730,13 @@ const activeFilters = computed<ActiveFilter[]>(() => {
   return list;
 });
 
-const currentPage = computed({
-  get: () => store.currentPage,
-  set: (v) => {
-    store.currentPage = v;
-  },
-});
+const currentPage = computed(() => store.currentPage);
 
-async function onPageChange(page: number) {
-  await store.setPage(page);
-  syncQueryParams();
-  window.scrollTo({ top: 0 });
+/** Address of a page of the current listing (filters and `lang` kept, no
+ *  `page` for the first); the route watcher below loads it. */
+function pageLink(page: number) {
+  const target = Math.min(Math.max(page, 1), Math.max(store.totalPages, 1));
+  return { path: route.path, query: pageQuery(stateQuery(), target) };
 }
 
 async function onConditionChange(val: 'new' | 'refurbished' | null) {
@@ -738,6 +761,14 @@ async function onManufacturerChange(val: string | null) {
   selectedManufacturer.value = val;
   await store.applyFilters({ manufacturer: val });
   syncQueryParams();
+}
+
+/** A chip's plain click filters in place (the other filters kept, no
+ *  reload); a ctrl- or middle-click opens the category page as a link. */
+function onCategoryLink(event: MouseEvent, catId: string | null) {
+  if (!isPlainClick(event)) return;
+  event.preventDefault();
+  void onCategoryChange(catId);
 }
 
 async function onCategoryChange(catId: string | null) {
@@ -914,8 +945,14 @@ watch(
     if (route.name !== 'catalogue') return;
     const current = stateQuery();
     const keys = new Set([...Object.keys(query), ...Object.keys(current)]);
-    const same = [...keys].every((k) => (query[k] ?? undefined) === current[k]);
-    if (same) return;
+    const changed = [...keys].filter((k) => (query[k] ?? undefined) !== current[k]);
+    if (changed.length === 0) return;
+    // Another page of the same listing (a pagination link): only the search.
+    if (changed.every((k) => k === PAGE_QUERY)) {
+      const page = Number(query[PAGE_QUERY]);
+      void store.setPage(Number.isInteger(page) && page > 1 ? page : 1);
+      return;
+    }
     void loadCatalogueData();
   },
 );
@@ -970,6 +1007,8 @@ onMounted(async () => {
 
 .chip {
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
   height: 36px;
   padding: 0 16px;
   border: 1px solid var(--n-line);
@@ -980,6 +1019,7 @@ onMounted(async () => {
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
+  text-decoration: none;
   cursor: pointer;
   transition:
     border-color 0.2s ease,

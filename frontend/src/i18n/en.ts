@@ -32,6 +32,7 @@ const en: MessageSchema = {
     blog: 'Advice',
     brands: 'Brands',
     catalogue: 'Catalogue',
+    footer_categories: 'Main categories',
     search_label: 'Search the catalogue',
     search_placeholder: 'Product, reference or EAN',
     suggest_label: 'Suggestions',
