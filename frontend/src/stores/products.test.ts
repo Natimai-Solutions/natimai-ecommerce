@@ -161,3 +161,19 @@ describe('facets of the current category', () => {
     expect(store.currentFacets?.manufacturers).toEqual({ HP: 3 });
   });
 });
+
+describe('categories', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+  });
+
+  it('shares one request between concurrent loads (page and footer)', async () => {
+    const { getCategories } = await import('@/api/products');
+    const mocked = vi.mocked(getCategories);
+    mocked.mockReset().mockResolvedValue({ data: [{ id: 'c1', name: 'A' }], count: 1 } as never);
+    const store = useProductsStore();
+    await Promise.all([store.loadCategories(), store.loadCategories()]);
+    expect(mocked).toHaveBeenCalledTimes(1);
+    expect(store.categories.map((c) => c.id)).toEqual(['c1']);
+  });
+});

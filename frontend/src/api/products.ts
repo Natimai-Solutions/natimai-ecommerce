@@ -234,3 +234,11 @@ export async function getProductsByIds(ids: string[]): Promise<ProductPublic[]> 
   });
   return data;
 }
+
+type CategorySitemapEntry = components['schemas']['CategorySitemapEntry'];
+
+/** The category pages that list products (`GET /category/sitemap`). */
+export async function getCategoryPages(): Promise<CategorySitemapEntry[]> {
+  const { data } = await api.get<CategorySitemapEntry[]>('/category/sitemap');
+  return data;
+}
