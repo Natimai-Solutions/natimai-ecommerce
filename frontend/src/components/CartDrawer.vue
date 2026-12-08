@@ -22,7 +22,9 @@
         <q-btn flat round dense icon="ph:x" :aria-label="$t('cart_drawer.close')" @click="close" />
       </header>
 
-      <CartPriceNotice dense class="cart-drawer__notice" />
+      <!-- Only while open: on the cart page a second, hidden copy would be
+           announced too. -->
+      <CartPriceNotice v-if="open" dense class="cart-drawer__notice" />
 
       <div v-if="lines.length === 0" class="cart-drawer__empty">
         <q-icon name="ph:shopping-bag" size="40px" class="text-subtle" />

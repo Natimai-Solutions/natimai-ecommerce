@@ -96,7 +96,7 @@ describe('a visitor cart at sign-in', () => {
     const calls: string[] = [];
     replaceGuestCartItems.mockImplementation(() => {
       calls.push('replace');
-      return Promise.resolve();
+      return Promise.resolve({ currency: 'XPF', items: [] });
     });
     mergeGuestCart.mockImplementation(() => {
       calls.push('merge');
@@ -474,20 +474,62 @@ describe('a price that moved since the customer last saw the cart', () => {
     ]);
   });
 
-  it('tells about the moves of a merged cart at sign-in', async () => {
+  it('does not call the customer price of a merged cart a move', async () => {
     const store = localCart([{ product_id: 'p1', unit_price: '12300' }]);
     memory.set('frontend.cart.token.v1', 'g-visitor');
-    replaceGuestCartItems.mockResolvedValue({});
+    replaceGuestCartItems.mockResolvedValue({
+      currency: 'XPF',
+      items: [{ product_id: 'p1', quantity: 2, unit_price: '12300' }],
+    });
+    // The customer's group price (or a quoted price): not a catalogue move.
     mergeGuestCart.mockResolvedValue({
       currency: 'XPF',
       items: [{ product_id: 'p1', quantity: 2, unit_price: '11900' }],
+      price_changes: [],
     });
 
     await store.mergeAfterLogin();
 
     expect(store.items[0]?.unit_price).toBe('11900.00');
+    expect(store.priceChanges).toEqual([]);
+  });
+
+  it('tells about the moves the sign-in finds, on either cart', async () => {
+    const store = localCart([{ product_id: 'p1', unit_price: '12300' }]);
+    memory.set('frontend.cart.token.v1', 'g-visitor');
+    // The visitor's line moved at the reference price.
+    replaceGuestCartItems.mockResolvedValue({
+      currency: 'XPF',
+      items: [{ product_id: 'p1', quantity: 2, unit_price: '12500' }],
+    });
+    // A line of the account (another device) moved for the customer.
+    mergeGuestCart.mockResolvedValue({
+      currency: 'XPF',
+      items: [
+        { product_id: 'p1', quantity: 2, unit_price: '11900' },
+        { product_id: 'p2', quantity: 1, unit_price: '800' },
+      ],
+      price_changes: [
+        {
+          product_id: 'p2',
+          product_name: 'Câble',
+          previous_unit_price: '900',
+          current_unit_price: '800',
+        },
+      ],
+    });
+
+    await store.mergeAfterLogin();
+
+    expect(store.items.map((item) => item.unit_price)).toEqual(['11900.00', '800.00']);
     expect(store.priceChanges).toEqual([
-      { product_id: 'p1', previous_unit_price: 12300, current_unit_price: 11900 },
+      { product_id: 'p1', previous_unit_price: 12300, current_unit_price: 12500 },
+      {
+        product_id: 'p2',
+        product_name: 'Câble',
+        previous_unit_price: 900,
+        current_unit_price: 800,
+      },
     ]);
   });
 });

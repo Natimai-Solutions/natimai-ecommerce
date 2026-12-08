@@ -19,6 +19,7 @@ from typing import Any, cast
 
 import pytest
 from fastapi import Request
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.routes import cart as cart_routes
@@ -28,6 +29,7 @@ from app.api.routes.cart import (
     checkout_my_cart,
     get_guest_cart,
     get_my_cart,
+    merge_guest_cart,
     replace_guest_cart_items,
     replace_my_cart_items,
 )
@@ -40,14 +42,20 @@ from app.core.config import settings
 from app.core.errors import AppError
 from app.features.cart.crud.cart import crud_cart
 from app.features.cart.models.cart import (
+    Cart,
     CartDetailPublic,
+    CartItem,
     CartReplaceRequest,
     CheckoutRequest,
 )
 from app.features.cart.models.quote_request import QuoteContext
 from app.features.cart.services.quote import QuoteIssueBody, QuoteLine
 from app.features.inventory.models.inventory import Inventory
+from app.features.place.models import Place
+from app.features.product.models.price_group import PriceGroup
 from app.features.product.models.product import PricingMode, Product
+from app.features.product.services.pricing import CurrencyRateMissing
+from app.features.shipping.models.route import ShippingRoute
 from app.features.user.models.user import User
 
 pytestmark = pytest.mark.asyncio
@@ -255,7 +263,14 @@ async def test_two_tabs_reading_at_once_report_the_move_once(
     assert [(c.previous_unit_price, c.current_unit_price) for c in reported] == [
         (Decimal("12300"), Decimal("11900"))
     ]
-    assert _prices(left)[seed.disk] == _prices(right)[seed.disk] == Decimal("11900")
+    reporter = left if left.price_changes else right
+    assert _prices(reporter)[seed.disk] == Decimal("11900")
+    # The other read either saw the write or skipped the locked cart (it
+    # never waits): either way the line is up to date for the next one.
+    monkeypatch.setattr(cart_routes, "_quoted_unit_prices", quoted_prices)
+    after = await get_my_cart(db_session, await _buyer(db_session, seed))
+    assert after.price_changes == []
+    assert _prices(after)[seed.disk] == Decimal("11900")
 
 
 async def test_a_line_of_an_issued_quote_keeps_its_quoted_price(
@@ -386,3 +401,258 @@ async def test_an_unchanged_cart_is_read_without_a_write(
     assert read.price_changes == []
     await db_session.refresh(stored)
     assert stored.modify_at == stamp
+
+
+async def _stored_price(session: AsyncSession, product_id: uuid.UUID) -> Decimal:
+    async with AsyncSession(session.bind) as fresh:
+        price = (
+            await fresh.exec(
+                select(col(CartItem.unit_price)).where(
+                    col(CartItem.product_id) == product_id,
+                    col(CartItem.is_active).is_(True),
+                )
+            )
+        ).one()
+    return Decimal(price)
+
+
+async def test_a_read_never_waits_for_a_checkout_holding_the_cart(
+    db_session: AsyncSession,
+) -> None:
+    """The checkout locks the cart row, calls the suppliers, then writes the
+    drifted lines itself: a read meanwhile must neither wait (nor deadlock)
+    nor write; it reports nothing and the next read catches up."""
+    seed = await _seed(db_session)
+    await replace_my_cart_items(
+        db_session, await _buyer(db_session, seed), _cart((seed.disk, 1))
+    )
+    await _set_price(db_session, seed.disk, "11900")
+    cart = await crud_cart.get_active_cart_by_user(
+        session=db_session, user_id=seed.buyer
+    )
+    assert cart is not None
+    cart_id = cart.id
+
+    async def read() -> CartDetailPublic:
+        async with AsyncSession(db_session.bind, expire_on_commit=False) as session:
+            user = await session.get(User, seed.buyer)
+            return await get_my_cart(session, cast(User, user))
+
+    async with AsyncSession(db_session.bind) as checkout:
+        # What ``checkout_my_cart`` holds while it asks the suppliers.
+        await checkout.exec(
+            select(Cart).where(col(Cart.id) == cart_id).with_for_update()
+        )
+        during = await asyncio.wait_for(read(), timeout=10)
+        assert during.price_changes == []
+        assert _prices(during)[seed.disk] == Decimal("12300")
+        assert await _stored_price(db_session, seed.disk) == Decimal("12300")
+        await checkout.rollback()
+
+    after = await read()
+    assert [
+        (c.previous_unit_price, c.current_unit_price) for c in after.price_changes
+    ] == [(Decimal("12300"), Decimal("11900"))]
+
+
+async def test_a_read_skips_a_line_another_write_holds(
+    db_session: AsyncSession,
+) -> None:
+    seed = await _seed(db_session)
+    await replace_my_cart_items(
+        db_session,
+        await _buyer(db_session, seed),
+        _cart((seed.disk, 1), (seed.screen, 1)),
+    )
+    await _set_price(db_session, seed.disk, "11900")
+    await _set_price(db_session, seed.screen, "44000")
+
+    async with AsyncSession(db_session.bind) as writer:
+        await writer.exec(
+            select(CartItem)
+            .where(col(CartItem.product_id) == seed.disk)
+            .with_for_update()
+        )
+        async with AsyncSession(db_session.bind, expire_on_commit=False) as session:
+            user = await session.get(User, seed.buyer)
+            read = await asyncio.wait_for(get_my_cart(session, cast(User, user)), 10)
+        await writer.rollback()
+
+    # The held line is left for a later read; the other one moved.
+    assert [c.product_id for c in read.price_changes] == [seed.screen]
+    assert _prices(read) == {seed.disk: Decimal("12300"), seed.screen: Decimal("44000")}
+    assert read.total_amount == Decimal("56300")
+
+
+async def test_a_line_that_cannot_be_priced_does_not_fail_the_read(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed = await _seed(db_session)
+    await replace_my_cart_items(
+        db_session,
+        await _buyer(db_session, seed),
+        _cart((seed.disk, 1), (seed.screen, 1)),
+    )
+    await _set_price(db_session, seed.disk, "11900")
+    await _set_price(db_session, seed.screen, "44000")
+    resolve = cart_routes._resolve_product
+
+    async def _no_rate(session: Any, *, product_id: uuid.UUID, **kwargs: Any) -> Any:
+        if product_id == seed.screen:
+            raise CurrencyRateMissing("USD")
+        return await resolve(session, product_id=product_id, **kwargs)
+
+    monkeypatch.setattr(cart_routes, "_resolve_product", _no_rate)
+
+    read = await get_my_cart(db_session, await _buyer(db_session, seed))
+
+    assert [c.product_id for c in read.price_changes] == [seed.disk]
+    assert _prices(read) == {seed.disk: Decimal("11900"), seed.screen: Decimal("45000")}
+
+
+async def test_the_sign_in_merge_reports_a_move_of_an_account_line(
+    db_session: AsyncSession,
+) -> None:
+    """A line left on the account (another device) whose price moved is told
+    at sign-in; a line of this device is not (the storefront compares it)."""
+    seed = await _seed(db_session)
+    await replace_my_cart_items(
+        db_session, await _buyer(db_session, seed), _cart((seed.disk, 1))
+    )
+    token = f"{GUEST_TOKEN_PREFIX}{uuid.uuid4().hex}"
+    await replace_guest_cart_items(db_session, token, _cart((seed.screen, 1)))
+    await _set_price(db_session, seed.disk, "11900")
+    await _set_price(db_session, seed.screen, "44000")
+
+    merged = await merge_guest_cart(db_session, await _buyer(db_session, seed), token)
+
+    assert _changes(merged) == [
+        (seed.disk, "Disque 8 To", Decimal("12300"), Decimal("11900"))
+    ]
+    assert _prices(merged) == {
+        seed.disk: Decimal("11900"),
+        seed.screen: Decimal("44000"),
+    }
+    again = await get_my_cart(db_session, await _buyer(db_session, seed))
+    assert again.price_changes == []
+
+
+async def _seed_group_import(session: AsyncSession) -> SimpleNamespace:
+    """A buyer in a group with 10 % off, an imported article (2 kg) with air
+    (default) and sea freight on offer."""
+    group = PriceGroup(
+        code=f"PRO-{uuid.uuid4().hex[:6]}",
+        label="Professionnel",
+        discount_pct=Decimal("10"),
+    )
+    origin = Place(name="Hub", type="warehouse", is_warehouse=True, country="FR")
+    papeete = Place(name="Papeete", type="warehouse", is_warehouse=True, country="PF")
+    session.add_all([group, origin, papeete])
+    await session.flush()
+    buyer = User(
+        email=f"pro+{uuid.uuid4().hex[:8]}@test.local",
+        is_active=True,
+        is_verified=True,
+        hashed_password="x",
+        price_group_id=group.id,
+    )
+    product = Product(
+        name="Écran importé",
+        base_price=Decimal("10000"),
+        cost_amount=Decimal("10000"),
+        cost_currency="XPF",
+        weight=2.0,
+        customs_rate_pct=Decimal("0"),
+        margin_rate_pct=Decimal("0"),
+        is_supplier_managed=False,
+        supplier_name="shop",
+        supplier_sku=f"s-{uuid.uuid4().hex[:6]}",
+    )
+    session.add_all([buyer, product])
+    for level, per_kg, default in (
+        ("rapide", "700", True),
+        ("economique", "150", False),
+    ):
+        session.add(
+            ShippingRoute(
+                from_place_id=origin.id,
+                to_place_id=papeete.id,
+                name=f"Import {level}",
+                mode="air" if default else "sea",
+                service_level=level,
+                customer_label=level,
+                is_default_import=default,
+                is_active=True,
+                priority=1 if default else 2,
+                price_per_kg=Decimal(per_kg),
+                route_metadata={"billing_basis": "actual_weight"},
+            )
+        )
+    await session.flush()
+    session.add(
+        Inventory(
+            product_id=product.id,
+            quantity=Decimal("10.00"),
+            compute_from_movements=False,
+        )
+    )
+    seed = SimpleNamespace(buyer=buyer.id, product=product.id)
+    await session.commit()
+    return seed
+
+
+async def test_a_group_price_on_an_import_mode_is_kept_by_the_read_and_the_checkout(
+    db_session: AsyncSession,
+) -> None:
+    seed = await _seed_group_import(db_session)
+    buyer = await db_session.get(User, seed.buyer)
+    assert buyer is not None
+    sea = CartReplaceRequest.model_validate(
+        {
+            "items": [
+                {
+                    "product_id": str(seed.product),
+                    "quantity": 1,
+                    "import_service_level": "economique",
+                }
+            ]
+        }
+    )
+    added = await replace_my_cart_items(db_session, buyer, sea)
+    # Sea freight 2 kg × 150 on 10 000, less the group's 10 %.
+    assert _prices(added) == {seed.product: Decimal("9270")}
+
+    first = await get_my_cart(db_session, buyer)
+    assert first.price_changes == []
+
+    # The cost moves: the read prices the line on sea, for the group.
+    product = await db_session.get(Product, seed.product)
+    assert product is not None
+    await db_session.refresh(product)
+    product.cost_amount = Decimal("11000")
+    db_session.add(product)
+    await db_session.commit()
+    db_session.info.pop("cart_reference_prices", None)
+
+    buyer = await db_session.get(User, seed.buyer)
+    assert buyer is not None
+    moved = await get_my_cart(db_session, buyer)
+    assert _changes(moved) == [
+        (seed.product, "Écran importé", Decimal("9270"), Decimal("10170"))
+    ]
+    assert moved.items[0].import_service_level == "economique"
+
+    # The checkout prices the line the same way: no price refusal.
+    db_session.info.pop("cart_reference_prices", None)
+    buyer = await db_session.get(User, seed.buyer)
+    assert buyer is not None
+    try:
+        await checkout_my_cart(
+            db_session,
+            buyer,
+            CheckoutRequest(
+                shipping_address="1 rue du Test, Papeete", cgv_accepted=True
+            ),
+        )
+    except AppError as refused:
+        assert refused.code != "cart.price.changed", refused.details

@@ -19,7 +19,7 @@ from app.api.deps import CurrentUser, SessionDep, module_required
 from app.core import runtime_settings
 from app.core.captcha import require_captcha
 from app.core.config import reference_currency, settings
-from app.core.errors import AppError
+from app.core.errors import AppError, PriceUnavailableError
 from app.core.i18n import request_locale
 from app.core.observability import log_structured_event, observe_checkout_result
 from app.core.operator_messages import operator_locale, operator_text
@@ -1737,10 +1737,16 @@ async def _reprice_cart_lines(
     on quote (marked, unpriced), and a line no longer for sale (left as it
     stands: the cart marks or the checkout refuses it, as before).
 
-    The prices are computed first, with no write; the drifted lines are then
-    written in one short transaction, each conditional on the snapshot read
-    (``unit_price`` unchanged): two tabs reading at once update a line once,
-    and only the one whose write landed reports it.
+    The prices are computed first, with no write and no lock. The drifted
+    lines are then written in one short transaction that never waits on a
+    lock: the cart row first, then the lines (the checkout's order), each
+    taken ``SKIP LOCKED``. A cart the checkout holds (it locks the cart row,
+    then calls the suppliers and re-prices the lines itself), a cart ordered
+    or retired meanwhile, or a line another write holds is left as it stands
+    and nothing is reported for it: the checkout stays the last check, and a
+    later read catches up. Each write is also conditional on the snapshot
+    read (``unit_price`` unchanged): two tabs reading at once update a line
+    once, and only the one whose write landed reports it.
     """
     if not items:
         return []
@@ -1760,7 +1766,9 @@ async def _reprice_cart_lines(
                 service_level=getattr(item, "import_service_level", None),
                 allow_quote_only=True,
             )
-        except AppError:
+        except (AppError, PriceUnavailableError):
+            # Not priceable now (gone from sale, a missing rate): the line
+            # keeps its price; the cart marks it or the checkout refuses it.
             continue
         if quote_only:
             continue
@@ -1771,8 +1779,35 @@ async def _reprice_cart_lines(
     if not drifted:
         return []
 
+    # The pricing above took no lock. Never wait on one here: the checkout
+    # holds the cart row while it calls the suppliers, then writes these
+    # lines; waiting on it (or taking the lines first) would deadlock.
+    locked_cart = (
+        await session.exec(
+            select(Cart.id)
+            .where(
+                col(Cart.id) == cart_id,
+                col(Cart.is_active).is_(True),
+                col(Cart.is_checked_out).is_(False),
+            )
+            .with_for_update(skip_locked=True)
+        )
+    ).first()
+    if locked_cart is None:
+        return []
+    lockable = set(
+        (
+            await session.exec(
+                select(CartItem.id)
+                .where(col(CartItem.id).in_([item.id for item, *_ in drifted]))
+                .with_for_update(skip_locked=True)
+            )
+        ).all()
+    )
     changes: list[CartPriceChange] = []
     for item, stored, current, name in drifted:
+        if item.id not in lockable:
+            continue
         written = (
             await session.exec(
                 sa_update(CartItem)
@@ -2251,6 +2286,11 @@ async def merge_guest_cart(
     wanted: dict[uuid.UUID, int] = {
         item.product_id: item.quantity for item in account_items
     }
+    # The account's lines as they were: those the merge re-prices on the
+    # same mode are reported like a read reports them (``price_changes``).
+    before = _line_snapshot(account_items)
+    names: dict[uuid.UUID, str] = {}
+    quoted: Mapping[uuid.UUID, Decimal] = {}
     levels = await _levels_of(session, account_items)
     guest_cart = await crud_cart.get_active_guest_cart(session, guest_token=guest_token)
     if guest_cart is not None:
@@ -2276,6 +2316,8 @@ async def merge_guest_cart(
             except AppError:
                 continue
             entries.append((product, quantity))
+        # Read before the commits below expire the products.
+        names = {product.id: product.name for product, _ in entries}
         await crud_cart_item.replace_cart_items(
             session=session, cart_id=account_cart_id, entries=entries, levels=levels
         )
@@ -2292,7 +2334,9 @@ async def merge_guest_cart(
     items = await crud_cart_item.get_by_cart_id(
         session=session, cart_id=account_cart_id
     )
-    return await _cart_detail(session, account_cart, items)
+    detail = await _cart_detail(session, account_cart, items)
+    detail.price_changes = _mirrored_price_changes(detail, before, names, quoted)
+    return detail
 
 
 @router.post(

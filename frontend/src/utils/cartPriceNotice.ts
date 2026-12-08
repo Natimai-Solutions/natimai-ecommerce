@@ -13,7 +13,9 @@ export type PriceNoticeLine = {
 /**
  * The notice's lines, in the order the moves were found. `nameOf` gives the
  * product's name as this page knows it (the customer's language), falling
- * back on the server's; `format` is the shop's money formatter.
+ * back on the server's; `format` is the shop's money formatter. The moves
+ * are in XPF and `format` may convert them: a move too small to show in the
+ * display currency (« 103,08 € → 103,08 € ») is left out.
  */
 export function priceNoticeLines(
   changes: CartPriceChange[],
@@ -21,11 +23,13 @@ export function priceNoticeLines(
   format: (amount: number) => string,
   fallbackName: (productId: string) => string,
 ): PriceNoticeLine[] {
-  return changes.map((change) => ({
-    productId: change.product_id,
-    name: nameOf(change.product_id) || change.product_name || fallbackName(change.product_id),
-    from: format(change.previous_unit_price),
-    to: format(change.current_unit_price),
-    down: change.current_unit_price < change.previous_unit_price,
-  }));
+  return changes
+    .map((change) => ({
+      productId: change.product_id,
+      name: nameOf(change.product_id) || change.product_name || fallbackName(change.product_id),
+      from: format(change.previous_unit_price),
+      to: format(change.current_unit_price),
+      down: change.current_unit_price < change.previous_unit_price,
+    }))
+    .filter((line) => line.from !== line.to);
 }

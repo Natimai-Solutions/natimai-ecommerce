@@ -368,13 +368,14 @@ const fr = {
     title: 'Livraison',
   },
   cart: {
-    price_down_one:
-      'Bonne nouvelle : le prix de « {name} » est passé de {from} à {to} depuis votre dernière visite.',
-    price_up_one: 'Le prix de « {name} » est passé de {from} à {to} depuis votre dernière visite.',
-    price_changed_many: 'Des prix ont changé depuis votre dernière visite :',
+    price_down_one: 'Bonne nouvelle : le prix de « {name} » a baissé, de {from} à {to}.',
+    price_up_one: 'Le prix de « {name} » a changé : il est passé de {from} à {to}.',
+    price_changed_many: 'Des prix de votre panier ont changé :',
     price_changed_line: '« {name} » : {from} → {to}',
     price_changed_note: 'Votre panier affiche les nouveaux prix.',
     price_changed_dismiss: 'Compris',
+    price_changed_dismiss_aria: 'Fermer le message sur les prix',
+    price_changed_region: 'Changements de prix du panier',
     pack_discount:
       'Configuration « {name} » complète | Configuration « {name} » complète | Configuration « {name} » complète × {n}',
     import_mode: 'Mode d’import',

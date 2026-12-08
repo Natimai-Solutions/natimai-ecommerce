@@ -266,9 +266,14 @@ export const useCartStore = defineStore('cart', () => {
         mirrorTimer = null;
       }
       const local = localLines();
+      // A price that moved on the visitor's cart is told here, at the
+      // reference price both sides hold.
       if (local.length === 0) await clearGuestCart(token);
-      else await replaceGuestCartItems(token, { items: local });
+      else adoptServerPrices(await replaceGuestCartItems(token, { items: local }));
       const merged = await mergeGuestCart(token);
+      // The merge prices the lines for the customer (their group's price, a
+      // quoted price): that difference with the visitor's price is not a
+      // move. Only what the server reports moving on the account's lines is.
       adoptServerCart(merged, { notifyPrices: true });
       forgetGuestToken();
     } catch {
@@ -305,9 +310,10 @@ export const useCartStore = defineStore('cart', () => {
    * quote) — its lines are ordered through the quote, at the quoted prices.
    * A line already from a quote stays so while the server does not mark it.
    *
-   * `notifyPrices`: tell the customer about the lines whose price moved —
-   * against the price this device showed, or, for a line it did not hold,
-   * as the server reports it (`price_changes`).
+   * `notifyPrices`: tell the customer about the lines whose price the
+   * server reports moving (`price_changes`). The local prices are not
+   * compared: the account's cart is priced for the customer, a visitor's
+   * line at the reference price, and that difference is not a move.
    */
   function adoptServerCart(
     detail: CartDetailPublic,
@@ -319,17 +325,7 @@ export const useCartStore = defineStore('cart', () => {
       mirrorTimer = null;
     }
     if (options.notifyPrices === true && options.fromQuote !== true) {
-      const moved: CartPriceChange[] = [];
-      for (const line of detail.items ?? []) {
-        const local = cart.value.items.find((item) => item.product_id === line.product_id);
-        if (local) {
-          const change = priceMove(local, line);
-          if (change) moved.push(change);
-        }
-      }
-      const held = new Set(cart.value.items.map((item) => item.product_id));
-      moved.push(...reportedChanges(detail).filter((change) => !held.has(change.product_id)));
-      notePriceChanges(moved);
+      notePriceChanges(reportedChanges(detail));
     }
     noteServerCart(detail);
     const quoted = new Set(
