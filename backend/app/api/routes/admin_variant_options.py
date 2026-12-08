@@ -318,7 +318,9 @@ async def update_variant_option(
         option.is_color = fields["is_color"]
     if "translations" in fields or option.name != old_name:
         option.translations = _translations(
-            fields.get("translations") or option.translations or {},
+            fields["translations"] or {}
+            if "translations" in fields
+            else dict(option.translations or {}),
             option.translations,
             {"name": option.name},
             VARIANT_OPTION_FIELDS,
@@ -486,7 +488,9 @@ async def update_variant_option_value(
         value.swatch = fields["swatch"].upper() if fields["swatch"] else None
     if "translations" in fields or value.value != old:
         value.translations = _translations(
-            fields.get("translations") or value.translations or {},
+            fields["translations"] or {}
+            if "translations" in fields
+            else dict(value.translations or {}),
             value.translations,
             {"value": value.value},
             VARIANT_OPTION_VALUE_FIELDS,

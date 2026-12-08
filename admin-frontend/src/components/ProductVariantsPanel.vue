@@ -10,7 +10,13 @@
 
     <AppNotice v-if="error" tone="error" dense class="q-mb-sm">{{ error }}</AppNotice>
 
-    <AppNotice v-if="drifted.length" tone="warning" dense class="q-mb-sm" data-testid="variants-drifted">
+    <AppNotice
+      v-if="drifted.length"
+      tone="warning"
+      dense
+      class="q-mb-sm"
+      data-testid="variants-drifted"
+    >
       <div>{{ $t('variants.drifted', { n: drifted.length }) }}</div>
       <q-btn
         flat
@@ -140,20 +146,67 @@
 
             <div class="text-caption text-muted">{{ $t('variants.options') }}</div>
             <div v-for="(row, i) in optionRows" :key="i" class="row q-col-gutter-xs items-center">
-              <q-input
-                v-model="row.name"
+              <q-select
+                :model-value="row.name || null"
+                :options="optionNames(i)"
                 :label="$t('variants.option')"
+                use-input
+                input-debounce="0"
                 outlined
                 dense
                 class="col-5"
-              />
-              <q-input
-                v-model="row.value"
+                :data-testid="`variant-option-${i}`"
+                @filter="
+                  (needle: string, update: (fn: () => void) => void) =>
+                    update(() => (nameFilter[i] = needle))
+                "
+                @new-value="(text: string, done: NewValueDone) => addOption(text, done)"
+                @update:model-value="(name: string | null) => setOptionName(row, name)"
+              >
+                <template #no-option>
+                  <q-item dense>
+                    <q-item-section class="text-muted">{{
+                      $t('variants.option_add_hint')
+                    }}</q-item-section>
+                  </q-item>
+                </template>
+              </q-select>
+              <q-select
+                :model-value="row.value || null"
+                :options="optionValues(row, i)"
                 :label="$t('variants.value')"
+                :disable="!row.name"
+                use-input
+                input-debounce="0"
+                emit-value
+                map-options
                 outlined
                 dense
                 class="col-5"
-              />
+                :data-testid="`variant-value-${i}`"
+                @filter="
+                  (needle: string, update: (fn: () => void) => void) =>
+                    update(() => (valueFilter[i] = needle))
+                "
+                @new-value="(text: string, done: NewValueDone) => addValue(row, text, done)"
+                @update:model-value="(value: string | null) => (row.value = value ?? '')"
+              >
+                <template #option="scope">
+                  <q-item v-bind="scope.itemProps">
+                    <q-item-section v-if="scope.opt.swatch" avatar>
+                      <span class="variant-swatch" :style="{ background: scope.opt.swatch }" />
+                    </q-item-section>
+                    <q-item-section>{{ scope.opt.label }}</q-item-section>
+                  </q-item>
+                </template>
+                <template #no-option>
+                  <q-item dense>
+                    <q-item-section class="text-muted">{{
+                      $t('variants.value_add_hint')
+                    }}</q-item-section>
+                  </q-item>
+                </template>
+              </q-select>
               <q-btn
                 :aria-label="$t('variants.remove_option')"
                 flat
@@ -174,6 +227,9 @@
               :label="$t('variants.add_option')"
               @click="optionRows.push({ name: '', value: '' })"
             />
+            <router-link to="/variant-options" class="text-caption q-ml-sm" target="_blank">{{
+              $t('variants.referential_link')
+            }}</router-link>
 
             <q-input v-model="form.name" :label="$t('variants.display_name')" outlined dense />
             <div class="row q-col-gutter-sm">
@@ -410,6 +466,12 @@ import {
 import { adjustInventory } from '@/api/inventory';
 import { getSpecForm, setProductSpecs, type SpecFormRow } from '@/api/productSpecs';
 import { extractApiError } from '@/api/errors';
+import {
+  createVariantOption,
+  createVariantOptionValue,
+  listVariantOptions,
+  type VariantOption,
+} from '@/api/variantOptions';
 import { useConfirm } from '@/composables/useConfirm';
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
@@ -505,7 +567,7 @@ async function load() {
   loading.value = true;
   error.value = null;
   try {
-    const res = await listVariants(props.productId);
+    const [res] = await Promise.all([listVariants(props.productId), loadReferential()]);
     variants.value = res.variants;
     axes.value = res.axes;
     openRequested();
@@ -543,9 +605,7 @@ const parentMode = computed<PricingMode>(
 );
 const pricingModes = computed(() =>
   (Object.keys(MODE_KEYS) as PricingMode[])
-    .filter(
-      (mode) => mode !== 'import' || !shopConfig.isSimple || form.pricing_mode === 'import',
-    )
+    .filter((mode) => mode !== 'import' || !shopConfig.isSimple || form.pricing_mode === 'import')
     .map((mode) => ({ value: mode, label: modeLabel(mode) })),
 );
 const followsParentMode = computed(() => form.pricing_mode === parentMode.value);
@@ -558,6 +618,98 @@ function onFullForm() {
   emit('fullForm', variant);
 }
 const optionRows = ref<{ name: string; value: string }[]>([]);
+
+// --- the options referential ----------------------------------------------
+// Options and values are picked from the referential (« Couleur = Noir »),
+// in its spelling; one typed that it lacks is added to it with Enter.
+type NewValueDone = (item?: unknown, mode?: 'add' | 'add-unique' | 'toggle') => void;
+const referential = ref<VariantOption[]>([]);
+const nameFilter = reactive<Record<number, string>>({});
+const valueFilter = reactive<Record<number, string>>({});
+
+function matches(text: string, needle: string | undefined): boolean {
+  return !needle || text.toLocaleLowerCase().includes(needle.toLocaleLowerCase());
+}
+
+function referentialOption(name: string): VariantOption | undefined {
+  const folded = name.trim().toLocaleLowerCase();
+  return referential.value.find((o) => o.name.toLocaleLowerCase() === folded);
+}
+
+/** The option names a row can take: not one another row already has. */
+function optionNames(index: number): string[] {
+  const taken = new Set(
+    optionRows.value.filter((_, i) => i !== index).map((r) => r.name.toLocaleLowerCase()),
+  );
+  return referential.value
+    .map((o) => o.name)
+    .filter((name) => !taken.has(name.toLocaleLowerCase()) && matches(name, nameFilter[index]));
+}
+
+function optionValues(row: { name: string }, index: number) {
+  const option = referentialOption(row.name);
+  return (option?.values ?? [])
+    .filter((v) => matches(v.value, valueFilter[index]))
+    .map((v) => ({
+      label: v.value,
+      value: v.value,
+      swatch: option?.is_color ? (v.swatch ?? null) : null,
+    }));
+}
+
+function setOptionName(row: { name: string; value: string }, name: string | null) {
+  row.name = name ?? '';
+  const option = referentialOption(row.name);
+  if (!option?.values.some((v) => v.value === row.value)) row.value = '';
+}
+
+async function loadReferential() {
+  try {
+    referential.value = await listVariantOptions();
+  } catch {
+    // The form still opens; the save reports what the server refuses.
+  }
+}
+
+async function addOption(text: string, done: NewValueDone) {
+  const name = text.trim();
+  const known = referentialOption(name);
+  if (known) return done(known.name, 'add-unique');
+  if (!name) return done();
+  try {
+    const option = await createVariantOption({ name });
+    referential.value = [...referential.value, option];
+    done(option.name, 'add-unique');
+  } catch (err) {
+    dialogError.value = extractApiError(err) ?? t('common.save_failed');
+    done();
+  }
+}
+
+async function addValue(row: { name: string; value: string }, text: string, done: NewValueDone) {
+  const option = referentialOption(row.name);
+  const value = text.trim();
+  if (!option || !value) return done();
+  const known = option.values.find(
+    (v) => v.value.toLocaleLowerCase() === value.toLocaleLowerCase(),
+  );
+  if (known) {
+    row.value = known.value;
+    return done();
+  }
+  try {
+    const updated = await createVariantOptionValue(option.id, { value });
+    referential.value = referential.value.map((o) => (o.id === updated.id ? updated : o));
+    const added = updated.values.find(
+      (v) => v.value.toLocaleLowerCase() === value.toLocaleLowerCase(),
+    );
+    row.value = added?.value ?? value;
+    done();
+  } catch (err) {
+    dialogError.value = extractApiError(err) ?? t('common.save_failed');
+    done();
+  }
+}
 const form = reactive({
   pricing_mode: 'fixed',
   name: '',
@@ -681,7 +833,7 @@ function openCreate() {
   dialogError.value = null;
   optionRows.value = axes.value.length
     ? axes.value.map((name) => ({ name, value: '' }))
-    : [{ name: t('variants.size'), value: '' }];
+    : [{ name: referential.value[0]?.name ?? '', value: '' }];
   Object.assign(form, {
     name: '',
     supplier_sku: '',
@@ -888,6 +1040,13 @@ onMounted(() => {
 </script>
 
 <style scoped lang="scss">
+.variant-swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--n-line-2);
+}
 .variant-image__thumb {
   width: 32px;
   height: 32px;

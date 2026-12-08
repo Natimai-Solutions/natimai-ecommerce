@@ -190,7 +190,7 @@
 
           <div v-if="hasVariants && variants" class="variants" data-testid="variant-selectors">
             <div v-for="axis in variants.axes" :key="axis" class="variants__axis">
-              <span :id="`axis-${axis}`" class="variants__label">{{ axis }}</span>
+              <span :id="`axis-${axis}`" class="variants__label">{{ axisLabel(axis) }}</span>
               <div class="variants__options" role="group" :aria-labelledby="`axis-${axis}`">
                 <!-- Déclinaisons optionnelles : « Standard » = le produit de
                      base, tel que décrit sur la fiche ; une valeur le remplace. -->
@@ -217,7 +217,13 @@
                   :aria-pressed="selectedOptions[axis] === value"
                   @click="selectOption(axis, value)"
                 >
-                  {{ value }}
+                  <span
+                    v-if="valueSwatch(axis, value)"
+                    class="variants__swatch"
+                    :style="{ background: valueSwatch(axis, value) ?? undefined }"
+                    aria-hidden="true"
+                  />
+                  {{ valueLabel(axis, value) }}
                   <span
                     v-if="optionExtra(axis, value)"
                     class="variants__extra font-mono"
@@ -642,6 +648,7 @@ import {
   getProductVariantSpecs,
   type ProductKeySpec,
   type ProductVariantSpecsResponse,
+  type VariantAxis,
   type ProductOffersResponse,
   type ShippingModePricePublic,
   sellableQuantity,
@@ -787,6 +794,25 @@ const hasVariants = computed(() => Boolean(product.value?.has_variants));
 // back to the base product.
 const variantsOptional = computed(() => Boolean(product.value?.variants_optional));
 
+/** The referential's view of each axis (label, ordered values, swatches). */
+const axisInfo = computed(() => {
+  const out: Record<string, VariantAxis> = {};
+  for (const axis of variants.value?.options ?? []) out[axis.key] = axis;
+  return out;
+});
+
+function axisLabel(axis: string): string {
+  return axisInfo.value[axis]?.label || axis;
+}
+
+function valueLabel(axis: string, value: string): string {
+  return axisInfo.value[axis]?.values.find((v) => v.value === value)?.label || value;
+}
+
+function valueSwatch(axis: string, value: string): string | null {
+  return axisInfo.value[axis]?.values.find((v) => v.value === value)?.swatch ?? null;
+}
+
 const optionValues = computed<Record<string, string[]>>(() => {
   const out: Record<string, string[]> = {};
   for (const axis of variants.value?.axes ?? []) {
@@ -795,7 +821,16 @@ const optionValues = computed<Record<string, string[]>>(() => {
       const value = v.variant_options?.[axis];
       if (value && !values.includes(value)) values.push(value);
     }
-    out[axis] = values;
+    // The referential's order (S, M, L), not the order the variants were made in.
+    const order = (axisInfo.value[axis]?.values ?? []).map((v) => v.value);
+    const rank = (value: string) => {
+      const i = order.indexOf(value);
+      return i === -1 ? order.length : i;
+    };
+    out[axis] = values
+      .map((value, i) => ({ value, i }))
+      .sort((a, b) => rank(a.value) - rank(b.value) || a.i - b.i)
+      .map((entry) => entry.value);
   }
   return out;
 });
@@ -1856,6 +1891,15 @@ watch(
   gap: 8px;
 }
 
+.variants__swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--n-line-2);
+  vertical-align: -2px;
+}
 .variants__option {
   min-height: 40px;
   padding: 0 14px;

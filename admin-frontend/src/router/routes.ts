@@ -44,6 +44,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'discounts', component: () => import('@/pages/DiscountsPage.vue') },
       { path: 'gift-cards', component: () => import('@/pages/GiftCardsPage.vue') },
       { path: 'spec-definitions', component: () => import('@/pages/SpecDefinitionsPage.vue') },
+      { path: 'variant-options', component: () => import('@/pages/VariantOptionsPage.vue') },
       { path: 'supplier-orders', component: () => import('@/pages/SupplierOrdersPage.vue') },
       { path: 'suppliers', component: () => import('@/pages/SuppliersPage.vue') },
       { path: 'system-settings', component: () => import('@/pages/SystemSettingsPage.vue') },
