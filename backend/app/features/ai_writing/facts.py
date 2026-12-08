@@ -3,7 +3,8 @@
 A sheet is built on a **whitelist** of fields (identity, category, condition,
 supplier and Icecat texts, highlights, characteristics, variants, links…):
 never a price, a cost, a margin, a stock or a sale mode. Lines are numbered
-``F1…Fn`` (``H1…Hn`` for the facts a human typed), compact ``label: value``,
+``F1…Fn`` (``H1…Hn`` for the facts a human typed, ``C1`` for the shop's
+instructions of one request), compact ``label: value``,
 in a deterministic order; the model cites the ids it uses and the checker
 (:mod:`.validate`) compares the draft with the normalised index of the values.
 
@@ -17,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import html
 import re
+import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -35,6 +37,10 @@ SOURCE_TEXT_MAX = 1500
 TECH_SPECS_MAX = 120
 #: Characters of the facts a human types for one request.
 HUMAN_FACTS_MAX = 2000
+#: Characters of the shop's instructions for one draft (what the prompt shows).
+SHOP_INSTRUCTIONS_MAX = 1000
+#: The id the model cites for the shop's instructions of a draft.
+SHOP_INSTRUCTIONS_ID = "C1"
 
 #: Characteristic groups / names that are not product facts (logistics,
 #: packaging, classification codes, certificates).
@@ -227,6 +233,10 @@ class FactSheet:
     #: The ``W`` lines read on the brand's official website for one request
     #: (kept on the generation, like the ``H`` lines; web_research.py).
     web: list[Fact] = field(default_factory=list)
+    #: The shop's instructions for one request (``C1``): written by a person
+    #: at the shop, so what they state about the entity is a fact like an
+    #: ``H`` line (:func:`add_shop_instructions`).
+    shop: list[Fact] = field(default_factory=list)
 
     @property
     def content_count(self) -> int:
@@ -249,7 +259,7 @@ class FactSheet:
         return hashlib.sha256(self.render().encode("utf-8")).hexdigest()[:32]
 
     def by_id(self) -> dict[str, Fact]:
-        return {f.id: f for f in (*self.facts, *self.human, *self.web)}
+        return {f.id: f for f in (*self.facts, *self.human, *self.web, *self.shop)}
 
 
 @dataclass
@@ -1009,12 +1019,123 @@ async def highlight_sheet(
 def cited_facts(sheet: FactSheet, ids: Iterable[str]) -> list[Fact]:
     """The facts behind ``ids`` (unknown ids skipped), in sheet order."""
     wanted = {str(i).upper() for i in ids}
-    return [f for f in (*sheet.facts, *sheet.human, *sheet.web) if f.id in wanted]
+    return [
+        f
+        for f in (*sheet.facts, *sheet.human, *sheet.web, *sheet.shop)
+        if f.id in wanted
+    ]
+
+
+def add_shop_instructions(sheet: FactSheet, instructions: str | None) -> FactSheet:
+    """``sheet`` with the shop's instructions of one request as the ``C1``
+    line: indexed for the checker, so a compatibility, a number or a
+    reference the shop gives in them is « in the facts »."""
+    text = neutralise((instructions or "").strip()[:SHOP_INSTRUCTIONS_MAX])
+    if not text:
+        return sheet
+    fact = Fact(
+        id=SHOP_INSTRUCTIONS_ID,
+        label="Consignes de la boutique",
+        value=text,
+        source="shop",
+    )
+    sheet.shop = [fact]
+    sheet.index.add(fact.value)
+    return sheet
+
+
+#: How a « missing » note may name operating systems.
+_OS_NAMES = re.compile(
+    r"\bsyst[eè]mes?\s+d[’'\s]\s*exploitation\b|\boperating\s+systems?\b",
+    re.IGNORECASE,
+)
+#: Words of a « missing » note that say nothing of its subject.
+_MISSING_FILLER = frozenset(
+    {
+        "a",
+        "au",
+        "aux",
+        "avec",
+        "d",
+        "de",
+        "des",
+        "detail",
+        "du",
+        "en",
+        "et",
+        "exact",
+        "exacte",
+        "information",
+        "l",
+        "la",
+        "le",
+        "les",
+        "list",
+        "liste",
+        "of",
+        "ou",
+        "par",
+        "pour",
+        "precis",
+        "precise",
+        "precision",
+        "sur",
+        "the",
+        "un",
+        "une",
+    }
+)
+
+
+def _fold(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text.lower())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+#: Naming one of these is naming an operating system (« os »).
+_OS_STEMS = frozenset(
+    {"window", "maco", "linu", "android", "ios", "chromeo", "ipado", "ubuntu"}
+)
+
+
+def _stem(word: str) -> str:
+    if word.startswith("compatib"):
+        return "compatible"
+    return word[:-1] if len(word) > 3 and word[-1] in "sx" else word
+
+
+def _stems(text: str) -> set[str]:
+    """The words of ``text``, accents and plural marks dropped (« systèmes
+    d'exploitation » counts as « os », « compatibilité » as « compatible »)."""
+    words = re.findall(r"[a-z0-9]+", _fold(_OS_NAMES.sub(" os ", text)))
+    return {_stem(w) for w in words if w not in _MISSING_FILLER}
+
+
+def provided_by_shop(sheet: FactSheet, missing: Iterable[str]) -> list[str]:
+    """The « missing » notes the shop has in fact provided for this request:
+    every word of the note is in its ``H`` lines or its instructions
+    (« liste des OS compatibles » when the instructions list them)."""
+    given: set[str] = set()
+    for fact in (*sheet.human, *sheet.shop):
+        given |= _stems(fact.value)
+    if not given:
+        return []
+    if given & _OS_STEMS:
+        given.add("os")
+    out = []
+    for note in missing:
+        words = _stems(note)
+        if words and words <= given:
+            out.append(note)
+    return out
 
 
 __all__ = [
     "BrandFactInput",
     "ProductMini",
+    "SHOP_INSTRUCTIONS_ID",
+    "SHOP_INSTRUCTIONS_MAX",
+    "add_shop_instructions",
     "brand_sheet",
     "build_brand_facts",
     "build_highlight_facts",
@@ -1034,5 +1155,6 @@ __all__ = [
     "norm_reference",
     "norm_unit",
     "numbers_with_units",
+    "provided_by_shop",
     "references",
 ]

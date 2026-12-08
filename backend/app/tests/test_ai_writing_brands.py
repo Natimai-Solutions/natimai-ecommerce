@@ -148,7 +148,7 @@ def test_brand_prompts_are_stable_cached_and_versioned(task: str) -> None:
     assert blocks[0]["cache_control"] == {"type": "ephemeral"}
     assert blocks[0]["text"] == prompts.SYSTEM_BY_TASK[task]
     assert "[à compléter" in blocks[0]["text"]
-    assert "ONLY from an H line" in blocks[0]["text"]
+    assert "only from an H line or the shop's instructions" in blocks[0]["text"]
     # Long enough to be served from the prompt cache.
     assert len(blocks[0]["text"]) > 4000
     assert prompts.VERSION_BY_TASK[task] != prompts.PROMPT_VERSION

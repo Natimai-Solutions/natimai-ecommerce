@@ -1,4 +1,4 @@
-"""Evaluation of the product sheet prompt on 30 frozen fact sheets.
+"""Evaluation of the product sheet prompt on 33 frozen fact sheets.
 
 Run by hand, never in CI: every case is a paid Claude call. It needs
 ``ANTHROPIC_API_KEY`` in the environment and an explicit ``--yes`` (the
@@ -6,13 +6,17 @@ estimated cost is printed first)::
 
     cd backend
     uv run python -m app.scripts.ai_eval                 # estimate only
-    uv run python -m app.scripts.ai_eval --yes           # all 30 cases
+    uv run python -m app.scripts.ai_eval --yes           # all 33 cases
     uv run python -m app.scripts.ai_eval --yes --only laptop-business,thin-cable
     uv run python -m app.scripts.ai_eval --yes --model claude-sonnet-5-5 --effort low
 
 For each case it sends the same request as the shop (``call_structured``,
-same prompt, same schema), runs the checker, and prints one line: blocking
-issues, warnings, ``insufficient_data`` against the expectation, cost. The
+same prompt, same schema, the shop's ``instructions`` of the case if any),
+runs the checker, and prints one line: blocking issues, warnings,
+``insufficient_data`` against the expectation, cost, and the case's own
+expectations that failed (``mentions``: texts that must appear; ``absent``:
+texts that must not; ``not_missing``: words no « missing » note may hold;
+``no_blocking``). The
 full answers go to a JSON report (``--out``) a human reads before changing
 ``PROMPT_VERSION``. The fact sheets are frozen in ``ai_eval_set.json``
 (synthetic products: no price, no stock); compare two prompts on the same
@@ -30,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from app.features.ai_writing import client, costs, prompts
-from app.features.ai_writing.facts import Fact, FactSheet
+from app.features.ai_writing.facts import Fact, FactSheet, add_shop_instructions
 from app.features.ai_writing.schemas import ProductCopy
 from app.features.ai_writing.validate import check_draft
 
@@ -56,7 +60,39 @@ def sheet_of(case: dict[str, Any]) -> FactSheet:
     )
     for fact in (*sheet.facts, *sheet.human):
         sheet.index.add(f"{fact.label} {fact.value}")
-    return sheet
+    # As the shop's run does: what the instructions state is a fact (C1).
+    return add_shop_instructions(sheet, case.get("instructions"))
+
+
+def _texts(fields: dict[str, Any]) -> str:
+    return " ".join(
+        " ".join(v) if isinstance(v, list) else str(v) for v in fields.values()
+    )
+
+
+def expectation_failures(
+    case: dict[str, Any],
+    fields: dict[str, Any],
+    missing: list[str],
+    blocking: list[Any],
+) -> list[str]:
+    """The case's own expectations the answer does not meet (empty: all
+    met)."""
+    expect = case["expect"]
+    text = _texts(fields).lower()
+    out = [
+        f"mentions {m!r}" for m in expect.get("mentions", []) if m.lower() not in text
+    ]
+    out += [f"says {a!r}" for a in expect.get("absent", []) if a.lower() in text]
+    notes = " ".join(missing).lower()
+    out += [
+        f"reports {w!r} missing"
+        for w in expect.get("not_missing", [])
+        if w.lower() in notes
+    ]
+    if expect.get("no_blocking") and blocking:
+        out.append("blocking issue")
+    return out
 
 
 async def run_case(
@@ -66,7 +102,9 @@ async def run_case(
     result = await client.call_structured(
         system=prompts.system_blocks(style),
         user=prompts.product_user_turn(
-            sheet.render(), human_facts=sheet.render_human()
+            sheet.render(),
+            human_facts=sheet.render_human(),
+            instructions=case.get("instructions"),
         ),
         schema=ProductCopy,
         model=model,
@@ -86,13 +124,17 @@ async def run_case(
     fields = copy.draft_fields()
     issues = check_draft(fields, copy.facts_by_field(), sheet)
     expected = case["expect"].get("insufficient")
+    blocking = [i.as_dict() for i in issues if i.blocking]
     report.update(
         insufficient_data=copy.insufficient_data,
         insufficient_as_expected=expected is None or copy.insufficient_data == expected,
         fields=fields,
         missing_facts=copy.missing_facts,
-        blocking=[i.as_dict() for i in issues if i.blocking],
+        blocking=blocking,
         warnings=[i.as_dict() for i in issues if not i.blocking],
+        expectations_failed=expectation_failures(
+            case, fields, copy.missing_facts, blocking
+        ),
     )
     return report
 
@@ -101,6 +143,8 @@ def _line(report: dict[str, Any]) -> str:
     if report["status"] != "succeeded" or "blocking" not in report:
         return f"{report['id']:<22} {report['status']:<9} {report['error_code']}"
     flag = "" if report["insufficient_as_expected"] else "  INSUFFICIENT≠EXPECTED"
+    if report.get("expectations_failed"):
+        flag += "  FAILED: " + "; ".join(report["expectations_failed"])
     return (
         f"{report['id']:<22} ok        blocking={len(report['blocking'])} "
         f"warnings={len(report['warnings'])} cost={report['cost_usd']}{flag}"
@@ -144,9 +188,11 @@ async def main(argv: list[str] | None = None) -> int:
     total = sum(Decimal(r["cost_usd"]) for r in reports if r.get("cost_usd"))
     blocked = sum(1 for r in reports if r.get("blocking"))
     wrong = sum(1 for r in reports if r.get("insufficient_as_expected") is False)
+    failed = sum(1 for r in reports if r.get("expectations_failed"))
     print(
         f"\nTotal {total:.4f} USD; {blocked} case(s) with a blocking issue; "
-        f"{wrong} case(s) with an unexpected insufficient_data."
+        f"{wrong} case(s) with an unexpected insufficient_data; "
+        f"{failed} case(s) missing their own expectations."
     )
     Path(args.out).write_text(
         json.dumps(

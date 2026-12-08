@@ -622,6 +622,7 @@
             :can-force="reviewAi.canForce.value"
             :field-label="aiFieldLabel"
             :translatable="reviewKind !== 'translation' && otherLocales.length > 0"
+            :with-facts="reviewKind !== 'translation'"
             @accept="onAiAccept"
             @reject="onAiReject"
             @regenerate="onAiRegenerate"
@@ -1379,12 +1380,16 @@ async function onAiReject() {
   void load();
 }
 
-async function onAiRegenerate(instructions: string) {
+async function onAiRegenerate(instructions: string, humanFacts?: string) {
   if (reviewKind.value === 'translation') {
     await generateTranslation(instructions);
     return;
   }
+  // The panel keeps what the review asked with (facts are shared by the
+  // brand and its hooks).
+  if (humanFacts !== undefined) aiFacts.value = humanFacts;
   if (reviewKind.value === 'brand') {
+    aiInstructions.value = instructions;
     await generateBrand(instructions);
     return;
   }

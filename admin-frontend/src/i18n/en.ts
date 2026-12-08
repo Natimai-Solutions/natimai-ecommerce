@@ -3438,7 +3438,9 @@ const en: MessageSchema = {
     propose: 'Suggest a text (AI)',
     propose_hint:
       'Claude drafts from the catalogue facts; nothing is published before you review it.',
-    instructions: 'Instructions (optional)',
+    instructions: 'Instructions for this text (tone, angle, information to include)',
+    instructions_help:
+      'Claude follows them; what you state in them (compatible OS, use…) counts as a fact of the text.',
     human_facts: 'Facts to add (one per line, optional)',
     force: 'Thin data: suggest a title and a summary anyway',
     estimate: 'At most {cost} USD · this month: {spent} USD of {budget} USD',
@@ -3457,8 +3459,11 @@ const en: MessageSchema = {
     accept_force: 'Replace anyway',
     reject: 'Reject',
     regenerate: 'Regenerate',
-    regenerate_hint: 'Instruction for the new suggestion',
-    missing_facts: 'Missing facts',
+    regenerate_hint: 'Instructions for the new suggestion',
+    missing_facts: 'Missing information',
+    missing_facts_hint: 'For you only: nothing in this list is published.',
+    missing_facts_hint_add:
+      'For you only: nothing in this list is published. Add what you know in the instructions or the facts below, then regenerate.',
     facts_used: 'Facts cited',
     fact_source: 'see the page',
     facts_changed: 'The product data changed since the generation: review carefully or regenerate.',
