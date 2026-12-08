@@ -2226,6 +2226,9 @@ export interface paths {
         /**
          * Ship Consolidation
          * @description Mark all trackings of a consolidation as shipped and stamp the carrier ref.
+         *
+         *     A leg cancelled with its order while the lot is processed is skipped; a
+         *     lot all of whose legs were cancelled meanwhile stays cancelled.
          */
         post: operations["admin-shipping-ship_consolidation"];
         delete?: never;
@@ -2337,7 +2340,8 @@ export interface paths {
          * @description Deliver every parcel of a consolidation.
          *
          *     Delivery is always individual, so each parcel is detached from the lot
-         *     (forced ungroup) and marked delivered (terminal).
+         *     (forced ungroup) and marked delivered (terminal). A leg cancelled with
+         *     its order meanwhile is skipped.
          */
         post: operations["admin-shipping-deliver_consolidation"];
         delete?: never;
