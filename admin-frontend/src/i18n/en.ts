@@ -378,6 +378,7 @@ const en: MessageSchema = {
     delete_warning:
       'Only possible when nothing uses it (products, sub-categories, supplier rules, discounts…). Permanent; if a supplier still sends this name, the sync will create the category again.',
     deleted: 'Category “{title}” deleted.',
+    search_placeholder: 'Type to search…',
     name_label: 'Name',
     name_required: 'Give the category a name.',
     new_intro: 'Only the name is required: the rest can be filled in now or later.',

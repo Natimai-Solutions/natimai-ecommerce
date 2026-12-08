@@ -293,7 +293,12 @@
               dense
               clearable
               use-input
+              hide-selected
+              fill-input
               input-debounce="0"
+              :placeholder="$t('categories.search_placeholder')"
+              options-dense
+              popup-content-class="category-select-menu"
               data-testid="category-parent"
               @filter="filterParents"
             />
@@ -309,7 +314,13 @@
               outlined
               dense
               clearable
+              use-input
+              input-debounce="0"
+              :placeholder="$t('categories.search_placeholder')"
+              options-dense
+              popup-content-class="category-select-menu"
               data-testid="category-suggested"
+              @filter="filterSuggestions"
             />
             <ImageDropTarget
               kind="category"
@@ -432,7 +443,12 @@
               emit-value
               map-options
               use-input
+              hide-selected
+              fill-input
               input-debounce="0"
+              :placeholder="$t('categories.search_placeholder')"
+              options-dense
+              popup-content-class="category-select-menu"
               @filter="filterTargets"
             />
             <AppNotice tone="warning" dense>
@@ -596,7 +612,7 @@ function allParents(exclude?: string): { label: string; value: string }[] {
   return rows.value
     .filter((c) => c.is_active && !c.merged_into_id && c.id !== exclude && !below.has(c.id))
     .map((c) => ({ label: c.path.join(' › '), value: c.id }))
-    .sort((a, b) => a.label.localeCompare(b.label, 'fr'));
+    .sort((a, b) => a.label.localeCompare(b.label, 'fr', { numeric: true }));
 }
 
 function filterParents(needle: string, update: (fn: () => void) => void) {
@@ -718,11 +734,27 @@ const editForm = reactive<{
 });
 
 /** Categories a product of the edited one may suggest (R9 / T7): the live ones, itself excluded. */
-const suggestionOptions = computed(() =>
+const allSuggestions = computed(() =>
   rows.value
     .filter((c) => c.is_active && !c.merged_into_id && c.id !== editing.value?.id)
-    .map((c) => ({ value: c.id, label: c.title })),
+    .map((c) => ({ value: c.id, label: c.path.join(' › ') }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'fr', { numeric: true })),
 );
+const suggestionNeedle = ref('');
+const suggestionOptions = computed(() => {
+  const q = suggestionNeedle.value;
+  // The chosen ones stay in the options, so their chips keep their label.
+  return allSuggestions.value.filter(
+    (o) =>
+      !q || o.label.toLowerCase().includes(q) || editForm.suggested_category_ids.includes(o.value),
+  );
+});
+
+function filterSuggestions(needle: string, update: (fn: () => void) => void) {
+  update(() => {
+    suggestionNeedle.value = needle.trim().toLowerCase();
+  });
+}
 const content = useContentTranslations({
   form: editForm,
   fields: ['display_name', 'description'],
@@ -993,6 +1025,15 @@ onMounted(() => {
 });
 const mediaPickerOpen = ref(false);
 </script>
+
+<style lang="scss">
+// The category pickers' list (teleported to <body>, hence unscoped): a
+// bounded height, so it reads as a list to scroll rather than filling the
+// screen down to its edge.
+.category-select-menu {
+  max-height: min(320px, 50vh) !important;
+}
+</style>
 
 <style scoped lang="scss">
 .category-row {

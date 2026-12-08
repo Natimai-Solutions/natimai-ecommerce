@@ -376,6 +376,7 @@ const fr = {
     delete_warning:
       "Possible seulement si rien ne l'utilise (produits, sous-catégories, règles fournisseur, remises…). Définitif ; si un fournisseur envoie encore ce nom, la synchronisation recréera la catégorie.",
     deleted: 'Catégorie « {title} » supprimée.',
+    search_placeholder: 'Tapez pour rechercher…',
     name_label: 'Nom',
     name_required: 'Donnez un nom à la catégorie.',
     new_intro: 'Seul le nom est obligatoire : le reste peut être complété maintenant ou plus tard.',
