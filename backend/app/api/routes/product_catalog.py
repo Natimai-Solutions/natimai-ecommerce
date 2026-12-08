@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlmodel import Field, SQLModel, col, func, select
 
 from app.api.deps import CurrentSuperUser, SessionDep, get_current_user_optional
+from app.core.db import read_only
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.integrations.models.supplier import Supplier
@@ -637,45 +638,47 @@ async def search_products(
     current_user: object = Depends(get_current_user_optional),
 ) -> ProductSearchResponse:
     """Search products with filters and return lightweight facets."""
-    search_result = await crud_product.search_products(
-        session=session,
-        q=payload.q,
-        category_id=payload.category_id,
-        manufacturer=payload.manufacturer,
-        brand_id=payload.brand_id,
-        price_min=payload.price_min,
-        price_max=payload.price_max,
-        specs=payload.specs,
-        in_stock=payload.in_stock,
-        stock=payload.stock.value if payload.stock else None,
-        condition=payload.condition.value if payload.condition else None,
-        limit=payload.limit,
-        offset=payload.offset,
-        group_offers=payload.group_offers,
-        sort=payload.sort.value,
-    )
+    with read_only(session):
+        search_result = await crud_product.search_products(
+            session=session,
+            q=payload.q,
+            category_id=payload.category_id,
+            manufacturer=payload.manufacturer,
+            brand_id=payload.brand_id,
+            price_min=payload.price_min,
+            price_max=payload.price_max,
+            specs=payload.specs,
+            in_stock=payload.in_stock,
+            stock=payload.stock.value if payload.stock else None,
+            condition=payload.condition.value if payload.condition else None,
+            limit=payload.limit,
+            offset=payload.offset,
+            group_offers=payload.group_offers,
+            sort=payload.sort.value,
+            with_facets=payload.with_facets,
+        )
 
-    offers_counts: dict[str, int] = search_result.get("offers_counts", {}) or {}
-    products = await publish_with_availability(
-        session, search_result.get("data", []), customer=current_user
-    )
-    for public in products:
-        public.offers_count = offers_counts.get(str(public.id), 1)
+        offers_counts: dict[str, int] = search_result.get("offers_counts", {}) or {}
+        products = await publish_with_availability(
+            session, search_result.get("data", []), customer=current_user
+        )
+        for public in products:
+            public.offers_count = offers_counts.get(str(public.id), 1)
 
-    # « Voir la page HP » under the filter, for every spelling of the brand:
-    # the sheet the filter followed (resolved once, by the search).
-    brand = await brand_page_of(session, search_result.get("manufacturer_brand"))
-    return ProductSearchResponse(
-        data=products,
-        count=search_result.get("count", 0),
-        facets=ProductSearchFacets.model_validate(search_result.get("facets", {})),
-        approximate=bool(search_result.get("approximate")),
-        brand_page=(
-            ProductSearchBrandPage(name=brand.name, slug=brand.slug or "")
-            if brand is not None
-            else None
-        ),
-    )
+        # « Voir la page HP » under the filter, for every spelling of the brand:
+        # the sheet the filter followed (resolved once, by the search).
+        brand = await brand_page_of(session, search_result.get("manufacturer_brand"))
+        return ProductSearchResponse(
+            data=products,
+            count=search_result.get("count", 0),
+            facets=ProductSearchFacets.model_validate(search_result.get("facets", {})),
+            approximate=bool(search_result.get("approximate")),
+            brand_page=(
+                ProductSearchBrandPage(name=brand.name, slug=brand.slug or "")
+                if brand is not None
+                else None
+            ),
+        )
 
 
 @router.get("/suggest", response_model=ProductSuggestResponse)
@@ -687,15 +690,16 @@ async def suggest_products(
 ) -> ProductSuggestResponse:
     """The few best matches for what the visitor is typing (search field):
     same matching as the search, accents and typos included, no facets."""
-    result = await crud_product.search_products(
-        session=session, q=q, limit=limit, with_facets=False
-    )
-    return ProductSuggestResponse(
-        data=await publish_with_availability(
-            session, result.get("data", []), customer=current_user
-        ),
-        approximate=bool(result.get("approximate")),
-    )
+    with read_only(session):
+        result = await crud_product.search_products(
+            session=session, q=q, limit=limit, with_facets=False
+        )
+        return ProductSuggestResponse(
+            data=await publish_with_availability(
+                session, result.get("data", []), customer=current_user
+            ),
+            approximate=bool(result.get("approximate")),
+        )
 
 
 class ProductVariantsResponse(SQLModel):

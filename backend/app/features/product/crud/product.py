@@ -8,7 +8,6 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import String, Text, and_, case, cast, func, literal, null, or_
-from sqlalchemy import update as sa_update
 from sqlalchemy.orm import aliased
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlmodel import col, select
@@ -135,6 +134,15 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
 
         One :class:`PricingContext` per call: the referentials are loaded once
         and every price is computed in memory, whatever the number of rows.
+
+        The display price is set as already-committed state
+        (``set_committed_value``), never as a change: assigning
+        ``product.base_price`` marked the row dirty, and the next autoflush
+        wrote ``UPDATE products`` for every row shown — row locks a storefront
+        read then held until its request ended, queuing other visitors, the
+        pricing refresh, the supplier sync and the checkout behind it (and a
+        later commit in the same session would have stored the sale price as
+        the reference price).
         """
         if not products:
             return
@@ -146,13 +154,13 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
             return
         for product in products:
             try:
-                product.base_price = context.price(product)
+                set_committed_value(product, "base_price", context.price(product))
             except CurrencyRateMissing as exc:
                 # One article whose currency has no rate used to fail the
                 # whole request (500): it is shown unpriced, and is neither
                 # opened nor sold (publication_blockers).
                 logger.warning("Product %s left unpriced: %s", product.id, exc)
-                product.base_price = Decimal("0")
+                set_committed_value(product, "base_price", Decimal("0"))
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Failed to apply runtime pricing: %s", exc)
                 return
@@ -752,8 +760,8 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
         service), so the price filter, the choice of the cheapest offer per
         ``identity_key`` and the facets are computed by the database; the
         cost of a search follows the page size, not the catalog size. Rows
-        not yet priced (``NULL``) that land in the page are priced on the fly
-        and persisted.
+        not yet priced (``NULL``) that land in the page are priced in memory;
+        the search never writes (the pricing task persists the price).
 
         With ``group_offers`` (the storefront default), a same physical item
         sold by several suppliers appears once, by its cheapest offer (in
@@ -1024,12 +1032,17 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
             str(row[0].id): int(row[1]) for row in page_rows if int(row[1]) > 1
         }
 
-        # Rows not priced yet: price them now (a page at most) and keep it.
+        # Rows not priced yet: priced in memory for this page only. Their
+        # cached price is the pricing task's to write (refresh_sale_prices):
+        # a read never writes, nor opens a second connection to do so.
         unpriced = [p for p in products if p.sale_price_cached is None]
         if unpriced:
-            await self._price_and_persist_now(session, unpriced)
+            await self._price_in_memory(session, unpriced)
         for product in products:
-            product.base_price = product.sale_price_cached or Decimal("0.00")
+            # Display value, as committed state: never a change to flush.
+            set_committed_value(
+                product, "base_price", product.sale_price_cached or Decimal("0.00")
+            )
 
         facets = (
             await self._search_facets(session, representatives) if with_facets else {}
@@ -1042,15 +1055,17 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
             "offers_counts": offers_counts,
         }
 
-    async def _price_and_persist_now(
+    async def _price_in_memory(
         self, session: AsyncSession, products: list[Product]
     ) -> None:
         """Fallback for rows whose ``sale_price_cached`` is still ``NULL``.
 
-        Prices them with the session's context and writes the result through a
-        separate connection, so the caller's transaction and its loaded
-        instances are left untouched (a commit here would expire the whole
-        page). The instances get the values as already-committed state.
+        Prices them with the session's context, in memory only: the values
+        are set as already-committed state, so nothing is flushed and the
+        caller's transaction stays read-only. Persisting the cached price is
+        the pricing task's job (``refresh_sale_prices``); writing it from the
+        search used a second pooled connection and took row locks on every
+        view of a page holding such rows. One log line per page, not per row.
         """
         try:
             context = await PricingContext.for_session(session)
@@ -1058,36 +1073,21 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
             logger.warning("Fallback pricing unavailable: %s", exc)
             return
         now = datetime.now(UTC)
-        priced: dict[uuid.UUID, Decimal | None] = {}
-        margins: dict[uuid.UUID, dict[str, Any]] = {}
         for product in products:
             try:
-                priced[product.id] = context.price(product)
+                price: Decimal | None = context.price(product)
             except CurrencyRateMissing:
-                priced[product.id] = None
-            set_committed_value(product, "sale_price_cached", priced[product.id])
+                price = None
+            set_committed_value(product, "sale_price_cached", price)
             set_committed_value(product, "sale_price_cached_at", now)
-            margins[product.id] = margin_values(context, product)
-            for name, value in margins[product.id].items():
+            for name, value in margin_values(context, product).items():
                 set_committed_value(product, name, value)
-
-        bind = getattr(session, "bind", None)
-        if bind is None or not hasattr(bind, "begin"):
-            return
-        try:
-            async with bind.begin() as connection:
-                for product_id, price in priced.items():
-                    await connection.execute(
-                        sa_update(Product)
-                        .where(col(Product.id) == product_id)
-                        .values(
-                            sale_price_cached=price,
-                            sale_price_cached_at=now,
-                            **margins[product_id],
-                        )
-                    )
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Fallback prices not persisted: %s", exc)
+        logger.info(
+            "Search page priced %d product(s) without a cached price "
+            "(left to the pricing task): %s",
+            len(products),
+            ", ".join(str(p.id) for p in products[:5]),
+        )
 
     @staticmethod
     async def _search_facets(

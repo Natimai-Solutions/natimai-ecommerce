@@ -63,6 +63,9 @@ export const useBrandPageStore = defineStore('brandPage', () => {
         offset: 0,
         sort: 'newest',
         group_offers: true,
+        // The page shows no filter: the facets' four aggregate queries are
+        // skipped.
+        with_facets: false,
       });
       if (call !== latest) return;
       brand.value = found;

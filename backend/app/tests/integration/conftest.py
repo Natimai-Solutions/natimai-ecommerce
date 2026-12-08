@@ -32,6 +32,7 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 # Import every model so SQLModel.metadata is fully populated before create_all.
+from app.core.db import SESSION_OPTIONS  # noqa: E402
 from app.features.models import *  # noqa: E402,F401,F403
 from app.features.product.search_sql import SEARCH_SQL_SETUP  # noqa: E402
 
@@ -91,7 +92,11 @@ STRICT_INTEGRATION_DB = os.environ.get(
 @pytest_asyncio.fixture
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
     """A real async session on a freshly-created schema (clean slate per test)."""
-    engine = create_async_engine(TEST_DATABASE_URL, echo=False)
+    # The application's session settings (``jit=off``): the tests run the
+    # statements as production runs them.
+    engine = create_async_engine(
+        TEST_DATABASE_URL, echo=False, connect_args={"options": SESSION_OPTIONS}
+    )
     # DROP SCHEMA … CASCADE rather than metadata.drop_all: the models have a
     # circular FK (users ↔ price_groups) that drop_all cannot topologically sort.
     try:
