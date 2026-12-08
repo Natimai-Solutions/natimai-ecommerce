@@ -184,7 +184,7 @@
               />
             </div>
             <q-input
-              v-if="parentPrice != null"
+              v-if="showExtra"
               v-model="form.price_extra"
               :label="$t('variants.extra')"
               :hint="$t('variants.extra_hint', { price: money(parentPrice) })"
@@ -565,7 +565,12 @@ async function saveSpecs(variantId: string) {
 }
 
 /** Supplement typed (R9 / T6): the price is parent + supplement, read-only. */
-const hasExtra = computed(() => props.parentPrice != null && form.price_extra.trim() !== '');
+/**
+ * A supplement over the article's price only means something between two
+ * fixed prices: a computed price (the variant's or the article's) ignores it.
+ */
+const showExtra = computed(() => props.parentPrice != null && !computedPrice.value);
+const hasExtra = computed(() => showExtra.value && form.price_extra.trim() !== '');
 const derivedPrice = computed(() => {
   const base = Number(props.parentPrice ?? 0);
   const extra = Number(form.price_extra);
@@ -666,7 +671,7 @@ async function submit() {
         supplier_sku: form.supplier_sku.trim() || null,
         ean: form.ean.trim() || null,
         base_price: form.base_price.trim() || '0.00',
-        price_extra: form.price_extra.trim() || null,
+        price_extra: showExtra.value ? form.price_extra.trim() || null : undefined,
         cost_amount: form.cost_amount.trim() || '0.00',
         supplier_quantity: form.supplier_quantity.trim() || '0',
         image_url: form.image_url.trim() || null,
@@ -679,7 +684,7 @@ async function submit() {
         supplier_sku: form.supplier_sku.trim() || null,
         ean: form.ean.trim() || null,
         base_price: form.base_price.trim() || null,
-        price_extra: form.price_extra.trim() || null,
+        price_extra: hasExtra.value ? form.price_extra.trim() : null,
         cost_amount: form.cost_amount.trim() || null,
         supplier_quantity: form.supplier_quantity.trim() || null,
         image_url: form.image_url.trim() || null,

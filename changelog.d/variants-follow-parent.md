@@ -16,3 +16,6 @@
   pricing mode, cost currency, tax rate and category
   (`POST /admin/products/{id}/variants/realign`). The variant form reads the
   variant's own pricing mode to tell whether its price is typed or computed.
+- Back office, variant form: « Supplément sur le prix du parent » is no longer
+  offered on a variant whose price is computed from its cost (« Local » or
+  « Import »), where it had no effect.
