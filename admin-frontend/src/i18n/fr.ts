@@ -1959,6 +1959,7 @@ const fr = {
     price_ht: 'Prix HT',
     price_ttc: 'Prix de vente TTC',
     reference: 'prix de référence',
+    rounded_from: 'Calculé : {raw}, arrondi à {rounded} (réglage Prix)',
     title: 'Marge',
     unavailable: 'Marge indisponible.',
     vat: 'TVA {pct}',

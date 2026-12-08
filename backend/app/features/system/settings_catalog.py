@@ -30,7 +30,13 @@ from app.features.payment.services.provider_settings import (
 from app.features.payment.services.provider_settings import (
     setting_key as psp_setting_key,
 )
-from app.features.product.services.pricing_parameters import PRICING_SETTINGS
+from app.features.product.services.pricing_parameters import (
+    PRICING_SETTINGS,
+    ROUNDING_MODE_CHOICES,
+    ROUNDING_MODE_KEY,
+    ROUNDING_STEP_CHOICES,
+    ROUNDING_STEP_KEY,
+)
 from app.features.system.legal_identity import LEGAL_SETTINGS
 from app.features.system.payment_instructions import PAYMENT_INSTRUCTION_SETTINGS
 
@@ -249,6 +255,38 @@ register(
         on_change=("reprice",),
         order=30,
         extra={"unit": "%"},
+    ),
+    SettingSpec(
+        ROUNDING_STEP_KEY,
+        "str",
+        "pricing",
+        "Arrondi des prix calculés (pas)",
+        "Arrondit le prix TTC des produits au prix calculé (import, local) à un "
+        "multiple de ce pas, en unités de la devise de référence (ex. pas 100 : "
+        "163 754 → 163 800). 0 = pas d'arrondi. Les prix fixes saisis à la main "
+        "ne sont jamais arrondis ; les remises de groupe et promotions "
+        "s'appliquent ensuite au prix arrondi. Garde-fou : le pas utilisé ne "
+        "dépasse pas 1 % du prix (un article à 4 990 est arrondi à 10, un "
+        "article à 150 ne l'est pas). Modifier cette valeur recalcule tous les "
+        "prix.",
+        default="0",
+        choices=ROUNDING_STEP_CHOICES,
+        on_change=("reprice",),
+        order=40,
+    ),
+    SettingSpec(
+        ROUNDING_MODE_KEY,
+        "str",
+        "pricing",
+        "Sens de l'arrondi",
+        "up = au-dessus (le prix n'est jamais inférieur au prix calculé : la "
+        "marge est préservée, recommandé) ; nearest = au plus proche (peut "
+        "baisser le prix d'un demi-pas au plus). Sans effet si le pas est 0. "
+        "Modifier cette valeur recalcule tous les prix.",
+        default="up",
+        choices=ROUNDING_MODE_CHOICES,
+        on_change=("reprice",),
+        order=50,
     ),
 )
 

@@ -389,6 +389,10 @@ class MarginPreview(BaseModel):
     currency: str
     #: Why a figure is missing (no cost, no exchange rate…).
     note: str | None = None
+    #: The computed price before the owner's rounding (setting
+    #: ``pricing_rounding_step``), when the rounding changed it. Only for the
+    #: computed modes: a fixed price is never rounded.
+    price_before_rounding: Decimal | None = None
     #: One line per customer group (the reference price is the default's).
     groups: list[GroupPriceLine] = Field(default_factory=list)
 
@@ -505,12 +509,15 @@ async def preview_margin(
                 ),
             }
         )
+    raw_price = context.price(draft, rounded=False)
+    before_rounding = raw_price if raw_price != price else None
     lines = _group_lines(groups, typed, reference=price, context=context, product=draft)
     figures = context.margin(draft, price)
     if figures is None:
         return empty.model_copy(
             update={
                 "price_incl_tax": price,
+                "price_before_rounding": before_rounding,
                 "note": "Saisissez le coût d'achat pour voir la marge.",
                 "groups": lines,
             }
@@ -526,6 +533,7 @@ async def preview_margin(
         margin_pct=figures.margin_pct,
         markup_pct=figures.markup_pct,
         currency=settings.REFERENCE_CURRENCY,
+        price_before_rounding=before_rounding,
         note=(
             "Vendu à perte : le prix HT ne couvre pas le coût de revient."
             if figures.margin_amount < 0

@@ -1944,6 +1944,7 @@ const en: MessageSchema = {
     price_ht: 'Price excl. tax',
     price_ttc: 'Selling price incl. tax',
     reference: 'reference price',
+    rounded_from: 'Computed: {raw}, rounded to {rounded} (Prices setting)',
     title: 'Margin',
     unavailable: 'Margin unavailable.',
     vat: 'VAT {pct}',

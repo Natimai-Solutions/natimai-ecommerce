@@ -8,7 +8,21 @@
     <template v-else-if="preview">
       <dl class="margin-panel__grid">
         <dt>{{ $t('margin.price_ttc') }}</dt>
-        <dd class="font-mono">{{ money(preview.price_incl_tax) }}</dd>
+        <dd class="font-mono">
+          {{ money(preview.price_incl_tax) }}
+          <div
+            v-if="preview.price_before_rounding"
+            class="text-caption text-subtle"
+            data-testid="margin-rounded-from"
+          >
+            {{
+              $t('margin.rounded_from', {
+                raw: money(preview.price_before_rounding),
+                rounded: money(preview.price_incl_tax),
+              })
+            }}
+          </div>
+        </dd>
         <dt>{{ $t('margin.vat', { pct: pct(preview.tax_rate_pct) }) }}</dt>
         <dd class="font-mono">− {{ money(preview.tax_amount) }}</dd>
         <dt>{{ $t('margin.price_ht') }}</dt>

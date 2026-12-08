@@ -44,6 +44,8 @@ export interface MarginPreview {
   markup_pct: string | null;
   currency: string;
   note: string | null;
+  /** Prix calculé avant l'arrondi de la boutique (null : non arrondi). */
+  price_before_rounding?: string | null;
   groups: GroupPriceLine[];
 }
 
