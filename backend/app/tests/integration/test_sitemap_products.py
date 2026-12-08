@@ -56,3 +56,5 @@ async def test_sitemap_lists_only_storefront_products(db_session: AsyncSession) 
     )
     entry = next(item for item in response.items if item.id == shown_id)
     assert entry.name == "Clavier sitemap"
+    # The slug is the product page's own (``ProductPublic.slug``).
+    assert entry.slug == "clavier-sitemap"

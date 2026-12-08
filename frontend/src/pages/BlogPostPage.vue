@@ -227,7 +227,7 @@ import QuoteRequestDialog from '@/components/QuoteRequestDialog.vue';
 import { trackBlogPostView } from '@/api/blog';
 import { listPacks, type PackSummary } from '@/api/packs';
 import { getProductsByIds } from '@/api/products';
-import { usePageMeta } from '@/composables/usePageMeta';
+import { usePageLocale, usePageMeta } from '@/composables/usePageMeta';
 import { useAuthStore } from '@/stores/auth';
 import { useBlogPostStore } from '@/stores/blogPost';
 import { useCartStore } from '@/stores/cart';
@@ -249,7 +249,7 @@ import {
   citedProducts,
   formatArticleDate,
 } from '@/utils/blog';
-import { absoluteUrl, breadcrumbList, jsonLd, publicSiteUrl } from '@/utils/seo';
+import { breadcrumbList, jsonLd, localizedUrl, publicSiteUrl } from '@/utils/seo';
 
 type ProductPublic = components['schemas']['ProductPublic'];
 
@@ -379,18 +379,22 @@ async function onAddToCart(product: ProductPublic) {
 
 // ------------------------------------------------------------------ SEO
 
+const pageLang = usePageLocale();
 usePageMeta(() => {
   const current = post.value;
   if (!current) {
     return { title: `${t('blog.post_not_found')} | ${shopName.value}`, noindex: true };
   }
   const path = blogPostPath(current.slug);
-  const url = absoluteUrl(path);
-  const breadcrumb = breadcrumbList([
-    { name: t('layout.home'), path: '/' },
-    { name: t('blog.title'), path: BLOG_PATH },
-    { name: current.title, path },
-  ]);
+  const url = localizedUrl(path, pageLang.value);
+  const breadcrumb = breadcrumbList(
+    [
+      { name: t('layout.home'), path: '/' },
+      { name: t('blog.title'), path: BLOG_PATH },
+      { name: current.title, path },
+    ],
+    pageLang.value,
+  );
   const script: Record<string, Record<string, string>> = {};
   if (url && !store.preview) {
     script['ldArticle'] = jsonLd(

@@ -77,6 +77,7 @@ from app.features.product.services.pricing import (
     resolve_default_price_group,
     resolve_pricing_mode,
 )
+from app.features.product.services.product_url import product_slug
 from app.features.product.services.publication import (
     content_ready_condition,
     has_storefront_content,
@@ -781,6 +782,10 @@ class SitemapEntry(SQLModel):
 
     id: uuid.UUID
     name: str
+    #: The page's slug (``/produit/<id>/<slug>``), as ``ProductPublic.slug``:
+    #: the storefront's sitemap uses it as is, so its addresses are the ones
+    #: the product page names as canonical.
+    slug: str = ""
     modify_at: datetime.datetime | None = None
 
 
@@ -792,7 +797,7 @@ class SitemapResponse(SQLModel):
 
 @router.get("/sitemap", response_model=SitemapResponse)
 async def sitemap_products(session: SessionDep) -> SitemapResponse:
-    """Id, name and last change of every product the storefront shows.
+    """Id, name, slug and last change of every product the storefront shows.
 
     Read by the storefront's SSR server to build ``/sitemap.xml`` (R8 / U6):
     the same visibility rules as the catalogue search, no price nor stock,
@@ -808,7 +813,9 @@ async def sitemap_products(session: SessionDep) -> SitemapResponse:
     ).all()
     return SitemapResponse(
         items=[
-            SitemapEntry(id=pid, name=name, modify_at=modify_at)
+            SitemapEntry(
+                id=pid, name=name, slug=product_slug(name), modify_at=modify_at
+            )
             for pid, name, modify_at in rows
         ]
     )
