@@ -10,8 +10,8 @@
   sync matches on and is shown under the field once they differ.
 - Back office, categories: the parent, suggested and merge-target pickers
   say they can be searched (« Type to search… »), the suggested categories
-  can now be filtered by typing, the list has a bounded height instead of
-  running to the bottom of the screen, and entries are sorted naturally
+  can now be filtered by typing, the list is denser and always
+  shows its scrollbar, and entries are sorted naturally
   (« Cat 2 » before « Cat 10 ») with their full path.
 
 ### Added

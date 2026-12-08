@@ -1027,11 +1027,21 @@ const mediaPickerOpen = ref(false);
 </script>
 
 <style lang="scss">
-// The category pickers' list (teleported to <body>, hence unscoped): a
-// bounded height, so it reads as a list to scroll rather than filling the
-// screen down to its edge.
+// The category pickers' list (teleported to <body>, hence unscoped). Its
+// scrollbar is always drawn: with the overlay scrollbars of macOS, a long
+// list cut at the edge of the screen looked like the whole list.
 .category-select-menu {
-  max-height: min(320px, 50vh) !important;
+  scrollbar-width: thin;
+  scrollbar-color: var(--n-ink-3) transparent;
+
+  &::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--n-ink-3);
+    border-radius: var(--n-radius-sm);
+  }
 }
 </style>
 
