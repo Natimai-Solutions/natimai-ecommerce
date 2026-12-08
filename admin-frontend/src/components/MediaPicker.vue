@@ -51,7 +51,7 @@
             v-model="file"
             class="col-12 col-md-5"
             :label="$t('media.new')"
-            accept="image/jpeg,image/png,image/webp"
+            :accept="MEDIA_ACCEPT"
             outlined
             dense
             clearable

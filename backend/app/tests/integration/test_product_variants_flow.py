@@ -792,7 +792,116 @@ async def test_a_supplement_counts_again_when_the_article_goes_back_to_fixed(
 
     row = await switch(PricingMode.DOMESTIC)
     assert row.sale_price_cached not in (None, Decimal("0"), Decimal("1200"))
+    # The article's price changed while it was computed (stored directly:
+    # under a computed mode nothing re-derives the supplements).
+    parent_row = await db_session.get(Product, parent_id)
+    assert parent_row is not None
+    parent_row.base_price = Decimal("1500")
+    db_session.add(parent_row)
+    await db_session.commit()
+
     row = await switch(PricingMode.FIXED)
     assert row.pricing_mode == PricingMode.FIXED
     assert row.price_extra == Decimal("200")
-    assert row.sale_price_cached == Decimal("1200")
+    assert row.base_price == Decimal("1700")
+    assert row.sale_price_cached == Decimal("1700")
+
+
+@pytest.mark.asyncio
+async def test_a_supplement_needs_an_article_price_to_count(
+    db_session: AsyncSession,
+) -> None:
+    """An article brought from a computed price to a fixed one without a
+    price typed (API, AI apply) has 0 as reference: its variants with a
+    supplement keep the price they were sold at, not the bare supplement."""
+    admin = await _admin(db_session)
+    parent = await admin_create_product(
+        session=db_session,
+        current_user=admin,
+        payload=ProductCreate(
+            name="Gants",
+            pricing_mode=PricingMode.DOMESTIC,
+            cost_amount=Decimal("1000"),
+            variants_optional=True,
+        ),
+    )
+    parent_id = parent.id
+    variant = await admin_create_variant(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=parent_id,
+        payload=VariantCreateRequest(
+            options={"Taille": "S"},
+            price_extra=Decimal("200"),
+            cost_amount=Decimal("1000"),
+        ),
+    )
+    variant_id = variant.id
+    parent_row = await db_session.get(Product, parent_id)
+    assert parent_row is not None
+    parent_row.base_price = Decimal("0")
+    db_session.add(parent_row)
+    await db_session.commit()
+    row = await db_session.get(Product, variant_id)
+    assert row is not None
+    await db_session.refresh(row)
+    sold_at = row.sale_price_cached
+    assert sold_at and sold_at > Decimal("1000")
+
+    await admin_update_product(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=parent_id,
+        payload=ProductUpdate(pricing_mode=PricingMode.FIXED),
+    )
+
+    await db_session.refresh(row)
+    assert row.pricing_mode == PricingMode.FIXED
+    assert row.sale_price_cached == sold_at
+
+
+@pytest.mark.asyncio
+async def test_retired_variants_follow_a_switch_to_a_service(
+    db_session: AsyncSession,
+) -> None:
+    """Every variant retired, the article becomes a service: a variant put
+    back on sale must not be weighed, reserved or ordered from a supplier."""
+    admin = await _admin(db_session)
+    parent = await admin_create_product(
+        session=db_session,
+        current_user=admin,
+        payload=ProductCreate(
+            name="Installation",
+            pricing_mode=PricingMode.FIXED,
+            base_price=Decimal("5000"),
+            variants_optional=False,
+        ),
+    )
+    parent_id = parent.id
+    variant = await admin_create_variant(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=parent_id,
+        payload=VariantCreateRequest(
+            options={"Durée": "1 h"}, base_price=Decimal("5000")
+        ),
+    )
+    variant_id = variant.id
+    await admin_deactivate_variant(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=parent_id,
+        variant_id=variant_id,
+    )
+
+    await admin_update_product(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=parent_id,
+        payload=ProductUpdate(is_service=True),
+    )
+
+    row = await db_session.get(Product, variant_id)
+    assert row is not None
+    await db_session.refresh(row)
+    assert row.is_service

@@ -44,7 +44,10 @@ from app.features.media.models import (
 )
 
 #: Formats accepted as input (Pillow format names).
-ACCEPTED_FORMATS: frozenset[str] = frozenset({"JPEG", "PNG", "WEBP"})
+#: MPO: a phone JPEG carrying extra frames (depth map, preview) — its first
+#: frame is the photo.
+#: AVIF: what some suppliers publish; decoded by Pillow's bundled libavif.
+ACCEPTED_FORMATS: frozenset[str] = frozenset({"JPEG", "MPO", "PNG", "WEBP", "AVIF"})
 #: Widths produced, in pixels; the original width stands in for larger ones.
 VARIANT_WIDTHS: tuple[int, ...] = (480, 960, 1600)
 #: Above this many pixels an image is refused before being decoded.
@@ -89,7 +92,7 @@ def encode_variants(data: bytes) -> list[EncodedVariant]:
             width, height = probe.size
             if fmt not in ACCEPTED_FORMATS:
                 raise _invalid(
-                    "Format not accepted: JPEG, PNG or WebP only.",
+                    "Format not accepted: JPEG, PNG, WebP or AVIF only.",
                     "media.format",
                 )
             if width * height > MAX_PIXELS:
@@ -99,12 +102,14 @@ def encode_variants(data: bytes) -> list[EncodedVariant]:
                 )
             probe.verify()
         image: Image.Image = Image.open(io.BytesIO(data))
-        if image.format == "JPEG":
+        turned = image.getexif().get(0x0112) in _QUARTER_TURNS
+        if turned:
+            width, height = height, width  # As displayed.
+        if image.format in ("JPEG", "MPO"):
             # Decode at 1/2, 1/4 or 1/8 when that still leaves the largest
             # width produced; the side that ends up as the width depends on
             # the EXIF orientation.
-            turned = image.getexif().get(0x0112) in _QUARTER_TURNS
-            needed = min(height if turned else width, VARIANT_WIDTHS[-1])
+            needed = min(width, VARIANT_WIDTHS[-1])
             image.draft(None, (1, needed) if turned else (needed, 1))
         image.load()
         ImageOps.exif_transpose(image, in_place=True)
@@ -121,19 +126,18 @@ def encode_variants(data: bytes) -> list[EncodedVariant]:
         image = image.convert(target_mode)
 
     widths = sorted(
-        {w for w in VARIANT_WIDTHS if w < image.width}
-        | {min(image.width, VARIANT_WIDTHS[-1])},
+        {w for w in VARIANT_WIDTHS if w < width} | {min(width, VARIANT_WIDTHS[-1])},
         reverse=True,
     )
     variants: list[EncodedVariant] = []
     for target in widths:
-        if target != image.width:
-            ratio = target / image.width
+        # Heights from the original size (a reduced decoding rounds up, and
+        # rounding from the previous width would drift by a pixel).
+        size = (target, max(1, round(height * target / width)))
+        if image.size != size:
             # Each width from the previous one: the full-size image is
             # dropped after the first resize.
-            image = image.resize(
-                (target, max(1, round(image.height * ratio))), Image.Resampling.LANCZOS
-            )
+            image = image.resize(size, Image.Resampling.LANCZOS)
         buffer = io.BytesIO()
         # A fresh encode carries no EXIF / XMP / ICC from the upload.
         image.save(buffer, format="WEBP", quality=WEBP_QUALITY, method=6)

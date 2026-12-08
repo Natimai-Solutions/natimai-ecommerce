@@ -272,13 +272,24 @@ async def _reprice_variants(
     await crud_product.refresh_cached_prices(
         session, variants, context=context, reason=reason
     )
-    if parent.pricing_mode == PricingMode.FIXED:
+    if _supplements_apply(parent):
         # A supplement over the article's price counts again under a fixed
         # article: parent + supplement.
         await apply_price_extras(session, parent)
     await refresh_parent_from_variants(session, parent)
     await session.commit()
     await session.refresh(parent)
+
+
+def _supplements_apply(parent: Product) -> bool:
+    """A supplement is « article + supplement » only over a fixed article
+    with a price: an article just brought from a computed price without one
+    typed keeps 0 as reference (the variants would be sold at their bare
+    supplement), so its variants keep their computed price instead."""
+    restore_reference_price(parent, for_write=False)
+    return parent.pricing_mode == PricingMode.FIXED and bool(
+        parent.base_price and parent.base_price > 0
+    )
 
 
 def _keep_computed_price(
@@ -289,12 +300,14 @@ def _keep_computed_price(
 
     Its stored ``base_price`` is not a price anyone chose: ignored while the
     price is computed (the field is read-only then), it is 0 or the
-    article's price copied when the variant was created. A variant with a
-    supplement under a fixed article is left to the supplement (article +
-    supplement, :func:`apply_price_extras`)."""
+    article's price copied when the variant was created — the two cannot be
+    told apart, so a price typed under a computed mode before the field was
+    locked (11/2026) gives way to the price customers saw. A variant with a
+    supplement under a fixed article with a price is left to the supplement
+    (article + supplement, :func:`apply_price_extras`)."""
     if previous_mode == PricingMode.FIXED or variant.pricing_mode != PricingMode.FIXED:
         return
-    if variant.price_extra is not None and parent.pricing_mode == PricingMode.FIXED:
+    if variant.price_extra is not None and _supplements_apply(parent):
         return
     restore_reference_price(variant, for_write=False)
     if variant.sale_price_cached and variant.sale_price_cached > 0:
@@ -429,7 +442,12 @@ async def apply_product_update(
         user=actor,
         record=product,
     )
-    if updated.has_variants and "base_price" in changed:
+    # Retired variants too (``has_variants`` counts active ones only): they
+    # come back on sale as they are.
+    has_variant_rows = updated.parent_product_id is None and bool(
+        await list_variants(session, updated.id, include_inactive=True)
+    )
+    if has_variant_rows and "base_price" in changed:
         # The parent's price moved: the supplements follow (R9 / T6).
         await apply_price_extras(session, updated)
         # Its « à partir de » is the roll-up of the variants at their new
@@ -437,7 +455,7 @@ async def apply_product_update(
         await refresh_parent_from_variants(session, updated)
         await session.commit()
         await session.refresh(updated)
-    if "is_service" in changed and updated.has_variants:
+    if "is_service" in changed and has_variant_rows:
         await pass_service_to_variants(session, updated)
     if followed_before:
         await pass_changes_to_variants(session, updated, followed_before)

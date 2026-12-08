@@ -89,6 +89,35 @@ def test_grayscale_and_cmyk_jpegs_come_out_in_colour() -> None:
             assert decoded.mode == "RGB"
 
 
+def test_heights_keep_the_original_ratio() -> None:
+    """Each height from the original size: neither the reduced decoding nor
+    the chain of resizes shifts it by a pixel."""
+    for size, fmt in (((4502, 1043), "JPEG"), ((8458, 975), "PNG")):
+        variants = encode_variants(_image_bytes(size, fmt))
+        assert [(v.width, v.height) for v in variants] == [
+            (w, round(size[1] * w / size[0])) for w in (480, 960, 1600)
+        ]
+
+
+def test_phone_jpeg_with_extra_frames_is_accepted() -> None:
+    """A phone photo with a depth map or preview frame (MPO) is a JPEG."""
+    buffer = io.BytesIO()
+    frames = [Image.new("RGB", (2000, 1500), (10, 20, 30)) for _ in range(2)]
+    frames[0].save(buffer, format="MPO", save_all=True, append_images=frames[1:])
+    with Image.open(io.BytesIO(buffer.getvalue())) as probe:
+        assert probe.format == "MPO"
+    variants = encode_variants(buffer.getvalue())
+    assert (variants[-1].width, variants[-1].height) == (1600, 1200)
+
+
+def test_avif_is_accepted() -> None:
+    """Some suppliers publish their pictures in AVIF."""
+    variants = encode_variants(_image_bytes((2000, 1000), "AVIF"))
+    assert [(v.width, v.height) for v in variants][-1] == (1600, 800)
+    with Image.open(io.BytesIO(variants[-1].data)) as decoded:
+        assert decoded.format == "WEBP"
+
+
 def test_transparency_is_kept() -> None:
     variants = encode_variants(_image_bytes((600, 600), "PNG", mode="RGBA"))
     with Image.open(io.BytesIO(variants[-1].data)) as decoded:

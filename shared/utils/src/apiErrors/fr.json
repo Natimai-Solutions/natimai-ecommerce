@@ -251,7 +251,7 @@
   "loyalty.below_minimum": "Conversion possible à partir de {min_points} points.",
   "loyalty.disabled": "Le programme de fidélité n'est pas actif.",
   "loyalty.insufficient": "Solde de points insuffisant.",
-  "media.format": "Format non accepté : JPEG, PNG ou WebP uniquement.",
+  "media.format": "Format non accepté : JPEG, PNG, WebP ou AVIF uniquement.",
   "media.in_use": "Cette image est encore utilisée.",
   "media.infected": "Le fichier a été refusé par l'antivirus.",
   "media.invalid": "Fichier illisible : ce n'est pas une image valide.",

@@ -1121,7 +1121,7 @@
             <ProductVariantsPanel
               v-if="isEdit && product"
               :product-id="product.id"
-              :parent-price="form.pricing_mode === 'fixed' ? form.base_price : null"
+              :parent-price="product.pricing_mode === 'fixed' ? product.base_price : null"
               :price-computed="product.pricing_mode !== 'fixed'"
               :parent="product"
               :open-variant-id="openVariantId ?? null"

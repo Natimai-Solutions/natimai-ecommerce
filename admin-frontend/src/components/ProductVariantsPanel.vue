@@ -564,6 +564,7 @@ const form = reactive({
   supplier_sku: '',
   ean: '',
   base_price: '',
+  /** Null once cleared with the field's (x). */
   price_extra: '',
   cost_amount: '',
   supplier_quantity: '0',
@@ -571,6 +572,8 @@ const form = reactive({
   image_url: '',
   weight: null as number | null,
 });
+/** The variant this dialog created, if any (a retry then updates it). */
+let createdId: string | null = null;
 let originalLocal = '0';
 
 /**
@@ -585,6 +588,8 @@ watch(
     const variant = editing.value;
     if (mode !== 'fixed' || !variant || variant.pricing_mode === 'fixed') return;
     if (previous === undefined || previous === mode) return;
+    // Once: a price typed since (or this prefill) is kept on a later switch.
+    if (form.base_price !== str(variant.base_price)) return;
     const last = Number(variant.sale_price_cached);
     if (last > 0) form.base_price = String(last);
   },
@@ -656,7 +661,7 @@ async function saveSpecs(variantId: string) {
  * fixed prices: a computed price (the variant's or the article's) ignores it.
  */
 const showExtra = computed(() => props.parentPrice != null && !computedPrice.value);
-const hasExtra = computed(() => showExtra.value && form.price_extra.trim() !== '');
+const hasExtra = computed(() => showExtra.value && (form.price_extra ?? '').trim() !== '');
 const derivedPrice = computed(() => {
   const base = Number(props.parentPrice ?? 0);
   const extra = Number(form.price_extra);
@@ -672,6 +677,7 @@ function str(v: unknown): string {
 
 function openCreate() {
   editing.value = null;
+  createdId = null;
   dialogError.value = null;
   optionRows.value = axes.value.length
     ? axes.value.map((name) => ({ name, value: '' }))
@@ -696,6 +702,7 @@ function openCreate() {
 
 function openEdit(variant: ProductPublic) {
   editing.value = variant;
+  createdId = null;
   dialogError.value = null;
   optionRows.value = Object.entries(variant.variant_options ?? {}).map(([name, value]) => ({
     name,
@@ -750,8 +757,8 @@ async function submit() {
     saving.value = false;
     return;
   }
-  // Set by the first save of a new variant, before the follow-up calls.
-  const initial = !editing.value;
+  // The variant's first stock: on creation, and on a retry after it.
+  const initial = !editing.value || editing.value.id === createdId;
   try {
     let saved: ProductPublic;
     if (editing.value) {
@@ -768,7 +775,7 @@ async function submit() {
         // back with a fixed article), cleared under a typed price — the API
         // would otherwise replace that price with article + supplement.
         price_extra: showExtra.value
-          ? form.price_extra.trim() || null
+          ? (form.price_extra ?? '').trim() || null
           : computedPrice.value
             ? undefined
             : null,
@@ -784,16 +791,26 @@ async function submit() {
         supplier_sku: form.supplier_sku.trim() || null,
         ean: form.ean.trim() || null,
         base_price: form.base_price.trim() || null,
-        price_extra: hasExtra.value ? form.price_extra.trim() : null,
+        price_extra: hasExtra.value ? (form.price_extra ?? '').trim() : null,
         cost_amount: form.cost_amount.trim() || null,
         supplier_quantity: form.supplier_quantity.trim() || null,
         image_url: form.image_url.trim() || null,
         weight: form.weight,
       });
       // From here on the variant exists: a retry after a failure below
-      // updates it rather than creating it again (duplicate options).
+      // updates it rather than creating it again (duplicate options), with
+      // what it took from the article (blank cost, price, image or weight)
+      // rather than blanks that would now mean 0 or none.
+      createdId = saved.id;
       editing.value = saved;
-      void load();
+      const rec = saved as unknown as Record<string, unknown>;
+      Object.assign(form, {
+        base_price: str(rec.base_price),
+        price_extra: rec.price_extra == null ? '' : String(Number(rec.price_extra)),
+        cost_amount: str(rec.cost_amount),
+        image_url: str(rec.image_url),
+        weight: rec.weight == null ? null : Number(rec.weight),
+      });
       // A new variant takes the article's pricing mode: its own is set after.
       if (form.pricing_mode !== saved.pricing_mode) {
         saved = await updateVariant(saved.id, { pricing_mode: form.pricing_mode });
@@ -807,6 +824,8 @@ async function submit() {
     emit('changed');
   } catch (err) {
     dialogError.value = extractApiError(err) ?? t('common.save_failed');
+    // Created before the failure: listed already.
+    if (createdId) await load();
   } finally {
     saving.value = false;
   }

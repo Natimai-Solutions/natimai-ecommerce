@@ -7,12 +7,15 @@
   cost — and on the previous category's characteristics. Changing one of these
   fields on the article now carries it to the variants that still had the
   article's previous value (a variant given its own value keeps it, retired
-  variants follow too) and reprices them.
+  variants follow too — as they do a switch to a service or a new article
+  price) and reprices them.
 - A variant brought from a computed price to a fixed one (following its
   article, or its pricing mode changed in its form) keeps the price it was
   sold at — its last computed price — instead of the article's price copied
   when it was created, or 0 (« Sur devis »). With a supplement under a fixed
-  article, it is article + supplement again.
+  article with a price, it is article + supplement again. A price typed on a
+  variant under a computed mode before that field was locked (11/2026)
+  cannot be told from the article's copy: it gives way too.
 - Back office, product form: the « no cost, shown on quote » warning no
   longer shows on an article sold through its variants (its price is its
   cheapest variant's).
