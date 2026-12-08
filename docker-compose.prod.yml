@@ -18,6 +18,14 @@ services:
       - ENVIRONMENT=production
       - LOG_LEVEL=INFO
       - RELOAD=false
+      # Un worker Uvicorn occupe ~230 Mo au repos, et le traitement d'une image
+      # téléversée en ajoute ~150 Mo le temps de l'encodage. À 4 workers, le
+      # conteneur (limite 1 Go ci-dessous) était plein avant toute requête :
+      # le noyau tuait un worker au premier envoi dans la médiathèque, et
+      # toutes les requêtes qu'il servait sortaient en 502. 2 workers × 2
+      # répliques, pour 1 CPU par réplique ; à ne monter qu'avec la limite
+      # mémoire (compter 250 Mo par worker + 300 Mo de marge).
+      - WORKERS=${API_WORKERS:-2}
     restart: unless-stopped
     # Pas d'exposition hôte : Caddy joint api:8000 en interne (et 2 répliques ne
     # peuvent pas partager le port 8000 de l'hôte).
