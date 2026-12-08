@@ -342,13 +342,21 @@
                   </td>
                   <td class="text-left">
                     <StatusTag
-                      :tone="leg.is_terminal ? 'ok' : 'neutral'"
+                      :tone="
+                        leg.status_code === 'cancelled'
+                          ? 'danger'
+                          : leg.is_terminal
+                            ? 'ok'
+                            : 'neutral'
+                      "
                       :icon="
-                        leg.is_terminal
-                          ? 'ph:check-circle'
-                          : leg.is_current
-                            ? 'ph:truck'
-                            : 'ph:circle'
+                        leg.status_code === 'cancelled'
+                          ? 'ph:prohibit'
+                          : leg.is_terminal
+                            ? 'ph:check-circle'
+                            : leg.is_current
+                              ? 'ph:truck'
+                              : 'ph:circle'
                       "
                       :label="leg.status_name || leg.status_code || '—'"
                     />
@@ -758,7 +766,8 @@
               {{ $t('order.current_balance') }}
               <span class="font-mono">{{
                 storeCredit ? formatMoney(Number(storeCredit.balance)) : '—'
-              }}</span>{{ $t('order.negative') }}
+              }}</span
+              >{{ $t('order.negative') }}
             </p>
           </q-card-section>
           <q-form @submit.prevent="submitCredit">
@@ -867,7 +876,8 @@
               {{ $t('order.payment_amount') }}
               <span class="font-mono">{{
                 refundTarget ? formatMoney(refundTarget.amount) : ''
-              }}</span>{{ $t('order.refund_hint') }}
+              }}</span
+              >{{ $t('order.refund_hint') }}
             </p>
           </q-card-section>
           <q-form @submit.prevent="submitRefund">

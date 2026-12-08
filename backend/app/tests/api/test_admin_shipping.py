@@ -28,6 +28,21 @@ def anyio_backend() -> str:
     return "asyncio"
 
 
+@pytest.fixture(autouse=True)
+def _live_legs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The legs here were not cancelled with their order (the row lock and
+    the cancelled-leg guard read the database: covered by
+    ``integration/test_order_cancel_shipments.py``)."""
+    monkeypatch.setattr(
+        "app.api.routes.admin_shipping._locked_tracking_or_404",
+        AsyncMock(return_value=SimpleNamespace()),
+    )
+    monkeypatch.setattr(
+        "app.api.routes.admin_shipping.tracking_is_cancelled",
+        AsyncMock(return_value=False),
+    )
+
+
 def _status(code: str, name: str) -> SimpleNamespace:
     return SimpleNamespace(id=uuid4(), code=code, name=name)
 

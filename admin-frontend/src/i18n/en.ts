@@ -2068,7 +2068,7 @@ const en: MessageSchema = {
     status_confirm_title: 'Move the order to “{status}”?',
     status_confirm: 'The customer is told by e-mail.',
     status_confirm_cancel:
-      'The reserved stock and the promo code use are given back, and the customer is told by e-mail. A cancelled order cannot change status again.',
+      'The reserved stock and the promo code use are given back, the shipments that have not left are cancelled (a parcel already with the carrier is to be recovered: you will be alerted), and the customer is told by e-mail. A cancelled order cannot change status again.',
     status_confirm_ok: 'Change the status',
     actions: 'Actions',
     amount: 'Amount',

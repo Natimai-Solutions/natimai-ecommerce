@@ -2085,7 +2085,7 @@ const fr = {
     status_confirm_title: 'Passer la commande en « {status} » ?',
     status_confirm: 'Le client est prévenu par e-mail.',
     status_confirm_cancel:
-      'Le stock réservé et l’utilisation du code promo sont rendus, le client est prévenu par e-mail. Une commande annulée ne peut plus changer de statut.',
+      'Le stock réservé et l’utilisation du code promo sont rendus, les expéditions pas encore parties sont annulées (un colis déjà chez le transporteur reste à récupérer : vous serez alerté), le client est prévenu par e-mail. Une commande annulée ne peut plus changer de statut.',
     status_confirm_ok: 'Changer le statut',
     actions: 'Actions',
     amount: 'Montant',

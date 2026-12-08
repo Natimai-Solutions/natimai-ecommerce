@@ -415,6 +415,7 @@
   "shipping.route.path_required": "At least one path is required.",
   "shipping.route.served_place_unknown": "Unknown or inactive places.",
   "shipping.route.unknown_or_inactive": "This delivery mode is no longer available: choose another one.",
+  "shipping.tracking.cancelled": "This shipment was cancelled with its order.",
   "shipping.tracking.invalid_transition": "This tracking step is not allowed now.",
   "shipping.tracking.not_found": "Tracking not found.",
   "shipping_route.billing_basis_invalid": "Freight is billed on the actual weight, or on the greater of the weight and the volume.",

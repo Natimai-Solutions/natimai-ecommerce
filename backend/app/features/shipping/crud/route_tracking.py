@@ -337,7 +337,7 @@ class ShippingRouteTrackingCrud(
         from app.features.shipping.models.status import StatusDefinition
 
         terminal_status_subq = select(StatusDefinition.id).where(
-            col(StatusDefinition.code).in_(["completed", "delivered"])
+            col(StatusDefinition.code).in_(["completed", "delivered", "cancelled"])
         )
         statement = (
             select(ShippingRouteTracking)
@@ -405,13 +405,20 @@ class ShippingRouteTrackingCrud(
         """Mark the current leg as completed and activate the next leg in the
         order's multi-hop sequence (e.g. Fournisseur → Entrepôt → Client).
 
-        Returns the now-active next leg, or None if the current leg was the last.
+        Returns the now-active next leg, or None if the current leg was the last
+        — or if the next leg was cancelled with its order: it is not revived.
+        A cancelled current leg is refused (``ValueError``).
         ``order_id``/``sequence_order`` are read up-front: ``update_status`` commits
         internally, which expires ``current_tracking`` (MissingGreenlet on re-read).
         """
+        from app.features.shipping.models.status import StatusDefinition
+
         current_tracking = await session.get(self.model, current_tracking_id)
         if not current_tracking:
             return None
+        current_status = await session.get(StatusDefinition, current_tracking.status_id)
+        if current_status is not None and current_status.code == "cancelled":
+            raise ValueError("This leg was cancelled with its order")
 
         order_id = current_tracking.order_id
         current_sequence = current_tracking.sequence_order
@@ -435,6 +442,9 @@ class ShippingRouteTrackingCrud(
             current_sequence=current_sequence,
         )
         if next_tracking is None:
+            return None
+        next_status = await session.get(StatusDefinition, next_tracking.status_id)
+        if next_status is not None and next_status.code == "cancelled":
             return None
 
         # Activate the next leg; update_status returns the refreshed instance.

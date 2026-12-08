@@ -6,7 +6,8 @@
   to ``Cancelled`` (which publishes ``order.status_changed``: e-mail, and the
   release of any card authorisation). Once money is in — a card captured, a
   part settled by store credit, a transfer proof sent — cancelling is a
-  refund, which stays with the shop.
+  refund, which stays with the shop. So does an order one of whose parcels
+  already left (the shop may ship before payment).
 * **Order again**: the order's articles go back into the cart at their
   current price; what is no longer sold is left out and reported.
 """
@@ -38,6 +39,7 @@ from app.features.payment.services.store_credit import (
     DEAD_PAYMENT_STATUSES,
     SETTLED_PAYMENT_STATUSES,
 )
+from app.features.shipping.services.cancellation import order_has_shipped_parcels
 
 #: Order statuses in which no money has been received yet.
 CUSTOMER_CANCELLABLE_STATUSES: frozenset[str] = frozenset(
@@ -74,6 +76,10 @@ async def cancellation_refusal(session: AsyncSession, order: Order) -> str | Non
     """
     if await _status_name(session, order) not in CUSTOMER_CANCELLABLE_STATUSES:
         return "status"
+    if await order_has_shipped_parcels(session, order_id=order.id):
+        # A parcel left (the shop may ship before payment): stopping it is
+        # the shop's call.
+        return "shipped"
     summary = await order_payment_summary(session, order=order)
     if summary.paid > Decimal("0"):
         return "paid"

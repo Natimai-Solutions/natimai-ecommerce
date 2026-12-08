@@ -30,6 +30,10 @@ from app.features.shipping.models.route_tracking import (
     ShippingRouteTrackingConsolidationCreate,
 )
 from app.features.shipping.models.status import StatusDefinition, StatusDefinitionCreate
+from app.features.shipping.services.cancellation import (
+    CODE_CANCELLED,
+    tracking_is_cancelled,
+)
 from app.features.shipping.services.tracking_url import (
     carrier_tracking_url,
     validate_tracking_url_template,
@@ -240,6 +244,51 @@ async def _publish_tracking_status_changed(
     )
 
 
+def _tracking_cancelled_error(tracking_id: uuid.UUID) -> AppError:
+    return AppError(
+        code="shipping.tracking.cancelled",
+        status_code=409,
+        message="This shipment was cancelled with its order.",
+        details={"tracking_id": str(tracking_id)},
+    )
+
+
+async def _locked_tracking_or_404(
+    session: SessionDep, tracking_id: uuid.UUID
+) -> ShippingRouteTracking:
+    """The leg, row-locked so a concurrent order cancellation cannot slip
+    between the check below and the status change."""
+    tracking = (
+        await session.exec(
+            select(ShippingRouteTracking)
+            .where(col(ShippingRouteTracking.id) == tracking_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).first()
+    if tracking is None:
+        raise AppError(
+            code="shipping.tracking.not_found",
+            status_code=404,
+            message="Tracking not found.",
+            details={"tracking_id": str(tracking_id)},
+        )
+    return tracking
+
+
+async def _live_tracking_ids(
+    session: SessionDep, trackings: list[ShippingRouteTracking]
+) -> list[uuid.UUID]:
+    """Ids of a lot's legs, without those cancelled with their order (taken
+    out of their lot then; kept off here should one be left in)."""
+    status_by_id = await _status_map(session, entity=_ENTITY_TRACKING)
+    return [
+        t.id
+        for t in trackings
+        if getattr(status_by_id.get(t.status_id), "code", None) != CODE_CANCELLED
+    ]
+
+
 async def _advance_tracking(
     session: SessionDep,
     *,
@@ -259,7 +308,13 @@ async def _advance_tracking(
     ``update_status`` commits internally, which would expire a shared status
     instance and make a later ``.code``/``.id`` access raise MissingGreenlet —
     fatal in a ship-all loop where the same status is reused for every tracking.
+
+    A leg cancelled with its order is refused: shipping or delivering it
+    would revive a shipment nobody is to receive.
     """
+    tracking = await _locked_tracking_or_404(session, tracking_id)
+    if await tracking_is_cancelled(session, tracking):
+        raise _tracking_cancelled_error(tracking_id)
     try:
         updated = await crud_shipping_route_tracking.update_status(
             session=session,
@@ -610,6 +665,9 @@ async def add_trackings(
     await _get_consolidation_or_404(session, consolidation_id)
     added = 0
     for tracking_id in body.tracking_ids:
+        tracking = await session.get(ShippingRouteTracking, tracking_id)
+        if tracking is not None and await tracking_is_cancelled(session, tracking):
+            continue  # cancelled with its order: it travels in no lot
         ok = await crud_shipping_route_tracking_consolidation.add_tracking_to_consolidation(
             session=session,
             consolidation_id=consolidation_id,
@@ -644,7 +702,7 @@ async def ship_consolidation(
     # Capture everything as plain values BEFORE the loop: each _advance_tracking
     # commits, which expires the shared status instances and the tracking rows —
     # re-reading their attributes afterwards would raise MissingGreenlet.
-    tracking_ids = [t.id for t in trackings]
+    tracking_ids = await _live_tracking_ids(session, trackings)
     shipped_status_id = shipped_tracking.id
     shipped_status_code = shipped_tracking.code
     shipped_status_name = shipped_tracking.name
@@ -746,6 +804,8 @@ async def advance_tracking(
             message="Tracking not found.",
             details={"tracking_id": str(tracking_id)},
         )
+    if await tracking_is_cancelled(session, tracking):
+        raise _tracking_cancelled_error(tracking_id)
     # A customer-delivery leg has no « next »: advancing it would mark it
     # `completed` (terminal) and the delivery could never be confirmed.
     route = await session.get(ShippingRoute, tracking.route_id)
@@ -811,7 +871,7 @@ async def advance_consolidation(
     )
     # Capture before the loop: each activate_next_route commits and expires the
     # tracking rows and the admin user (MissingGreenlet otherwise).
-    tracking_ids = [t.id for t in trackings]
+    tracking_ids = await _live_tracking_ids(session, trackings)
     admin_id = admin.id
 
     advanced = 0
@@ -916,7 +976,7 @@ async def deliver_consolidation(
         session=session, consolidation_id=consolidation_id
     )
     # Capture before the per-tracking commits (MissingGreenlet otherwise).
-    tracking_ids = [t.id for t in trackings]
+    tracking_ids = await _live_tracking_ids(session, trackings)
     delivered_status_id = delivered.id
     delivered_status_code = delivered.code
     delivered_status_name = delivered.name

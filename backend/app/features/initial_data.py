@@ -528,8 +528,10 @@ async def _seed_french_polynesia_geography(session: AsyncSession) -> None:
 # Canonical logistics status catalog. Codes are shared by every shipping code
 # path: checkout creates trackings as `pending`; admin ship/deliver force
 # `shipped`/`delivered`; the multi-leg progression uses `in_progress`
-# (active leg) and `completed` (intermediate leg done). `completed` and
-# `delivered` are terminal.
+# (active leg) and `completed` (intermediate leg done); cancelling an order
+# sets its legs not yet shipped (and a lot left empty) to `cancelled`.
+# `completed`, `delivered` and `cancelled` are terminal; nothing leaves
+# `cancelled` (no transition from it).
 _SHIPPING_STATUS_DEFINITIONS: tuple[dict[str, Any], ...] = (
     # entity "route_tracking" — a single leg (tronçon) of an order's journey
     {
@@ -574,6 +576,16 @@ _SHIPPING_STATUS_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "ui_color": "green",
         "ui_icon": "done_all",
     },
+    {
+        "entity": "route_tracking",
+        "code": "cancelled",
+        "name": "Annulée",
+        "description": "Cancelled with its order",
+        "sequence_order": 90,
+        "is_terminal": True,
+        "ui_color": "red",
+        "ui_icon": "block",
+    },
     # entity "consolidation" — a grouped shipment over one route
     {
         "entity": "consolidation",
@@ -600,6 +612,16 @@ _SHIPPING_STATUS_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "ui_color": "green",
         "ui_icon": "done_all",
     },
+    {
+        "entity": "consolidation",
+        "code": "cancelled",
+        "name": "Annulée",
+        "description": "Every parcel of the lot was cancelled with its order",
+        "sequence_order": 90,
+        "is_terminal": True,
+        "ui_color": "red",
+        "ui_icon": "block",
+    },
 )
 
 # Allowed transitions consulted by update_status when force=False (e.g. the
@@ -612,7 +634,10 @@ _SHIPPING_STATUS_TRANSITIONS: tuple[tuple[str, str, str], ...] = (
     ("route_tracking", "in_progress", "delivered"),
     ("route_tracking", "shipped", "completed"),
     ("route_tracking", "shipped", "delivered"),
+    ("route_tracking", "pending", "cancelled"),
+    ("route_tracking", "in_progress", "cancelled"),
     ("consolidation", "pending", "shipped"),
+    ("consolidation", "pending", "cancelled"),
     ("consolidation", "shipped", "delivered"),
 )
 

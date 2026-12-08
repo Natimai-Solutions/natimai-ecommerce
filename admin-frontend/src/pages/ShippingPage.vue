@@ -469,7 +469,8 @@ async function load() {
 }
 
 // --- Action gating (disable buttons once a leg is terminal/shipped) ---
-const TERMINAL_STATUS_CODES = ['completed', 'delivered'];
+// « cancelled »: cancelled with its order (backend), nothing left to do.
+const TERMINAL_STATUS_CODES = ['completed', 'delivered', 'cancelled'];
 function isTerminal(row: { status_code: string | null }): boolean {
   return TERMINAL_STATUS_CODES.includes(row.status_code ?? '');
 }
@@ -627,8 +628,9 @@ const journeyOrderId = ref<string | null>(null);
 const _legTones: Record<string, StatusTone> = {
   delivered: 'ok',
   completed: 'ok',
+  cancelled: 'danger',
 };
-/** Livré ou terminé : ok ; en cours, expédié, en attente : neutre. */
+/** Livré ou terminé : ok ; annulé : danger ; en cours, expédié, en attente : neutre. */
 function statusTone(code: string | null): StatusTone {
   return _legTones[code ?? ''] ?? 'neutral';
 }
