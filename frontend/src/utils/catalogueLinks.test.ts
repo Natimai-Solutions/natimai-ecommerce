@@ -90,6 +90,16 @@ describe('footerCategories', () => {
   });
 
   it('is capped', () => {
-    expect(footerCategories(all, ['net', 'lap', 'orphan'], 2)).toHaveLength(2);
+    expect(footerCategories(all, ['net', 'lap', 'orphan'], 'fr', 2)).toHaveLength(2);
+  });
+
+  it("sorts by the page language's rules", () => {
+    const names = [
+      { id: 'z', name: 'Zip' },
+      { id: 'a', name: 'Ärm' },
+    ];
+    const order = (locale: string) => footerCategories(names, ['z', 'a'], locale).map((c) => c.id);
+    expect(order('en')).toEqual(['a', 'z']);
+    expect(order('sv')).toEqual(['z', 'a']);
   });
 });

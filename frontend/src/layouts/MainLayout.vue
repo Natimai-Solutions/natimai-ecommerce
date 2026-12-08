@@ -330,7 +330,6 @@
     </q-page-container>
 
     <q-footer class="app-footer">
-      <FooterCategories />
       <div class="app-footer__inner page-container">
         <span>{{ $t('layout.rights', { year: currentYear, name: ownerName }) }}</span>
         <nav class="app-footer__links" :aria-label="$t('layout.legal_nav')">
@@ -347,6 +346,7 @@
           <router-link :to="{ name: 'confidentialite' }">{{ $t('layout.privacy') }}</router-link>
         </nav>
       </div>
+      <FooterCategories />
     </q-footer>
   </q-layout>
 </template>

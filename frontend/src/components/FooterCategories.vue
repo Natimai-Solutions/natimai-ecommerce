@@ -4,7 +4,7 @@
   <nav
     v-if="categories.length > 0"
     class="footer-categories page-container"
-    :aria-label="$t('catalogue.categories')"
+    :aria-label="$t('layout.footer_categories')"
     data-testid="footer-categories"
   >
     <router-link
@@ -30,7 +30,7 @@ const categoryPages = useCategoryPagesStore();
 const pageLang = usePageLocale();
 
 const categories = computed(() =>
-  footerCategories(products.categories, categoryPages.withProducts),
+  footerCategories(products.categories, categoryPages.withProducts, pageLang.value),
 );
 
 // Part of the server render (the links are in the HTML); the browser reuses
@@ -44,7 +44,7 @@ onMounted(() => void load());
 
 <style scoped lang="scss">
 .footer-categories {
-  padding-top: 28px;
+  padding-bottom: 28px;
   display: flex;
   flex-wrap: wrap;
   gap: 8px 24px;

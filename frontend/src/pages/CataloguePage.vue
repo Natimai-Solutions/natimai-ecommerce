@@ -13,7 +13,7 @@
           :href="href"
           class="chip"
           :class="{ 'chip--active': selectedCategory === null }"
-          :aria-current="selectedCategory === null ? 'page' : undefined"
+          :aria-current="selectedCategory === null ? 'true' : undefined"
           @click="onCategoryLink($event, null)"
         >
           {{ $t('catalogue.all') }}
@@ -49,7 +49,7 @@
           :href="href"
           class="chip"
           :class="{ 'chip--active': selectedCategory === cat.value }"
-          :aria-current="selectedCategory === cat.value ? 'page' : undefined"
+          :aria-current="selectedCategory === cat.value ? 'true' : undefined"
           @click="onCategoryLink($event, cat.value)"
         >
           {{ cat.label }}
@@ -410,8 +410,8 @@ import { useMeta } from 'quasar';
 import { breadcrumbList, cataloguePath, jsonLd } from '@/utils/seo';
 import { useLocaleLinks, usePageLocale } from '@/composables/usePageMeta';
 import { LOCALE_QUERY } from '@/i18n/locale';
-import { categoryHref, isPlainClick, PAGE_QUERY, pageQuery } from '@/utils/catalogueLinks';
 import { catalogueCategoryChoices, categoryChildren, categoryLineage } from '@/utils/categories';
+import { categoryHref, isPlainClick, PAGE_QUERY, pageQuery } from '@/utils/catalogueLinks';
 import { useI18n } from 'vue-i18n';
 import { intlLocale } from '@app/utils';
 import { useShopModulesStore } from '@/stores/shopModules';

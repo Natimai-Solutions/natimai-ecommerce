@@ -127,18 +127,29 @@ export const useProductsStore = defineStore('products', () => {
     await search();
   }
 
+  /** The load under way, shared by the callers that ask meanwhile (the page
+   *  and the footer during one server render). */
+  let categoriesPending: Promise<void> | null = null;
+
   async function loadCategories(options: { force?: boolean } = {}) {
     if (categories.value.length > 0 && !options.force) return;
-    try {
-      const resp = await getCategories();
-      // Merged (A12) or switched-off categories stay in base for the supplier
-      // sync but have no place in the storefront filter.
-      categories.value = (resp.data ?? []).filter(
-        (c) => c.is_active !== false && c.is_admin_active !== false && !c.merged_into_id,
-      );
-    } catch {
-      // non-critical
-    }
+    if (categoriesPending && !options.force) return categoriesPending;
+    const load: Promise<void> = (async () => {
+      try {
+        const resp = await getCategories();
+        // Merged (A12) or switched-off categories stay in base for the supplier
+        // sync but have no place in the storefront filter.
+        categories.value = (resp.data ?? []).filter(
+          (c) => c.is_active !== false && c.is_admin_active !== false && !c.merged_into_id,
+        );
+      } catch {
+        // non-critical
+      }
+    })().finally(() => {
+      if (categoriesPending === load) categoriesPending = null;
+    });
+    categoriesPending = load;
+    return load;
   }
 
   /** The category `specFacets` belong to. */

@@ -68,17 +68,19 @@ type FooterCategoryLike = {
  * The footer's main categories: the first level of the storefront's tree
  * (as the catalogue shows it), only those whose page lists products
  * (`withProducts`, the ids of `GET /category/sitemap`), by title, capped.
- * None while that list is unknown: an empty page is never linked.
+ * None while that list is unknown: an empty page is never linked. Titles
+ * are sorted by the rules of `locale`, the page's language.
  */
 export function footerCategories<T extends FooterCategoryLike>(
   all: T[],
   withProducts: readonly string[] | null,
+  locale?: string,
   limit: number = FOOTER_CATEGORIES,
 ): T[] {
   if (!withProducts) return [];
   const listed = new Set(withProducts);
   return categoryChildren(all, null)
     .filter((c) => listed.has(c.id))
-    .sort((a, b) => (a.title ?? a.name).localeCompare(b.title ?? b.name, 'fr'))
+    .sort((a, b) => (a.title ?? a.name).localeCompare(b.title ?? b.name, locale))
     .slice(0, limit);
 }

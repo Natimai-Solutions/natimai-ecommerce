@@ -2,7 +2,9 @@
 
 - Storefront footer: the shop's main categories (first level, with products
   on sale, up to 8) as links to their catalogue pages, on every page and in
-  the server render (`GET /category/sitemap` tells which have products).
+  the server render (`GET /category/sitemap` tells which have products; the
+  server render keeps that list five minutes rather than asking on every page
+  view).
 
 ### Changed
 
