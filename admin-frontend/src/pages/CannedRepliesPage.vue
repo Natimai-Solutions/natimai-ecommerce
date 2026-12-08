@@ -27,7 +27,7 @@
       <q-item v-for="reply in replies" :key="reply.id" data-testid="canned-row">
         <q-item-section>
           <q-item-label class="text-weight-medium">
-            <RowLink wrap :title="reply.title" @open="openEdit(reply)">{{ reply.title }}</RowLink>
+            <RowLink wrap @open="openEdit(reply)">{{ reply.title }}</RowLink>
           </q-item-label>
           <q-item-label caption lines="2">{{ reply.body }}</q-item-label>
           <q-item-label caption>

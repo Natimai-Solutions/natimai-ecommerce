@@ -79,8 +79,8 @@
         <template #body-cell-mode="props">
           <q-td :props="props">
             <div>
-              <RowLink @open="openEdit(props.row)">{{
-                props.row.customer_label || deliveryTypeLabel(props.row.last_leg_delivery_type, t)
+              <RowLink :title="modeLabel(props.row)" @open="openEdit(props.row)">{{
+                modeLabel(props.row)
               }}</RowLink>
             </div>
             <div v-if="props.row.customer_label" class="text-caption text-muted">
@@ -224,6 +224,11 @@ const columns = computed<QTableColumn[]>(() => [
   { name: 'active', label: t('delivery_modes.col_active'), field: 'is_active', align: 'center' },
   { name: 'actions', label: '', field: 'id', align: 'right' },
 ]);
+
+/** The mode's name: the customer label, else its last-leg delivery type (always set on `modes`). */
+function modeLabel(r: ShippingRoute): string {
+  return r.customer_label || deliveryTypeLabel(r.last_leg_delivery_type ?? '', t);
+}
 
 function priceSummary(r: ShippingRoute): string {
   const parts: string[] = [];

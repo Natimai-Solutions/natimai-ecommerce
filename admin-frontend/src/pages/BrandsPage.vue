@@ -78,7 +78,7 @@
         </q-item-section>
         <q-item-section>
           <q-item-label class="text-weight-medium">
-            <RowLink wrap :title="brand.name" data-testid="brand-open" @open="openEdit(brand)">{{
+            <RowLink wrap data-testid="brand-open" @open="openEdit(brand)">{{
               brand.name
             }}</RowLink>
             <q-badge

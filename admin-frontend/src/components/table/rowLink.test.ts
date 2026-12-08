@@ -3,6 +3,13 @@
  * name (`RowLink`), as the products list does — the shop owner looks for the
  * name, not the pencil. A new list with an edit button and no `RowLink` fails
  * here; a page where the name cannot open anything goes in `EXEMPT`, with why.
+ *
+ * A heuristic on the source text (vitest here does not mount components): an
+ * edit button is a `<q-btn>` whose `icon` or bound `:icon` names
+ * `ph:pencil-simple`; the file passes when one of its `RowLink`s calls the
+ * same handler as one of its pencils. It does not see an edit action in a
+ * menu or behind another icon, nor a second list of the same file left
+ * without a `RowLink`.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -34,11 +41,29 @@ function walk(dir: string, out: string[] = []): string[] {
 const ATTRS = String.raw`((?:"[^"]*"|'[^']*'|[^>"'])*)`;
 const BUTTON = new RegExp(String.raw`<q-btn\b${ATTRS}>`, 'g');
 
-function hasEditButton(source: string): boolean {
+/** Literal `ph:pencil-simple`, alone or inside a bound expression. */
+const PENCIL = /(^|\s)(icon="ph:pencil-simple"|:icon="[^"]*'ph:pencil-simple'[^"]*")/;
+/** The function an event handler calls: `@click.stop="openEdit(row)"` → `openEdit`. */
+const handlerOf = (attrs: string, event: string): string | null =>
+  new RegExp(String.raw`@${event}(?:\.[\w.]+)?="\s*(?:\(\)\s*=>\s*)?([\w$]+)`).exec(attrs)?.[1] ??
+  null;
+
+/** The handlers of the file's pencil buttons (`''` for a pencil without `@click`). */
+function editHandlers(source: string): string[] {
+  const out: string[] = [];
   for (const match of source.matchAll(BUTTON)) {
-    if (/(^|\s)icon="ph:pencil-simple"/.test(match[1] ?? '')) return true;
+    const attrs = match[1] ?? '';
+    if (PENCIL.test(attrs)) out.push(handlerOf(attrs, 'click') ?? '');
   }
-  return false;
+  return out;
+}
+
+const hasEditButton = (source: string): boolean => editHandlers(source).length > 0;
+
+/** The handlers the file's `RowLink`s call on `open`. */
+function rowLinkHandlers(source: string): string[] {
+  const tag = new RegExp(String.raw`<RowLink\b${ATTRS}>`, 'g');
+  return [...source.matchAll(tag)].map((m) => handlerOf(m[1] ?? '', 'open') ?? '');
 }
 
 const FILES = ['pages', 'components'].flatMap((dir) => walk(join(SRC, dir)));
@@ -49,7 +74,13 @@ describe('record names open the record (RowLink)', () => {
     const source = readFileSync(file, 'utf8');
     if (!hasEditButton(source) || name in EXEMPT) continue;
     it(name, () => {
-      expect(source, `${name}: edit button but the name is not a RowLink`).toContain('<RowLink');
+      const edits = editHandlers(source);
+      const links = rowLinkHandlers(source);
+      expect(links.length, `${name}: edit button but the name is not a RowLink`).toBeGreaterThan(0);
+      expect(
+        links.some((h) => h !== '' && edits.includes(h)),
+        `${name}: no RowLink calls the edit button's handler (${edits.join(', ')})`,
+      ).toBe(true);
     });
   }
 

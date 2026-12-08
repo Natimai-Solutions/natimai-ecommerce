@@ -40,12 +40,12 @@
     >
       <template #body-cell-code="props">
         <q-td :props="props">
-          <span class="font-mono">
-            <RowLink :title="props.row.name ?? undefined" @open="openEdit(props.row)">{{
-              props.row.code ?? '—'
+          <span :class="{ 'font-mono': props.row.code }">
+            <RowLink :title="props.row.name" @open="openEdit(props.row)">{{
+              props.row.code ?? props.row.name
             }}</RowLink>
           </span>
-          <div class="text-caption text-muted">{{ props.row.name }}</div>
+          <div v-if="props.row.code" class="text-caption text-muted">{{ props.row.name }}</div>
         </q-td>
       </template>
       <template #body-cell-value="props">

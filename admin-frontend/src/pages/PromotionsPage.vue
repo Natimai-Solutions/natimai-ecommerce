@@ -44,7 +44,7 @@
       <template #body-cell-name="props">
         <q-td :props="props">
           <div>
-            <RowLink :title="props.row.name ?? undefined" @open="openEdit(props.row)">{{
+            <RowLink :title="props.row.name" @open="openEdit(props.row)">{{
               props.row.name
             }}</RowLink>
           </div>

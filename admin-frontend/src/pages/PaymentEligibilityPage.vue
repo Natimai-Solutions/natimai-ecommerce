@@ -130,7 +130,7 @@
                 <div class="method-cell">
                   <div>
                     <div>
-                      <RowLink wrap :title="m.name" @open="openMethod(m)">{{ m.name }}</RowLink>
+                      <RowLink wrap @open="openMethod(m)">{{ m.name }}</RowLink>
                     </div>
                     <div class="text-caption text-subtle">
                       {{ methodSummary(m) }}

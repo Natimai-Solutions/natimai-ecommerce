@@ -130,9 +130,7 @@
               <q-icon name="ph:image" size="18px" />
             </div>
             <div class="col">
-              <RowLink wrap :title="props.row.title" @open="openEdit(props.row.id)">{{
-                props.row.title
-              }}</RowLink>
+              <RowLink wrap @open="openEdit(props.row.id)">{{ props.row.title }}</RowLink>
               <div class="text-caption text-subtle font-mono">/conseils/{{ props.row.slug }}</div>
               <div v-if="rowFlags(props.row).length" class="blog__flags">
                 <StatusTag

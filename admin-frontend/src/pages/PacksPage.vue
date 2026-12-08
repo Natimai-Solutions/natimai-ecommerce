@@ -32,9 +32,7 @@
         </q-item-section>
         <q-item-section>
           <q-item-label>
-            <RowLink wrap :title="pack.name" data-testid="pack-open" @open="openEdit(pack)">{{
-              pack.name
-            }}</RowLink>
+            <RowLink wrap data-testid="pack-open" @open="openEdit(pack)">{{ pack.name }}</RowLink>
             <StatusTag
               :label="pack.is_published ? $t('packs.published') : $t('packs.draft')"
               :tone="pack.is_published ? 'ok' : 'neutral'"
