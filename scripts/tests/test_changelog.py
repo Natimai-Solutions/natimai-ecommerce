@@ -157,5 +157,71 @@ class ReleaseTest(unittest.TestCase):
         changelog.collect(changelog.CHANGELOG, changelog.FRAGMENTS)
 
 
+class VersionTest(unittest.TestCase):
+    """``latest``, ``next`` and ``notes``, read by the release workflows."""
+
+    def released(self) -> Workspace:
+        ws = Workspace("", {"x.md": "### Added\n\n- X.\n"})
+        self.addCleanup(ws.close)
+        ws.changelog.write_text(
+            ws.changelog.read_text(encoding="utf-8")
+            + "\n[Unreleased]: https://github.com/o/r/compare/v0.0.1...HEAD\n"
+            + "[0.0.1]: https://github.com/o/r/releases/tag/v0.0.1\n",
+            encoding="utf-8",
+        )
+        ws.release("1.2.3")
+        return ws
+
+    def test_latest_is_the_top_released_heading(self) -> None:
+        ws = self.released()
+        self.assertEqual(changelog.latest(ws.changelog), "1.2.3")
+        self.assertEqual(changelog.released_versions(ws.changelog), ["1.2.3", "0.0.1"])
+
+    def test_no_released_version_is_an_error(self) -> None:
+        ws = Workspace("", {})
+        self.addCleanup(ws.close)
+        ws.changelog.write_text(HEAD, encoding="utf-8")
+        with self.assertRaises(changelog.FragmentError):
+            changelog.latest(ws.changelog)
+        with self.assertRaises(changelog.FragmentError):
+            changelog.next_version("", ws.changelog)
+
+    def test_next_bumps_or_validates(self) -> None:
+        ws = self.released()
+        cases = {
+            "": "1.2.4",
+            "patch": "1.2.4",
+            " Minor ": "1.3.0",
+            "major": "2.0.0",
+            "1.2.10": "1.2.10",
+            "v1.3.0": "1.3.0",
+            "01.3.0": "1.3.0",
+        }
+        for wanted, expected in cases.items():
+            with self.subTest(wanted):
+                self.assertEqual(changelog.next_version(wanted, ws.changelog), expected)
+
+    def test_next_refuses_a_bad_or_an_old_version(self) -> None:
+        ws = self.released()
+        for wanted in ("1.2", "1.2.3.4", "1.2.3-rc1", "vv1.3.0", "next", "1.2.3", "1.2.2", "0.9.9"):
+            with self.subTest(wanted), self.assertRaises(changelog.FragmentError):
+                changelog.next_version(wanted, ws.changelog)
+
+    def test_notes_print_the_section_without_heading_nor_links(self) -> None:
+        ws = self.released()
+        self.assertEqual(changelog.notes("1.2.3", ws.changelog), "### Added\n\n- X.\n")
+        # The last section stops before the link definitions.
+        self.assertEqual(changelog.notes("0.0.1", ws.changelog), "First tagged state.\n")
+        with self.assertRaises(changelog.FragmentError):
+            changelog.notes("1.2", ws.changelog)
+        with self.assertRaises(changelog.FragmentError):
+            changelog.notes("9.9.9", ws.changelog)
+
+    def test_the_repository_has_a_latest_version(self) -> None:
+        version = changelog.latest()
+        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
+        self.assertTrue(changelog.notes(version))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

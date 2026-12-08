@@ -31,7 +31,8 @@ never conflict.
 
 ## At release
 
-Before tagging `vX.Y.Z` (docs/DEPLOYMENT.md §8.1), in a pull request:
+*Actions → « Préparer une version » → Run workflow* (docs/DEPLOYMENT.md §8.1)
+runs, on a branch `release/vX.Y.Z` and in the pull request it opens:
 
 ```bash
 python3 scripts/release/changelog.py release X.Y.Z
@@ -39,4 +40,6 @@ python3 scripts/release/changelog.py release X.Y.Z
 
 It moves the entries still under « [Unreleased] » in `CHANGELOG.md` and every
 fragment under `## [X.Y.Z] - <date>`, section by section, and deletes the
-fragments. Nothing is written if one of them cannot be read as above.
+fragments. Nothing is written if one of them cannot be read as above. Merging
+that pull request tags `vX.Y.Z` and publishes the release, whose notes are
+that section. The command also works by hand, from a checkout.

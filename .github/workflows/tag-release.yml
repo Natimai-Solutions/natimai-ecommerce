@@ -1,0 +1,109 @@
+# Poser le tag d'une version fusionnée : quand CHANGELOG.md change sur main,
+# lit la dernière version publiée (première section « ## [X.Y.Z] ») ; si le
+# tag vX.Y.Z manque, le pose sur le commit qui a introduit cette section
+# (la fusion de la PR « Version X.Y.Z » de prepare-release.yml), puis lance
+# release.yml sur ce tag.
+#
+# Un tag poussé avec le GITHUB_TOKEN ne déclenche pas `push: tags` : release.yml
+# est lancé par workflow_dispatch sur la référence du tag. L'identité de la
+# signature reste « release.yml@refs/tags/vX.Y.Z » et le sha celui du tag,
+# ce que vérifie scripts/deploy/deploy.sh (pas d'appel `workflow_call`, qui
+# signerait au nom de ce workflow-ci).
+#
+# Idempotent : un tag déjà posé (à la main, par une release créée sur GitHub,
+# ou par un run précédent) n'est pas déplacé ; release.yml n'est relancé que
+# s'il n'a jamais tourné pour ce tag et que le release.yml du tag accepte
+# workflow_dispatch (pas ceux de v1.0.1 et avant). Relancer ce workflow
+# (Run workflow, sur main) reprend un run interrompu entre le tag et le
+# lancement de release.yml.
+name: Tag de version
+
+on:
+  push:
+    branches: [main]
+    paths: [CHANGELOG.md]
+  workflow_dispatch:
+
+# Aucun droit par défaut ; le job reçoit le strict nécessaire.
+permissions: {}
+
+# Deux fusions rapprochées : les runs passent l'un après l'autre, et chacun
+# relit l'historique (un run en attente remplacé par un plus récent n'est pas
+# perdu : le plus récent voit la même section).
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag et publication
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write # poser le tag
+      actions: write # lancer release.yml
+    steps:
+      # Tout l'historique : retrouver le commit qui a introduit la section.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Poser le tag et lancer Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # `git/ref/` (singulier) : correspondance exacte, 404 si absent.
+          tag_exists() { gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$1" >/dev/null 2>&1; }
+          version="$(python3 scripts/release/changelog.py latest)"
+          tag="v$version"
+          if tag_exists "$tag"; then
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=$tag" --jq '.total_count')"
+            if [[ "$runs" != "0" ]]; then
+              echo "Tag $tag déjà posé, Release déjà lancé pour lui : rien à faire."
+              echo "Tag \`$tag\` déjà posé et publié : rien à faire." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            # Le workflow_dispatch lance le release.yml du tag : les tags posés
+            # avant ce workflow (v1.0.1 et avant) n'ont pas ce déclencheur, et
+            # GitHub refuserait (HTTP 422) à chaque modification de CHANGELOG.md.
+            if ! git show "$tag:.github/workflows/release.yml" 2>/dev/null | grep -q workflow_dispatch; then
+              echo "::notice::Tag $tag déjà posé, sans run de Release listé, mais son release.yml ne se lance pas à la main : rien à faire."
+              echo "Tag \`$tag\` déjà posé ; son \`release.yml\` n'accepte pas \`workflow_dispatch\` : rien lancé." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Tag $tag déjà posé, sans run de Release : lancement."
+          else
+            # Le commit qui a introduit « ## [X.Y.Z] » sur main (premier parent :
+            # la fusion de la PR, pas un commit de sa branche).
+            escaped="${version//./\\.}"
+            commit="$(git log --first-parent --format=%H -G "^## \\[$escaped\\]" HEAD -- CHANGELOG.md | tail -n 1)"
+            if [[ -z "$commit" ]]; then
+              echo "::error::Commit introduisant « ## [$version] » introuvable dans CHANGELOG.md."
+              exit 1
+            fi
+            # Un tag créé entre-temps (à la main) fait échouer la création :
+            # relire avant de conclure à une erreur.
+            if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$commit" >/dev/null; then
+              if tag_exists "$tag"; then
+                echo "Tag $tag posé entre-temps par ailleurs : son push lance Release."
+                exit 0
+              fi
+              echo "::error::Impossible de créer le tag $tag (règle de protection des tags ?). Le créer à la main sur $commit : Releases → Draft a new release → tag $tag, cible ce commit."
+              exit 1
+            fi
+            echo "Tag $tag posé sur $commit."
+          fi
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"
+          {
+            echo "## Version $version"
+            echo
+            echo "Tag \`$tag\` posé, « Release » lancé (Actions → Release) : images construites, signées, puis release GitHub."
+            echo
+            echo "Une fois « Release » terminé, sur le serveur :"
+            echo
+            echo "\`\`\`bash"
+            echo "cd /home/deploy/natimai-ecommerce && ./scripts/deploy/deploy.sh $tag"
+            echo "\`\`\`"
+          } >> "$GITHUB_STEP_SUMMARY"

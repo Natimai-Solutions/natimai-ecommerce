@@ -65,6 +65,17 @@ jobs:
       - uses: actions/checkout@v7
       - name: Fragments du CHANGELOG
         run: python3 scripts/release/changelog.py check
+      # PR « Version X.Y.Z » (prepare-release.yml) : un « Update branch » qui
+      # apporte une PR fusionnée entre-temps apporte aussi son fragment, que
+      # rien ne replierait (la version livrerait le changement sans sa note).
+      - name: Aucun fragment restant sur une branche de version
+        if: startsWith(github.head_ref, 'release/v')
+        run: |
+          left="$(find changelog.d -maxdepth 1 -type f ! -name README.md | sort | tr '\n' ' ')"
+          if [[ -n "$left" ]]; then
+            echo "::error::Fragments arrivés après la préparation de la version : ${left% }. Fermer la PR, supprimer la branche $GITHUB_HEAD_REF et relancer « Préparer une version »."
+            exit 1
+          fi
       # Un fichier compte comme du code s'il n'est pas de la documentation
       # (tous les motifs doivent correspondre : `every`).
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
