@@ -33,7 +33,6 @@ from app.features.product.services.pricing_parameters import (
 )
 from app.features.system.models.system_setting import SystemSettingUpdate
 from app.features.user.models.user import User
-from app.tasks.pricing_tasks import refresh_sale_prices
 
 
 @pytest.mark.asyncio
@@ -116,7 +115,9 @@ async def test_rounding_setting_drives_prices_preview_and_refresh(
     assert context.price(fixed) == Decimal("163754")
 
     # The refresh task (what the queued job runs) materialises the new price.
-    await refresh_sale_prices(db_session, product_ids=[computed_id, fixed_id])
+    await pricing_tasks.refresh_sale_prices(
+        db_session, product_ids=[computed_id, fixed_id]
+    )
     computed = cast(Product, await db_session.get(Product, computed_id))
     fixed = cast(Product, await db_session.get(Product, fixed_id))
     assert computed.sale_price_cached == rounded
@@ -180,6 +181,6 @@ async def test_a_fresh_shop_rounds_up_to_100(db_session: AsyncSession) -> None:
     assert rounded % 100 == 0 and raw < rounded < raw + 100
     assert context.price(computed) == rounded
 
-    await refresh_sale_prices(db_session, product_ids=[computed_id])
+    await pricing_tasks.refresh_sale_prices(db_session, product_ids=[computed_id])
     computed = cast(Product, await db_session.get(Product, computed_id))
     assert computed.sale_price_cached == rounded
