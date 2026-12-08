@@ -81,6 +81,20 @@
             >
               <q-tooltip>{{ $t('variants.remove') }}</q-tooltip>
             </q-btn>
+            <q-btn
+              v-else
+              :aria-label="$t('variants.reactivate')"
+              flat
+              dense
+              round
+              icon="ph:arrow-counter-clockwise"
+              size="sm"
+              :loading="busyId === v.id"
+              data-testid="variant-reactivate"
+              @click="onReactivate(v)"
+            >
+              <q-tooltip>{{ $t('variants.reactivate') }}</q-tooltip>
+            </q-btn>
           </td>
         </tr>
       </tbody>
@@ -169,9 +183,16 @@
             <div class="row q-col-gutter-sm">
               <q-input
                 :model-value="hasExtra ? derivedPrice : form.base_price"
-                :label="$t('variants.price')"
-                :hint="hasExtra ? $t('variants.price_derived') : undefined"
-                :readonly="hasExtra"
+                :label="priceComputed ? $t('variants.price_computed') : $t('variants.price')"
+                :hint="
+                  priceComputed
+                    ? $t('variants.price_computed_hint')
+                    : hasExtra
+                      ? $t('variants.price_derived')
+                      : undefined
+                "
+                :readonly="hasExtra || priceComputed"
+                data-testid="variant-price"
                 type="number"
                 step="1"
                 min="0"
@@ -182,7 +203,9 @@
               />
               <q-input
                 v-model="form.cost_amount"
-                :label="$t('variants.cost')"
+                :label="priceComputed ? $t('variants.cost_required') : $t('variants.cost')"
+                :hint="priceComputed ? $t('variants.cost_computed_hint') : $t('variants.cost_hint')"
+                data-testid="variant-cost"
                 type="number"
                 step="1"
                 min="0"
@@ -328,7 +351,13 @@ import { intlLocale } from '@app/utils';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
-import { createVariant, deactivateVariant, listVariants, updateVariant } from '@/api/variants';
+import {
+  createVariant,
+  deactivateVariant,
+  listVariants,
+  reactivateVariant,
+  updateVariant,
+} from '@/api/variants';
 import { adjustInventory } from '@/api/inventory';
 import { getSpecForm, setProductSpecs, type SpecFormRow } from '@/api/productSpecs';
 import { extractApiError } from '@/api/errors';
@@ -346,6 +375,11 @@ const props = defineProps<{
   productId: string;
   /** The parent's fixed price (null: computed pricing, no supplement possible). */
   parentPrice?: string | null;
+  /**
+   * The parent's price is computed (cost, margin, tax — local or import
+   * mode): so is each variant's, a price typed here would be ignored.
+   */
+  priceComputed?: boolean;
 }>();
 const emit = defineEmits<{ changed: [] }>();
 
@@ -602,6 +636,20 @@ async function submit() {
     dialogError.value = extractApiError(err) ?? t('common.save_failed');
   } finally {
     saving.value = false;
+  }
+}
+
+async function onReactivate(variant: ProductPublic) {
+  busyId.value = variant.id;
+  error.value = null;
+  try {
+    await reactivateVariant(props.productId, variant.id);
+    await load();
+    emit('changed');
+  } catch (err) {
+    error.value = extractApiError(err) ?? t('variants.reactivate_failed');
+  } finally {
+    busyId.value = null;
   }
 }
 

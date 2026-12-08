@@ -56,3 +56,14 @@ export async function deactivateVariant(
   );
   return data;
 }
+
+/** Put a retired variant back on sale. */
+export async function reactivateVariant(
+  productId: string,
+  variantId: string,
+): Promise<ProductPublic> {
+  const { data } = await api.post<ProductPublic>(
+    `/admin/products/${productId}/variants/${variantId}/reactivate`,
+  );
+  return data;
+}

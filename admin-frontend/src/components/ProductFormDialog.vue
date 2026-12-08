@@ -632,6 +632,14 @@
                     @update:model-value="followNoSupplierDefault"
                   />
                 </div>
+                <AppNotice
+                  v-if="costMissingForPrice"
+                  tone="warning"
+                  dense
+                  data-testid="product-cost-missing"
+                >
+                  {{ $t('product_form.cost_missing') }}
+                </AppNotice>
                 <div v-if="form.pricing_mode !== 'fixed'" class="product-form__row">
                   <q-input
                     v-if="form.pricing_mode === 'import'"
@@ -1114,6 +1122,7 @@
               v-if="isEdit && product"
               :product-id="product.id"
               :parent-price="form.pricing_mode === 'fixed' ? form.base_price : null"
+              :price-computed="form.pricing_mode !== 'fixed'"
               @changed="emit('saved')"
             />
             <template v-else>
@@ -1507,6 +1516,15 @@ const PRICING_MODE_HINTS: Record<PricingMode, string> = labels({
  *  under the variants option; none on creation. */
 const variantsNotice = computed(() => variantsOptionalNotice(form, isEdit.value));
 const pricingModeHint = computed(() => PRICING_MODE_HINTS[form.pricing_mode]);
+/** A computed price (local or import mode) needs a cost: without one the
+ *  price is 0 and the storefront shows the article « on quote ». */
+const costMissingForPrice = computed(
+  () =>
+    !form.is_service &&
+    form.pricing_mode !== 'fixed' &&
+    form.sale_mode !== 'quote' &&
+    !(Number(form.cost_amount) > 0),
+);
 
 const availabilityModeOptions = computed<{ label: string; value: AvailabilityMode }[]>(() => [
   { label: t('product_form.am_stock'), value: 'stock' },

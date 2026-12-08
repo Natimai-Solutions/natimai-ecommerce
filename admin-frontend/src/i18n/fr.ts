@@ -2412,6 +2412,8 @@ const fr = {
     title: 'Groupes tarifaires',
   },
   product_form: {
+    cost_missing:
+      'Sans coût d’achat, aucun prix ne peut être calculé dans ce mode : l’article s’affichera « Sur devis ». Saisissez le coût, ou choisissez « Prix TTC fixé » pour saisir directement le prix de vente.',
     hidden_notice: 'Cet article n’apparaît pas sur la vitrine :',
     sale_mode: 'Mode de vente',
     sale_mode_hint:
@@ -3409,6 +3411,12 @@ const fr = {
     twofa: 'Double authentification active',
   },
   variants: {
+    cost_computed_hint: 'Sans coût, aucun prix : la variante s’affiche « Sur devis »',
+    cost_hint: 'Facultatif : sert au calcul de la marge',
+    cost_required: 'Coût *',
+    price_computed: 'Prix de vente (calculé)',
+    price_computed_hint:
+      'Coût × marge × TVA, calculé à l’enregistrement. Pour saisir le prix, passez l’article en « Prix TTC fixé ».',
     active: 'Active',
     add: 'Ajouter une variante',
     add_option: 'Ajouter une option',
@@ -3444,7 +3452,9 @@ const fr = {
     reason_edit: 'Modification de la variante',
     reason_initial: 'Stock initial de la variante',
     reference: 'Référence',
-    remove: 'Retirer (les commandes passées gardent la référence)',
+    reactivate: 'Remettre en vente',
+    reactivate_failed: 'Réactivation impossible.',
+    remove: 'Retirer de la vente (réactivable ; les commandes passées gardent la référence)',
     remove_failed: 'Retrait impossible.',
     remove_option: "Retirer l'option",
     save: 'Enregistrer',

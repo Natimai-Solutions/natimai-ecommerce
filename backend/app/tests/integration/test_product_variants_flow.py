@@ -20,6 +20,7 @@ from app.api.routes.admin_product import (
     admin_create_variant,
     admin_deactivate_variant,
     admin_list_variants,
+    admin_reactivate_variant,
     admin_update_product,
 )
 from app.api.routes.cart import _get_active_product_or_404
@@ -427,3 +428,78 @@ async def test_the_create_form_choice_on_optional_variants_is_kept(
         assert row is not None
         stored[label] = row.variants_optional
     assert stored == {"off": False, "on": True, "default": True}
+
+
+@pytest.mark.asyncio
+async def test_a_retired_variant_can_be_put_back_on_sale(
+    db_session: AsyncSession,
+) -> None:
+    """Removing a variant is a soft retirement: it must be undoable, and the
+    parent's « à partir de » follows both ways. Refused once another active
+    variant carries the same options."""
+    admin = await _admin(db_session)
+    parent = await admin_create_product(
+        session=db_session,
+        current_user=admin,
+        payload=ProductCreate(
+            name="Casquette",
+            pricing_mode=PricingMode.FIXED,
+            base_price=Decimal("0"),
+            variants_optional=False,
+        ),
+    )
+    parent_id = parent.id
+
+    async def add(options: dict[str, str], price: str) -> uuid.UUID:
+        variant = await admin_create_variant(
+            session=db_session,
+            current_user=await _fresh(db_session, admin),
+            product_id=parent_id,
+            payload=VariantCreateRequest(options=options, base_price=Decimal(price)),
+        )
+        return variant.id
+
+    async def parent_price() -> Decimal | None:
+        row = await db_session.get(Product, parent_id)
+        assert row is not None
+        await db_session.refresh(row)
+        return row.sale_price_cached
+
+    cheap_id = await add({"Couleur": "Noir"}, "1500")
+    await add({"Couleur": "Bleu"}, "1900")
+    assert await parent_price() == Decimal("1500")
+
+    await admin_deactivate_variant(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=parent_id,
+        variant_id=cheap_id,
+    )
+    assert await parent_price() == Decimal("1900")
+
+    back = await admin_reactivate_variant(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=parent_id,
+        variant_id=cheap_id,
+    )
+    assert back.is_active is True
+    assert await parent_price() == Decimal("1500")
+
+    # Retired again, then replaced by a new variant with the same options:
+    # the old one cannot come back next to it.
+    await admin_deactivate_variant(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=parent_id,
+        variant_id=cheap_id,
+    )
+    await add({"Couleur": "Noir"}, "1600")
+    with pytest.raises(AppError) as refused:
+        await admin_reactivate_variant(
+            session=db_session,
+            current_user=await _fresh(db_session, admin),
+            product_id=parent_id,
+            variant_id=cheap_id,
+        )
+    assert refused.value.code == "product.variant.duplicate"

@@ -206,6 +206,24 @@ async def test_the_form_previews_unsaved_values(db_session: AsyncSession) -> Non
     assert no_cost.margin_amount is None
     assert no_cost.note is not None and "coût" in no_cost.note
 
+    # A fixed price without cost: the margin is unknown, but the tax and the
+    # price excl. tax depend on the price alone and are still shown.
+    fixed_no_cost = await preview_margin(
+        MarginPreviewRequest(
+            pricing_mode=PricingMode.FIXED,
+            base_price=Decimal("5800"),
+            cost_amount=Decimal("0"),
+            tax_rate_id=vat,
+        ),
+        cast(Any, db_session),
+        cast(Any, admin),
+    )
+    assert fixed_no_cost.price_incl_tax == Decimal("5800")
+    assert fixed_no_cost.price_excl_tax == Decimal("5000.00")
+    assert fixed_no_cost.tax_amount == Decimal("800.00")
+    assert fixed_no_cost.unit_cost is None
+    assert fixed_no_cost.margin_amount is None
+
 
 @pytest.mark.asyncio
 async def test_the_admin_list_sorts_by_margin(db_session: AsyncSession) -> None:

@@ -66,6 +66,7 @@ from app.features.product.services.manual_specs import (
     apply_manual_specs,
     spec_form_rows,
 )
+from app.features.product.services.margin import compute_margin
 from app.features.product.services.overrides import clean_gallery_urls, release_lock
 from app.features.product.services.pricing import CurrencyRateMissing, PricingContext
 from app.features.product.services.product_update import (
@@ -514,9 +515,20 @@ async def preview_margin(
     lines = _group_lines(groups, typed, reference=price, context=context, product=draft)
     figures = context.margin(draft, price)
     if figures is None:
+        # No cost entered: the margin is unknown, the price split is not —
+        # the tax and the price excl. tax depend on the price alone.
+        split = compute_margin(
+            price_incl_tax=price,
+            tax_rate_pct=tax_pct,
+            unit_cost=Decimal("0"),
+            commission_pct=context.payment_commission_pct,
+        )
         return empty.model_copy(
             update={
                 "price_incl_tax": price,
+                "price_excl_tax": split.price_excl_tax if split else None,
+                "tax_amount": split.tax_amount if split else None,
+                "commission_amount": split.commission_amount if split else None,
                 "price_before_rounding": before_rounding,
                 "note": "Saisissez le coût d'achat pour voir la marge.",
                 "groups": lines,
@@ -1050,5 +1062,54 @@ async def admin_deactivate_variant(
     await refresh_parent_from_variants(session, parent)
     await session.commit()
     # The commit expired the row; reload it before serialising (no lazy IO).
+    await session.refresh(updated)
+    return ProductPublic.model_validate(updated)
+
+
+@router.post(
+    "/{product_id}/variants/{variant_id}/reactivate", response_model=ProductPublic
+)
+async def admin_reactivate_variant(
+    session: SessionDep,
+    current_user: CurrentSuperUser,
+    product_id: uuid.UUID,
+    variant_id: uuid.UUID,
+) -> ProductPublic:
+    """Put a retired variant back on sale (the undo of the removal).
+
+    Refused when an active variant took the same options in the meantime.
+    """
+    parent = await _load_parent(session, product_id)
+    variant = await session.get(Product, variant_id)
+    if variant is None or variant.parent_product_id != parent.id:
+        raise AppError(
+            code="product.variant.not_found",
+            status_code=404,
+            message="Variant not found.",
+            details={"product_id": str(product_id), "variant_id": str(variant_id)},
+        )
+    options = variant.variant_options or {}
+    siblings = await list_variants(session, parent.id)
+    if any(
+        v.id != variant_id and (v.variant_options or {}) == options for v in siblings
+    ):
+        raise AppError(
+            code="product.variant.duplicate",
+            status_code=409,
+            message="A variant with these options already exists.",
+            details={"options": options},
+        )
+    parent_id = parent.id
+    updated = await crud_product.update(
+        session=session,
+        id=variant_id,
+        data={"is_active": True},
+        user=current_user,
+        record=variant,
+    )
+    parent = await session.get(Product, parent_id)  # type: ignore[assignment]
+    assert parent is not None
+    await refresh_parent_from_variants(session, parent)
+    await session.commit()
     await session.refresh(updated)
     return ProductPublic.model_validate(updated)

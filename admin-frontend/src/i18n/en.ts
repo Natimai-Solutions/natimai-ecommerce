@@ -2391,6 +2391,8 @@ const en: MessageSchema = {
     title: 'Price groups',
   },
   product_form: {
+    cost_missing:
+      'Without a purchase cost no price can be computed in this mode: the article will show “On quote”. Enter the cost, or choose “Fixed price incl. tax” to type the sale price directly.',
     hidden_notice: 'This article is not shown on the storefront:',
     sale_mode: 'Sale mode',
     sale_mode_hint:
@@ -3380,6 +3382,12 @@ const en: MessageSchema = {
     twofa: 'Two-factor authentication on',
   },
   variants: {
+    cost_computed_hint: 'Without a cost there is no price: the variant shows “On quote”',
+    cost_hint: 'Optional: used to work out the margin',
+    cost_required: 'Cost *',
+    price_computed: 'Sale price (computed)',
+    price_computed_hint:
+      'Cost × margin × tax, computed on save. To type the price, switch the article to “Fixed price incl. tax”.',
     active: 'Active',
     add: 'Add a variant',
     add_option: 'Add an option',
@@ -3415,7 +3423,9 @@ const en: MessageSchema = {
     reason_edit: 'Variant edit',
     reason_initial: 'Initial stock of the variant',
     reference: 'Reference',
-    remove: 'Remove (past orders keep the reference)',
+    reactivate: 'Put back on sale',
+    reactivate_failed: 'Reactivation failed.',
+    remove: 'Take off sale (can be put back; past orders keep the reference)',
     remove_failed: 'Removal failed.',
     remove_option: 'Remove the option',
     save: 'Save',
