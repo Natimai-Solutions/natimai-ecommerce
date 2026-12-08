@@ -35,11 +35,13 @@ from app.features.product.models.product import (
 from app.features.product.services.category_guard import ensure_not_mirror
 from app.features.product.services.overrides import clean_gallery_urls, merge_locks
 from app.features.product.services.pricing import PricingContext
+from app.features.product.services.variant_options import checked_variant_options
 from app.features.product.services.variants import (
     apply_price_extras,
     list_variants,
     refresh_parent_from_variants,
     supplemented_price,
+    variant_display_name,
 )
 from app.features.user.models.user import User
 from app.services.suppliers import load_supplier
@@ -412,6 +414,29 @@ async def apply_product_update(
             apply_supplier_defaults(changed, supplier)
             if supplier is None:
                 await apply_supplier_removed_default(session, product, changed)
+    if (
+        changed.get("variant_options") is not None
+        and product.parent_product_id is not None
+    ):
+        options = await checked_variant_options(
+            session,
+            product.parent_product_id,
+            changed["variant_options"],
+            own_id=product.id,
+        )
+        if options == (product.variant_options or {}):
+            changed.pop("variant_options")
+        else:
+            changed["variant_options"] = options
+            parent = await session.get(Product, product.parent_product_id)
+            if (
+                parent is not None
+                and "name" not in changed
+                and product.name
+                == variant_display_name(parent.name, product.variant_options or {})
+            ):
+                # A name composed from the options follows them.
+                changed["name"] = variant_display_name(parent.name, options)[:100]
     merged = merge_locks(product.overridden_fields, changed)
 
     if product.parent_product_id is not None and (

@@ -9,6 +9,7 @@ from sqlmodel import Field, SQLModel, col, func, select
 from app.api.deps import CurrentSuperUser, SessionDep, get_current_user_optional
 from app.core.db import read_only
 from app.core.errors import AppError
+from app.core.i18n import request_locale
 from app.features.base.crud import RecordNotFoundError
 from app.features.integrations.models.supplier import Supplier
 from app.features.inventory.services.availability import (
@@ -40,6 +41,7 @@ from app.features.product.models.product_spec import (
     SpecFacet,
     SpecFacetValue,
 )
+from app.features.product.models.variant_option import VariantAxis
 from app.features.product.services.brands import brand_page_of
 from app.features.product.services.category_tree import (
     product_in_navigation_condition,
@@ -90,9 +92,13 @@ from app.features.product.services.sale_mode import effective_rules, hides_price
 from app.features.product.services.spec_projection import (
     get_effective_spec_definitions,
 )
+from app.features.product.services.variant_options import (
+    load_referential,
+    ordered_axes,
+    storefront_axes,
+)
 from app.features.product.services.variants import (
     list_variants,
-    option_axes,
     public_from_price,
     rolls_up_variants,
     variant_conditions,
@@ -708,6 +714,10 @@ class ProductVariantsResponse(SQLModel):
 
     parent_id: uuid.UUID
     axes: list[str] = Field(default_factory=list)
+    #: The selectors: the axes in the referential's order, labels in the
+    #: visitor's language, colour swatches (the values stay the canonical
+    #: text the variants carry in ``variant_options``).
+    options: list[VariantAxis] = Field(default_factory=list)
     variants: list[ProductPublic] = Field(default_factory=list)
 
 
@@ -735,9 +745,11 @@ async def get_product_variants(
     if not is_admin:
         variants = [v for v in variants if has_storefront_content(v)]
     await crud_product._apply_runtime_sale_prices(session, variants)  # noqa: SLF001
+    referential = await load_referential(session)
     return ProductVariantsResponse(
         parent_id=product_id,
-        axes=option_axes(variants),
+        axes=ordered_axes(referential, variants),
+        options=storefront_axes(referential, variants, request_locale()),
         variants=await publish_with_availability(
             session, variants, customer=STAFF if is_admin else current_user
         ),

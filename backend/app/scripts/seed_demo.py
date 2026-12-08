@@ -55,6 +55,7 @@ from app.features.product.models.product_link import ProductLink
 from app.features.product.models.product_spec import ProductSpec
 from app.features.product.models.product_view import ProductViewDaily
 from app.features.product.models.stock_alert import StockAlert
+from app.features.product.services.variant_options import register_options
 from app.features.user.models.review import Review
 from app.features.user.models.wishlist import WishlistItem
 
@@ -135,7 +136,9 @@ async def _product(
     parent_sku = spec.get("parent_sku")
     if parent_sku:
         row.parent_product_id = parents[parent_sku].id
-        row.variant_options = dict(spec.get("variant_options") or {})
+        row.variant_options = await register_options(
+            session, dict(spec.get("variant_options") or {})
+        )
         row.price_extra = Decimal(str(spec.get("price_extra") or 0))
     session.add(row)
     await session.flush()

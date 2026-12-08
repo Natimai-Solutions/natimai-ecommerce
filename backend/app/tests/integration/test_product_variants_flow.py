@@ -12,6 +12,7 @@ import uuid
 from decimal import Decimal
 
 import pytest
+import pytest_asyncio
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.routes.admin_product import (
@@ -36,9 +37,28 @@ from app.features.product.models.product import (
     ProductCreate,
     ProductUpdate,
 )
+from app.features.product.services.variant_options import register_options
 from app.features.product.services.variants import list_variants
 from app.features.user.models.user import User
 from app.tasks.pricing_tasks import refresh_sale_prices
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _referential(db_session: AsyncSession) -> None:
+    """The options these variants use, in the referential (12/2026)."""
+    for options in (
+        {"Taille": "S"},
+        {"Taille": "M"},
+        {"Taille": "L"},
+        {"Taille": "XL"},
+        {"Couleur": "Noir"},
+        {"Couleur": "Rouge"},
+        {"Couleur": "Bleu"},
+        {"Processeur": "i5"},
+        {"Processeur": "i7"},
+        {"Durée": "1 h"},
+    ):
+        await register_options(db_session, options)
 
 
 async def _admin(session: AsyncSession) -> User:

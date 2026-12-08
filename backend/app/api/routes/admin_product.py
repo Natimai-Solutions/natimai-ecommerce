@@ -85,9 +85,13 @@ from app.features.product.services.product_update import (
     resolve_supplier,
 )
 from app.features.product.services.related import replace_product_links
+from app.features.product.services.variant_options import (
+    checked_variant_options,
+    load_referential,
+    ordered_axes,
+)
 from app.features.product.services.variants import (
     list_variants,
-    option_axes,
     refresh_parent_from_variants,
     supplemented_price,
     variant_display_name,
@@ -330,6 +334,10 @@ async def admin_create_product(
     _apply_supplier_defaults(data, supplier)
     if supplier is None:
         apply_no_supplier_default(data)
+    if data.get("parent_product_id") and data.get("variant_options"):
+        data["variant_options"] = await checked_variant_options(
+            session, data["parent_product_id"], data["variant_options"]
+        )
     if "translations" in data:
         data["translations"] = _product_translations(data, previous=None, source=data)
     create_data = ProductCreate.model_validate({**data, "is_supplier_managed": False})
@@ -967,7 +975,7 @@ async def admin_list_variants(
     variants = await list_variants(session, parent.id, include_inactive=True)
     return ProductVariantsAdminResponse(
         parent_id=parent.id,
-        axes=option_axes(variants),
+        axes=ordered_axes(await load_referential(session), variants),
         variants=await publish_with_availability(session, variants),
     )
 
@@ -982,22 +990,7 @@ async def admin_create_variant(
     """Add a variant: a manual product row under the parent, which becomes
     the storefront entry (``has_variants``) and shows the cheapest price."""
     parent = await _load_parent(session, product_id)
-    options = {k.strip(): v.strip() for k, v in payload.options.items() if k.strip()}
-    if not options or any(not v for v in options.values()):
-        raise AppError(
-            code="product.variant.options_invalid",
-            status_code=400,
-            message="Each option needs a name and a value.",
-            details={"options": payload.options},
-        )
-    existing = await list_variants(session, parent.id, include_inactive=True)
-    if any((v.variant_options or {}) == options and v.is_active for v in existing):
-        raise AppError(
-            code="product.variant.duplicate",
-            status_code=409,
-            message="A variant with these options already exists.",
-            details={"options": options},
-        )
+    options = await checked_variant_options(session, parent.id, payload.options)
 
     data: dict[str, Any] = {
         field: getattr(parent, field) for field in _INHERITED_FIELDS
@@ -1064,7 +1057,7 @@ async def admin_realign_variants(
     variants = await list_variants(session, parent_id, include_inactive=True)
     return ProductVariantsAdminResponse(
         parent_id=parent_id,
-        axes=option_axes(variants),
+        axes=ordered_axes(await load_referential(session), variants),
         variants=await publish_with_availability(session, variants),
     )
 

@@ -4214,6 +4214,181 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/variant-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Variant Options
+         * @description Every option with its values, in display order, and their usage.
+         */
+        get: operations["admin-variant-options-list_variant_options"];
+        put?: never;
+        /**
+         * Create Variant Option
+         * @description A new option, placed last.
+         */
+        post: operations["admin-variant-options-create_variant_option"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/variant-options/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Variant Options
+         * @description Options in the given order (ids not listed keep theirs, after).
+         */
+        put: operations["admin-variant-options-order_variant_options"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/variant-options/{option_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Variant Option
+         * @description Delete an option no variant uses (its values go with it).
+         */
+        delete: operations["admin-variant-options-delete_variant_option"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Variant Option
+         * @description Rename (the variants follow), translate, mark as a colour.
+         */
+        patch: operations["admin-variant-options-update_variant_option"];
+        trace?: never;
+    };
+    "/api/v1/admin/variant-options/{option_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge Variant Option
+         * @description « Couleurs » into « Couleur »: the variants take the target's name,
+         *     the source's values join the target's (one spelling per value), the
+         *     source goes away.
+         */
+        post: operations["admin-variant-options-merge_variant_option"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/variant-options/{option_id}/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Variant Option Value
+         * @description A new value of the option, placed last.
+         */
+        post: operations["admin-variant-options-create_variant_option_value"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/variant-options/{option_id}/values/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Variant Option Values
+         * @description The option's values in the given order (ids not listed after).
+         */
+        put: operations["admin-variant-options-order_variant_option_values"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/variant-options/{option_id}/values/{value_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Variant Option Value
+         * @description Delete a value no variant uses.
+         */
+        delete: operations["admin-variant-options-delete_variant_option_value"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Variant Option Value
+         * @description Rename (the variants follow), translate, set the swatch.
+         */
+        patch: operations["admin-variant-options-update_variant_option_value"];
+        trace?: never;
+    };
+    "/api/v1/admin/variant-options/{option_id}/values/{value_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge Variant Option Value
+         * @description « noir » into « Noir »: the variants take the target's spelling and
+         *     the source goes away.
+         */
+        post: operations["admin-variant-options-merge_variant_option_value"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/internal/storage/{token}": {
         parameters: {
             query?: never;
@@ -23795,6 +23970,8 @@ export interface components {
             parent_id: string;
             /** Axes */
             axes?: string[];
+            /** Options */
+            options?: components["schemas"]["VariantAxis"][];
             /** Variants */
             variants?: components["schemas"]["ProductPublic"][];
         };
@@ -28557,6 +28734,35 @@ export interface components {
             ctx?: Record<string, never>;
         };
         /**
+         * VariantAxis
+         * @description One selector of a product page (« Couleur »), ordered and translated.
+         */
+        VariantAxis: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Is Color
+             * @default false
+             */
+            is_color: boolean;
+            /** Values */
+            values?: components["schemas"]["VariantAxisValue"][];
+        };
+        /**
+         * VariantAxisValue
+         * @description One value of a product page selector, in the visitor's language.
+         */
+        VariantAxisValue: {
+            /** Value */
+            value: string;
+            /** Label */
+            label: string;
+            /** Swatch */
+            swatch?: string | null;
+        };
+        /**
          * VariantCreateRequest
          * @description A new variant of a parent product.
          *
@@ -28590,6 +28796,162 @@ export interface components {
             image_url?: string | null;
             /** Weight */
             weight?: number | null;
+        };
+        /** VariantOptionMergeBody */
+        VariantOptionMergeBody: {
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+        };
+        /** VariantOptionMergeResult */
+        VariantOptionMergeResult: {
+            target: components["schemas"]["VariantOptionPublic"];
+            /** Rewritten Variants */
+            rewritten_variants: number;
+        };
+        /** VariantOptionOrderBody */
+        VariantOptionOrderBody: {
+            /** Ids */
+            ids: string[];
+        };
+        /**
+         * VariantOptionPublic
+         * @description An option and its values, seen from the back office.
+         */
+        VariantOptionPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Is Color */
+            is_color: boolean;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** Values */
+            values?: components["schemas"]["VariantOptionValuePublic"][];
+            /**
+             * Usage
+             * @default 0
+             */
+            usage: number;
+            /**
+             * Translation Status
+             * @description Per offered language: ``ok`` / ``stale`` / ``missing``.
+             */
+            readonly translation_status: {
+                [key: string]: string;
+            };
+        };
+        /** VariantOptionUpdate */
+        VariantOptionUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Is Color */
+            is_color?: boolean | null;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
+        };
+        /**
+         * VariantOptionValuePublic
+         * @description A value seen from the back office.
+         */
+        VariantOptionValuePublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Value */
+            value: string;
+            /** Position */
+            position: number;
+            /** Swatch */
+            swatch?: string | null;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /**
+             * Usage
+             * @default 0
+             */
+            usage: number;
+            /**
+             * Translation Status
+             * @description Per offered language: ``ok`` / ``stale`` / ``missing``.
+             */
+            readonly translation_status: {
+                [key: string]: string;
+            };
+        };
+        /** VariantOptionValueUpdate */
+        VariantOptionValueUpdate: {
+            /** Value */
+            value?: string | null;
+            /** Swatch */
+            swatch?: string | null;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
+        };
+        /** VariantOptionValueWrite */
+        VariantOptionValueWrite: {
+            /** Value */
+            value: string;
+            /** Swatch */
+            swatch?: string | null;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
+        };
+        /** VariantOptionWrite */
+        VariantOptionWrite: {
+            /** Name */
+            name: string;
+            /**
+             * Is Color
+             * @default false
+             */
+            is_color: boolean;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
+        };
+        /** VariantOptionsPublic */
+        VariantOptionsPublic: {
+            /** Data */
+            data?: components["schemas"]["VariantOptionPublic"][];
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
         };
         /**
          * VariantSpecOverride
@@ -36183,6 +36545,363 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-list_variant_options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionsPublic"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-create_variant_option": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-order_variant_options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionOrderBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionsPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-delete_variant_option": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-update_variant_option": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-merge_variant_option": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionMergeBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionMergeResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-create_variant_option_value": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionValueWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-order_variant_option_values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionOrderBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-delete_variant_option_value": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+                value_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-update_variant_option_value": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+                value_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionValueUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-merge_variant_option_value": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+                value_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionMergeBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionPublic"];
+                };
             };
             /** @description Validation Error */
             422: {

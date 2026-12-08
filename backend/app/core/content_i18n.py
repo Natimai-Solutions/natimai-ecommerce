@@ -102,6 +102,10 @@ HOMEPAGE_BLOCK_FIELDS: tuple[str, ...] = (
 MEDIA_ASSET_FIELDS: tuple[str, ...] = ("alt",)
 #: ``label_fr`` is the column of the default-language label (historical name).
 SPEC_DEFINITION_FIELDS: tuple[str, ...] = ("label_fr",)
+#: A variant option (« Couleur ») and one of its values (« Noir »): the
+#: column holds the canonical text the variants store.
+VARIANT_OPTION_FIELDS: tuple[str, ...] = ("name",)
+VARIANT_OPTION_VALUE_FIELDS: tuple[str, ...] = ("value",)
 
 
 class InvalidTranslations(ValueError):
@@ -288,6 +292,8 @@ __all__ = [
     "REFRESH_KEY",
     "SOURCE_KEY",
     "SPEC_DEFINITION_FIELDS",
+    "VARIANT_OPTION_FIELDS",
+    "VARIANT_OPTION_VALUE_FIELDS",
     "InvalidTranslations",
     "Translations",
     "clean_translations",
