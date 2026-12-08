@@ -3,7 +3,9 @@ import type { components } from '@app/api-types';
 
 import {
   canonicalProductRoute,
+  getProductRoute,
   packLineRoute,
+  productPath,
   VARIANT_QUERY,
   variantOptionsFromQuery,
 } from './productRoute';
@@ -39,6 +41,26 @@ describe('the ?variante= link of a product page', () => {
       query: { [VARIANT_QUERY]: 'v8' },
     });
     expect(canonicalProductRoute('p1', 'PC bureau', 'pc-bureau', query)).toBeNull();
+  });
+});
+
+describe('one address per product, whatever the language', () => {
+  it("keeps the API's source-language slug on the English page", () => {
+    const query = { lang: 'en' };
+    // Shown in English (« Desktop PC »), the slug stays the French one.
+    expect(canonicalProductRoute('p1', 'Desktop PC', 'pc-bureau', query, 'pc-bureau')).toBeNull();
+    expect(canonicalProductRoute('p1', 'Desktop PC', 'desktop-pc', query, 'pc-bureau')).toEqual({
+      name: 'product-detail',
+      params: { id: 'p1', slug: 'pc-bureau' },
+      query: { lang: 'en' },
+    });
+    const product = { id: 'p1', name: 'Desktop PC', slug: 'pc-bureau' } as ProductPublic;
+    expect(getProductRoute(product)).toEqual({
+      name: 'product-detail',
+      params: { id: 'p1', slug: 'pc-bureau' },
+    });
+    expect(productPath(product)).toBe('/produit/p1/pc-bureau');
+    expect(productPath({ id: 'p2', name: 'Écran 4K' })).toBe('/produit/p2/ecran-4k');
   });
 });
 

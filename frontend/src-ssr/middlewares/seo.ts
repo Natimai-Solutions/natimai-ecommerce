@@ -2,15 +2,26 @@
  * `robots.txt`, `sitemap.xml` and the blog's RSS feed `/conseils/rss.xml`
  * (blog lot 3), served by the SSR server (R8 / U6).
  *
- * The sitemap lists the public pages and every product the API shows on the
- * storefront (`GET /product/sitemap`: id, name, last change); it is rebuilt
- * at most once an hour. The site origin is `PUBLIC_SITE_URL` (runtime) or
+ * The sitemap (built by `src/utils/sitemap.ts`) lists the public pages, the
+ * category pages with products (`GET /category/sitemap`), every product the
+ * API shows on the storefront (`GET /product/sitemap`: id, slug, last
+ * change), the brands, configurations and articles — each in every language
+ * the shop offers, with its `hreflang` alternates; it is rebuilt at most once
+ * an hour (every 5 minutes while the API fails to give the products, the
+ * categories or the languages: only the default language is listed then). The site origin is `PUBLIC_SITE_URL` (runtime) or
  * `VITE_PUBLIC_SITE_URL` (build), else the request's own host behind the
  * proxy. Private pages (account, cart, checkout, sign-in…) are disallowed.
  */
 import { type Request, type Response } from 'express';
 import { defineSsrMiddleware } from '#q-app';
 import { BLOG_RSS_SIZE, buildBlogRss, type RssPost } from '../../src/utils/blogRss';
+import { DEFAULT_LOCALE } from '../../src/i18n/locale';
+import {
+  buildSitemap,
+  type SitemapCategory,
+  type SitemapProduct,
+  type SitemapSources,
+} from '../../src/utils/sitemap';
 
 const PRIVATE_PATHS = [
   '/mon-compte',
@@ -25,26 +36,14 @@ const PRIVATE_PATHS = [
   '/suivi/',
 ];
 
-const STATIC_PATHS: { path: string; changefreq: string; priority: string }[] = [
-  { path: '/', changefreq: 'daily', priority: '1.0' },
-  { path: '/catalogue', changefreq: 'daily', priority: '0.9' },
-  { path: '/comment-ca-marche', changefreq: 'monthly', priority: '0.5' },
-  { path: '/cgv', changefreq: 'yearly', priority: '0.2' },
-  { path: '/mentions-legales', changefreq: 'yearly', priority: '0.2' },
-  { path: '/confidentialite', changefreq: 'yearly', priority: '0.2' },
-];
-
 const SITEMAP_TTL_MS = 60 * 60 * 1000;
+/** A sitemap built while the API failed (products, categories or languages
+ *  missing) is kept 5 minutes only, then rebuilt. */
+const SITEMAP_RETRY_TTL_MS = 5 * 60 * 1000;
 /** The feed is read by aggregators every few minutes: rebuilt at most every
  *  quarter of an hour. */
 const RSS_TTL_MS = 15 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 15_000;
-
-interface SitemapEntry {
-  id: string;
-  name: string;
-  modify_at?: string | null;
-}
 
 function siteOrigin(req: Request): string {
   const configured = process.env.PUBLIC_SITE_URL || import.meta.env.VITE_PUBLIC_SITE_URL || '';
@@ -54,59 +53,21 @@ function siteOrigin(req: Request): string {
   return `${proto || req.protocol}://${host || req.get('host') || 'localhost'}`;
 }
 
-/** Same rule as `slugifyProductName` in the app (kept in sync by hand). */
-function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 90);
+function apiBase(): string {
+  return (process.env.API_URL || import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 }
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
-async function fetchProducts(): Promise<SitemapEntry[]> {
-  const apiUrl = (process.env.API_URL || import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
-  if (!apiUrl) return [];
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const response = await fetch(`${apiUrl}/api/v1/product/sitemap`, { signal: controller.signal });
-    if (!response.ok) return [];
-    const payload = (await response.json()) as { items?: SitemapEntry[] };
-    return payload.items ?? [];
-  } catch {
-    return []; // the static pages still ship; the next request retries
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-interface BrandEntry {
-  slug: string;
-  modify_at?: string | null;
-}
-
-/** A list of pages by address (brands, configurations, articles); null when
- *  the API refused or failed (a switched-off module answers 404). */
-async function fetchSlugList(endpoint: string): Promise<BrandEntry[] | null> {
-  const apiUrl = (process.env.API_URL || import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+/** `GET /api/v1/<endpoint>` as JSON; null when the API refused, failed or
+ *  is not configured (a switched-off module answers 404). */
+async function fetchJson<T>(endpoint: string): Promise<T | null> {
+  const apiUrl = apiBase();
   if (!apiUrl) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
     const response = await fetch(`${apiUrl}/api/v1/${endpoint}`, { signal: controller.signal });
     if (!response.ok) return null;
-    return (await response.json()) as BrandEntry[];
+    return (await response.json()) as T;
   } catch {
     return null;
   } finally {
@@ -114,25 +75,47 @@ async function fetchSlugList(endpoint: string): Promise<BrandEntry[] | null> {
   }
 }
 
-/** A list of pages by address, empty on failure. */
-async function fetchSlugs(endpoint: string): Promise<BrandEntry[]> {
-  return (await fetchSlugList(endpoint)) ?? [];
+interface SlugEntry {
+  slug: string;
+  modify_at?: string | null;
 }
 
-/** The brand pages (lot BR): validated sheets with products on sale. */
-function fetchBrands(): Promise<BrandEntry[]> {
-  return fetchSlugs('brands/sitemap');
+/** What the sitemap is built from; `complete` false when a list the shop
+ *  always has could not be read (the sitemap is then cached only briefly). */
+interface SitemapData {
+  sources: SitemapSources;
+  complete: boolean;
 }
 
-/** The published configurations (lot D1). */
-function fetchPacks(): Promise<BrandEntry[]> {
-  return fetchSlugs('packs/sitemap');
-}
-
-/** The blog's articles (« Conseils »); null while the module is off (no
- *  `/conseils` in the sitemap then). */
-function fetchBlogPosts(): Promise<BrandEntry[] | null> {
-  return fetchSlugList('blog/sitemap');
+async function fetchSitemapData(): Promise<SitemapData> {
+  const [products, categories, brands, packs, posts, config] = await Promise.all([
+    fetchJson<{ items?: SitemapProduct[] }>('product/sitemap'),
+    // The category pages with products on sale.
+    fetchJson<SitemapCategory[]>('category/sitemap'),
+    // The brand pages (lot BR): validated sheets with products on sale.
+    fetchJson<SlugEntry[]>('brands/sitemap'),
+    // The published configurations (lot D1).
+    fetchJson<SlugEntry[]>('packs/sitemap'),
+    // The blog's articles (« Conseils »); null while the module is off (no
+    // `/conseils` in the sitemap then).
+    fetchJson<SlugEntry[]>('blog/sitemap'),
+    fetchJson<{ available_locales?: string[] }>('system/config'),
+  ]);
+  return {
+    sources: {
+      products: products?.items ?? [],
+      categories: categories ?? [],
+      brands: brands ?? [],
+      packs: packs ?? [],
+      posts,
+      // Unknown languages: the default one only — never `?lang=en`
+      // addresses for a shop that may not offer English.
+      locales: config ? (config.available_locales ?? null) : [DEFAULT_LOCALE],
+    },
+    // Brands, configurations and the blog answer 404 while their module is
+    // off: their absence is not a failure.
+    complete: products !== null && categories !== null && config !== null,
+  };
 }
 
 interface RssSource {
@@ -147,30 +130,16 @@ interface RssSource {
  * shop's default language, the articles' source texts.
  */
 async function fetchRssSource(): Promise<RssSource | null> {
-  const apiUrl = (process.env.API_URL || import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
-  if (!apiUrl) return null;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const [postsResponse, configResponse] = await Promise.all([
-      fetch(`${apiUrl}/api/v1/blog/posts?size=${BLOG_RSS_SIZE}`, { signal: controller.signal }),
-      fetch(`${apiUrl}/api/v1/system/config`, { signal: controller.signal }),
-    ]);
-    if (!postsResponse.ok) return null;
-    const payload = (await postsResponse.json()) as { items?: RssPost[] };
-    const config = configResponse.ok
-      ? ((await configResponse.json()) as { shop_name?: string; default_locale?: string })
-      : {};
-    return {
-      posts: payload.items ?? [],
-      shopName: config.shop_name || 'Natimai',
-      lang: config.default_locale ?? null,
-    };
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+  const [payload, config] = await Promise.all([
+    fetchJson<{ items?: RssPost[] }>(`blog/posts?size=${BLOG_RSS_SIZE}`),
+    fetchJson<{ shop_name?: string; default_locale?: string }>('system/config'),
+  ]);
+  if (!payload) return null;
+  return {
+    posts: payload.items ?? [],
+    shopName: config?.shop_name || 'Natimai',
+    lang: config?.default_locale ?? null,
+  };
 }
 
 /**
@@ -179,75 +148,12 @@ async function fetchRssSource(): Promise<RssSource | null> {
  * when the operator switches it off. null when the API cannot be reached.
  */
 async function fetchBlogOn(): Promise<boolean | null> {
-  const apiUrl = (process.env.API_URL || import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
-  if (!apiUrl) return null;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const response = await fetch(`${apiUrl}/api/v1/system/config`, { signal: controller.signal });
-    if (!response.ok) return null;
-    const config = (await response.json()) as { modules?: Record<string, boolean> };
-    return config.modules?.blog === true;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function buildSitemap(
-  origin: string,
-  products: SitemapEntry[],
-  brands: BrandEntry[] = [],
-  packs: BrandEntry[] = [],
-  posts: BrandEntry[] | null = null,
-): string {
-  const urls: string[] = STATIC_PATHS.map(
-    ({ path, changefreq, priority }) =>
-      `<url><loc>${escapeXml(origin + path)}</loc><changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`,
-  );
-  for (const product of products) {
-    const slug = slugify(product.name);
-    const path = `/produit/${product.id}${slug ? `/${slug}` : ''}`;
-    const lastmod = product.modify_at ? product.modify_at.slice(0, 10) : null;
-    urls.push(
-      `<url><loc>${escapeXml(origin + path)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}<changefreq>weekly</changefreq><priority>0.7</priority></url>`,
-    );
-  }
-  // The brand index lists the same brands: there when one is.
-  if (brands.length) {
-    urls.push(
-      `<url><loc>${escapeXml(`${origin}/marques`)}</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>`,
-    );
-  }
-  for (const brand of brands) {
-    const lastmod = brand.modify_at ? brand.modify_at.slice(0, 10) : null;
-    urls.push(
-      `<url><loc>${escapeXml(`${origin}/marque/${encodeURIComponent(brand.slug)}`)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}<changefreq>weekly</changefreq><priority>0.6</priority></url>`,
-    );
-  }
-  for (const pack of packs) {
-    const lastmod = pack.modify_at ? pack.modify_at.slice(0, 10) : null;
-    urls.push(
-      `<url><loc>${escapeXml(`${origin}/configuration/${encodeURIComponent(pack.slug)}`)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}<changefreq>weekly</changefreq><priority>0.6</priority></url>`,
-    );
-  }
-  if (posts !== null) {
-    urls.push(
-      `<url><loc>${escapeXml(`${origin}/conseils`)}</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>`,
-    );
-    for (const post of posts) {
-      const lastmod = post.modify_at ? post.modify_at.slice(0, 10) : null;
-      urls.push(
-        `<url><loc>${escapeXml(`${origin}/conseils/${encodeURIComponent(post.slug)}`)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}<changefreq>monthly</changefreq><priority>0.6</priority></url>`,
-      );
-    }
-  }
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+  const config = await fetchJson<{ modules?: Record<string, boolean> }>('system/config');
+  return config ? config.modules?.blog === true : null;
 }
 
 export default defineSsrMiddleware(({ app, resolve }) => {
-  let cache: { origin: string; body: string; builtAt: number } | null = null;
+  let cache: { origin: string; body: string; ttl: number; builtAt: number } | null = null;
 
   app.get(resolve.urlPath('/robots.txt'), (req: Request, res: Response) => {
     const origin = siteOrigin(req);
@@ -299,21 +205,17 @@ export default defineSsrMiddleware(({ app, resolve }) => {
 
   app.get(resolve.urlPath('/sitemap.xml'), async (req: Request, res: Response) => {
     const origin = siteOrigin(req);
-    if (!cache || cache.origin !== origin || Date.now() - cache.builtAt > SITEMAP_TTL_MS) {
-      const [products, brands, packs, posts] = await Promise.all([
-        fetchProducts(),
-        fetchBrands(),
-        fetchPacks(),
-        fetchBlogPosts(),
-      ]);
+    if (!cache || cache.origin !== origin || Date.now() - cache.builtAt > cache.ttl) {
+      const { sources, complete } = await fetchSitemapData();
       cache = {
         origin,
-        body: buildSitemap(origin, products, brands, packs, posts),
+        body: buildSitemap(origin, sources),
+        ttl: complete ? SITEMAP_TTL_MS : SITEMAP_RETRY_TTL_MS,
         builtAt: Date.now(),
       };
     }
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cache-Control', `public, max-age=${Math.round(cache.ttl / 1000)}`);
     res.send(cache.body);
   });
 });

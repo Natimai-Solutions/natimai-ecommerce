@@ -565,6 +565,8 @@ const en: MessageSchema = {
     pagination: 'Pagination',
     page_of: 'Page {page} of {total}',
     meta_title: "Catalogue {'|'} {shop}",
+    category_meta_title: "{name} {'|'} {shop}",
+    category_meta_description: '{name}: browse our selection and filter by manufacturer and price.',
     meta_description: 'Explore our product catalogue with filters by manufacturer and price.',
     new_and_refurbished: 'New and refurbished',
     new: 'New',
