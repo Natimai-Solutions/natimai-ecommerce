@@ -40,7 +40,7 @@
       </router-link>
       <router-link
         v-for="cat in categoryOptions"
-        :key="cat.value"
+        :key="cat.key"
         v-slot="{ href }"
         :to="categoryHref(cat.value, pageLang)"
         custom
@@ -412,7 +412,13 @@ import { useLocaleLinks, usePageLocale } from '@/composables/usePageMeta';
 import { useShopPlace } from '@/composables/useShopPlace';
 import { localText } from '@/utils/localSeo';
 import { LOCALE_QUERY } from '@/i18n/locale';
-import { catalogueCategoryChoices, categoryChildren, categoryLineage } from '@/utils/categories';
+import {
+  catalogueCategoryChoices,
+  categoryChildren,
+  categoryLineage,
+  categoryTargetId,
+  mainCategoryId,
+} from '@/utils/categories';
 import { categoryHref, isPlainClick, PAGE_QUERY, pageQuery } from '@/utils/catalogueLinks';
 import { useI18n } from 'vue-i18n';
 import { intlLocale } from '@app/utils';
@@ -510,8 +516,10 @@ const showAllManufacturers = ref(false);
 // else its siblings; the top level without a selection.
 const categoryOptions = computed(() =>
   catalogueCategoryChoices(store.categories, selectedCategory.value).map((c) => ({
+    key: c.id,
     label: c.title ?? c.name,
-    value: c.id,
+    // A mirror's chip leads to its main category's page.
+    value: categoryTargetId(c),
   })),
 );
 // Its ancestors (nearest last), and the category itself when it has
@@ -888,6 +896,20 @@ async function onAddToCart(product: ProductPublic) {
   cartError.value = cartStore.error ?? t('catalogue.add_failed');
 }
 
+/**
+ * An old or shared link to a mirror (`?cat=<mirror>`): the page is its main
+ * category's, so the canonical URL and the breadcrumb are that one's, and
+ * the address bar is corrected in the browser.
+ */
+function settleMirrorCategory() {
+  const main = mainCategoryId(store.categories, selectedCategory.value);
+  if (main === selectedCategory.value) return;
+  selectedCategory.value = main;
+  if (!import.meta.env.SSR && route.name === 'catalogue') {
+    void router.replace({ query: { ...route.query, cat: main ?? undefined } });
+  }
+}
+
 function initFromQuery(query: LocationQuery = route.query) {
   const q = query['q'];
   const mfr = query['mfr'];
@@ -917,6 +939,9 @@ async function loadCatalogueData() {
   // category picked in the menu showed the previous products under its
   // title until those requests answered.
   const urlPage = Number(route.query['page']);
+  // The categories are usually loaded already (client navigation): a mirror
+  // id is then replaced before any request; else once they are.
+  settleMirrorCategory();
   await Promise.all([
     store.loadCategories(),
     store.loadSpecFacets(selectedCategory.value),
@@ -935,6 +960,7 @@ async function loadCatalogueData() {
       Number.isInteger(urlPage) && urlPage > 1 ? urlPage : 1,
     ),
   ]);
+  settleMirrorCategory();
 }
 
 // La recherche de l'en-tête (ou un lien) change l'URL : on recharge alors le

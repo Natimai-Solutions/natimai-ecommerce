@@ -22,6 +22,10 @@ from app.features.product.models.spec_definition import (
     SpecDefinitionsPublic,
     SpecDefinitionUpdate,
 )
+from app.features.product.services.category_guard import (
+    ensure_not_mirror,
+)
+from app.features.product.services.category_guard import scope_ids as _scope_ids
 from app.features.product.services.spec_definition_update import (
     apply_spec_definition_update,
     spec_translations,
@@ -105,6 +109,9 @@ async def create_spec_definition(
         )
 
     fields = data.model_dump()
+    await ensure_not_mirror(
+        session, _scope_ids(fields.get("category_ids")), field="category_ids"
+    )
     fields["translations"] = _translations(fields, previous=None, source=fields)
     spec = SpecDefinition(
         id=uuid.uuid4(),

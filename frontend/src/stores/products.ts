@@ -9,6 +9,7 @@ import {
 } from '@/api/products';
 import { gt } from '@/i18n/global';
 import { apiErrorMessage } from '@/utils/errors';
+import { withoutDanglingMirrors } from '@/utils/categories';
 
 type ProductPublic = components['schemas']['ProductPublic'];
 type ProductSearchRequest = components['schemas']['ProductSearchRequest'];
@@ -141,8 +142,10 @@ export const useProductsStore = defineStore('products', () => {
         const resp = await getCategories();
         // Merged (A12) or switched-off categories stay in base for the supplier
         // sync but have no place in the storefront filter.
-        categories.value = (resp.data ?? []).filter(
-          (c) => c.is_active !== false && c.is_admin_active !== false && !c.merged_into_id,
+        categories.value = withoutDanglingMirrors(
+          (resp.data ?? []).filter(
+            (c) => c.is_active !== false && c.is_admin_active !== false && !c.merged_into_id,
+          ),
         );
       } catch {
         // non-critical

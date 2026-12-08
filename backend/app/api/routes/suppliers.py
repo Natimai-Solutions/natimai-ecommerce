@@ -50,6 +50,7 @@ from app.features.integrations.services.supplier_sync_orchestrator import (
     global_filter_action,
 )
 from app.features.product.models.category import Category
+from app.features.product.services.category_guard import ensure_not_mirror
 from app.services.suppliers import (
     SupplierAdapter,
     adapter_for_supplier,
@@ -527,6 +528,7 @@ async def _ensure_category(session: SessionDep, category_id: uuid.UUID) -> None:
             message="Unknown category.",
             details={"category_id": str(category_id)},
         )
+    await ensure_not_mirror(session, category_id)
 
 
 def _global_effect(code: str, supplier_settings: dict[str, Any] | None = None) -> Any:

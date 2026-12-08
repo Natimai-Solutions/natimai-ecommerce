@@ -5,8 +5,11 @@ import {
   catalogueCategoryChoices,
   categoryChildren,
   categoryLineage,
+  categoryTargetId,
   categoryTitle,
+  mainCategoryId,
   pickCategoryTiles,
+  withoutDanglingMirrors,
 } from './categories';
 
 type CategoryPublic = components['schemas']['CategoryPublic'];
@@ -91,5 +94,36 @@ describe('categoryTitle', () => {
       categoryTitle(category({ name: 'Ordinateur Portable', display_name: 'Portables' })),
     ).toBe('Portables');
     expect(categoryTitle(category({ name: 'Écrans', display_name: '  ' }))).toBe('Écrans');
+  });
+});
+
+describe('mirror categories', () => {
+  // « Composants › SSD interne » mirrors « Stockage › SSD interne ».
+  const all = [
+    category({ name: 'Stockage' }),
+    category({ name: 'SSD', parent_id: 'Stockage' }),
+    category({ name: 'Composants' }),
+    category({ name: 'Miroir SSD', parent_id: 'Composants', mirror_of_id: 'SSD' }),
+  ];
+
+  it("mène vers la page de la catégorie principale", () => {
+    expect(categoryTargetId(all[3]!)).toBe('SSD');
+    expect(categoryTargetId(all[1]!)).toBe('SSD');
+    expect(mainCategoryId(all, 'Miroir SSD')).toBe('SSD');
+    expect(mainCategoryId(all, 'Inconnue')).toBe('Inconnue');
+    expect(mainCategoryId(all, null)).toBeNull();
+  });
+
+  it('reste une entrée sous son parent, jamais une tuile ni un premier niveau', () => {
+    expect(categoryChildren(all, 'Composants').map((c) => c.name)).toEqual(['Miroir SSD']);
+    expect(pickCategoryTiles(all).map((c) => c.name)).not.toContain('Miroir SSD');
+    const orphan = all.filter((c) => c.name !== 'Composants');
+    expect(categoryChildren(orphan, null).map((c) => c.name)).toEqual(['Stockage']);
+  });
+
+  it('disparaît quand sa catégorie principale est masquée', () => {
+    const shown = all.filter((c) => c.name !== 'SSD');
+    expect(withoutDanglingMirrors(shown).map((c) => c.name)).toEqual(['Stockage', 'Composants']);
+    expect(withoutDanglingMirrors(all)).toHaveLength(4);
   });
 });

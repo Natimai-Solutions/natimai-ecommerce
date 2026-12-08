@@ -279,7 +279,7 @@ import {
   type DiscountCreate,
   type DiscountTarget,
 } from '@/api/discounts';
-import { listCategories, type Category } from '@/api/categories';
+import { categoryPathOptions, listCategories, type Category } from '@/api/categories';
 import { extractApiError } from '@/api/errors';
 import { useDialogGuard, useFormSnapshot } from '@/composables/useUnsavedGuard';
 import { useShopConfigStore } from '@/stores/shopConfig';
@@ -367,7 +367,8 @@ async function load() {
 async function loadCategories() {
   try {
     const categories: Category[] = await listCategories();
-    categoryOptions.value = categories.map((c) => ({ label: c.name, value: c.id }));
+    // Full paths, mirrors left out (a discount targets the main category).
+    categoryOptions.value = categoryPathOptions(categories);
   } catch {
     // The selector stays empty; the target can still be set by product or order.
   }

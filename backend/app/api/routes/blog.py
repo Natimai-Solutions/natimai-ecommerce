@@ -65,6 +65,7 @@ from app.features.product.models.category import Category
 from app.features.product.models.pack import Pack
 from app.features.product.models.product import Product
 from app.features.product.services.brands import brand_key
+from app.features.product.services.category_guard import ensure_not_mirror
 from app.features.product.services.packs import component_shown_condition
 from app.features.user.models.user import User
 from app.features.user.staff import EDITORIAL_ROLES, has_role
@@ -932,6 +933,7 @@ async def _check(
             message="Unknown category.",
             details={"field": "category_id"},
         )
+    await ensure_not_mirror(session, body.category_id)
     product_ids = list(dict.fromkeys(p.product_id for p in body.products))
     if len(product_ids) > MAX_PRODUCTS:
         raise AppError(

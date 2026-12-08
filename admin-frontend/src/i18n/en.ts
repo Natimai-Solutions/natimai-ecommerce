@@ -363,6 +363,16 @@ const en: MessageSchema = {
     vat: 'Default VAT rate',
     vat_hint: 'Empty = the shop default rate; an item can override it',
     children_n: '{n} sub-category(ies)',
+    mirrors_n: '{n} mirror(s)',
+    mirror_of: 'Mirror of…',
+    mirror_of_hint:
+      'Optional: a menu entry filed under the chosen parent that leads to this main category’s page (its products are not copied).',
+    mirror_badge: 'Mirror of {path}',
+    mirror_notice:
+      'This mirror leads to “{path}”: products, prices, description and suggestions are set on that main category.',
+    mirror_target_hidden: 'Main category hidden: the mirror is not shown in the shop',
+    name_hint_mirror: 'Leave empty to use the main category’s title',
+    mirror_parent_required: 'Choose the parent category to file the mirror under.',
     customs: 'Default customs rate (%)',
     customs_hint:
       "Blank = the parent category's rate, else none (products hidden); a product can override it",

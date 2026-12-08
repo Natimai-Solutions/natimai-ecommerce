@@ -19,6 +19,7 @@ class CategoryCrud(CrudBase[Category, CategoryCreate, CategoryUpdate]):
         statement = select(Category).where(
             Category.name == name,
             col(Category.is_active).is_(True),
+            col(Category.mirror_of_id).is_(None),
         )
         result = await session.exec(statement)
         return result.first()
@@ -30,6 +31,7 @@ class CategoryCrud(CrudBase[Category, CategoryCreate, CategoryUpdate]):
         statement = select(Category).where(
             col(Category.name).ilike(name),
             col(Category.is_active).is_(True),
+            col(Category.mirror_of_id).is_(None),
         )
         result = await session.exec(statement)
         return result.first()
@@ -37,8 +39,14 @@ class CategoryCrud(CrudBase[Category, CategoryCreate, CategoryUpdate]):
     async def get_by_name_ilike_any(
         self, session: AsyncSession, name: str
     ) -> Category | None:
-        """Case-insensitive lookup by name, inactive rows included."""
-        statement = select(Category).where(col(Category.name).ilike(name))
+        """Case-insensitive lookup by name, inactive rows included.
+
+        Mirrors never match: a mirror carries its main category's name but
+        holds no product, and the supplier sync resolves names to file
+        products."""
+        statement = select(Category).where(
+            col(Category.name).ilike(name), col(Category.mirror_of_id).is_(None)
+        )
         result = await session.exec(statement)
         return result.first()
 

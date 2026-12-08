@@ -28,6 +28,7 @@ from app.features.product.models.product import (
     ProductUpdate,
     SaleMode,
 )
+from app.features.product.services.category_guard import ensure_not_mirror
 from app.features.product.services.publication import (
     content_ready_condition,
     has_storefront_content,
@@ -64,6 +65,12 @@ class ProductRouter(
     ]
 ):
     """Represents product router."""
+
+    async def check_write(
+        self, session: SessionDep, data: Any, id: uuid.UUID | None = None
+    ) -> None:
+        """A product is never filed in a mirror category."""
+        await ensure_not_mirror(session, getattr(data, "category_id", None))
 
     def generate_read_endpoint(self) -> Callable[..., Any]:
         """Override: 404 on public reads of products without storefront content."""

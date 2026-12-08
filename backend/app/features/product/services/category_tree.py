@@ -11,6 +11,18 @@ A category may have a parent (``Category.parent_id``). Two things follow:
   products. :func:`descendant_ids` (Python) and
   :func:`subtree_ids_select` (SQL) give the ids a listing must cover.
 
+A **mirror** (``Category.mirror_of_id``) is a menu entry under its own
+parent that leads to a main category filed elsewhere. Two notions of
+"below" follow, kept apart on purpose:
+
+* the **strict tree** (``parent_id`` only): inheritance, pricing, discounts,
+  the admin guards and the merge. A product's lineage never goes through a
+  mirror;
+* the **navigation tree** (``parent_id`` plus mirror → main): what a
+  storefront listing of a category shows. :func:`navigation_subtree_ids`
+  and :func:`product_in_navigation_condition` follow it;
+  :func:`navigation_cycle` refuses a graph where it would loop.
+
 The whole tree is a few dozen rows: it is loaded in one query and walked
 in memory wherever a session is at hand. Depth is bounded (``MAX_DEPTH``)
 so a cycle a bug could have written never hangs a request; the admin route
@@ -25,7 +37,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import literal
+from sqlalchemy import literal, or_
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -53,6 +65,7 @@ class CategoryNode:
     default_tax_rate_id: uuid.UUID | None
     default_customs_rate_pct: Decimal | None
     default_margin_rate_pct: Decimal | None
+    mirror_of_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -93,6 +106,7 @@ def _node(row: Any) -> CategoryNode:
             if getattr(row, "default_margin_rate_pct", None) is not None
             else None
         ),
+        mirror_of_id=getattr(row, "mirror_of_id", None),
     )
 
 
@@ -148,6 +162,64 @@ def descendant_ids(tree: Tree, category_id: uuid.UUID) -> set[uuid.UUID]:
 def subtree_ids(tree: Tree, category_id: uuid.UUID) -> set[uuid.UUID]:
     """``category_id`` and every category below it."""
     return {category_id, *descendant_ids(tree, category_id)}
+
+
+def navigation_subtree_ids(tree: Tree, category_id: uuid.UUID) -> set[uuid.UUID]:
+    """``category_id``, every category below it, and the main category of
+    each mirror met on the way with its own subtree: what the storefront
+    listing of the category covers. Each category is visited once, so a
+    loop a bug could have written ends."""
+    children: dict[uuid.UUID | None, list[uuid.UUID]] = {}
+    for node in tree.values():
+        children.setdefault(node.parent_id, []).append(node.id)
+    out: set[uuid.UUID] = {category_id}
+    frontier = [category_id]
+    while frontier:
+        current = frontier.pop()
+        current_node = tree.get(current)
+        following = list(children.get(current, []))
+        if current_node is not None and current_node.mirror_of_id is not None:
+            following.append(current_node.mirror_of_id)
+        for next_id in following:
+            if next_id not in out:
+                out.add(next_id)
+                frontier.append(next_id)
+    return out
+
+
+def navigation_cycle(tree: Tree) -> bool:
+    """Whether the navigation graph (parent → child, mirror → main) has a
+    loop: a mirror leading to its own ancestor, two mirrors leading into
+    each other's branch… A listing would then contain itself."""
+    successors: dict[uuid.UUID, list[uuid.UUID]] = {node_id: [] for node_id in tree}
+    for node in tree.values():
+        if node.parent_id is not None and node.parent_id in successors:
+            successors[node.parent_id].append(node.id)
+        if node.mirror_of_id is not None and node.mirror_of_id in tree:
+            successors[node.id].append(node.mirror_of_id)
+    # Iterative depth-first search: 0 = unseen, 1 = on the path, 2 = done.
+    state: dict[uuid.UUID, int] = {}
+    for start in tree:
+        if state.get(start):
+            continue
+        state[start] = 1
+        stack: list[tuple[uuid.UUID, int]] = [(start, 0)]
+        while stack:
+            current, index = stack[-1]
+            nexts = successors[current]
+            if index < len(nexts):
+                stack[-1] = (current, index + 1)
+                following = nexts[index]
+                mark = state.get(following, 0)
+                if mark == 1:
+                    return True
+                if mark == 0:
+                    state[following] = 1
+                    stack.append((following, 0))
+            else:
+                state[current] = 2
+                stack.pop()
+    return False
 
 
 def path_titles(tree: Tree, category_id: uuid.UUID) -> list[str]:
@@ -299,6 +371,30 @@ def product_in_category_condition(category_id: uuid.UUID) -> Any:
     return col(Product.category_id).in_(subtree_ids_select(category_id))
 
 
+def navigation_subtree_select(category_id: uuid.UUID) -> Any:
+    """SQL twin of :func:`navigation_subtree_ids`: the category, every one
+    below it, and each mirror's main category with its subtree. ``UNION``
+    (not ``UNION ALL``) drops the rows already reached, so a loop ends."""
+    anchor: Any = select(
+        col(Category.id).label("id"), col(Category.mirror_of_id).label("mirror_of_id")
+    ).where(col(Category.id) == category_id)
+    tree = anchor.cte("category_navigation", recursive=True)
+    step = Category.__table__.alias("navigation_step")  # type: ignore[attr-defined]
+    tree = tree.union(
+        select(step.c.id, step.c.mirror_of_id).where(
+            or_(step.c.parent_id == tree.c.id, step.c.id == tree.c.mirror_of_id)
+        )
+    )
+    return select(tree.c.id)
+
+
+def product_in_navigation_condition(category_id: uuid.UUID) -> Any:
+    """SQL: the enclosing product is listed on the category's storefront
+    page — in it, below it, or in a main category one of its mirrors leads
+    to. A mirror's own id lists its main category."""
+    return col(Product.category_id).in_(navigation_subtree_select(category_id))
+
+
 def inherited_customs_rate_subquery() -> Any:
     """SQL: the customs rate in force for the enclosing ``Product`` row's
     category — its own, else the nearest ancestor's (``NULL`` when none).
@@ -353,8 +449,12 @@ __all__ = [
     "inherited_defaults",
     "lineage_ids",
     "load_tree",
+    "navigation_cycle",
+    "navigation_subtree_ids",
+    "navigation_subtree_select",
     "path_titles",
     "product_in_category_condition",
+    "product_in_navigation_condition",
     "subtree_ids",
     "subtree_ids_select",
 ]

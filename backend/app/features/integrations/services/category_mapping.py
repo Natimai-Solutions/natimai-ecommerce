@@ -47,6 +47,7 @@ from app.features.integrations.models.supplier_category_mapping import (
 from app.features.product.crud.category import crud_category
 from app.features.product.models.category import Category
 from app.features.product.models.product import Product
+from app.features.product.services.category_guard import ensure_not_mirror
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,6 +163,12 @@ class CategoryMapper:
             category = await session.get(Category, category_id)
             if category is not None:
                 category = await crud_category.resolve_merged(session, category)
+                if category.mirror_of_id is not None:
+                    # Never file a product in a mirror (a rule written
+                    # before the guard): its main category instead.
+                    main = await session.get(Category, category.mirror_of_id)
+                    if main is not None:
+                        category = await crud_category.resolve_merged(session, main)
                 return category.id, category.name
         if not name:
             return None, None
@@ -297,6 +304,7 @@ async def save_mappings(
                     message="Unknown category.",
                     details={"category_id": str(rule.category_id)},
                 )
+    await ensure_not_mirror(session, [r.category_id for r in rules if r.category_id])
     existing = {
         row.source_key: row
         for row in (

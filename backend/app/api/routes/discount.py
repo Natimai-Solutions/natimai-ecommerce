@@ -1,4 +1,5 @@
 import uuid
+from typing import Any
 
 from fastapi import Depends
 
@@ -14,6 +15,7 @@ from app.features.discount.models import (
     DiscountsPublic,
     DiscountUpdate,
 )
+from app.features.product.services.category_guard import ensure_not_mirror
 
 
 class DiscountRouter(
@@ -28,7 +30,11 @@ class DiscountRouter(
 ):
     """Represents discount router."""
 
-    pass
+    async def check_write(
+        self, session: SessionDep, data: Any, id: uuid.UUID | None = None
+    ) -> None:
+        """A promotion never targets a mirror: no product is filed in it."""
+        await ensure_not_mirror(session, getattr(data, "category_id", None))
 
 
 class Auth:

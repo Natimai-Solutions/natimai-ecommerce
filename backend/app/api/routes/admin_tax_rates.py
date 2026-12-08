@@ -49,6 +49,7 @@ from app.features.product.models.tax_rate import (
     TaxRatesPublic,
     TaxRateUpdate,
 )
+from app.features.product.services.category_guard import ensure_not_mirror
 from app.features.product.services.publication import (
     customs_rate_condition,
     publication_conditions,
@@ -370,6 +371,7 @@ async def assign_tax_rate_to_category(
     """Assign (or clear) the default tax rate on a category."""
     if payload.tax_rate_id is not None:
         await _get_active_tax_rate(session, payload.tax_rate_id)
+    await ensure_not_mirror(session, category_id)
 
     try:
         category = await crud_category.read(session, id=category_id, user=current_user)
@@ -441,6 +443,7 @@ async def assign_customs_rate_to_category(
     current_user: CurrentSuperUser,
 ) -> CategoryPublic:
     """Set the default customs rate inherited by the category's products."""
+    await ensure_not_mirror(session, category_id)
     try:
         category = await crud_category.read(session, id=category_id, user=current_user)
     except RecordNotFoundError as exc:

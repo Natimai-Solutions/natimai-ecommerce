@@ -32,6 +32,7 @@ from app.features.product.models.product import (
     Product,
     ProductUpdate,
 )
+from app.features.product.services.category_guard import ensure_not_mirror
 from app.features.product.services.overrides import clean_gallery_urls, merge_locks
 from app.features.product.services.pricing import PricingContext
 from app.features.product.services.variants import (
@@ -378,6 +379,8 @@ async def apply_product_update(
     then on). Commits; returns the refreshed product.
     """
     changed = payload.model_dump(exclude_unset=True)
+    if changed.get("category_id") not in (None, product.category_id):
+        await ensure_not_mirror(session, changed["category_id"])
     if "gallery_urls" in changed:
         try:
             changed["gallery_urls"] = clean_gallery_urls(changed["gallery_urls"])

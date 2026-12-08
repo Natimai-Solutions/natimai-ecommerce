@@ -41,7 +41,7 @@ from app.features.product.services.brand_names import (
     listed_brand_for_name,
 )
 from app.features.product.services.category_tree import (
-    product_in_category_condition,
+    product_in_navigation_condition,
 )
 from app.features.product.services.identity import (
     gtin_variants,
@@ -888,8 +888,10 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
             rank_expr = func.ts_rank(search_doc, ts_q)
 
         if category_id is not None:
-            # « Réseau » lists WiFi and its access points too.
-            conditions.append(product_in_category_condition(category_id))
+            # « Réseau » lists WiFi and its access points too, and the main
+            # category of each of its mirrors (« Composants » shows
+            # « Stockage › SSD interne » through its mirror).
+            conditions.append(product_in_navigation_condition(category_id))
         manufacturer_brand: Brand | None = None
         if manufacturer:
             # A spelling of a shown sheet (its name as the facet shows it, an

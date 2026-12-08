@@ -138,6 +138,13 @@ class BaseRouter(
         if auto:
             self.generate_endpoints()
 
+    async def check_write(
+        self, session: SessionDep, data: Any, id: uuid.UUID | None = None
+    ) -> None:
+        """Refuse a generated create (``id`` None) or update: business rules
+        a subclass enforces on the payload. Accepts everything by default."""
+        return None
+
     async def _check_auth(
         self, session: SessionDep, permission: str, current_user: CurrentUser | None
     ) -> None:
@@ -246,6 +253,7 @@ class BaseRouter(
         ) -> PublicSchemaType:
             """Execute create."""
             await self._check_auth(session, "create", current_user)
+            await self.check_write(session, data)
             created = await self.crud.create(session, data=data, user=current_user)
             return cast(PublicSchemaType, created)
 
@@ -265,6 +273,7 @@ class BaseRouter(
         ) -> PublicSchemaType:
             """Execute update."""
             await self._check_auth(session, "update", current_user)
+            await self.check_write(session, data, id)
             updated = await self.crud.update(
                 session, id=id, data=data, user=current_user
             )

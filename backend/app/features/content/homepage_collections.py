@@ -38,7 +38,11 @@ from app.features.order.models.order_status import OrderStatus
 from app.features.product.crud.product import crud_product
 from app.features.product.models.category import Category
 from app.features.product.models.product import Product
-from app.features.product.services.category_tree import load_tree, subtree_ids
+from app.features.product.services.category_tree import (
+    load_tree,
+    navigation_subtree_ids,
+    subtree_ids,
+)
 from app.features.product.services.group_pricing import load_active_promotions
 from app.features.product.services.popularity import popular_products
 from app.features.product.services.sale_mode import (
@@ -146,7 +150,8 @@ async def collection_products(
             if not category_id:
                 return []
             tree = await load_tree(session)
-            subtree = subtree_ids(tree, uuid.UUID(str(category_id)))
+            # What the category's storefront page lists, mirrors followed.
+            subtree = navigation_subtree_ids(tree, uuid.UUID(str(category_id)))
             statement = statement.where(col(Product.category_id).in_(subtree))
         elif source == "promotion":
             promotions = await load_active_promotions(session)
@@ -184,6 +189,8 @@ async def chosen_categories(
             col(Category.is_active).is_(True),
             col(Category.is_admin_active).is_(True),
             col(Category.merged_into_id).is_(None),
+            # A tile links to its category's page: never a mirror's.
+            col(Category.mirror_of_id).is_(None),
         )
     )
     by_id = {c.id: c for c in rows.all()}

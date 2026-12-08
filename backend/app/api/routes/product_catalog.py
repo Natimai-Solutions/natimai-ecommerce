@@ -42,7 +42,7 @@ from app.features.product.models.product_spec import (
 )
 from app.features.product.services.brands import brand_page_of
 from app.features.product.services.category_tree import (
-    product_in_category_condition,
+    product_in_navigation_condition,
 )
 from app.features.product.services.compare import (
     MAX_COMPARE,
@@ -925,7 +925,7 @@ async def get_category_spec_facets(
         .where(
             col(ProductSpec.spec_key).in_(all_keys),
             col(ProductSpec.value_text).is_not(None),
-            product_in_category_condition(category_id),
+            product_in_navigation_condition(category_id),
             col(Product.is_active).is_(True),
             content_ready_condition(),
         )
@@ -947,7 +947,7 @@ async def get_category_spec_facets(
         .where(
             col(ProductSpec.spec_key).in_(all_keys),
             col(ProductSpec.value_numeric).is_not(None),
-            product_in_category_condition(category_id),
+            product_in_navigation_condition(category_id),
             col(Product.is_active).is_(True),
             content_ready_condition(),
         )

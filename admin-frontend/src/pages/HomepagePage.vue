@@ -965,7 +965,7 @@ import {
   type HomepageBlockWrite,
 } from '@/api/homepage';
 import { listPriceGroups, type PriceGroup } from '@/api/eligibility';
-import { listCategories, type Category } from '@/api/categories';
+import { isMirror, listCategories, type Category } from '@/api/categories';
 import { searchProducts } from '@/api/discounts';
 import { useShopConfigStore } from '@/stores/shopConfig';
 import type { MediaAsset } from '@/api/media';
@@ -1086,6 +1086,8 @@ const sortOptions = computed(() =>
 const categories = ref<Category[]>([]);
 const categoryOptions = computed(() =>
   categories.value
+    // A tile or a collection shows a main category, never a mirror.
+    .filter((c) => !isMirror(c))
     .map((c) => ({ value: c.id, label: c.name }))
     .sort((a, b) => a.label.localeCompare(b.label, 'fr')),
 );

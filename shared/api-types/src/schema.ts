@@ -2910,12 +2910,12 @@ export interface paths {
         put?: never;
         /**
          * Admin Realign Variants
-         * @description Put every variant back on the parent's pricing mode, cost currency,
-         *     tax rate and category, and price them again.
+         * @description Put every variant back on the parent's cost currency, tax rate and
+         *     category, and price them again.
          *
-         *     For variants created before they followed their parent (12/2026): one
-         *     left on « local » under a parent switched to a fixed price showed a
-         *     computed price, or none, instead of the price typed.
+         *     For variants created before they followed their parent (12/2026), left
+         *     on an old tax rate or category (and the wrong characteristics). Their
+         *     pricing mode is set in their own form, which shows it.
          */
         post: operations["admin-product-admin_realign_variants"];
         delete?: never;
@@ -3434,8 +3434,9 @@ export interface paths {
          * Delete Category
          * @description Supprimer une catégorie que rien n'utilise (créée par erreur, mal nommée).
          *
-         *     Refusée tant qu'un produit, une sous-catégorie, une règle fournisseur, une
-         *     remise, une caractéristique ou une tuile d'accueil s'y rattache, et pour
+         *     Refusée tant qu'un produit, une sous-catégorie, un miroir, une règle fournisseur, une
+         *     remise, une caractéristique, une suggestion d'une autre catégorie, un
+         *     article de blog ou une section d'accueil s'y rattache, et pour
          *     une catégorie fusionnée : sa ligne est ce qui envoie encore son nom
          *     fournisseur vers la cible. Si un fournisseur envoie de nouveau ce nom, la
          *     synchronisation recrée la catégorie.
@@ -5285,6 +5286,10 @@ export interface paths {
          *     lifts a shown category whose parent is hidden to the first level of its
          *     tree (``categoryChildren`` / ``pickCategoryTiles``), so that page is
          *     reachable from the navigation and belongs here.
+         *
+         *     A mirror is never listed: its link is its main category's page. Its
+         *     parent's page lists the main category's products, so they count for the
+         *     parent and its ancestors.
          */
         get: operations["category-category_sitemap"];
         put?: never;
@@ -11178,6 +11183,8 @@ export interface components {
             description?: string | null;
             /** Parent Id */
             parent_id?: string | null;
+            /** Mirror Of Id */
+            mirror_of_id?: string | null;
         };
         /**
          * AdminCategoryItem
@@ -11211,6 +11218,15 @@ export interface components {
             merged_into_id: string | null;
             /** Merged Into Name */
             merged_into_name?: string | null;
+            /** Mirror Of Id */
+            mirror_of_id?: string | null;
+            /** Mirror Of Path */
+            mirror_of_path?: string[];
+            /**
+             * Mirror Count
+             * @default 0
+             */
+            mirror_count: number;
             /**
              * Product Count
              * @default 0
@@ -14171,6 +14187,8 @@ export interface components {
             id: string;
             /** Merged Into Id */
             merged_into_id?: string | null;
+            /** Mirror Of Id */
+            mirror_of_id?: string | null;
             /** Image Alt */
             image_alt?: string | null;
             /**

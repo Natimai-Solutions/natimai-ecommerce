@@ -361,6 +361,16 @@ const fr = {
     vat: 'Taux de TVA par défaut',
     vat_hint: 'Vide = taux par défaut de la boutique ; un article peut le surcharger',
     children_n: '{n} sous-catégorie(s)',
+    mirrors_n: '{n} miroir(s)',
+    mirror_of: 'Miroir de…',
+    mirror_of_hint:
+      'Facultatif : une entrée de menu rangée sous le parent choisi, qui mène à la page de cette catégorie principale (ses produits n’y sont pas copiés).',
+    mirror_badge: 'Miroir de {path}',
+    mirror_notice:
+      'Ce miroir mène à « {path} » : produits, prix, description et suggestions se règlent sur cette catégorie principale.',
+    mirror_target_hidden: 'Catégorie principale masquée : le miroir n’apparaît pas en boutique',
+    name_hint_mirror: 'Laissez vide pour reprendre le titre de la catégorie principale',
+    mirror_parent_required: 'Choisissez la catégorie parente sous laquelle ranger le miroir.',
     customs: 'Taux de douane par défaut (%)',
     customs_hint:
       'Vide = taux de la catégorie parente, sinon aucun (produits masqués) ; un article peut le surcharger',

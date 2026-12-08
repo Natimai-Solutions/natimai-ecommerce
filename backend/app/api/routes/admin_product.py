@@ -59,6 +59,10 @@ from app.features.product.models.product_link import (
     ProductLinkPublic,
     ProductLinkWrite,
 )
+from app.features.product.services.category_guard import (
+    ensure_not_mirror,
+    main_category_id,
+)
 from app.features.product.services.group_pricing import apply_discount
 from app.features.product.services.manual_specs import (
     SpecFormResponse,
@@ -200,7 +204,11 @@ async def admin_product_specs_form(
     per spec definition of the product's (or the chosen) category, with the
     current value and its source."""
     product = await _read_product(session, product_id) if product_id else None
-    return await spec_form_rows(session, product=product, category_id=category_id)
+    return await spec_form_rows(
+        session,
+        product=product,
+        category_id=await main_category_id(session, category_id),
+    )
 
 
 @router.put(
@@ -311,6 +319,7 @@ async def admin_create_product(
 ) -> ProductPublic:
     """Create a manually-managed product (never overwritten by the supplier sync)."""
     data = payload.model_dump(exclude_unset=True)
+    await ensure_not_mirror(session, data.get("category_id"))
     if "gallery_urls" in data:
         data["gallery_urls"] = clean_gallery_urls(data["gallery_urls"])
     if data.get("long_description"):
@@ -469,6 +478,7 @@ async def preview_margin(
             )
         fields = existing.model_dump()
     fields.update(payload.model_dump(exclude={"product_id"}, exclude_unset=True))
+    fields["category_id"] = await main_category_id(session, fields.get("category_id"))
     fields.pop("id", None)
     fields.setdefault("name", "aperçu")
     # A transient row, never added to the session.

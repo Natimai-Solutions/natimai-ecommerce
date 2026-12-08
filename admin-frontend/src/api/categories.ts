@@ -11,6 +11,8 @@ export interface Category {
   default_tax_rate_id: string | null;
   /** Catégorie parente (« Réseau » pour « WiFi »), null = premier niveau. */
   parent_id?: string | null;
+  /** Miroir : la catégorie principale vers laquelle il mène (null sinon). */
+  mirror_of_id?: string | null;
 }
 
 interface CategoriesResponse {
@@ -58,12 +60,25 @@ export function categoryPathLabels(
   return out;
 }
 
-/** Options « chemin complet » triées, pour un sélecteur de catégorie. */
+/** Whether a category is a mirror: a menu entry leading to its main category. */
+export function isMirror(c: { mirror_of_id?: string | null }): boolean {
+  return c.mirror_of_id != null;
+}
+
+/**
+ * Options « chemin complet » triées, pour un sélecteur de catégorie. Les
+ * miroirs n'y figurent pas : un produit, une remise, une règle… se range
+ * dans la catégorie principale, jamais dans un miroir.
+ */
 export function categoryPathOptions(
-  categories: Pick<Category, 'id' | 'name' | 'display_name' | 'title' | 'parent_id'>[],
+  categories: Pick<
+    Category,
+    'id' | 'name' | 'display_name' | 'title' | 'parent_id' | 'mirror_of_id'
+  >[],
 ): { label: string; value: string }[] {
   const labels = categoryPathLabels(categories);
   return categories
+    .filter((c) => !isMirror(c))
     .map((c) => ({ label: labels.get(c.id) ?? categoryLabel(c), value: c.id }))
     .sort((a, b) => a.label.localeCompare(b.label, 'fr'));
 }
@@ -85,6 +100,11 @@ export interface AdminCategory {
   default_margin_rate_pct: string | null;
   merged_into_id: string | null;
   merged_into_name: string | null;
+  /** Miroir : la catégorie principale et son chemin (« Stockage › SSD interne »). */
+  mirror_of_id: string | null;
+  mirror_of_path: string[];
+  /** Nombre de miroirs menant à cette catégorie. */
+  mirror_count: number;
   product_count: number;
   /** Translated display_name / description per language (R9 / T3). */
   translations: Record<string, Record<string, unknown>>;
@@ -152,6 +172,8 @@ export async function createAdminCategory(payload: {
   display_name?: string | null;
   description?: string | null;
   parent_id?: string | null;
+  /** Crée un miroir de cette catégorie, rangé sous parent_id (obligatoire). */
+  mirror_of_id?: string | null;
 }): Promise<AdminCategory> {
   const { data } = await api.post<AdminCategory>('/admin/categories', payload);
   return data;

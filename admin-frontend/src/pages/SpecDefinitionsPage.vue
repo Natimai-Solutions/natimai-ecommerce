@@ -284,7 +284,8 @@ const categories = ref<AdminCategory[]>([]);
 // « Réseau › WiFi » : the full path tells two same-named sub-categories apart.
 const categoryOptions = computed(() =>
   categories.value
-    .filter((c) => !c.merged_into_id)
+    // A mirror only leads to its main category: never a scope.
+    .filter((c) => !c.merged_into_id && !c.mirror_of_id)
     .map((c) => ({ label: c.path.join(' › '), value: c.id }))
     .sort((a, b) => a.label.localeCompare(b.label, 'fr')),
 );

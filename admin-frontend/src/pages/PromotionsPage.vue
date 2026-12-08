@@ -233,7 +233,7 @@ import {
   type Discount,
   type DiscountCreate,
 } from '@/api/discounts';
-import { listCategories } from '@/api/categories';
+import { categoryPathOptions, listCategories } from '@/api/categories';
 import { extractApiError } from '@/api/errors';
 import { useShopConfigStore } from '@/stores/shopConfig';
 
@@ -327,7 +327,8 @@ async function load() {
 
 async function loadCategories() {
   try {
-    categoryOptions.value = (await listCategories()).map((c) => ({ label: c.name, value: c.id }));
+    // Full paths, mirrors left out (a promotion targets the main category).
+    categoryOptions.value = categoryPathOptions(await listCategories());
   } catch {
     // The selector stays empty; an article can still be targeted.
   }
