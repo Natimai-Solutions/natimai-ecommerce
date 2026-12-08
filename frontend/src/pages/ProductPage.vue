@@ -1,10 +1,11 @@
 <template>
   <q-page class="product page-container">
     <nav class="product__crumbs" :aria-label="$t('product.crumbs')">
-      <router-link :to="{ name: 'catalogue' }">{{ $t('layout.catalogue') }}</router-link>
+      <router-link :to="categoryHref(null, pageLang)">{{ $t('layout.catalogue') }}</router-link>
       <template v-for="crumb in categoryCrumbs" :key="crumb.id">
         <q-icon name="ph:caret-right" size="12px" />
-        <router-link :to="{ name: 'catalogue', query: { cat: crumb.id } }">
+        <!-- The category page's own address, in this page's language. -->
+        <router-link :to="categoryHref(crumb.id, pageLang)">
           {{ crumb.label }}
         </router-link>
       </template>
@@ -677,6 +678,7 @@ import { useDepartureLabels } from '@/composables/useDepartureLabels';
 import { useTranslate } from '@/composables/useTranslate';
 import { useTurnstile } from '@/composables/useTurnstile';
 import { breadcrumbList, jsonLd } from '@/utils/seo';
+import { categoryHref } from '@/utils/catalogueLinks';
 import { useLocaleLinks, usePageLocale } from '@/composables/usePageMeta';
 import { rememberViewed } from '@/utils/recentlyViewed';
 import { categoryLineage } from '@/utils/categories';

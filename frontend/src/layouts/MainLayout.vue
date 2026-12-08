@@ -330,6 +330,7 @@
     </q-page-container>
 
     <q-footer class="app-footer">
+      <FooterCategories />
       <div class="app-footer__inner page-container">
         <span>{{ $t('layout.rights', { year: currentYear, name: ownerName }) }}</span>
         <nav class="app-footer__links" :aria-label="$t('layout.legal_nav')">
@@ -355,6 +356,7 @@ import { computed, onBeforeUnmount, onMounted, onServerPrefetch, ref, watch } fr
 import { useRoute, useRouter } from 'vue-router';
 import CartDrawer from '@/components/CartDrawer.vue';
 import CompareBar from '@/components/CompareBar.vue';
+import FooterCategories from '@/components/FooterCategories.vue';
 import { useCartStore } from '@/stores/cart';
 import SearchSuggestions from '@/components/SearchSuggestions.vue';
 import { useAuthStore } from '@/stores/auth';
