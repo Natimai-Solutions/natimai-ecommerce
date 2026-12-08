@@ -4,7 +4,8 @@ import { useRoute } from 'vue-router';
 
 import { LOCALE_QUERY, pageLocale, type AppLocale } from '@/i18n/locale';
 import { useShopModulesStore } from '@/stores/shopModules';
-import { NOINDEX, localeLinks, type LocaleLinks } from '@/utils/seo';
+import { NOINDEX, localeLinks, offeredLocales, type LocaleLinks } from '@/utils/seo';
+import { siteOpenGraph } from '@/utils/structuredData';
 
 /**
  * The language the page's address names (`?lang=en`, else the default):
@@ -61,6 +62,23 @@ export interface PageMetaInput {
 type MetaTag = { name?: string; property?: string; content: string };
 
 /**
+ * `og:site_name`, `og:locale` (the language the address names, with the
+ * shop's country) and `og:locale:alternate`, keyed for `useMeta`: set by
+ * the app on every page, repeated by {@link usePageMeta}.
+ */
+export function useSiteOpenGraph(): () => Record<string, { property: string; content: string }> {
+  const locale = usePageLocale();
+  const shop = useShopModulesStore();
+  return () =>
+    siteOpenGraph({
+      siteName: shop.config.shop_name || '',
+      locale: locale.value,
+      available: offeredLocales(shop.config.available_locales),
+      countryCode: shop.config.country_code,
+    });
+}
+
+/**
  * Title, description, Open Graph tags, canonical and `hreflang` links (when
  * the public site URL is known; the canonical of a `?lang=en` page is its
  * `?lang=en` address, of a plain one the plain address) and the `robots` tag of a storefront page (R8 / U6).
@@ -69,11 +87,13 @@ type MetaTag = { name?: string; property?: string; content: string };
 export function usePageMeta(input: () => PageMetaInput): void {
   const route = useRoute();
   const links = useLocaleLinks();
+  const site = useSiteOpenGraph();
   useMeta(() => {
     const value = input();
     const { title, description, noindex } = value;
     const type = value.type ?? 'website';
     const meta: Record<string, MetaTag> = {
+      ...site(),
       ogTitle: { property: 'og:title', content: value.ogTitle || title },
       ogType: { property: 'og:type', content: type },
     };

@@ -7,6 +7,9 @@ import { onMounted } from 'vue';
 import { useMeta } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { useShopModulesStore } from '@/stores/shopModules';
+import { useSiteOpenGraph } from '@/composables/usePageMeta';
+import { useShopPlace } from '@/composables/useShopPlace';
+import { localText } from '@/utils/localSeo';
 
 // <html lang> follows the interface language, server render included.
 const { locale, t } = useI18n({ useScope: 'global' });
@@ -14,6 +17,8 @@ const { locale, t } = useI18n({ useScope: 'global' });
 // favicons. Only one set of <link rel="icon"> exists at a time: index.html
 // declares none, so the browser cannot pick a bundled icon over the chosen one.
 const shop = useShopModulesStore();
+const siteOpenGraph = useSiteOpenGraph();
+const place = useShopPlace();
 useMeta(() => {
   const icon = shop.config.branding?.icon;
   const link: Record<string, Record<string, string>> = {};
@@ -52,7 +57,14 @@ useMeta(() => {
   // description (same `description` key) replace them.
   return {
     title: shop.config.shop_name || 'Natimai',
-    meta: { description: { name: 'description', content: t('home.meta_description') } },
+    meta: {
+      description: {
+        name: 'description',
+        content: localText(t, 'home.meta_description', place.value),
+      },
+      // Every page, those calling `useMeta` themselves included.
+      ...siteOpenGraph(),
+    },
     htmlAttr: { lang: locale.value },
     link,
   };

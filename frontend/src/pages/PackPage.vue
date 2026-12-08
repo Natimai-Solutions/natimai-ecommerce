@@ -201,6 +201,8 @@ import { useShopModulesStore } from '@/stores/shopModules';
 import { packLineRoute } from '@/utils/productRoute';
 import { breadcrumbList, jsonLd, NOINDEX } from '@/utils/seo';
 import { useLocaleLinks, usePageLocale } from '@/composables/usePageMeta';
+import { useShopPlace } from '@/composables/useShopPlace';
+import { localText } from '@/utils/localSeo';
 
 type PackLine = PackPage['lines'][number];
 
@@ -316,11 +318,14 @@ async function load() {
 
 const pageLang = usePageLocale();
 const localizedLinks = useLocaleLinks();
+const place = useShopPlace();
 useMeta(() => {
   const shop = shopModules.config.shop_name || 'Natimai';
   const current = pack.value;
   if (!current) return { title: t('pack.not_found'), meta: NOINDEX };
-  const description = current.summary || t('pack.meta_description', { name: current.name, shop });
+  const description =
+    current.summary ||
+    localText(t, 'pack.meta_description', place.value, { name: current.name, shop });
   const path = `/configuration/${current.slug}`;
   const localized = localizedLinks(path);
   const crumbs = [{ name: t('layout.catalogue'), path: '/catalogue' }];

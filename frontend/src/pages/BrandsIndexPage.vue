@@ -103,6 +103,8 @@ import { computed, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { usePageLocale, usePageMeta } from '@/composables/usePageMeta';
+import { useShopPlace } from '@/composables/useShopPlace';
+import { localText } from '@/utils/localSeo';
 import { useBrandIndexStore } from '@/stores/brandIndex';
 import { useShopModulesStore } from '@/stores/shopModules';
 import { groupBrandsByLetter } from '@/utils/brands';
@@ -113,6 +115,7 @@ const store = useBrandIndexStore();
 const shopModules = useShopModulesStore();
 
 const shopName = computed(() => shopModules.config.shop_name || 'Natimai');
+const place = useShopPlace();
 const groups = computed(() => groupBrandsByLetter(store.brands));
 
 /** `#` is no valid fragment: the anchor of the « other » group. */
@@ -131,7 +134,9 @@ usePageMeta(() => {
   );
   return {
     title: t('brand_index.meta_title', { shop: shopName.value }),
-    description: t('brand_index.meta_description', { shop: shopName.value }),
+    description: localText(t, 'brand_index.meta_description', place.value, {
+      shop: shopName.value,
+    }),
     noindex: store.error !== null,
     script: breadcrumb ? { ldBreadcrumb: jsonLd(breadcrumb) } : {},
   };

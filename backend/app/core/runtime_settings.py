@@ -91,6 +91,9 @@ class SettingSpec:
     order: int = 0
     #: Extra metadata for the admin screen (unit, placeholder…).
     extra: dict[str, Any] = field(default_factory=dict)
+    #: Further validation of the typed value: raises ``ValueError`` to refuse
+    #: it (the opening hours of the shop must parse).
+    check: Callable[[Any], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -197,6 +200,13 @@ def _number(spec: SettingSpec, raw: Any) -> Decimal:
 def parse(spec: SettingSpec, raw: str) -> Any:
     """The typed value of a non-blank text; ``ValueError`` with a French
     message when the spec refuses it."""
+    value = _parse(spec, raw)
+    if spec.check is not None:
+        spec.check(value)
+    return value
+
+
+def _parse(spec: SettingSpec, raw: str) -> Any:
     text = str(raw).strip()
     if spec.kind == "bool":
         lowered = text.lower()

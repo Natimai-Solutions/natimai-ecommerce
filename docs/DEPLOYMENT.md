@@ -301,6 +301,7 @@ takes precedence silently — check the badge before editing a `.env`.
 | Boutique | `shop_name` ← `SHOP_NAME`, `email_support` ← `EMAIL_SUPPORT`, `email_contact` ← `EMAIL_CONTACT`, `cgv_version` ← `CGV_VERSION` |
 | Identité légale | `legal_*` (23 keys, public) — seeded once from `INVOICE_SELLER_*` |
 | Prix | `pricing_payment_commission_pct`, `pricing_fx_safety_margin_pct`, `insurance_rate_pct` ← `INSURANCE_RATE_PCT`, `pricing_rounding_step` (rounding of computed prices to a multiple of 0/10/50/100/500/1000 reference-currency units, default 100, 0 = off; fixed prices are never rounded; the step used is capped at 1 % of the price), `pricing_rounding_mode` (`up` default, never below the computed price, or `nearest`) (each change re-prices the catalogue) |
+| Boutique physique et référencement local | `shop_store_type` (`Store`, `ComputerStore`, `ElectronicsStore`), `shop_street_address`, `shop_postal_code`, `shop_locality`, `shop_region`, `shop_latitude`, `shop_longitude`, `shop_opening_hours`, `shop_areas_served`, `shop_in_store_pickup`, `shop_google_business_url` (all public, empty by default — see « Local search » below) |
 | Taxes | `tax_default_code` ← `DEFAULT_TAX_CODE`, `tax_fees_code` ← `INVOICE_FEES_TAX_CODE` |
 | Factures | `invoice_legal_footer` ← `INVOICE_LEGAL_FOOTER` |
 | Boutique | `shop_name`, `shop_logo_media_id`, `shop_icon_media_id` (R9 / T9 — logo and site icon chosen in Système → Identité visuelle; the API derives `/branding/{id}/icon-{16,32,180,192,512}.png`, `site.webmanifest` and `logo.webp`), contact e-mails, CGV version |
@@ -315,6 +316,30 @@ takes precedence silently — check the badge before editing a `.env`.
 | Sécurité | `enable_group_permissions` ← `ENABLE_GROUP_PERMISSIONS`, `audit_log_retention_days` ← `AUDIT_LOG_RETENTION_DAYS` |
 
 The module switches (`module.*`) have their own screen (Admin → Modules).
+
+**Local search (shop identity).** The category « Boutique physique et
+référencement local » describes the shop as a place: street, postal code,
+town, island or region, coordinates, opening hours, areas served, in-store
+pickup and the Google Business Profile URL. The phone is the legal identity's
+`legal_contact_phone` and the social pages stay in `shop_social_links`: they
+are not typed twice. `GET /system/config` exposes them as `shop_identity`;
+the storefront uses them for the homepage's JSON-LD (a `Store` with
+`address`, `geo`, `openingHoursSpecification`, `areaServed`, `sameAs` —
+an `Organization` while no street or town is set), the seller of every
+product offer, the footer's local line (address, « Livraison : … »,
+« Retrait à … », phone) and the place named in the fallback titles and
+descriptions (the island or region, else the shop's country). Every empty
+setting is simply left out. When filling them:
+
+- Type the **name, address and phone exactly as on the Google Business
+  Profile** (same spelling, same abbreviations, same number format): search
+  engines compare them, and differences weaken the link between the site and
+  the profile. Change both together.
+- Opening hours: one line per group of days, then one or more ranges, e.g.
+  `lun-ven 07:30-11:30 13:00-17:00` and `sam 08:00-12:00` (days in French or
+  English; a day not listed is closed). An unreadable line is refused.
+- Coordinates in decimal degrees, read from the profile's map; both or none.
+- Areas served: only the places actually delivered to, one per line.
 
 **Per-supplier settings** (Admin → Fournisseurs → the supplier's form) are
 typed by the integration itself (`settings_schema`): subcategory allowlist

@@ -39,6 +39,7 @@ from app.features.product.services.pricing_parameters import (
 )
 from app.features.system.legal_identity import LEGAL_SETTINGS
 from app.features.system.payment_instructions import PAYMENT_INSTRUCTION_SETTINGS
+from app.features.system.shop_identity import STORE_TYPES, check_opening_hours
 
 #: Categories, in display order: ``key → (label, help)``.
 CATEGORIES: dict[str, tuple[str, str]] = {
@@ -46,6 +47,13 @@ CATEGORIES: dict[str, tuple[str, str]] = {
     "legal": (
         "Identité légale",
         "Publiée sur la vitrine (mentions légales, CGV) et figée sur chaque facture.",
+    ),
+    "local": (
+        "Boutique physique et référencement local",
+        "Adresse, horaires et zone desservie de la boutique : données "
+        "structurées de la vitrine (moteurs de recherche), pied de page et "
+        "mention du lieu dans les titres. À garder identiques, mot pour mot, "
+        "à la fiche Google Business Profile. Un champ vide n'est pas affiché.",
     ),
     "pricing": (
         "Prix",
@@ -215,6 +223,150 @@ register(
         )
         for index, spec in enumerate(LEGAL_SETTINGS)
     )
+)
+
+# --------------------------------------------------------------------------
+# Boutique physique et référencement local (the phone is the legal identity's
+# ``legal_contact_phone``, the social links ``shop_social_links``)
+
+register(
+    SettingSpec(
+        "shop_store_type",
+        "str",
+        "local",
+        "Type de commerce",
+        "Type schema.org annoncé aux moteurs de recherche quand une adresse est "
+        "renseignée : Store (commerce), ComputerStore (informatique), "
+        "ElectronicsStore (électronique).",
+        default="Store",
+        public=True,
+        choices=STORE_TYPES,
+        order=10,
+    ),
+    SettingSpec(
+        "shop_street_address",
+        "str",
+        "local",
+        "Adresse (rue)",
+        "Numéro, rue, bâtiment de la boutique ou du point de retrait, tel "
+        "qu'écrit sur la fiche Google Business Profile. Vide = aucune adresse "
+        "publiée (boutique en ligne seulement).",
+        default="",
+        public=True,
+        max_length=200,
+        order=20,
+    ),
+    SettingSpec(
+        "shop_postal_code",
+        "str",
+        "local",
+        "Code postal",
+        "Code postal de la boutique.",
+        default="",
+        public=True,
+        max_length=20,
+        order=30,
+    ),
+    SettingSpec(
+        "shop_locality",
+        "str",
+        "local",
+        "Ville",
+        "Commune de la boutique : adresse publiée et « Retrait à … » du pied de page.",
+        default="",
+        public=True,
+        max_length=100,
+        order=40,
+    ),
+    SettingSpec(
+        "shop_region",
+        "str",
+        "local",
+        "Île ou région",
+        "Île ou région de la boutique. C'est aussi le lieu cité dans les "
+        "titres et descriptions de la vitrine (accueil, catégories, marques) ; "
+        "vide = le nom du pays de la boutique.",
+        default="",
+        public=True,
+        max_length=100,
+        order=50,
+    ),
+    SettingSpec(
+        "shop_latitude",
+        "decimal",
+        "local",
+        "Latitude",
+        "Position de la boutique en degrés décimaux (ex. -17.5350), relevée sur "
+        "la carte de la fiche Google. Publiée seulement avec la longitude.",
+        public=True,
+        minimum=_d(-90),
+        maximum=_d(90),
+        order=60,
+    ),
+    SettingSpec(
+        "shop_longitude",
+        "decimal",
+        "local",
+        "Longitude",
+        "Position de la boutique en degrés décimaux (ex. -149.5696). Publiée "
+        "seulement avec la latitude.",
+        public=True,
+        minimum=_d(-180),
+        maximum=_d(180),
+        order=70,
+    ),
+    SettingSpec(
+        "shop_opening_hours",
+        "text",
+        "local",
+        "Horaires d'ouverture",
+        "Une ligne par groupe de jours : les jours puis une ou plusieurs plages, "
+        "ex. « lun-ven 07:30-11:30 13:00-17:00 » et « sam 08:00-12:00 ». Jours "
+        "en français ou en anglais (lun, mar… ou Mon, Tue…), « - » pour une "
+        "suite de jours, « , » pour une liste. Un jour absent est fermé. Les "
+        "mêmes que sur la fiche Google.",
+        default="",
+        public=True,
+        max_length=1000,
+        check=check_opening_hours,
+        order=80,
+    ),
+    SettingSpec(
+        "shop_areas_served",
+        "list",
+        "local",
+        "Zones desservies",
+        "Îles, communes ou régions livrées, une par ligne : pied de page et "
+        "données structurées (areaServed).",
+        default=[],
+        public=True,
+        max_length=1000,
+        order=90,
+    ),
+    SettingSpec(
+        "shop_in_store_pickup",
+        "bool",
+        "local",
+        "Retrait en boutique",
+        "Les clients peuvent retirer leur commande à la boutique : le pied de "
+        "page affiche « Retrait à » suivi de la ville.",
+        default=False,
+        public=True,
+        order=100,
+    ),
+    SettingSpec(
+        "shop_google_business_url",
+        "str",
+        "local",
+        "Fiche Google Business Profile",
+        "Adresse https de la fiche Google de la boutique : reliée à la boutique "
+        "dans les données structurées (sameAs), comme les réseaux sociaux.",
+        default="",
+        public=True,
+        format="url",
+        max_length=500,
+        order=110,
+    ),
 )
 
 # --------------------------------------------------------------------------

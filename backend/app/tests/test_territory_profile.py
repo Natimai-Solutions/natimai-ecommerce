@@ -151,6 +151,8 @@ def test_shop_config_endpoint_exposes_no_secret() -> None:
         "branding",
         # Public by nature: the https addresses of the shop's own pages.
         "social_links",
+        # Public by nature: where the shop is, for local search.
+        "shop_identity",
     }
     # Only booleans: the module switches, never a setting value.
     assert all(isinstance(v, bool) for v in body["modules"].values())

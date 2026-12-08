@@ -330,6 +330,20 @@
     </q-page-container>
 
     <q-footer class="app-footer">
+      <!-- Where the shop is and whom it serves, from its settings: the same
+           name, address and phone as its Google Business Profile. -->
+      <address
+        v-if="footerAddress || footerParts.length"
+        class="app-footer__local page-container"
+        :aria-label="$t('layout.local_info')"
+        data-testid="footer-local"
+      >
+        <span v-if="footerAddress">{{ ownerName }}, {{ footerAddress }}</span>
+        <span v-for="part in footerParts" :key="part.text">
+          <a v-if="part.href" :href="part.href">{{ part.text }}</a>
+          <template v-else>{{ part.text }}</template>
+        </span>
+      </address>
       <div class="app-footer__inner page-container">
         <span>{{ $t('layout.rights', { year: currentYear, name: ownerName }) }}</span>
         <nav class="app-footer__links" :aria-label="$t('layout.legal_nav')">
@@ -366,6 +380,8 @@ import AnnouncementBar from '@/components/AnnouncementBar.vue';
 import { useAnnouncementStore } from '@/stores/announcement';
 import { useLocale } from '@/composables/useLocale';
 import { useShopModulesStore } from '@/stores/shopModules';
+import { useI18n } from 'vue-i18n';
+import { footerLocalParts, shopAddressLine } from '@/utils/localSeo';
 import { useMessagingStore } from '@/stores/messaging';
 
 const drawerOpen = ref(false);
@@ -407,6 +423,9 @@ watch(
   },
 );
 const ownerName = computed(() => shop.config.shop_name || 'Natimai');
+const { t } = useI18n({ useScope: 'global' });
+const footerAddress = computed(() => shopAddressLine(shop.config));
+const footerParts = computed(() => footerLocalParts(shop.config, t));
 // The logo chosen in the back-office (R9 / T9); the shop name in text otherwise.
 const logo = computed(() => shop.config.branding?.logo ?? null);
 // The shop configuration is read during the server render too: the header
@@ -748,6 +767,24 @@ onBeforeUnmount(() => {
     align-items: flex-start;
     gap: 14px;
     padding-bottom: 32px;
+  }
+}
+
+.app-footer__local {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  padding-top: 20px;
+  font-size: 13px;
+  font-style: normal;
+
+  span + span::before {
+    content: '·';
+    margin: 0 8px;
+  }
+
+  a {
+    color: inherit;
   }
 }
 

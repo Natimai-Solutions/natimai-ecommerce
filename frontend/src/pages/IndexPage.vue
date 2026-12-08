@@ -287,6 +287,9 @@ import { computed, onMounted, onServerPrefetch, ref, watch } from 'vue';
 import { useMeta } from 'quasar';
 import { jsonLd, publicSiteUrl } from '@/utils/seo';
 import { useLocaleLinks } from '@/composables/usePageMeta';
+import { useShopPlace } from '@/composables/useShopPlace';
+import { localText } from '@/utils/localSeo';
+import { shopJsonLd } from '@/utils/structuredData';
 import type { components } from '@app/api-types';
 
 import AppNotice from '@app/ui/AppNotice.vue';
@@ -299,11 +302,7 @@ import HomeArticles from '@/components/home/HomeArticles.vue';
 import { BLOG_PATH } from '@/utils/blog';
 import { useAuthStore } from '@/stores/auth';
 import { useCartStore } from '@/stores/cart';
-import {
-  previewFromHash,
-  type HomepageSection,
-  type PreviewParams,
-} from '@/api/homepage';
+import { previewFromHash, type HomepageSection, type PreviewParams } from '@/api/homepage';
 import { useRoute, useRouter } from 'vue-router';
 import { useAnnouncementStore } from '@/stores/announcement';
 import { categoryTitle, useHomeStore } from '@/stores/home';
@@ -425,11 +424,12 @@ function popularDays(section: HomepageSection): number {
 }
 
 const localizedLinks = useLocaleLinks();
+const place = useShopPlace();
 useMeta(() => {
   const shopName = shopModules.config.shop_name || 'Natimai';
   // Typed in the admin (lot A4 / R11), else the storefront's own texts.
-  const title = home.seo?.title || t('home.meta_title', { shop: shopName });
-  const description = home.seo?.description || t('home.meta_description');
+  const title = home.seo?.title || localText(t, 'home.meta_title', place.value, { shop: shopName });
+  const description = home.seo?.description || localText(t, 'home.meta_description', place.value);
   const siteUrl = publicSiteUrl();
   const meta: Record<string, { name?: string; property?: string; content: string }> = {
     description: { name: 'description', content: description },
@@ -463,24 +463,18 @@ useMeta(() => {
         'query-input': 'required name=search_term_string',
       },
     });
-    const logo = shopModules.config.branding?.logo?.src;
-    script['ldOrganization'] = jsonLd({
-      '@context': 'https://schema.org',
-      '@type': 'Organization',
-      name: shopName,
-      url: `${siteUrl}/`,
-      ...(logo ? { logo } : {}),
-      ...(shopModules.config.social_links?.length
-        ? { sameAs: shopModules.config.social_links }
-        : {}),
-      // Lot A5 / R11: where a customer reaches the shop (the messaging).
-      contactPoint: {
-        '@type': 'ContactPoint',
-        contactType: 'customer service',
-        url: `${siteUrl}/contact`,
-        availableLanguage: shopModules.config.available_locales ?? [locale.value],
-      },
-    });
+    // The shop: a store with its address, hours and area served when the
+    // back-office names them (local search), else an organization. Its
+    // customer service is the messaging (lot A5 / R11).
+    script['ldOrganization'] = jsonLd(
+      shopJsonLd({
+        name: shopName,
+        siteUrl,
+        logo: shopModules.config.branding?.logo?.src,
+        languages: shopModules.config.available_locales ?? [locale.value],
+        config: shopModules.config,
+      }),
+    );
   }
   return { title, meta, link, script };
 });

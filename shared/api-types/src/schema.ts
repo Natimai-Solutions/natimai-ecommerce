@@ -19331,6 +19331,18 @@ export interface components {
             message: string;
         };
         /**
+         * OpeningHoursPublic
+         * @description One ``OpeningHoursSpecification``: days sharing one time range.
+         */
+        OpeningHoursPublic: {
+            /** Days */
+            days: string[];
+            /** Opens */
+            opens: string;
+            /** Closes */
+            closes: string;
+        };
+        /**
          * OrderCreate
          * @description Represents order create.
          */
@@ -26041,6 +26053,50 @@ export interface components {
              * @default []
              */
             social_links: string[];
+            shop_identity?: components["schemas"]["ShopIdentityPublic"];
+        };
+        /**
+         * ShopIdentityPublic
+         * @description The shop as a place (``GET /system/config``). Unset parts are null or
+         *     empty: the storefront leaves them out.
+         */
+        ShopIdentityPublic: {
+            /**
+             * Store Type
+             * @default Store
+             */
+            store_type: string;
+            /** Street Address */
+            street_address?: string | null;
+            /** Postal Code */
+            postal_code?: string | null;
+            /** Locality */
+            locality?: string | null;
+            /** Region */
+            region?: string | null;
+            /** Latitude */
+            latitude?: number | null;
+            /** Longitude */
+            longitude?: number | null;
+            /** Telephone */
+            telephone?: string | null;
+            /**
+             * Opening Hours
+             * @default []
+             */
+            opening_hours: components["schemas"]["OpeningHoursPublic"][];
+            /**
+             * Areas Served
+             * @default []
+             */
+            areas_served: string[];
+            /**
+             * In Store Pickup
+             * @default false
+             */
+            in_store_pickup: boolean;
+            /** Google Business Url */
+            google_business_url?: string | null;
         };
         /**
          * Shortage

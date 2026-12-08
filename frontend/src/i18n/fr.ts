@@ -49,6 +49,9 @@ const fr = {
     cgv: 'CGV',
     legal_notice: 'Mentions légales',
     privacy: 'Confidentialité & cookies',
+    local_info: 'La boutique',
+    local_delivery: 'Livraison : {areas}',
+    local_pickup: 'Retrait à {locality}',
   },
   cart_drawer: {
     aria: 'Panier',
@@ -214,6 +217,10 @@ const fr = {
     meta_title: "{name} {'|'} {shop}",
     meta_title_default: "Produit {'|'} {shop}",
     meta_description: 'Consultez les détails et caractéristiques du produit.',
+    meta_description_named:
+      '{name} disponible chez {shop} : prix, disponibilité et caractéristiques.',
+    meta_description_named_local:
+      '{name} disponible chez {shop} : prix, disponibilité et caractéristiques. Livraison : {place}.',
     not_found: 'Produit introuvable',
     unknown_error: 'Erreur inconnue',
     choose_variant: 'Choisissez une déclinaison.',
@@ -442,8 +449,9 @@ const fr = {
     load_failed: 'La configuration ne peut pas être affichée pour le moment.',
     breadcrumb: 'Fil d’Ariane',
     meta_title: '{name} — {shop}',
-    meta_description:
-      'La configuration {name} chez {shop}, livrée en Polynésie : composants, prix et devis.',
+    meta_description: 'La configuration {name} chez {shop} : composants, prix et devis.',
+    meta_description_local:
+      'La configuration {name} chez {shop} : composants, prix et devis. Livraison : {place}.',
     brand_title: 'Configurations prêtes à l’emploi',
     n_parts: 'Aucun élément | 1 élément | {n} éléments',
     part_of: 'Fait partie de :',
@@ -528,7 +536,8 @@ const fr = {
     empty: "Aucun produit de cette marque n'est en vente pour le moment.",
     see_all: 'Tous les produits {name} dans le catalogue',
     meta_title: '{name} — {shop}',
-    meta_description: 'Les produits {name} disponibles chez {shop}, livrés en Polynésie.',
+    meta_description: 'Les produits {name} disponibles chez {shop}.',
+    meta_description_local: 'Les produits {name} disponibles chez {shop}. Livraison : {place}.',
     strip_title: 'Nos marques',
     picks_title: 'Notre sélection',
     all_products: 'Tous les produits {name}',
@@ -540,7 +549,8 @@ const fr = {
     empty: "Aucune marque n'est présentée pour le moment.",
     load_failed: 'Les marques ne peuvent pas être affichées pour le moment.',
     meta_title: 'Marques — {shop}',
-    meta_description: 'Toutes les marques disponibles chez {shop}, livrées en Polynésie.',
+    meta_description: 'Toutes les marques disponibles chez {shop}.',
+    meta_description_local: 'Toutes les marques disponibles chez {shop}. Livraison : {place}.',
   },
   catalogue: {
     brand_page: 'Voir la page {name}',
@@ -571,8 +581,11 @@ const fr = {
     page_of: 'Page {page} sur {total}',
     meta_title: "Catalogue {'|'} {shop}",
     category_meta_title: "{name} {'|'} {shop}",
+    category_meta_title_local: "{name} – {place} {'|'} {shop}",
     category_meta_description:
       '{name} : découvrez notre sélection et filtrez par fabricant et prix.',
+    category_meta_description_local:
+      '{name} : découvrez notre sélection et filtrez par fabricant et prix. Livraison : {place}.',
     meta_description: 'Explorez notre catalogue de produits avec filtres par fabricant et prix.',
     new_and_refurbished: 'Neuf et reconditionné',
     new: 'Neuf',
@@ -845,7 +858,10 @@ const fr = {
     lead: 'Prix, disponibilité et délai figurent sur chaque fiche. Commandez en ligne ou demandez un devis depuis votre panier.',
     meta_description:
       'Matériel informatique : prix, disponibilité et délai affichés sur chaque fiche. Commande en ligne ou sur devis.',
-    meta_title: "Accueil {'|'} {shop}",
+    meta_description_local:
+      'Matériel informatique : prix, disponibilité et délai affichés sur chaque fiche. Commande en ligne ou sur devis, livraison : {place}.',
+    meta_title: '{shop} – Matériel informatique',
+    meta_title_local: '{shop} – Matériel informatique, {place}',
     popular: 'Les plus consultés',
     latest_articles: 'Derniers conseils',
     latest_articles_all: 'Tous les conseils',

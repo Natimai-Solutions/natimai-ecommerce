@@ -391,6 +391,8 @@ import { computed, onMounted, onServerPrefetch, ref, watch } from 'vue';
 import { useMeta } from 'quasar';
 import { breadcrumbList, cataloguePath, jsonLd } from '@/utils/seo';
 import { useLocaleLinks, usePageLocale } from '@/composables/usePageMeta';
+import { useShopPlace } from '@/composables/useShopPlace';
+import { localText } from '@/utils/localSeo';
 import { LOCALE_QUERY } from '@/i18n/locale';
 import { catalogueCategoryChoices, categoryChildren, categoryLineage } from '@/utils/categories';
 import { useI18n } from 'vue-i18n';
@@ -511,6 +513,7 @@ const categoryCrumbs = computed(() => {
 // une déclaration `const` plus bas serait lue avant son initialisation.
 const pageLang = usePageLocale();
 const localizedLinks = useLocaleLinks();
+const place = useShopPlace();
 useMeta(() => {
   const shop = shopModules.config.shop_name || 'Natimai';
   // A category page has its own title and description (it is indexed).
@@ -518,10 +521,11 @@ useMeta(() => {
   const category = selectedCategory.value ? lineage[lineage.length - 1] : undefined;
   const name = category ? (category.title ?? category.name) : null;
   const title = name
-    ? t('catalogue.category_meta_title', { name, shop })
+    ? localText(t, 'catalogue.category_meta_title', place.value, { name, shop })
     : t('catalogue.meta_title', { shop });
   const description = name
-    ? category?.description?.trim() || t('catalogue.category_meta_description', { name })
+    ? category?.description?.trim() ||
+      localText(t, 'catalogue.category_meta_description', place.value, { name })
     : t('catalogue.meta_description');
   const meta: Record<string, { name?: string; property?: string; content: string }> = {
     description: { name: 'description', content: description },
