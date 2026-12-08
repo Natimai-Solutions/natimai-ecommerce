@@ -51,7 +51,7 @@ const fr = {
     privacy: 'Confidentialité & cookies',
     local_info: 'La boutique',
     local_delivery: 'Livraison : {areas}',
-    local_pickup: 'Retrait à {locality}',
+    local_pickup: 'Retrait en boutique : {locality}',
   },
   cart_drawer: {
     aria: 'Panier',
@@ -859,7 +859,7 @@ const fr = {
     meta_description:
       'Matériel informatique : prix, disponibilité et délai affichés sur chaque fiche. Commande en ligne ou sur devis.',
     meta_description_local:
-      'Matériel informatique : prix, disponibilité et délai affichés sur chaque fiche. Commande en ligne ou sur devis, livraison : {place}.',
+      'Matériel informatique : prix, disponibilité et délai affichés sur chaque fiche. Commande en ligne ou sur devis. Livraison : {place}.',
     meta_title: '{shop} – Matériel informatique',
     meta_title_local: '{shop} – Matériel informatique, {place}',
     popular: 'Les plus consultés',

@@ -50,7 +50,7 @@ export interface FooterPart {
 
 /**
  * The parts of the footer's local line, each already worded: « Livraison :
- * <areas> », « Retrait à <town> », the phone. Unset parts are left
+ * <areas> », « Retrait en boutique : <town> », the phone. Unset parts are left
  * out (pickup needs both the setting and a town).
  */
 export function footerLocalParts(
@@ -73,10 +73,11 @@ export function footerLocalParts(
 }
 
 /** The shop's postal address on one line (street, postal code and town,
- *  island or region), '' when none is set. */
+ *  island or region); '' while neither a street nor a town is set (a region
+ *  alone is no address: same rule as the JSON-LD's `Store`). */
 export function shopAddressLine(config: ShopPublicConfig | null | undefined): string {
   const identity = config?.shop_identity;
-  if (!identity) return '';
+  if (!identity || (!identity.street_address?.trim() && !identity.locality?.trim())) return '';
   const town = [identity.postal_code, identity.locality]
     .map((part) => part?.trim())
     .filter(Boolean)

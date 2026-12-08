@@ -272,7 +272,8 @@ register(
         "str",
         "local",
         "Ville",
-        "Commune de la boutique : adresse publiée et « Retrait à … » du pied de page.",
+        "Commune de la boutique : adresse publiée et « Retrait en boutique : … » du "
+        "pied de page.",
         default="",
         public=True,
         max_length=100,
@@ -296,7 +297,7 @@ register(
         "decimal",
         "local",
         "Latitude",
-        "Position de la boutique en degrés décimaux (ex. -17.5350), relevée sur "
+        "Position de la boutique en degrés décimaux (ex. 48.8566), relevée sur "
         "la carte de la fiche Google. Publiée seulement avec la longitude.",
         public=True,
         minimum=_d(-90),
@@ -308,7 +309,7 @@ register(
         "decimal",
         "local",
         "Longitude",
-        "Position de la boutique en degrés décimaux (ex. -149.5696). Publiée "
+        "Position de la boutique en degrés décimaux (ex. 2.3522). Publiée "
         "seulement avec la latitude.",
         public=True,
         minimum=_d(-180),
@@ -321,10 +322,11 @@ register(
         "local",
         "Horaires d'ouverture",
         "Une ligne par groupe de jours : les jours puis une ou plusieurs plages, "
-        "ex. « lun-ven 07:30-11:30 13:00-17:00 » et « sam 08:00-12:00 ». Jours "
-        "en français ou en anglais (lun, mar… ou Mon, Tue…), « - » pour une "
-        "suite de jours, « , » pour une liste. Un jour absent est fermé. Les "
-        "mêmes que sur la fiche Google.",
+        "ex. « lun-ven 07:30-11:30 13:00-17:00 » et « sam 08:00-12:00 » (ou "
+        "« Lundi au vendredi : 8h - 17h »). Jours en français ou en anglais "
+        "(lun, mar… ou Mon, Tue…), « - » ou « au » pour une suite de jours, "
+        "« , » pour une liste. Un jour absent est fermé. Les mêmes que sur la "
+        "fiche Google.",
         default="",
         public=True,
         max_length=1000,
@@ -349,7 +351,7 @@ register(
         "local",
         "Retrait en boutique",
         "Les clients peuvent retirer leur commande à la boutique : le pied de "
-        "page affiche « Retrait à » suivi de la ville.",
+        "page affiche « Retrait en boutique : » suivi de la ville.",
         default=False,
         public=True,
         order=100,

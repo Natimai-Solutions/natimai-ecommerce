@@ -26,6 +26,39 @@ def test_opening_hours_accept_french_and_english_days() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Lundi - Vendredi : 8h-17h",
+        "lun-ven 08:00 - 17:00",
+        "lun au ven 8h-17h",
+        "Lundi au vendredi : 8h à 17h",
+        "Mon to Fri 8:00-17:00",
+    ],
+)
+def test_common_ways_of_typing_hours_are_read(text: str) -> None:
+    (hours,) = parse_opening_hours(text)
+    assert (hours.days[0], hours.days[-1], hours.opens, hours.closes) == (
+        "Monday",
+        "Friday",
+        "08:00",
+        "17:00",
+    )
+
+
+def test_ranges_may_be_separated_by_a_slash() -> None:
+    hours = parse_opening_hours("sam 8h30-12h / 13h-16h")
+    assert [(h.opens, h.closes) for h in hours] == [
+        ("08:30", "12:00"),
+        ("13:00", "16:00"),
+    ]
+
+
+def test_midnight_closing_is_published_as_23_59() -> None:
+    (hours,) = parse_opening_hours("ven 18:00-24:00")
+    assert hours.closes == "23:59"
+
+
 def test_a_day_range_may_wrap_around_the_week() -> None:
     (hours,) = parse_opening_hours("sam-lun 09:00-12:00")
     assert hours.days == ["Monday", "Saturday", "Sunday"]
@@ -83,11 +116,11 @@ def test_empty_settings_give_an_empty_identity() -> None:
 
 
 def test_coordinates_are_published_in_pairs_only() -> None:
-    assert build_shop_identity({"shop_latitude": Decimal("-17.5")}).latitude is None
+    assert build_shop_identity({"shop_latitude": Decimal("12.5")}).latitude is None
     both = build_shop_identity(
-        {"shop_latitude": Decimal("-17.5"), "shop_longitude": Decimal("-149.5")}
+        {"shop_latitude": Decimal("12.5"), "shop_longitude": Decimal("-45.25")}
     )
-    assert (both.latitude, both.longitude) == (-17.5, -149.5)
+    assert (both.latitude, both.longitude) == (12.5, -45.25)
 
 
 def test_hand_edited_hours_that_no_longer_parse_give_no_hours() -> None:
@@ -154,8 +187,8 @@ def test_public_config_exposes_the_shop_identity(
             "shop_postal_code": "98714",
             "shop_locality": "Ville-Exemple",
             "shop_region": "Île-Exemple",
-            "shop_latitude": "-17.53",
-            "shop_longitude": "-149.56",
+            "shop_latitude": "12.34",
+            "shop_longitude": "-45.67",
             "shop_opening_hours": "lun-ven 08:00-17:00",
             "shop_areas_served": "Île-Exemple\nÎle-Voisine",
             "shop_in_store_pickup": "true",
@@ -170,8 +203,8 @@ def test_public_config_exposes_the_shop_identity(
         "postal_code": "98714",
         "locality": "Ville-Exemple",
         "region": "Île-Exemple",
-        "latitude": -17.53,
-        "longitude": -149.56,
+        "latitude": 12.34,
+        "longitude": -45.67,
         "telephone": "+000 40 00 00 00",
         "opening_hours": [
             {

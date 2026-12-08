@@ -17,8 +17,11 @@ Opening hours are typed one line per group of days, e.g.::
     Sat 08:00-12:00
 
 Days in English or French (``Mo``/``Mon``/``Monday``, ``lun``/``lundi``…),
-a range with ``-`` (``Mon-Fri``, ``Sat-Sun``) or a list with ``,``
-(``Mon,Wed``); times as ``08:00``, ``8:00`` or ``8h``.
+a range with ``-``, ``au``, ``à`` or ``to`` (``Mon-Fri``, ``lun au ven``) or
+a list with ``,`` (``Mon,Wed``), optionally followed by ``:``; times as
+``08:00``, ``8:00``, ``8h`` or ``8h30``, spaces around the dash allowed
+(``Lundi - Vendredi : 8h - 17h``). A closing time of ``24:00`` is published
+as ``23:59``, the form Google documents for "open until midnight".
 """
 
 from __future__ import annotations
@@ -58,6 +61,8 @@ for _index, _names in enumerate(
 
 _TIME = re.compile(r"^(\d{1,2})(?:[:h](\d{2})?)?$")
 _RANGE_DASHES = re.compile(r"\s*[-–—]\s*")
+#: Words of a range of days or hours (« lun au ven », "Mon to Fri").
+_RANGE_WORDS = re.compile(r"\s+(?:au|à|a|to|till|until)\s+", re.IGNORECASE)
 
 #: Values of ``shop_store_type`` (schema.org ``LocalBusiness`` subtypes).
 STORE_TYPES: tuple[str, ...] = ("Store", "ComputerStore", "ElectronicsStore")
@@ -159,15 +164,23 @@ def parse_opening_hours(text: str) -> list[OpeningHoursPublic]:
     """
     out: list[OpeningHoursPublic] = []
     for raw_line in str(text or "").splitlines():
-        line = raw_line.strip()
+        line = _RANGE_WORDS.sub("-", raw_line.strip())
         if not line:
             continue
         # Days first, then the time ranges: split at the first digit.
         first_digit = re.search(r"\d", line)
         if first_digit is None:
             raise ValueError(f"horaires absents : « {line} »")
-        days = [DAYS[i] for i in _days(line[: first_digit.start()])]
-        ranges = line[first_digit.start() :].replace(";", " ").replace(",", " ")
+        days_text = line[: first_digit.start()].strip().rstrip(":").strip()
+        days = [DAYS[i] for i in _days(days_text)]
+        ranges = (
+            line[first_digit.start() :]
+            .replace(";", " ")
+            .replace(",", " ")
+            .replace("/", " ")
+        )
+        # « 8h - 12h »: one token per range.
+        ranges = _RANGE_DASHES.sub("-", ranges)
         for chunk in ranges.split():
             bounds = _RANGE_DASHES.split(chunk)
             if len(bounds) != 2:
@@ -175,6 +188,8 @@ def parse_opening_hours(text: str) -> list[OpeningHoursPublic]:
             opens, closes = _time(bounds[0]), _time(bounds[1])
             if closes <= opens:
                 raise ValueError(f"fermeture avant ouverture : « {chunk} »")
+            if closes == "24:00":
+                closes = "23:59"
             out.append(OpeningHoursPublic(days=days, opens=opens, closes=closes))
     return out
 

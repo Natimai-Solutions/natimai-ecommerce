@@ -327,17 +327,24 @@ the storefront uses them for the homepage's JSON-LD (a `Store` with
 `address`, `geo`, `openingHoursSpecification`, `areaServed`, `sameAs` —
 an `Organization` while no street or town is set), the seller of every
 product offer, the footer's local line (address, « Livraison : … »,
-« Retrait à … », phone) and the place named in the fallback titles and
-descriptions (the island or region, else the shop's country). Every empty
-setting is simply left out. When filling them:
+« Retrait en boutique : … », phone) and the place named in the fallback titles and
+descriptions (the island or region, else the shop's country: since
+`SHOP_COUNTRY_CODE` is always set, the country's name appears in those
+fallbacks even before any of these settings is filled). Every empty setting
+is simply left out. When filling them:
 
 - Type the **name, address and phone exactly as on the Google Business
   Profile** (same spelling, same abbreviations, same number format): search
   engines compare them, and differences weaken the link between the site and
   the profile. Change both together.
+- Phone (`legal_contact_phone`): in international format, the country code
+  first (`+<code> …`), so the structured data and the footer's `tel:` link
+  work from abroad.
 - Opening hours: one line per group of days, then one or more ranges, e.g.
   `lun-ven 07:30-11:30 13:00-17:00` and `sam 08:00-12:00` (days in French or
-  English; a day not listed is closed). An unreadable line is refused.
+  English; a day not listed is closed). `Lundi au vendredi : 8h - 17h` is
+  read too; an unreadable line is refused. A closing time of `24:00` is
+  published as `23:59` (Google's form for "open until midnight").
 - Coordinates in decimal degrees, read from the profile's map; both or none.
 - Areas served: only the places actually delivered to, one per line.
 

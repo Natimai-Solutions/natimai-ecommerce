@@ -72,5 +72,7 @@ describe('the footer local line', () => {
     expect(shopAddressLine(bare)).toBe('Sampletown');
     expect(footerLocalParts({}, t)).toEqual([]);
     expect(shopAddressLine({})).toBe('');
+    // A region alone is no address.
+    expect(shopAddressLine({ shop_identity: { region: 'Sample Island' } })).toBe('');
   });
 });

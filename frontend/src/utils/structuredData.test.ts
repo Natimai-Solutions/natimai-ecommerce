@@ -22,8 +22,8 @@ const located: ShopPublicConfig = {
     postal_code: '12345',
     locality: 'Sampletown',
     region: 'Sample Island',
-    latitude: -17.5,
-    longitude: -149.5,
+    latitude: 12.5,
+    longitude: -45.25,
     telephone: '+00 40 00 00 00',
     opening_hours: [{ days: ['Monday', 'Friday'], opens: '08:00', closes: '17:00' }],
     areas_served: ['Sample Island', 'Other Island'],
@@ -72,7 +72,7 @@ describe('the shop on the homepage', () => {
         addressRegion: 'Sample Island',
         addressCountry: 'XX',
       },
-      geo: { '@type': 'GeoCoordinates', latitude: -17.5, longitude: -149.5 },
+      geo: { '@type': 'GeoCoordinates', latitude: 12.5, longitude: -45.25 },
       openingHoursSpecification: [
         {
           '@type': 'OpeningHoursSpecification',
