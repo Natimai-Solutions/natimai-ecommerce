@@ -766,8 +766,7 @@
               {{ $t('order.current_balance') }}
               <span class="font-mono">{{
                 storeCredit ? formatMoney(Number(storeCredit.balance)) : '—'
-              }}</span
-              >{{ $t('order.negative') }}
+              }}</span>{{ $t('order.negative') }}
             </p>
           </q-card-section>
           <q-form @submit.prevent="submitCredit">
@@ -876,8 +875,7 @@
               {{ $t('order.payment_amount') }}
               <span class="font-mono">{{
                 refundTarget ? formatMoney(refundTarget.amount) : ''
-              }}</span
-              >{{ $t('order.refund_hint') }}
+              }}</span>{{ $t('order.refund_hint') }}
             </p>
           </q-card-section>
           <q-form @submit.prevent="submitRefund">

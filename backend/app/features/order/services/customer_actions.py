@@ -181,6 +181,18 @@ async def cancel_order_by_customer(
         locked.payment_status_id = cancelled_id
         session.add(locked)
 
+    # Same for the parcels: the refusal above read the legs without a lock,
+    # and shipping locks the leg, not the order. Read them again locked: a
+    # parcel shipped meanwhile keeps the order (rolled back), and none can be
+    # shipped until this cancellation is committed.
+    if await order_has_shipped_parcels(session, order_id=order.id, lock=True):
+        raise AppError(
+            code="order.cancel_refused",
+            status_code=409,
+            message="This order can no longer be cancelled from your account.",
+            details={"order_id": str(order_id), "reason": "shipped"},
+        )
+
     # The move to Cancelled gives back the reserved stock and the coupon use.
     await set_order_status(
         session,

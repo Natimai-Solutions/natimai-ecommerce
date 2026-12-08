@@ -19,7 +19,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
 from app.core.webhook import post_json
-from app.features.departure.crud import crud_grouped_departure, utcnow
+from app.features.departure.crud import (
+    DEAD_ORDER_STATUSES,
+    crud_grouped_departure,
+    utcnow,
+)
 from app.features.departure.models import (
     DEFAULT_REMINDERS,
     DepartureReminder,
@@ -83,10 +87,33 @@ async def _attached_orders(
             .where(
                 col(Order.grouped_departure_id) == departure_id,
                 col(Order.is_active).is_(True),
+                # A cancelled or refunded order is no « unpaid order » of the
+                # departure: it is out of it.
+                col(OrderStatus.name).not_in(DEAD_ORDER_STATUSES),
             )
         )
     ).all()
     return [(order, name) for order, name in rows]
+
+
+#: Departure statuses an order can still leave (nothing ordered yet).
+_DETACHABLE_DEPARTURE_STATUSES = frozenset({"draft", "open"})
+
+
+async def detach_from_open_departure(session: AsyncSession, *, order: Order) -> bool:
+    """Take a cancelled (or fully refunded) order out of its grouped
+    departure while that departure is still draft or open: it no longer
+    counts in its totals, its threshold or its close. One that already
+    closed (the supplier ordered) keeps the order, for the record. No
+    commit; returns whether the order was detached."""
+    if order.grouped_departure_id is None:
+        return False
+    departure = await session.get(GroupedDeparture, order.grouped_departure_id)
+    if departure is None or departure.status not in _DETACHABLE_DEPARTURE_STATUSES:
+        return False
+    order.grouped_departure_id = None
+    session.add(order)
+    return True
 
 
 async def find_shortages(session: AsyncSession, orders: list[Order]) -> list[Shortage]:

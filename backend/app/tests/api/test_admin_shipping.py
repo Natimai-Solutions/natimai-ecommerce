@@ -199,7 +199,11 @@ async def test_advance_tracking_refuses_customer_delivery_leg(
 
     tracking = SimpleNamespace(id=uuid4(), route_id=uuid4())
     route = SimpleNamespace(id=tracking.route_id, is_to_customer=True)
-    session.get = AsyncMock(side_effect=[tracking, route])
+    monkeypatch.setattr(
+        "app.api.routes.admin_shipping._locked_tracking_or_404",
+        AsyncMock(return_value=tracking),
+    )
+    session.get = AsyncMock(side_effect=[route])
 
     activate = AsyncMock()
     monkeypatch.setattr(crud_shipping_route_tracking, "activate_next_route", activate)

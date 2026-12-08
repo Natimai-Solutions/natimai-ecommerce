@@ -790,6 +790,57 @@ async def on_payment_captured_issue_gift_cards(
         await session.commit()
 
 
+async def _order_status_name(session: AsyncSession, order: Order | None) -> str | None:
+    if order is None or order.order_status_id is None:
+        return None
+    status = await session.get(OrderStatus, order.order_status_id)
+    return status.name if status is not None else None
+
+
+async def _end_refunded_order_shipments(
+    session: AsyncSession,
+    *,
+    order_id: uuid.UUID,
+    payload: dict[str, Any],
+    status_before: str | None,
+) -> None:
+    """A fully refunded order is over: like a cancelled one, its legs that
+    have not left are cancelled (they showed in « Expéditions » with
+    Expédier / Livrer) and it leaves a departure not closed yet. Its status
+    is set by :func:`_sync_order_status`, not by ``set_order_status``, so
+    ``release_cancelled_order_holds`` does not run on this path.
+
+    Only once the order is « Refunded »: one the lifecycle kept elsewhere is
+    left as it is. Finished and delivered legs stay (a refund after delivery
+    is a return); a parcel with a carrier is kept and the operator alerted —
+    unless the order was cancelled first, which already did all this."""
+    from app.features.departure.services import detach_from_open_departure
+    from app.features.order.services.order_number import resolve_order_ref
+    from app.features.shipping.services.cancellation import cancel_order_shipments
+
+    if status_before == ORDER_STATUS_CANCELLED:
+        return
+    order = await session.get(Order, order_id)
+    if order is None:
+        return
+    await session.refresh(order)
+    if await _order_status_name(session, order) != ORDER_STATUS_REFUNDED:
+        return
+    result = await cancel_order_shipments(
+        session, order_id=order_id, changed_by="system"
+    )
+    detached = await detach_from_open_departure(session, order=order)
+    if result.cancelled or detached:
+        await session.commit()
+    if result.with_carrier:
+        await alert(
+            "shipping.refunded_order_in_transit",
+            source="shipping",
+            order=await resolve_order_ref(session, payload),
+            count=len(result.with_carrier),
+        )
+
+
 @outbox_handler("payment.refunded")
 async def on_payment_refunded(session: AsyncSession, payload: dict[str, Any]) -> None:
     """Sync the order status when a payment is (partially) refunded."""
@@ -802,6 +853,7 @@ async def on_payment_refunded(session: AsyncSession, payload: dict[str, Any]) ->
         payload.get("amount"),
     )
     _payment, order = await _load_payment_and_order(session, payload)
+    order_status_before = await _order_status_name(session, order)
     if not fully and order is not None:
         # A partial refund (one article missing, a gesture) does not end the
         # order: it moved to « PartiallyRefunded » whatever its progress and
@@ -859,6 +911,12 @@ async def on_payment_refunded(session: AsyncSession, payload: dict[str, Any]) ->
         return
     order_id = _parse_order_id(payload)
     if order_id is not None:
+        await _end_refunded_order_shipments(
+            session,
+            order_id=order_id,
+            payload=payload,
+            status_before=order_status_before,
+        )
         released = await release_order_stock(session, order_id=order_id)
         if released:
             await session.commit()

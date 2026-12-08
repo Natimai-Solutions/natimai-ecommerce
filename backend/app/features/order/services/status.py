@@ -128,7 +128,9 @@ async def release_cancelled_order_holds(
     """What a cancelled order gives back: its pending stock reservations and
     the use of its promo code (audit 2026-11, B1), and its shipments that
     have not left (:func:`~app.features.shipping.services.cancellation.cancel_order_shipments`;
-    a parcel already with a carrier is kept, and the operator alerted).
+    a parcel already with a carrier is kept, and the operator alerted), and
+    its place in a grouped departure not closed yet
+    (:func:`~app.features.departure.services.detach_from_open_departure`).
 
     Called by :func:`set_order_status` on the move to ``Cancelled`` — the
     customer's cancellation, the admin's, any other path — and only on the
@@ -138,6 +140,7 @@ async def release_cancelled_order_holds(
     """
     from sqlalchemy import update
 
+    from app.features.departure.services import detach_from_open_departure
     from app.features.discount.models import Discount
     from app.features.inventory.services.stock_release import release_order_stock
     from app.features.shipping.services.cancellation import cancel_order_shipments
@@ -157,6 +160,7 @@ async def release_cancelled_order_holds(
         order_id=order.id,
         changed_by=str(changed_by_id) if changed_by_id else "system",
     )
+    await detach_from_open_departure(session, order=order)
     return released
 
 

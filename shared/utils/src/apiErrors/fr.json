@@ -407,6 +407,7 @@
   "secrets.no_key": "Ce secret ne peut pas être enregistré : la clé de chiffrement n'est pas configurée sur le serveur.",
   "ship_estimate.rate_limited": "Trop de tentatives : réessayez dans quelques minutes.",
   "shipping.advance.last_leg": "Dernier tronçon (livraison client) : utilisez « Livrer » pour confirmer la livraison.",
+  "shipping.consolidation.cancelled": "Ce groupage a été annulé avec ses commandes.",
   "shipping.consolidation.not_found": "Groupage introuvable.",
   "shipping.route.destination_not_served": "Ce mode de livraison ne dessert pas cette destination : choisissez-en un autre.",
   "shipping.route.import_not_billable": "Une route d'import est déjà dans le prix du produit : elle ne peut pas être facturée en livraison.",

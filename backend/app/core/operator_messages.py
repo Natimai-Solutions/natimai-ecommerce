@@ -127,6 +127,14 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "transporteur ({refs}) : à récupérer ou arrêter, puis clôturer leur "
         "expédition.",
     ),
+    "shipping.refunded_order_in_transit": (
+        "Order {order} fully refunded while {count} parcel(s) are with the "
+        "carrier: recover or stop them, or close their shipment if the goods "
+        "stay with the customer.",
+        "Commande {order} remboursée en totalité alors que {count} colis sont "
+        "chez le transporteur : à récupérer ou arrêter, ou clôturer leur "
+        "expédition si la marchandise reste au client.",
+    ),
     "stock.paid_without_stock": (
         "Order {order} paid without stock: its reservation had been released "
         "and {count} item(s) are no longer available ({items}). Restock or "

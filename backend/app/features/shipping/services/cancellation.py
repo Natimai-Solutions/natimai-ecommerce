@@ -53,6 +53,14 @@ _CANCELLED_NAME = "Annulée"
 _REASON = "Order cancelled"
 
 
+class TrackingCancelledError(ValueError):
+    """A shipping action was asked of a leg cancelled with its order."""
+
+    def __init__(self, tracking_id: uuid.UUID) -> None:
+        super().__init__(f"Leg {tracking_id} was cancelled with its order")
+        self.tracking_id = tracking_id
+
+
 @dataclass
 class ShipmentCancellation:
     """What :func:`cancel_order_shipments` did."""
@@ -148,15 +156,19 @@ def _effective_code(
 
 
 async def order_has_shipped_parcels(
-    session: AsyncSession, *, order_id: uuid.UUID
+    session: AsyncSession, *, order_id: uuid.UUID, lock: bool = False
 ) -> bool:
     """True when a leg of the order left (shipped, finished, or in a lot on
-    its way): the customer may no longer cancel it themselves."""
-    legs = await _active_legs(session, order_id=order_id, lock=False)
+    its way): the customer may no longer cancel it themselves.
+
+    ``lock=True`` reads the legs and their lots row-locked (and fresh): a
+    shipment committed meanwhile is waited for and seen, and none can start
+    until the caller's transaction ends."""
+    legs = await _active_legs(session, order_id=order_id, lock=lock)
     lots = await _lots(
         session,
         {leg.consolidation_id for leg in legs if leg.consolidation_id},
-        lock=False,
+        lock=lock,
     )
     codes = await _codes(
         session,
@@ -291,6 +303,7 @@ __all__ = [
     "CHANGE_TYPE_ORDER_CANCELLED",
     "CODE_CANCELLED",
     "ShipmentCancellation",
+    "TrackingCancelledError",
     "cancel_order_shipments",
     "cancelled_status",
     "order_has_shipped_parcels",

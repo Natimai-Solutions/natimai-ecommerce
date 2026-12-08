@@ -407,6 +407,7 @@
   "secrets.no_key": "This secret cannot be stored: the encryption key is not configured on the server.",
   "ship_estimate.rate_limited": "Too many attempts: try again in a few minutes.",
   "shipping.advance.last_leg": "Last leg (customer delivery): use “Deliver” to confirm the delivery.",
+  "shipping.consolidation.cancelled": "This consolidation was cancelled with its orders.",
   "shipping.consolidation.not_found": "Consolidation not found.",
   "shipping.route.destination_not_served": "This delivery mode does not serve this destination: choose another one.",
   "shipping.route.import_not_billable": "An import route is already in the product price: it cannot be billed as shipping.",

@@ -378,7 +378,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
@@ -486,6 +486,12 @@ const visiblePending = computed(() =>
 const visibleConsolidations = computed(() =>
   showCompleted.value ? consolidations.value : consolidations.value.filter((c) => !isTerminal(c)),
 );
+// A terminal leg (finished, or cancelled with its order) goes in no lot: shown
+// with « Afficher les terminés », it cannot be selected for « Créer un lot ».
+watch(selected, (rows) => {
+  const groupable = rows.filter((r) => !isTerminal(r));
+  if (groupable.length !== rows.length) selected.value = groupable;
+});
 
 // --- Ship (tracking or consolidation) ---
 const shipDialog = ref(false);
