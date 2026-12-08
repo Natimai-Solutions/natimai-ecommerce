@@ -588,3 +588,51 @@ async def test_variants_follow_their_parent_pricing_mode_and_category(
     )
     assert {v.pricing_mode for v in listing.variants} == {PricingMode.FIXED}
     assert (await row(own_id)).sale_price_cached == Decimal("3100")
+
+
+@pytest.mark.asyncio
+async def test_a_variant_keeps_its_computed_price_when_its_article_goes_fixed(
+    db_session: AsyncSession,
+) -> None:
+    """Created under a computed price, a variant has a cost and no typed
+    price: following its article to a fixed price, it keeps the price it was
+    sold at instead of falling to 0 (« on quote »)."""
+    admin = await _admin(db_session)
+    parent = await admin_create_product(
+        session=db_session,
+        current_user=admin,
+        payload=ProductCreate(
+            name="Sweat",
+            pricing_mode=PricingMode.DOMESTIC,
+            cost_amount=Decimal("0"),
+            variants_optional=False,
+        ),
+    )
+    parent_id = parent.id
+    variant = await admin_create_variant(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=parent_id,
+        payload=VariantCreateRequest(
+            options={"Taille": "M"}, cost_amount=Decimal("1000")
+        ),
+    )
+    variant_id = variant.id
+    row = await db_session.get(Product, variant_id)
+    assert row is not None
+    await db_session.refresh(row)
+    computed = row.sale_price_cached
+    assert computed and computed > Decimal("1000")
+    assert not row.base_price
+
+    await admin_update_product(
+        session=db_session,
+        current_user=await _fresh(db_session, admin),
+        product_id=parent_id,
+        payload=ProductUpdate(pricing_mode=PricingMode.FIXED),
+    )
+
+    await db_session.refresh(row)
+    assert row.pricing_mode == PricingMode.FIXED
+    assert row.base_price == computed
+    assert row.sale_price_cached == computed

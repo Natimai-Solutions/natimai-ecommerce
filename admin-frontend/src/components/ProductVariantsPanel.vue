@@ -537,6 +537,19 @@ const pricingModes = computed(() =>
 );
 const followsParentMode = computed(() => form.pricing_mode === parentMode.value);
 
+/**
+ * Switched to a fixed price with none typed yet: the last computed price is
+ * proposed, rather than 0.
+ */
+watch(
+  () => form.pricing_mode,
+  (mode) => {
+    if (mode !== 'fixed' || Number(form.base_price) > 0) return;
+    const last = Number(editing.value?.sale_price_cached);
+    if (last > 0) form.base_price = String(last);
+  },
+);
+
 /** Every field of the variant, for the rare ones this form does not carry. */
 function onFullForm() {
   if (!editing.value) return;

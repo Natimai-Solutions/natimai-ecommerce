@@ -19,3 +19,7 @@
 - Back office, variant form: « Supplément sur le prix du parent » is no longer
   offered on a variant whose price is computed from its cost (« Local » or
   « Import »), where it had no effect.
+- A variant brought from a computed price to a fixed one without a price of
+  its own (following its article, « Aligner sur l'article », or its pricing
+  mode changed in its form) keeps its last computed price as its fixed price
+  instead of falling to 0 (« Sur devis »).

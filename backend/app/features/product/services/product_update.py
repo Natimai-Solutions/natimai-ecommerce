@@ -26,7 +26,7 @@ from app.core.errors import AppError
 from app.core.html_clean import clean_html
 from app.features.base.crud import RecordNotFoundError
 from app.features.integrations.models.supplier import Supplier
-from app.features.product.crud.product import crud_product
+from app.features.product.crud.product import crud_product, restore_reference_price
 from app.features.product.models.product import (
     PricingMode,
     Product,
@@ -277,6 +277,20 @@ async def _reprice_variants(
     await session.refresh(parent)
 
 
+def _keep_computed_price(variant: Product, previous_mode: PricingMode) -> None:
+    """A variant brought from a computed price to a fixed one, with no price
+    of its own typed (the field is read-only while the price is computed):
+    its last computed price becomes its fixed price, instead of 0 — shown
+    « on quote » until someone types one."""
+    if previous_mode == PricingMode.FIXED or variant.pricing_mode != PricingMode.FIXED:
+        return
+    restore_reference_price(variant, for_write=False)
+    if variant.base_price:
+        return
+    if variant.sale_price_cached:
+        variant.base_price = variant.sale_price_cached
+
+
 async def pass_changes_to_variants(
     session: AsyncSession, parent: Product, previous: dict[str, Any]
 ) -> int:
@@ -293,11 +307,13 @@ async def pass_changes_to_variants(
     touched: list[Product] = []
     for variant in await list_variants(session, parent.id, include_inactive=True):
         moved = False
+        mode_before = variant.pricing_mode
         for field, old in previous.items():
             if getattr(variant, field) == old:
                 setattr(variant, field, getattr(parent, field))
                 moved = True
         if moved:
+            _keep_computed_price(variant, mode_before)
             session.add(variant)
             touched.append(variant)
     if touched:
@@ -312,11 +328,13 @@ async def realign_variants(session: AsyncSession, parent: Product) -> int:
     touched: list[Product] = []
     for variant in await list_variants(session, parent.id, include_inactive=True):
         moved = False
+        mode_before = variant.pricing_mode
         for field in VARIANT_REALIGNED_FIELDS:
             if getattr(variant, field) != getattr(parent, field):
                 setattr(variant, field, getattr(parent, field))
                 moved = True
         if moved:
+            _keep_computed_price(variant, mode_before)
             session.add(variant)
             touched.append(variant)
     if touched:
