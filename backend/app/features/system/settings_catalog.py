@@ -267,8 +267,10 @@ register(
         "ne sont jamais arrondis ; les remises de groupe et promotions "
         "s'appliquent ensuite au prix arrondi. Garde-fou : le pas utilisé ne "
         "dépasse pas 1 % du prix (un article à 4 990 est arrondi à 10, un "
-        "article à 150 ne l'est pas). Modifier cette valeur recalcule tous les "
-        "prix.",
+        "article à 150 ne l'est pas). Un pas s'applique à partir de 100 fois "
+        "sa valeur : 10 dès 1 000, 50 dès 5 000, 100 dès 10 000, 500 dès "
+        "50 000, 1000 dès 100 000 ; en dessous, le plus grand pas permis est "
+        "utilisé. Modifier cette valeur recalcule tous les prix.",
         default="0",
         choices=ROUNDING_STEP_CHOICES,
         on_change=("reprice",),

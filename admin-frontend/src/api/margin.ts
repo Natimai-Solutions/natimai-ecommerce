@@ -45,7 +45,7 @@ export interface MarginPreview {
   currency: string;
   note: string | null;
   /** Prix calculé avant l'arrondi de la boutique (null : non arrondi). */
-  price_before_rounding?: string | null;
+  price_before_rounding: string | null;
   groups: GroupPriceLine[];
 }
 
