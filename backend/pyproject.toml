@@ -74,6 +74,9 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.pytest.ini_options]
+markers = [
+    "shipped_price_rounding: keep the shipped default of pricing_rounding_step (100) instead of the suite's \"0\" (see app/tests/conftest.py)",
+]
 
 [tool.mypy]
 strict = true

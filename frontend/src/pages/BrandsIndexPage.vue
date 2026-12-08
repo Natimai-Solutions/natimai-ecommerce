@@ -102,7 +102,7 @@ export default defineComponent({
 import { computed, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { usePageMeta } from '@/composables/usePageMeta';
+import { usePageLocale, usePageMeta } from '@/composables/usePageMeta';
 import { useBrandIndexStore } from '@/stores/brandIndex';
 import { useShopModulesStore } from '@/stores/shopModules';
 import { groupBrandsByLetter } from '@/utils/brands';
@@ -120,11 +120,15 @@ function letterId(letter: string): string {
   return letter === '#' ? 'autres' : letter.toLowerCase();
 }
 
+const pageLang = usePageLocale();
 usePageMeta(() => {
-  const breadcrumb = breadcrumbList([
-    { name: t('layout.home'), path: '/' },
-    { name: t('brand_index.title'), path: '/marques' },
-  ]);
+  const breadcrumb = breadcrumbList(
+    [
+      { name: t('layout.home'), path: '/' },
+      { name: t('brand_index.title'), path: '/marques' },
+    ],
+    pageLang.value,
+  );
   return {
     title: t('brand_index.meta_title', { shop: shopName.value }),
     description: t('brand_index.meta_description', { shop: shopName.value }),

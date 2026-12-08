@@ -4488,7 +4488,7 @@ export interface paths {
         };
         /**
          * Sitemap Products
-         * @description Id, name and last change of every product the storefront shows.
+         * @description Id, name, slug and last change of every product the storefront shows.
          *
          *     Read by the storefront's SSR server to build ``/sitemap.xml`` (R8 / U6):
          *     the same visibility rules as the catalogue search, no price nor stock,
@@ -5198,6 +5198,37 @@ export interface paths {
          * @description Send a quote request from a brand, product, configuration or article page.
          */
         post: operations["cart-create_direct_quote_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/category/sitemap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Category Sitemap
+         * @description The category pages search engines should know.
+         *
+         *     A category the storefront offers (active, switched on by the admin, not
+         *     merged into another — the rule of the storefront's category filter) and
+         *     whose page lists at least one product: one of the storefront's products
+         *     sits in it or in a category below it (the catalogue lists a category with
+         *     its descendants' products). An empty category page is not worth indexing.
+         *
+         *     Only the category's own flags count, not its ancestors': the storefront
+         *     lifts a shown category whose parent is hidden to the first level of its
+         *     tree (``categoryChildren`` / ``pickCategoryTiles``), so that page is
+         *     reachable from the navigation and belongs here.
+         */
+        get: operations["category-category_sitemap"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10912,7 +10943,11 @@ export interface components {
                 };
             };
         };
-        /** AdminBrand */
+        /**
+         * AdminBrand
+         * @description ``product_count``: its active products (ready to sell or not);
+         *     ``storefront_product_count``: those the storefront shows.
+         */
         AdminBrand: {
             /**
              * Id
@@ -10931,6 +10966,18 @@ export interface components {
              * @default 0
              */
             product_count: number;
+            /** Storefront Product Count */
+            storefront_product_count: number;
+            /**
+             * Strip Eligibility
+             * @enum {string}
+             */
+            strip_eligibility: "ok" | "not_validated" | "hidden" | "no_slug" | "no_storefront_product";
+            /**
+             * Strip Status
+             * @enum {string}
+             */
+            strip_status: "shown" | "shown_some_visitors" | "not_validated" | "hidden" | "no_slug" | "no_storefront_product" | "no_live_strip" | "not_chosen" | "beyond_limit";
             /** Is Validated */
             is_validated: boolean;
             /**
@@ -14078,6 +14125,20 @@ export interface components {
              * @default 0
              */
             blocked_count: number;
+        };
+        /**
+         * CategorySitemapEntry
+         * @description One catalogue category page (``/catalogue?cat=<id>``) for the
+         *     storefront's ``sitemap.xml``.
+         */
+        CategorySitemapEntry: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Modify At */
+            modify_at?: string | null;
         };
         /**
          * CategorySpecFacetsResponse
@@ -18394,6 +18455,8 @@ export interface components {
             currency: string;
             /** Note */
             note?: string | null;
+            /** Price Before Rounding */
+            price_before_rounding?: string | null;
             /** Groups */
             groups?: components["schemas"]["GroupPriceLine"][];
         };
@@ -23100,6 +23163,8 @@ export interface components {
             brand_name?: string | null;
             /** Brand Slug */
             brand_slug?: string | null;
+            /** Slug */
+            slug?: string | null;
             /** Storefront Blockers */
             storefront_blockers?: string[] | null;
             /**
@@ -26038,6 +26103,11 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /**
+             * Slug
+             * @default
+             */
+            slug: string;
             /** Modify At */
             modify_at?: string | null;
         };
@@ -37700,6 +37770,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "category-category_sitemap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorySitemapEntry"][];
                 };
             };
         };

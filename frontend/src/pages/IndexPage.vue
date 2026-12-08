@@ -286,6 +286,7 @@ import { useShopModulesStore } from '@/stores/shopModules';
 import { computed, onMounted, onServerPrefetch, ref, watch } from 'vue';
 import { useMeta } from 'quasar';
 import { jsonLd, publicSiteUrl } from '@/utils/seo';
+import { useLocaleLinks } from '@/composables/usePageMeta';
 import type { components } from '@app/api-types';
 
 import AppNotice from '@app/ui/AppNotice.vue';
@@ -423,6 +424,7 @@ function popularDays(section: HomepageSection): number {
   return Number(section.config?.['days'] ?? 30);
 }
 
+const localizedLinks = useLocaleLinks();
 useMeta(() => {
   const shopName = shopModules.config.shop_name || 'Natimai';
   // Typed in the admin (lot A4 / R11), else the storefront's own texts.
@@ -436,11 +438,12 @@ useMeta(() => {
     ogType: { property: 'og:type', content: 'website' },
     ogSiteName: { property: 'og:site_name', content: shopName },
   };
-  const link: Record<string, { rel: string; href: string }> = {};
+  const link: Record<string, { rel: string; href: string; hreflang?: string }> = {};
   const script: Record<string, Record<string, string>> = {};
-  if (siteUrl) {
-    meta['ogUrl'] = { property: 'og:url', content: `${siteUrl}/` };
-    link['canonical'] = { rel: 'canonical', href: `${siteUrl}/` };
+  const localized = localizedLinks('/');
+  if (siteUrl && localized) {
+    meta['ogUrl'] = { property: 'og:url', content: localized.canonical };
+    Object.assign(link, localized.link);
     if (heroImage.value?.src) {
       meta['ogImage'] = { property: 'og:image', content: heroImage.value.src };
     }

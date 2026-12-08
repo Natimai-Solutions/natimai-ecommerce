@@ -11,7 +11,7 @@ them a logo and aliases, or merges a spelling into the right sheet.
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
@@ -27,8 +27,16 @@ from app.core.content_i18n import (
     translated_values,
     translation_status,
 )
+from app.core.datetimes import utcnow
 from app.core.errors import AppError
 from app.core.i18n import offered_locales, request_locale
+from app.features.content.homepage_collections import section_items
+from app.features.content.homepage_sections import (
+    audience_of,
+    live_blocks,
+    stored_config,
+)
+from app.features.content.models import HomepageBlock
 from app.features.inventory.services.availability import publish_with_availability
 from app.features.media.models import MediaAsset
 from app.features.media.service import public_base_url, to_public
@@ -137,7 +145,49 @@ class BrandHighlightsWrite(BaseModel):
     items: list[BrandHighlightWrite] = Field(default_factory=list, max_length=24)
 
 
+#: Whether a brand may appear on the homepage brand strip at all, whatever
+#: the strip's own settings (``ok``: it is among the brands the shop lists,
+#: ``listed_brands``), or the first reason it may not:
+#: ``not_validated`` / ``hidden`` / ``no_slug``: the sheet itself;
+#: ``no_storefront_product``: none of its products is shown by the
+#: storefront (an empty brand page is never linked).
+BrandStripEligibility = Literal[
+    "ok",
+    "not_validated",
+    "hidden",
+    "no_slug",
+    "no_storefront_product",
+]
+
+#: Whether the homepage brand strip shows a brand, or the first reason it
+#: does not (the admin translates the code): ``shown`` (on a strip every
+#: visitor sees); ``shown_some_visitors`` (only on a strip restricted to an
+#: audience: some languages, guests or customers, price groups); a
+#: ``BrandStripEligibility`` reason; ``no_live_strip``: no brand strip is
+#: published and live on the homepage; ``not_chosen``: the strips choose
+#: their brands by hand, not this one; ``beyond_limit``: eligible, but the
+#: strip is full (its limit).
+BrandStripStatus = Literal[
+    "shown",
+    "shown_some_visitors",
+    "not_validated",
+    "hidden",
+    "no_slug",
+    "no_storefront_product",
+    "no_live_strip",
+    "not_chosen",
+    "beyond_limit",
+]
+
+
 class AdminBrand(BrandPagePublic):
+    """``product_count``: its active products (ready to sell or not);
+    ``storefront_product_count``: those the storefront shows."""
+
+    storefront_product_count: int
+    #: Whether a strip may show it (the editor flags a chosen brand by it).
+    strip_eligibility: BrandStripEligibility
+    strip_status: BrandStripStatus
     is_validated: bool
     #: The description in the other offered languages.
     translations: dict[str, dict[str, Any]] = {}
@@ -401,18 +451,144 @@ async def listed_brands(session: SessionDep) -> list[tuple[Brand, int]]:
 
 
 async def showcase(
-    session: SessionDep, base_url: str, limit: int
+    session: SessionDep,
+    base_url: str,
+    limit: int,
+    *,
+    listed: list[tuple[Brand, int]] | None = None,
 ) -> list[tuple[Brand, BrandLogo | None, int]]:
     """The homepage brand strip in automatic mode: the brands with a logo,
-    best-stocked first, then those without one (shown by their name)."""
+    best-stocked first, then those without one (shown by their name).
+    ``listed``: ``listed_brands`` already read by the caller."""
     with_logo: list[tuple[Brand, BrandLogo | None, int]] = []
     by_name: list[tuple[Brand, BrandLogo | None, int]] = []
-    for brand, count in await listed_brands(session):
+    if listed is None:
+        listed = await listed_brands(session)
+    for brand, count in listed:
         logo = await brand_logo(session, brand, base_url)
         (with_logo if logo is not None else by_name).append((brand, logo, count))
         if len(with_logo) >= limit:
             break
     return (with_logo + by_name)[:limit]
+
+
+async def strip_brands(
+    session: SessionDep,
+    block: HomepageBlock,
+    base_url: str,
+    *,
+    listed: list[tuple[Brand, int]] | None = None,
+) -> list[tuple[Brand, BrandLogo | None]]:
+    """The brands a homepage brand strip shows, in order, up to its limit.
+
+    ``auto``: the showcase (``showcase``). ``manual``: the brands listed in
+    the section, in their order, among those the shop lists
+    (``listed_brands``: validated, shown, with an address and a product the
+    storefront shows): a brand without any would link to an empty page.
+    ``listed``: ``listed_brands`` already read by the caller.
+    """
+    config = stored_config(block.kind, block.config)
+    if config is None:
+        return []
+    if listed is None:
+        listed = await listed_brands(session)
+    if config["mode"] != "manual":
+        return [
+            (brand, logo)
+            for brand, logo, _count in await showcase(
+                session, base_url, config["limit"], listed=listed
+            )
+        ]
+    by_id = {brand.id: brand for brand, _count in listed}
+    chosen: list[tuple[Brand, BrandLogo | None]] = []
+    for item in await section_items(session, block.id):
+        brand = by_id.get(item.brand_id) if item.brand_id else None
+        if brand is None:
+            continue
+        chosen.append((brand, await brand_logo(session, brand, base_url)))
+        if len(chosen) >= config["limit"]:
+            break
+    return chosen
+
+
+def _for_everyone(block: HomepageBlock) -> bool:
+    """The section's audience is every visitor (no language, scope or price
+    group restriction)."""
+    audience = audience_of(block.audience)
+    return (
+        audience.scope == "all"
+        and not audience.locales
+        and not audience.price_group_ids
+    )
+
+
+async def strip_statuses(
+    session: SessionDep,
+    brands: list[Brand],
+    base_url: str,
+) -> dict[uuid.UUID, tuple[BrandStripEligibility, BrandStripStatus]]:
+    """Per brand, whether a homepage brand strip may show it
+    (``BrandStripEligibility``) and whether one shows it now, or why not
+    (``BrandStripStatus``), from the very functions the storefront renders
+    it with (``listed_brands``, ``strip_brands``, ``live_blocks``)."""
+    listed = await listed_brands(session)
+    listed_ids = {brand.id for brand, _count in listed}
+    strips = [
+        block
+        for block in await live_blocks(session, utcnow(), kind="brand_strip")
+        if stored_config(block.kind, block.config) is not None
+    ]
+    shown: set[uuid.UUID] = set()
+    shown_some: set[uuid.UUID] = set()
+    chosen: set[uuid.UUID] = set()
+    automatic = False
+    for block in strips:
+        on_strip = {
+            brand.id
+            for brand, _logo in await strip_brands(
+                session, block, base_url, listed=listed
+            )
+        }
+        (shown if _for_everyone(block) else shown_some).update(on_strip)
+        config = stored_config(block.kind, block.config) or {}
+        if config.get("mode") == "manual":
+            chosen.update(
+                item.brand_id
+                for item in await section_items(session, block.id)
+                if item.brand_id
+            )
+        else:
+            automatic = True
+
+    def eligibility(brand: Brand) -> BrandStripEligibility:
+        if brand.id in listed_ids:
+            return "ok"
+        if not brand.is_validated:
+            return "not_validated"
+        if not brand.is_active:
+            return "hidden"
+        if not brand.slug:
+            return "no_slug"
+        return "no_storefront_product"
+
+    def status(brand: Brand, eligible: BrandStripEligibility) -> BrandStripStatus:
+        if brand.id in shown:
+            return "shown"
+        if brand.id in shown_some:
+            return "shown_some_visitors"
+        if eligible != "ok":
+            return eligible
+        if not strips:
+            return "no_live_strip"
+        if automatic or brand.id in chosen:
+            return "beyond_limit"
+        return "not_chosen"
+
+    out: dict[uuid.UUID, tuple[BrandStripEligibility, BrandStripStatus]] = {}
+    for brand in brands:
+        eligible = eligibility(brand)
+        out[brand.id] = (eligible, status(brand, eligible))
+    return out
 
 
 def _listed(brand: Brand, logo: BrandLogo | None, count: int) -> BrandPagePublic:
@@ -517,6 +693,9 @@ async def _admin_view(
 ) -> list[AdminBrand]:
     ids = [b.id for b in brands]
     counts = await _product_counts(session, ids, storefront=False)
+    # The storefront's own count and strip, to explain what the shop shows.
+    shown_counts = await _product_counts(session, ids)
+    strip = await strip_statuses(session, brands, base_url)
     aliases: dict[uuid.UUID, list[str]] = {}
     if ids:
         for row in (
@@ -559,6 +738,9 @@ async def _admin_view(
             description=b.description,
             logo=await brand_logo(session, b, base_url),
             product_count=counts.get(b.id, 0),
+            storefront_product_count=shown_counts.get(b.id, 0),
+            strip_eligibility=strip[b.id][0],
+            strip_status=strip[b.id][1],
             is_validated=b.is_validated,
             is_active=b.is_active,
             aliases=aliases.get(b.id, []),

@@ -38,6 +38,11 @@ export default defineSsrMiddleware(({ app, resolve, render, serve }) => {
   // over to Vue and Vue Router to render our page
   app.get(resolve.urlPath('*'), async (req: Request, res: Response) => {
     res.setHeader('Content-Type', 'text/html');
+    // The language of a page without `?lang=` follows the visitor's cookie,
+    // else their `Accept-Language`: a shared cache (CDN, proxy) must never
+    // hand one visitor's language to another. No render cache here.
+    res.vary('Accept-Language');
+    res.vary('Cookie');
 
     try {
       // The page is sent with the status its render asked for: 404 for the

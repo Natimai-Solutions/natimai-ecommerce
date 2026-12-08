@@ -300,7 +300,7 @@ takes precedence silently — check the badge before editing a `.env`.
 |---|---|
 | Boutique | `shop_name` ← `SHOP_NAME`, `email_support` ← `EMAIL_SUPPORT`, `email_contact` ← `EMAIL_CONTACT`, `cgv_version` ← `CGV_VERSION` |
 | Identité légale | `legal_*` (23 keys, public) — seeded once from `INVOICE_SELLER_*` |
-| Prix | `pricing_payment_commission_pct`, `pricing_fx_safety_margin_pct`, `insurance_rate_pct` ← `INSURANCE_RATE_PCT` (each change re-prices the catalogue) |
+| Prix | `pricing_payment_commission_pct`, `pricing_fx_safety_margin_pct`, `insurance_rate_pct` ← `INSURANCE_RATE_PCT`, `pricing_rounding_step` (rounding of computed prices to a multiple of 0/10/50/100/500/1000 reference-currency units, default 100, 0 = off; fixed prices are never rounded; the step used is capped at 1 % of the price), `pricing_rounding_mode` (`up` default, never below the computed price, or `nearest`) (each change re-prices the catalogue) |
 | Taxes | `tax_default_code` ← `DEFAULT_TAX_CODE`, `tax_fees_code` ← `INVOICE_FEES_TAX_CODE` |
 | Factures | `invoice_legal_footer` ← `INVOICE_LEGAL_FOOTER` |
 | Boutique | `shop_name`, `shop_logo_media_id`, `shop_icon_media_id` (R9 / T9 — logo and site icon chosen in Système → Identité visuelle; the API derives `/branding/{id}/icon-{16,32,180,192,512}.png`, `site.webmanifest` and `logo.webp`), contact e-mails, CGV version |
@@ -1312,7 +1312,50 @@ carries the `DEMO-` marker, so the purge touches nothing else.
 **SEO (R8 / U6)** — served by the storefront's SSR server:
 ```bash
 curl -s https://example.com/robots.txt      # Disallow on private paths + Sitemap line
-curl -s https://example.com/sitemap.xml | head   # static pages, then one <url> per product
+curl -s https://example.com/sitemap.xml | head   # static pages, categories, products…
+```
+
+- **`sitemap.xml`** (rebuilt at most once an hour; every 5 minutes while the
+  API fails to give the products, the categories or the shop's languages, and
+  then in the default language only) lists the static pages, the
+  category pages (`/catalogue?cat=<id>`: the categories the storefront offers
+  that hold at least one product on sale, themselves or below them —
+  `GET /api/v1/category/sitemap`), the products (`GET /api/v1/product/sitemap`),
+  the brand pages, the configurations and the blog articles.
+- **Languages.** A page has one address per language: the plain address is
+  French (the default, also `x-default`), `?lang=en` gives the English page
+  (`/catalogue?cat=<id>&lang=en`, `/produit/<id>/<slug>?lang=en`). The
+  parameter wins over the visitor's cookie and `Accept-Language` for that
+  page only; it is not saved (the language switcher saves a choice, and drops
+  the parameter from the address). Links followed from a `?lang=en` page keep
+  `?lang=en` in the address while English is shown. A product keeps the slug
+  of its French name in every language. Each indexable page carries
+  `<link rel="canonical">` and `<link rel="alternate" hreflang="fr|en|x-default">`;
+  the canonical, `og:url` and JSON-LD addresses follow the language the
+  **address** names, not the one shown: `?lang=en` → the `?lang=en` address,
+  a plain address → the plain address even when a cookie or
+  `Accept-Language` shows it in English (so the address marked
+  `hreflang="fr"` never names the English one as canonical). A `?lang=` for a
+  language the shop does not offer (`available_locales`) still renders it for
+  the visitor but takes the plain address as canonical and is never listed.
+  The sitemap lists every address in each language the shop offers, each with
+  the same `xhtml:link` alternates. A shop offering one language gets neither.
+  Crawlers find the English addresses through `hreflang` and the sitemap: the
+  links in the HTML are the plain ones.
+- **Size.** A sitemap file holds at most 50 000 addresses: with two languages,
+  that is about 25 000 pages. Beyond it the products changed least recently
+  are left out (the other pages always stay); a sitemap index would be the
+  next step if the catalogue ever gets there.
+- **Caches.** Rendered pages answer `Vary: Accept-Language, Cookie` (a page
+  without `?lang=` follows them); there is no render cache, and `?lang=` is
+  part of the address, so no cache can serve one language for the other.
+
+```bash
+curl -s https://example.com/sitemap.xml | grep -c '<url>'          # addresses listed
+curl -s https://example.com/sitemap.xml | grep -m3 'catalogue?cat='  # category pages + alternates
+curl -s 'https://example.com/catalogue?lang=en' | grep -o '<html[^>]*>'     # lang="en-GB" (Quasar's English pack)
+curl -s 'https://example.com/catalogue?lang=en' | grep -oE '<link (rel="(canonical|alternate)")[^>]*>'
+curl -sI https://example.com/ | grep -i '^vary'                     # Accept-Language, Cookie
 ```
 
 **Health**

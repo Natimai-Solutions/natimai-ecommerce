@@ -389,7 +389,9 @@
 import CartErrorToast from '@/components/CartErrorToast.vue';
 import { computed, onMounted, onServerPrefetch, ref, watch } from 'vue';
 import { useMeta } from 'quasar';
-import { absoluteUrl, breadcrumbList, jsonLd } from '@/utils/seo';
+import { breadcrumbList, cataloguePath, jsonLd } from '@/utils/seo';
+import { useLocaleLinks, usePageLocale } from '@/composables/usePageMeta';
+import { LOCALE_QUERY } from '@/i18n/locale';
 import { catalogueCategoryChoices, categoryChildren, categoryLineage } from '@/utils/categories';
 import { useI18n } from 'vue-i18n';
 import { intlLocale } from '@app/utils';
@@ -507,31 +509,44 @@ const categoryCrumbs = computed(() => {
 
 // Après les refs et `categoryOptions` : Quasar évalue ce callback dès l'appel,
 // une déclaration `const` plus bas serait lue avant son initialisation.
+const pageLang = usePageLocale();
+const localizedLinks = useLocaleLinks();
 useMeta(() => {
-  const title = t('catalogue.meta_title', { shop: shopModules.config.shop_name || 'Natimai' });
-  const description = t('catalogue.meta_description');
+  const shop = shopModules.config.shop_name || 'Natimai';
+  // A category page has its own title and description (it is indexed).
+  const lineage = categoryLineageList.value;
+  const category = selectedCategory.value ? lineage[lineage.length - 1] : undefined;
+  const name = category ? (category.title ?? category.name) : null;
+  const title = name
+    ? t('catalogue.category_meta_title', { name, shop })
+    : t('catalogue.meta_title', { shop });
+  const description = name
+    ? category?.description?.trim() || t('catalogue.category_meta_description', { name })
+    : t('catalogue.meta_description');
   const meta: Record<string, { name?: string; property?: string; content: string }> = {
     description: { name: 'description', content: description },
     ogTitle: { property: 'og:title', content: title },
     ogDescription: { property: 'og:description', content: description },
     ogType: { property: 'og:type', content: 'website' },
   };
-  const link: Record<string, { rel: string; href: string }> = {};
+  const link: Record<string, { rel: string; href: string; hreflang?: string }> = {};
   const script: Record<string, Record<string, string>> = {};
-  // Filters and pages are facets of one catalogue: a single canonical URL.
-  const canonical = absoluteUrl('/catalogue');
-  if (canonical) {
-    meta['ogUrl'] = { property: 'og:url', content: canonical };
-    link['canonical'] = { rel: 'canonical', href: canonical };
+  // Filters, sort and pages are facets of one listing: a category's page is
+  // its own canonical (`/catalogue?cat=<id>`, the sitemap lists it), the
+  // rest of the catalogue has `/catalogue`.
+  const localized = localizedLinks(cataloguePath(selectedCategory.value));
+  if (localized) {
+    meta['ogUrl'] = { property: 'og:url', content: localized.canonical };
+    Object.assign(link, localized.link);
   }
   const crumbs = [
     { name: t('layout.home'), path: '/' },
     { name: t('layout.catalogue'), path: '/catalogue' },
   ];
   for (const category of categoryLineageList.value) {
-    crumbs.push({ name: category.title ?? category.name, path: `/catalogue?cat=${category.id}` });
+    crumbs.push({ name: category.title ?? category.name, path: cataloguePath(category.id) });
   }
-  const breadcrumb = breadcrumbList(crumbs);
+  const breadcrumb = breadcrumbList(crumbs, pageLang.value);
   if (breadcrumb) script['ldBreadcrumb'] = jsonLd(breadcrumb);
   return { title, meta, link, script };
 });
@@ -790,11 +805,14 @@ async function resetFilters() {
     price_max: null,
     specs: {},
   });
-  void router.replace({ query: {} });
+  void router.replace({ query: stateQuery() });
 }
 
 function stateQuery(): Record<string, string> {
   const query: Record<string, string> = {};
+  // The page's language stays in its address (`?lang=en`) while filtering.
+  const lang = route.query[LOCALE_QUERY];
+  if (typeof lang === 'string') query[LOCALE_QUERY] = lang;
   if (searchQuery.value) query['q'] = searchQuery.value;
   if (selectedManufacturer.value) query['mfr'] = selectedManufacturer.value;
   if (selectedCategory.value) query['cat'] = selectedCategory.value;
