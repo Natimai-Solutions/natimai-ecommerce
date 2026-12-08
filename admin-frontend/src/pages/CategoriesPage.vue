@@ -933,7 +933,9 @@ async function submitEdit() {
       editing.value = created;
     }
     await updateAdminCategory(editing.value.id, {
-      display_name: (editForm.display_name ?? '').trim() || null,
+      // Spaces collapsed as the API does for the name: a stray double space
+      // must not read as a storefront title different from the name.
+      display_name: (editForm.display_name ?? '').trim().replace(/\s+/g, ' ') || null,
       description: editForm.description.trim() || null,
       translations: editForm.translations,
       suggested_category_ids: editForm.suggested_category_ids,

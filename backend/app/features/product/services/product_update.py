@@ -253,11 +253,11 @@ VARIANT_FOLLOWED_FIELDS: tuple[str, ...] = (
     "tax_rate_id",
     "category_id",
 )
-#: What « realign » puts back on every variant, whatever it carries: how the
-#: price is obtained and where the article is filed (its characteristics
-#: follow the category).
+#: What « realign » puts back on every variant, whatever it carries: what
+#: the variant form does not show (cost currency, tax rate, category — the
+#: characteristics follow it). Not the pricing mode: the form sets it per
+#: variant, a difference there can be a choice.
 VARIANT_REALIGNED_FIELDS: tuple[str, ...] = (
-    "pricing_mode",
     "cost_currency",
     "tax_rate_id",
     "category_id",
@@ -272,22 +272,32 @@ async def _reprice_variants(
     await crud_product.refresh_cached_prices(
         session, variants, context=context, reason=reason
     )
+    if parent.pricing_mode == PricingMode.FIXED:
+        # A supplement over the article's price counts again under a fixed
+        # article: parent + supplement.
+        await apply_price_extras(session, parent)
     await refresh_parent_from_variants(session, parent)
     await session.commit()
     await session.refresh(parent)
 
 
-def _keep_computed_price(variant: Product, previous_mode: PricingMode) -> None:
-    """A variant brought from a computed price to a fixed one, with no price
-    of its own typed (the field is read-only while the price is computed):
-    its last computed price becomes its fixed price, instead of 0 — shown
-    « on quote » until someone types one."""
+def _keep_computed_price(
+    variant: Product, previous_mode: PricingMode, parent: Product
+) -> None:
+    """A variant brought from a computed price to a fixed one keeps the price
+    it was sold at: its last computed price becomes its fixed price.
+
+    Its stored ``base_price`` is not a price anyone chose: ignored while the
+    price is computed (the field is read-only then), it is 0 or the
+    article's price copied when the variant was created. A variant with a
+    supplement under a fixed article is left to the supplement (article +
+    supplement, :func:`apply_price_extras`)."""
     if previous_mode == PricingMode.FIXED or variant.pricing_mode != PricingMode.FIXED:
         return
-    restore_reference_price(variant, for_write=False)
-    if variant.base_price:
+    if variant.price_extra is not None and parent.pricing_mode == PricingMode.FIXED:
         return
-    if variant.sale_price_cached:
+    restore_reference_price(variant, for_write=False)
+    if variant.sale_price_cached and variant.sale_price_cached > 0:
         variant.base_price = variant.sale_price_cached
 
 
@@ -313,7 +323,7 @@ async def pass_changes_to_variants(
                 setattr(variant, field, getattr(parent, field))
                 moved = True
         if moved:
-            _keep_computed_price(variant, mode_before)
+            _keep_computed_price(variant, mode_before, parent)
             session.add(variant)
             touched.append(variant)
     if touched:
@@ -322,8 +332,8 @@ async def pass_changes_to_variants(
 
 
 async def realign_variants(session: AsyncSession, parent: Product) -> int:
-    """Put every variant back on the parent's pricing mode, cost currency,
-    tax rate and category (:data:`VARIANT_REALIGNED_FIELDS`). Returns how
+    """Put every variant back on the parent's cost currency, tax rate and
+    category (:data:`VARIANT_REALIGNED_FIELDS`). Returns how
     many variants moved."""
     touched: list[Product] = []
     for variant in await list_variants(session, parent.id, include_inactive=True):
@@ -334,7 +344,7 @@ async def realign_variants(session: AsyncSession, parent: Product) -> int:
                 setattr(variant, field, getattr(parent, field))
                 moved = True
         if moved:
-            _keep_computed_price(variant, mode_before)
+            _keep_computed_price(variant, mode_before, parent)
             session.add(variant)
             touched.append(variant)
     if touched:
@@ -405,7 +415,9 @@ async def apply_product_update(
             for field in VARIANT_FOLLOWED_FIELDS
             if field in changed and changed[field] != getattr(product, field)
         }
-        if product.parent_product_id is None and product.has_variants
+        # Not ``has_variants``: it counts active variants only, and retired
+        # ones follow too (they come back on sale as they are).
+        if product.parent_product_id is None
         else {}
     )
 

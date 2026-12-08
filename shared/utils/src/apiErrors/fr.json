@@ -124,7 +124,7 @@
   "cart.stock.insufficient": "« {product_name} » : il n'en reste que {available}. Ajustez la quantité pour continuer.",
   "cart.stock.unavailable": "« {product_name} » n'est plus disponible chez le fournisseur : retirez-le du panier pour continuer.",
   "cart.total.invalid": "Le montant du panier est nul.",
-  "category.delete.in_use": "Cette catégorie est encore utilisée (produits, sous-catégories, catégories fusionnées, règles fournisseur, remises, caractéristiques ou accueil) : videz-la ou fusionnez-la dans une autre.",
+  "category.delete.in_use": "Cette catégorie est encore utilisée (produits, sous-catégories, catégories fusionnées, règles fournisseur, remises, caractéristiques, suggestions, articles de blog ou accueil) : videz-la ou fusionnez-la dans une autre.",
   "category.delete.merged": "Cette catégorie a été fusionnée : elle reste pour que son nom fournisseur continue de mener à la cible.",
   "category.merge.self": "Une catégorie ne peut pas être fusionnée dans elle-même.",
   "category.merge.target_below_source": "La catégorie cible est une sous-catégorie de la source : déplacez-la d'abord ailleurs.",

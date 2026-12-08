@@ -43,7 +43,8 @@ from app.core.content_i18n import (
     translation_status,
 )
 from app.core.errors import AppError
-from app.features.content.models import HomepageBlockItem
+from app.features.blog.models import BlogPost
+from app.features.content.models import HomepageBlock, HomepageBlockItem
 from app.features.discount.models import Discount
 from app.features.integrations.models.supplier import Supplier
 from app.features.integrations.models.supplier_category_mapping import (
@@ -53,6 +54,7 @@ from app.features.integrations.services.category_mapping import retarget_after_m
 from app.features.product.crud.category import crud_category
 from app.features.product.models.category import Category
 from app.features.product.models.product import Product
+from app.features.product.models.product_link import CategoryLink
 from app.features.product.models.spec_definition import SpecDefinition
 from app.features.product.services.category_tree import (
     Tree,
@@ -531,7 +533,9 @@ async def category_usage(session: SessionDep, category: Category) -> dict[str, i
     deletion: the products and sub-categories, the categories merged into it
     (their supplier names resolve to it), the supplier rules and discounts
     aiming at it, the characteristics scoped to it (an emptied scope means
-    « every category ») and the home page tiles showing it.
+    « every category »), the other categories suggesting it, the blog
+    articles filed in it, and the home page tiles and « category »
+    collections showing it. Its own suggestions go with it.
     """
     category_id = category.id
 
@@ -550,6 +554,23 @@ async def category_usage(session: SessionDep, category: Category) -> dict[str, i
         "homepage_items": await count(
             HomepageBlockItem, col(HomepageBlockItem.category_id)
         ),
+        # A « collection » section keeps its category in its JSON config.
+        "homepage_sections": int(
+            (
+                await session.exec(
+                    select(func.count())
+                    .select_from(HomepageBlock)
+                    .where(
+                        col(HomepageBlock.config)["category_id"].astext
+                        == str(category_id)
+                    )
+                )
+            ).one()
+        ),
+        "suggested_by": await count(
+            CategoryLink, col(CategoryLink.suggested_category_id)
+        ),
+        "blog_posts": await count(BlogPost, col(BlogPost.category_id)),
         "spec_definitions": int(
             (
                 await session.exec(
@@ -576,7 +597,8 @@ async def delete_category(
     """Supprimer une catégorie que rien n'utilise (créée par erreur, mal nommée).
 
     Refusée tant qu'un produit, une sous-catégorie, une règle fournisseur, une
-    remise, une caractéristique ou une tuile d'accueil s'y rattache, et pour
+    remise, une caractéristique, une suggestion d'une autre catégorie, un
+    article de blog ou une section d'accueil s'y rattache, et pour
     une catégorie fusionnée : sa ligne est ce qui envoie encore son nom
     fournisseur vers la cible. Si un fournisseur envoie de nouveau ce nom, la
     synchronisation recrée la catégorie.
@@ -602,8 +624,9 @@ async def delete_category(
             status_code=409,
             message=(
                 "This category is still in use (products, subcategories, merged "
-                "categories, supplier rules, discounts, characteristics or home "
-                "page): empty it or merge it into another one."
+                "categories, supplier rules, discounts, characteristics, "
+                "suggestions, blog articles or home page): empty it or merge it "
+                "into another one."
             ),
             details={"category_id": str(category_id), "usage": usage},
         )

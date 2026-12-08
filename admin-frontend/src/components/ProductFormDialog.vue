@@ -1125,7 +1125,7 @@
               :price-computed="product.pricing_mode !== 'fixed'"
               :parent="product"
               :open-variant-id="openVariantId ?? null"
-              @full-form="(variant) => emit('fullForm', variant)"
+              @full-form="onVariantFullForm"
               @changed="emit('saved')"
             />
             <template v-else>
@@ -1530,6 +1530,8 @@ const costMissingForPrice = computed(
     !form.is_service &&
     form.pricing_mode !== 'fixed' &&
     form.sale_mode !== 'quote' &&
+    // Not sold itself: its price is its cheapest variant's.
+    !(props.product?.has_variants && !form.variants_optional) &&
     !(Number(form.cost_amount) > 0),
 );
 
@@ -1727,6 +1729,14 @@ function hasUnsavedChanges(): boolean {
 }
 
 // Unsaved edits are not lost on Escape, backdrop or navigation (R9 / T5).
+/**
+ * « Fiche complète » from a variant: this form closes for the variant's, so
+ * unsaved changes to the article are confirmed first, as on any close.
+ */
+async function onVariantFullForm(variant: ProductPublic) {
+  if (await guard.confirmLeave()) emit('fullForm', variant);
+}
+
 const guard = useDialogGuard({
   isOpen: () => props.modelValue,
   close: () => emit('update:modelValue', false),

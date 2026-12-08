@@ -1041,12 +1041,12 @@ async def admin_realign_variants(
     _current_user: CurrentSuperUser,
     product_id: uuid.UUID,
 ) -> ProductVariantsAdminResponse:
-    """Put every variant back on the parent's pricing mode, cost currency,
-    tax rate and category, and price them again.
+    """Put every variant back on the parent's cost currency, tax rate and
+    category, and price them again.
 
-    For variants created before they followed their parent (12/2026): one
-    left on « local » under a parent switched to a fixed price showed a
-    computed price, or none, instead of the price typed.
+    For variants created before they followed their parent (12/2026), left
+    on an old tax rate or category (and the wrong characteristics). Their
+    pricing mode is set in their own form, which shows it.
     """
     parent = await _load_parent(session, product_id)
     parent_id = parent.id

@@ -23,8 +23,11 @@ from app.api.routes.admin_categories import (
     merge_category,
 )
 from app.core.errors import AppError
+from app.features.blog.models import BlogPost
+from app.features.content.models import HomepageBlock
 from app.features.product.models.category import Category
 from app.features.product.models.product import Product
+from app.features.product.models.product_link import CategoryLink
 from app.features.product.models.spec_definition import SpecDefinition
 from app.features.user.models.user import User
 
@@ -138,3 +141,56 @@ async def test_merged_category_and_its_target_are_kept(
 
     error = await _refused(db_session, target_id, admin)
     assert error.details["usage"] == {"merged_categories": 1}
+
+
+@pytest.mark.asyncio
+async def test_suggestions_blog_articles_and_home_collections_keep_the_category(
+    db_session: AsyncSession,
+) -> None:
+    """References a cascade or a SET NULL would drop without a word: another
+    category suggesting it, a blog article filed in it, a home page
+    « category » collection (its id in the section's JSON config)."""
+    admin = await _seed_admin(db_session)
+    category = await _category(db_session, "Écrans")
+    other = await _category(db_session, "PC fixes")
+    db_session.add_all(
+        [
+            CategoryLink(category_id=other.id, suggested_category_id=category.id),
+            BlogPost(
+                slug=f"guide-{uuid.uuid4().hex[:6]}",
+                kind="guide",
+                title="Choisir un écran",
+                category_id=category.id,
+            ),
+            HomepageBlock(
+                kind="collection",
+                config={"source": "category", "category_id": str(category.id)},
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    error = await _refused(db_session, category.id, admin)
+    assert error.details["usage"] == {
+        "suggested_by": 1,
+        "blog_posts": 1,
+        "homepage_sections": 1,
+    }
+
+
+@pytest.mark.asyncio
+async def test_its_own_suggestions_go_with_the_category(
+    db_session: AsyncSession,
+) -> None:
+    """The categories it suggests are its own setting: no reason to refuse."""
+    admin = await _seed_admin(db_session)
+    category = await _category(db_session, "Claviers")
+    other = await _category(db_session, "Souris")
+    db_session.add(
+        CategoryLink(category_id=category.id, suggested_category_id=other.id)
+    )
+    await db_session.flush()
+    category_id = category.id
+
+    await delete_category(category_id, db_session, cast(Any, admin))
+    assert await db_session.get(Category, category_id) is None

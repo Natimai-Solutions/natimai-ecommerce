@@ -6,20 +6,24 @@
   variants on « Local » — their typed price ignored, « Sur devis » without a
   cost — and on the previous category's characteristics. Changing one of these
   fields on the article now carries it to the variants that still had the
-  article's previous value (a variant given its own value keeps it) and
-  reprices them.
+  article's previous value (a variant given its own value keeps it, retired
+  variants follow too) and reprices them.
+- A variant brought from a computed price to a fixed one (following its
+  article, or its pricing mode changed in its form) keeps the price it was
+  sold at — its last computed price — instead of the article's price copied
+  when it was created, or 0 (« Sur devis »). With a supplement under a fixed
+  article, it is article + supplement again.
+- Back office, product form: the « no cost, shown on quote » warning no
+  longer shows on an article sold through its variants (its price is its
+  cheapest variant's).
 
 ### Added
 
-- Back office, variants of an article: a notice lists the variants that no
-  longer match the article and « Aligner sur l'article » puts them back on its
-  pricing mode, cost currency, tax rate and category
-  (`POST /admin/products/{id}/variants/realign`). The variant form reads the
-  variant's own pricing mode to tell whether its price is typed or computed.
-- Back office, variant form: « Supplément sur le prix du parent » is no longer
-  offered on a variant whose price is computed from its cost (« Local » or
-  « Import »), where it had no effect.
-- A variant brought from a computed price to a fixed one without a price of
-  its own (following its article, « Aligner sur l'article », or its pricing
-  mode changed in its form) keeps its last computed price as its fixed price
-  instead of falling to 0 (« Sur devis »).
+- Back office, variants of an article: a notice lists the variants left on
+  another cost currency, tax rate or category than the article (fields the
+  variant form does not show) and « Aligner sur l'article » puts them back
+  (`POST /admin/products/{id}/variants/realign`). A variant's own pricing
+  mode is shown in the list (« Mode propre : … ») and kept by the alignment.
+- Back office, variant form: « Supplément sur le prix du parent » is offered
+  only on a fixed-price variant of a fixed-price article; a supplement left
+  over is cleared when a price is typed instead.

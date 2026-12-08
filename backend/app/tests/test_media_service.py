@@ -55,6 +55,40 @@ def test_metadata_is_dropped_and_orientation_applied() -> None:
         assert "exif" not in decoded.info
 
 
+def test_large_jpeg_is_decoded_reduced_yet_full_width() -> None:
+    """A JPEG is decoded at 1/2, 1/4 or 1/8 when that still covers the
+    largest width (memory): the widths produced are exact all the same."""
+    variants = encode_variants(_image_bytes((7000, 3500), "JPEG"))
+    assert [(v.width, v.height) for v in variants] == [
+        (480, 240),
+        (960, 480),
+        (1600, 800),
+    ]
+
+
+def test_quarter_turned_large_jpeg_keeps_its_full_width() -> None:
+    """Rotated by its EXIF orientation, the stored height becomes the width:
+    the reduced decoding must still cover 1600 px on that side."""
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    variants = encode_variants(_image_bytes((6000, 2000), "JPEG", exif=exif))
+    assert [(v.width, v.height) for v in variants] == [
+        (480, 1440),
+        (960, 2880),
+        (1600, 4800),
+    ]
+
+
+def test_grayscale_and_cmyk_jpegs_come_out_in_colour() -> None:
+    for mode in ("L", "CMYK"):
+        buffer = io.BytesIO()
+        Image.new(mode, (2000, 1000)).save(buffer, format="JPEG")
+        variants = encode_variants(buffer.getvalue())
+        assert variants[-1].width == 1600
+        with Image.open(io.BytesIO(variants[-1].data)) as decoded:
+            assert decoded.mode == "RGB"
+
+
 def test_transparency_is_kept() -> None:
     variants = encode_variants(_image_bytes((600, 600), "PNG", mode="RGBA"))
     with Image.open(io.BytesIO(variants[-1].data)) as decoded:

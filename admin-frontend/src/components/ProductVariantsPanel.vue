@@ -41,7 +41,16 @@
         <tr v-for="v in variants" :key="v.id" :class="{ 'text-subtle': !v.is_active }">
           <td v-for="axis in axes" :key="axis">{{ v.variant_options?.[axis] ?? '—' }}</td>
           <td class="font-mono">{{ v.supplier_sku || v.vendor_part_number || '—' }}</td>
-          <td class="text-right font-mono">{{ money(v.sale_price_cached ?? v.base_price) }}</td>
+          <td class="text-right">
+            <span class="font-mono">{{ money(v.sale_price_cached ?? v.base_price) }}</span>
+            <span
+              v-if="v.pricing_mode !== parentMode"
+              class="text-caption text-muted block"
+              data-testid="variant-own-mode"
+            >
+              {{ $t('variants.own_mode', { mode: modeLabel(v.pricing_mode) }) }}
+            </span>
+          </td>
           <td class="text-right font-mono text-muted">
             {{ v.price_extra != null ? `+ ${money(v.price_extra)}` : '—' }}
           </td>
@@ -458,8 +467,12 @@ function onImageDropped(assets: MediaAsset[]) {
   if (asset) form.image_url = asset.url;
 }
 
-/** What a variant takes from its article unless it was given its own. */
-const FOLLOWED = ['pricing_mode', 'cost_currency', 'tax_rate_id', 'category_id'] as const;
+/**
+ * What a variant takes from its article and cannot be set in its form: a
+ * difference there is drift, reported. The pricing mode is not in the list:
+ * the form sets it per variant, and the table shows it when it differs.
+ */
+const FOLLOWED = ['cost_currency', 'tax_rate_id', 'category_id'] as const;
 
 /** The variants that no longer match the article they belong to. */
 const drifted = computed(() => {
@@ -537,19 +550,6 @@ const pricingModes = computed(() =>
 );
 const followsParentMode = computed(() => form.pricing_mode === parentMode.value);
 
-/**
- * Switched to a fixed price with none typed yet: the last computed price is
- * proposed, rather than 0.
- */
-watch(
-  () => form.pricing_mode,
-  (mode) => {
-    if (mode !== 'fixed' || Number(form.base_price) > 0) return;
-    const last = Number(editing.value?.sale_price_cached);
-    if (last > 0) form.base_price = String(last);
-  },
-);
-
 /** Every field of the variant, for the rare ones this form does not carry. */
 function onFullForm() {
   if (!editing.value) return;
@@ -572,6 +572,23 @@ const form = reactive({
   weight: null as number | null,
 });
 let originalLocal = '0';
+
+/**
+ * Switched from a computed price to a fixed one: the last computed price is
+ * proposed, rather than the figure stored while the price was computed
+ * (ignored then, and often the article's price) or 0. Declared after
+ * `form`: a watch reads its source as soon as it is created.
+ */
+watch(
+  () => form.pricing_mode,
+  (mode, previous) => {
+    const variant = editing.value;
+    if (mode !== 'fixed' || !variant || variant.pricing_mode === 'fixed') return;
+    if (previous === undefined || previous === mode) return;
+    const last = Number(variant.sale_price_cached);
+    if (last > 0) form.base_price = String(last);
+  },
+);
 
 // --- characteristics the variant changes ---------------------------------
 // One row per spec definition of the parent's category; the parent's value
@@ -713,14 +730,14 @@ function optionsPayload(): Record<string, string> {
   return out;
 }
 
-async function saveLocalStock(variantId: string) {
+async function saveLocalStock(variantId: string, initial: boolean) {
   const next = qty(form.local_quantity);
   if (next === originalLocal) return;
   await adjustInventory({
     product_id: variantId,
     place_id: null,
     quantity: next,
-    reason: editing.value ? t('variants.reason_edit') : t('variants.reason_initial'),
+    reason: initial ? t('variants.reason_initial') : t('variants.reason_edit'),
   });
 }
 
@@ -733,6 +750,8 @@ async function submit() {
     saving.value = false;
     return;
   }
+  // Set by the first save of a new variant, before the follow-up calls.
+  const initial = !editing.value;
   try {
     let saved: ProductPublic;
     if (editing.value) {
@@ -745,7 +764,14 @@ async function submit() {
         supplier_sku: form.supplier_sku.trim() || null,
         ean: form.ean.trim() || null,
         base_price: form.base_price.trim() || '0.00',
-        price_extra: showExtra.value ? form.price_extra.trim() || null : undefined,
+        // Supplement field hidden: kept while the price is computed (it comes
+        // back with a fixed article), cleared under a typed price — the API
+        // would otherwise replace that price with article + supplement.
+        price_extra: showExtra.value
+          ? form.price_extra.trim() || null
+          : computedPrice.value
+            ? undefined
+            : null,
         cost_amount: form.cost_amount.trim() || '0.00',
         supplier_quantity: form.supplier_quantity.trim() || '0',
         image_url: form.image_url.trim() || null,
@@ -764,12 +790,17 @@ async function submit() {
         image_url: form.image_url.trim() || null,
         weight: form.weight,
       });
+      // From here on the variant exists: a retry after a failure below
+      // updates it rather than creating it again (duplicate options).
+      editing.value = saved;
+      void load();
       // A new variant takes the article's pricing mode: its own is set after.
       if (form.pricing_mode !== saved.pricing_mode) {
         saved = await updateVariant(saved.id, { pricing_mode: form.pricing_mode });
       }
     }
-    await saveLocalStock(saved.id);
+    await saveLocalStock(saved.id, initial);
+    originalLocal = qty(form.local_quantity);
     await saveSpecs(saved.id);
     dialog.value = false;
     await load();

@@ -67,11 +67,21 @@ def _invalid(message: str, code: str = "media.invalid") -> AppError:
     return AppError(code=code, status_code=400, message=message)
 
 
+#: EXIF orientations that swap width and height (a quarter turn).
+_QUARTER_TURNS = frozenset({5, 6, 7, 8})
+
+
 def encode_variants(data: bytes) -> list[EncodedVariant]:
     """Decode an uploaded image and re-encode it as WebP at a few widths.
 
     Raises ``AppError`` (400) on an unreadable, unsupported or oversized
     image. Pure CPU work: call it from a worker thread.
+
+    Memory: one decoded copy at a time. Until 12/2026 the decoded image, its
+    EXIF-rotated copy, its colour-converted copy and a resize lived together
+    (≈ 12 bytes a pixel, 460 MB for 40 MP): uploads OOM-killed API workers
+    in production. A JPEG is now decoded straight at the largest size needed
+    (``draft``), rotated in place, and each width is made from the previous.
     """
     try:
         with Image.open(io.BytesIO(data)) as probe:
@@ -88,9 +98,16 @@ def encode_variants(data: bytes) -> list[EncodedVariant]:
                     "media.too_many_pixels",
                 )
             probe.verify()
-        with Image.open(io.BytesIO(data)) as source:
-            image = ImageOps.exif_transpose(source)
-            image.load()
+        image: Image.Image = Image.open(io.BytesIO(data))
+        if image.format == "JPEG":
+            # Decode at 1/2, 1/4 or 1/8 when that still leaves the largest
+            # width produced; the side that ends up as the width depends on
+            # the EXIF orientation.
+            turned = image.getexif().get(0x0112) in _QUARTER_TURNS
+            needed = min(height if turned else width, VARIANT_WIDTHS[-1])
+            image.draft(None, (1, needed) if turned else (needed, 1))
+        image.load()
+        ImageOps.exif_transpose(image, in_place=True)
     except AppError:
         raise
     except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError):
@@ -99,27 +116,29 @@ def encode_variants(data: bytes) -> list[EncodedVariant]:
     has_alpha = image.mode in ("RGBA", "LA") or (
         image.mode == "P" and "transparency" in image.info
     )
-    image = image.convert("RGBA" if has_alpha else "RGB")
+    target_mode = "RGBA" if has_alpha else "RGB"
+    if image.mode != target_mode:
+        image = image.convert(target_mode)
 
     widths = sorted(
         {w for w in VARIANT_WIDTHS if w < image.width}
-        | {min(image.width, VARIANT_WIDTHS[-1])}
+        | {min(image.width, VARIANT_WIDTHS[-1])},
+        reverse=True,
     )
     variants: list[EncodedVariant] = []
     for target in widths:
-        if target == image.width:
-            resized = image
-        else:
+        if target != image.width:
             ratio = target / image.width
-            resized = image.resize(
+            # Each width from the previous one: the full-size image is
+            # dropped after the first resize.
+            image = image.resize(
                 (target, max(1, round(image.height * ratio))), Image.Resampling.LANCZOS
             )
         buffer = io.BytesIO()
         # A fresh encode carries no EXIF / XMP / ICC from the upload.
-        resized.save(buffer, format="WEBP", quality=WEBP_QUALITY, method=6)
-        variants.append(
-            EncodedVariant(resized.width, resized.height, buffer.getvalue())
-        )
+        image.save(buffer, format="WEBP", quality=WEBP_QUALITY, method=6)
+        variants.append(EncodedVariant(image.width, image.height, buffer.getvalue()))
+    variants.reverse()
     return variants
 
 
@@ -295,6 +314,19 @@ def validate_kind(kind: str) -> str:
     return kind
 
 
+_ENCODE_LIMITER: anyio.CapacityLimiter | None = None
+
+
+def _encode_limiter() -> anyio.CapacityLimiter:
+    """One image decoded at a time per process: two large uploads at once
+    would hold two decoded images side by side (the API containers have a
+    memory limit). Created on first use, inside the worker's event loop."""
+    global _ENCODE_LIMITER
+    if _ENCODE_LIMITER is None:
+        _ENCODE_LIMITER = anyio.CapacityLimiter(1)
+    return _ENCODE_LIMITER
+
+
 async def ingest_image(
     data: bytes,
     *,
@@ -320,7 +352,9 @@ async def ingest_image(
             details={"signature": scan.signature},
         )
 
-    variants = await anyio.to_thread.run_sync(encode_variants, data)
+    variants = await anyio.to_thread.run_sync(
+        encode_variants, data, limiter=_encode_limiter()
+    )
     storage = get_file_storage()
     rows: list[dict[str, object]] = []
     stored: list[str] = []

@@ -19,5 +19,6 @@
 - Back office, categories: a category nothing uses can be deleted (« … » menu
   → Delete, `DELETE /admin/categories/{id}`), which frees its name. The
   deletion is refused while products, sub-categories, categories merged into
-  it, supplier rules, discounts, scoped characteristics or home page tiles
-  still point to it, and for a merged category.
+  it, supplier rules, discounts, scoped characteristics, other categories
+  suggesting it, blog articles or home page tiles and « category »
+  collections still point to it, and for a merged category.
