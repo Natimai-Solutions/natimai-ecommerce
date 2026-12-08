@@ -125,6 +125,21 @@
             >
               <q-tooltip>{{ $t('variants.reactivate') }}</q-tooltip>
             </q-btn>
+            <q-btn
+              v-if="!v.is_active"
+              :aria-label="$t('variants.delete_forever')"
+              flat
+              dense
+              round
+              icon="ph:trash"
+              size="sm"
+              color="negative"
+              :loading="busyId === v.id"
+              data-testid="variant-delete-forever"
+              @click="onDeleteForever(v)"
+            >
+              <q-tooltip>{{ $t('variants.delete_forever') }}</q-tooltip>
+            </q-btn>
           </td>
         </tr>
       </tbody>
@@ -458,6 +473,7 @@ import StatusTag from '@app/ui/StatusTag.vue';
 import {
   createVariant,
   deactivateVariant,
+  deleteVariantPermanently,
   listVariants,
   reactivateVariant,
   realignVariants,
@@ -465,7 +481,7 @@ import {
 } from '@/api/variants';
 import { adjustInventory } from '@/api/inventory';
 import { getSpecForm, setProductSpecs, type SpecFormRow } from '@/api/productSpecs';
-import { extractApiError } from '@/api/errors';
+import { apiErrorCode, extractApiError } from '@/api/errors';
 import {
   createVariantOption,
   createVariantOptionValue,
@@ -992,6 +1008,35 @@ async function onReactivate(variant: ProductPublic) {
     emit('changed');
   } catch (err) {
     error.value = extractApiError(err) ?? t('variants.reactivate_failed');
+  } finally {
+    busyId.value = null;
+  }
+}
+
+/** Why the server kept a variant (`details.reasons` of the refusal). */
+function blockedReasons(err: unknown): string[] {
+  const details = (err as { response?: { data?: { error?: { details?: unknown } } } }).response
+    ?.data?.error?.details;
+  const reasons = (details as { reasons?: unknown } | undefined)?.reasons;
+  return Array.isArray(reasons) ? reasons.filter((r): r is string => typeof r === 'string') : [];
+}
+
+async function onDeleteForever(variant: ProductPublic) {
+  if (!(await confirmDelete(variant.name, t('variants.delete_forever_warning')))) return;
+  busyId.value = variant.id;
+  error.value = null;
+  try {
+    await deleteVariantPermanently(props.productId, variant.id);
+    await load();
+    emit('changed');
+  } catch (err) {
+    const reasons = blockedReasons(err);
+    error.value =
+      apiErrorCode(err) === 'product.variant.delete.blocked' && reasons.length
+        ? t('variants.delete_blocked', {
+            reasons: reasons.map((r) => t(`variants.delete_reason.${r}`)).join(', '),
+          })
+        : (extractApiError(err) ?? t('common.delete_failed'));
   } finally {
     busyId.value = null;
   }

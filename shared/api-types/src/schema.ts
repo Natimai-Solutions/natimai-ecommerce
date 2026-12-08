@@ -2944,6 +2944,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/products/{product_id}/variants/{variant_id}/permanent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Admin Delete Variant
+         * @description Delete a variant for good: one created by mistake, never ordered,
+         *     quoted, received, stocked, reviewed nor part of a configuration or a
+         *     discount (``product.variant.delete.blocked`` lists why otherwise).
+         */
+        delete: operations["admin-product-admin_delete_variant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/products/{product_id}/variants/{variant_id}/reactivate": {
         parameters: {
             query?: never;
@@ -18903,7 +18925,8 @@ export interface components {
         /**
          * MediaUse
          * @description One place an image is used. ``kind`` is a code the back office
-         *     translates (homepage, brand, pack, product, category, page, blog);
+         *     translates (homepage, brand, pack, product, category, page, blog, logo,
+         *     icon);
          *     ``name`` the record's own name, ``count`` how many records (products).
          */
         MediaUse: {
@@ -34351,6 +34374,36 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProductPublic"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-product-admin_delete_variant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+                variant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

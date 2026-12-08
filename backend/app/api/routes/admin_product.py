@@ -22,7 +22,7 @@ import uuid
 from decimal import Decimal
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlmodel import col, select
@@ -85,6 +85,10 @@ from app.features.product.services.product_update import (
     resolve_supplier,
 )
 from app.features.product.services.related import replace_product_links
+from app.features.product.services.variant_delete import (
+    delete_variant_rows,
+    deletion_blockers,
+)
 from app.features.product.services.variant_options import (
     checked_variant_options,
     load_referential,
@@ -1094,6 +1098,45 @@ async def admin_deactivate_variant(
     # The commit expired the row; reload it before serialising (no lazy IO).
     await session.refresh(updated)
     return ProductPublic.model_validate(updated)
+
+
+@router.delete("/{product_id}/variants/{variant_id}/permanent", status_code=204)
+async def admin_delete_variant(
+    session: SessionDep,
+    _current_user: CurrentSuperUser,
+    product_id: uuid.UUID,
+    variant_id: uuid.UUID,
+) -> Response:
+    """Delete a variant for good: one created by mistake, never ordered,
+    quoted, received, stocked, reviewed nor part of a configuration or a
+    discount (``product.variant.delete.blocked`` lists why otherwise)."""
+    parent = await _load_parent(session, product_id)
+    variant = await session.get(Product, variant_id)
+    if variant is None or variant.parent_product_id != parent.id:
+        raise AppError(
+            code="product.variant.not_found",
+            status_code=404,
+            message="Variant not found.",
+            details={"product_id": str(product_id), "variant_id": str(variant_id)},
+        )
+    reasons = await deletion_blockers(session, variant_id)
+    if reasons:
+        raise AppError(
+            code="product.variant.delete.blocked",
+            status_code=409,
+            message=(
+                "This variant has a history (order, quote, stock…): retire it instead."
+            ),
+            details={"reasons": reasons},
+        )
+    parent_id = parent.id
+    await delete_variant_rows(session, variant)
+    parent = await session.get(Product, parent_id)  # type: ignore[assignment]
+    assert parent is not None
+    await refresh_parent_from_variants(session, parent)
+    await session.commit()
+    logger.info("Variant %s of %s deleted for good", variant_id, parent_id)
+    return Response(status_code=204)
 
 
 @router.post(
