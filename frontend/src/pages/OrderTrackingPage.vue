@@ -97,7 +97,7 @@
               <h2 class="app-section__title">{{ $t('tracking.items') }}</h2>
             </div>
             <ul class="app-rows">
-              <li v-for="line in lines" :key="line.product_id" class="app-row line">
+              <li v-for="line in lines" :key="line.order_line_id" class="app-row line">
                 <component
                   :is="line.product_available ? 'router-link' : 'div'"
                   :to="
@@ -148,6 +148,13 @@
                 </span>
               </li>
             </ul>
+          </section>
+
+          <section v-if="orderReturns.length" class="app-section" data-testid="order-returns">
+            <div class="app-section__head">
+              <h2 class="app-section__title">{{ $t('returns.order_returns') }}</h2>
+            </div>
+            <ReturnRows :returns="orderReturns" />
           </section>
 
           <section class="app-section">
@@ -395,6 +402,15 @@
                 :subject="$t('tracking.ask_subject', { ref: reference })"
               />
               <q-btn
+                v-if="canReturn"
+                outline
+                color="primary"
+                icon="ph:arrow-u-up-left"
+                :label="$t('returns.open')"
+                data-testid="order-return"
+                @click="returnOpen = true"
+              />
+              <q-btn
                 v-if="canCancel"
                 flat
                 color="negative"
@@ -424,6 +440,14 @@
         </aside>
       </div>
     </template>
+
+    <ReturnRequestDialog
+      v-if="returnsOn"
+      v-model="returnOpen"
+      :order-id="orderId"
+      :order-reference="reference"
+      @created="onReturnCreated"
+    />
 
     <q-dialog v-model="cancelOpen">
       <q-card class="cancel-dialog" data-testid="order-cancel-dialog">
@@ -460,6 +484,8 @@ import { formatDate, formatDateTime, orderRef } from '@app/utils';
 
 import AppNotice from '@app/ui/AppNotice.vue';
 import ProductImage from '@/components/ProductImage.vue';
+import ReturnRequestDialog from '@/components/returns/ReturnRequestDialog.vue';
+import ReturnRows from '@/components/returns/ReturnRows.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import { getDeparture, type Departure } from '@/api/departures';
 import { downloadInvoicePdf, getMyInvoiceForOrder, type Invoice } from '@/api/invoices';
@@ -478,6 +504,8 @@ import {
 import { useAuthStore } from '@/stores/auth';
 import { useCartStore } from '@/stores/cart';
 import { useCurrencyStore } from '@/stores/currency';
+import { useShopModulesStore } from '@/stores/shopModules';
+import { listMyReturns, type ReturnSummary } from '@/api/returns';
 import { apiErrorMessage } from '@/utils/errors';
 import { amountMinus, isPositiveAmount, orderMoney } from '@/utils/money';
 import {
@@ -667,6 +695,31 @@ const cartStore = useCartStore();
 const canCancel = computed(
   () => !!order.value && 'can_cancel' in order.value && order.value.can_cancel === true,
 );
+// Returns (module off by default): the account's detail only, not the e-mail link.
+const shopModules = useShopModulesStore();
+const returnsOn = computed(() => !linkToken.value && shopModules.isOn('returns', false));
+const canReturn = computed(
+  () =>
+    returnsOn.value &&
+    !!order.value &&
+    'can_return' in order.value &&
+    order.value.can_return === true,
+);
+const returnOpen = ref(false);
+const orderReturns = ref<ReturnSummary[]>([]);
+
+async function loadReturns() {
+  orderReturns.value = returnsOn.value
+    ? await listMyReturns({ orderId: orderId.value }).catch(() => [])
+    : [];
+}
+
+async function onReturnCreated() {
+  // The units asked for are no longer returnable: refresh the order's offer.
+  const [detail] = await Promise.allSettled([getMyOrder(orderId.value), loadReturns()]);
+  if (detail.status === 'fulfilled') order.value = detail.value;
+}
+
 const reordering = ref(false);
 const cancelOpen = ref(false);
 const cancelling = ref(false);
@@ -732,6 +785,7 @@ async function loadMine() {
     getMyOrder(orderId.value),
     getMyOrderLines(orderId.value),
     getMyInvoiceForOrder(orderId.value),
+    loadReturns(),
   ]);
   if (trackingResult.status === 'rejected') {
     errorMessage.value =
@@ -765,6 +819,7 @@ async function load() {
   lines.value = [];
   invoice.value = null;
   departure.value = null;
+  orderReturns.value = [];
   if (token) await loadFromLink(token);
   else await loadMine();
   loading.value = false;

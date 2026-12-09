@@ -412,6 +412,9 @@ def add_months(moment: datetime, months: int) -> datetime:
 class MyOrderLine(BaseModel):
     """An order line as the customer sees it: product, serials, warranty."""
 
+    #: The order line itself: one product may sit on two lines (two import
+    #: modes), and a return names the line.
+    order_line_id: uuid.UUID
     product_id: uuid.UUID
     product_name: str
     quantity: int
@@ -460,6 +463,7 @@ async def customer_lines(session: AsyncSession, order: Order) -> list[MyOrderLin
         since = received.get(product.id)
         items.append(
             MyOrderLine(
+                order_line_id=line.id,
                 product_id=product.id,
                 product_name=product.name,
                 quantity=int(line.quantity),

@@ -29,9 +29,7 @@ def upgrade() -> None:
             "guest_email", sqlmodel.sql.sqltypes.AutoString(length=255), nullable=True
         ),
     )
-    op.create_index(
-        "ix_carts_guest_token", "carts", ["guest_token"], unique=True
-    )
+    op.create_index("ix_carts_guest_token", "carts", ["guest_token"], unique=True)
 
 
 def downgrade() -> None:
@@ -39,6 +37,8 @@ def downgrade() -> None:
     op.drop_column("carts", "guest_email")
     op.drop_column("carts", "guest_token")
     # Visitors' carts have no owner: they must go before the column tightens.
-    op.execute("DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM carts WHERE user_id IS NULL)")
+    op.execute(
+        "DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM carts WHERE user_id IS NULL)"
+    )
     op.execute("DELETE FROM carts WHERE user_id IS NULL")
     op.alter_column("carts", "user_id", existing_type=sa.Uuid(), nullable=False)

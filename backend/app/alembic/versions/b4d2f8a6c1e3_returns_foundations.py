@@ -28,7 +28,9 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("orders", sa.Column("delivered_at", sa.DateTime(), nullable=True))
+    op.add_column(
+        "orders", sa.Column("delivered_at", sa.DateTime(timezone=True), nullable=True)
+    )
     op.add_column(
         "orders",
         sa.Column(
@@ -40,9 +42,7 @@ def upgrade() -> None:
     )
     op.add_column(
         "products",
-        sa.Column(
-            "returnable", sa.Boolean(), nullable=False, server_default=sa.true()
-        ),
+        sa.Column("returnable", sa.Boolean(), nullable=False, server_default=sa.true()),
     )
     op.execute(
         """

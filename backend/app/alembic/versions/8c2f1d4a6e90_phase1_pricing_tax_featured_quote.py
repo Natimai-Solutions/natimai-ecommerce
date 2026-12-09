@@ -36,8 +36,12 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("code", name="uq_price_groups_code"),
     )
-    op.create_index(op.f("ix_price_groups_code"), "price_groups", ["code"], unique=False)
-    op.create_index(op.f("ix_price_groups_default"), "price_groups", ["default"], unique=False)
+    op.create_index(
+        op.f("ix_price_groups_code"), "price_groups", ["code"], unique=False
+    )
+    op.create_index(
+        op.f("ix_price_groups_default"), "price_groups", ["default"], unique=False
+    )
     op.create_index(op.f("ix_price_groups_id"), "price_groups", ["id"], unique=False)
 
     op.create_table(
@@ -60,7 +64,12 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(op.f("ix_tax_rates_code"), "tax_rates", ["code"], unique=False)
-    op.create_index(op.f("ix_tax_rates_territory_code"), "tax_rates", ["territory_code"], unique=False)
+    op.create_index(
+        op.f("ix_tax_rates_territory_code"),
+        "tax_rates",
+        ["territory_code"],
+        unique=False,
+    )
     op.create_index(op.f("ix_tax_rates_id"), "tax_rates", ["id"], unique=False)
 
     op.create_table(
@@ -87,12 +96,20 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index(op.f("ix_quote_requests_user_id"), "quote_requests", ["user_id"], unique=False)
-    op.create_index(op.f("ix_quote_requests_cart_id"), "quote_requests", ["cart_id"], unique=False)
-    op.create_index(op.f("ix_quote_requests_id"), "quote_requests", ["id"], unique=False)
+    op.create_index(
+        op.f("ix_quote_requests_user_id"), "quote_requests", ["user_id"], unique=False
+    )
+    op.create_index(
+        op.f("ix_quote_requests_cart_id"), "quote_requests", ["cart_id"], unique=False
+    )
+    op.create_index(
+        op.f("ix_quote_requests_id"), "quote_requests", ["id"], unique=False
+    )
 
     op.add_column("users", sa.Column("price_group_id", sa.Uuid(), nullable=True))
-    op.create_index(op.f("ix_users_price_group_id"), "users", ["price_group_id"], unique=False)
+    op.create_index(
+        op.f("ix_users_price_group_id"), "users", ["price_group_id"], unique=False
+    )
     op.create_foreign_key(
         "fk_users_price_group_id_price_groups",
         "users",
@@ -101,7 +118,9 @@ def upgrade() -> None:
         ["id"],
     )
 
-    op.add_column("categories", sa.Column("default_tax_rate_id", sa.Uuid(), nullable=True))
+    op.add_column(
+        "categories", sa.Column("default_tax_rate_id", sa.Uuid(), nullable=True)
+    )
     op.create_index(
         op.f("ix_categories_default_tax_rate_id"),
         "categories",
@@ -144,7 +163,9 @@ def upgrade() -> None:
         ),
     )
     op.add_column("products", sa.Column("tax_rate_id", sa.Uuid(), nullable=True))
-    op.create_index(op.f("ix_products_tax_rate_id"), "products", ["tax_rate_id"], unique=False)
+    op.create_index(
+        op.f("ix_products_tax_rate_id"), "products", ["tax_rate_id"], unique=False
+    )
     op.create_foreign_key(
         "fk_products_tax_rate_id_tax_rates",
         "products",
@@ -162,9 +183,13 @@ def upgrade() -> None:
             server_default=sa.text("false"),
         ),
     )
-    op.add_column("products", sa.Column("featured_position", sa.Integer(), nullable=True))
+    op.add_column(
+        "products", sa.Column("featured_position", sa.Integer(), nullable=True)
+    )
     op.add_column("products", sa.Column("featured_until", sa.DateTime(), nullable=True))
-    op.create_index(op.f("ix_products_is_featured"), "products", ["is_featured"], unique=False)
+    op.create_index(
+        op.f("ix_products_is_featured"), "products", ["is_featured"], unique=False
+    )
     op.create_index(
         "ix_products_featured_active_window",
         "products",
@@ -173,7 +198,9 @@ def upgrade() -> None:
     )
 
     op.add_column("order_lines", sa.Column("tax_rate_id", sa.Uuid(), nullable=True))
-    op.create_index(op.f("ix_order_lines_tax_rate_id"), "order_lines", ["tax_rate_id"], unique=False)
+    op.create_index(
+        op.f("ix_order_lines_tax_rate_id"), "order_lines", ["tax_rate_id"], unique=False
+    )
     op.create_foreign_key(
         "fk_order_lines_tax_rate_id_tax_rates",
         "order_lines",
@@ -189,7 +216,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_constraint("fk_order_lines_tax_rate_id_tax_rates", "order_lines", type_="foreignkey")
+    op.drop_constraint(
+        "fk_order_lines_tax_rate_id_tax_rates", "order_lines", type_="foreignkey"
+    )
     op.drop_index(op.f("ix_order_lines_tax_rate_id"), table_name="order_lines")
     op.drop_column("order_lines", "tax_rate_id")
 
@@ -199,7 +228,9 @@ def downgrade() -> None:
     op.drop_column("products", "featured_position")
     op.drop_column("products", "is_featured")
 
-    op.drop_constraint("fk_products_tax_rate_id_tax_rates", "products", type_="foreignkey")
+    op.drop_constraint(
+        "fk_products_tax_rate_id_tax_rates", "products", type_="foreignkey"
+    )
     op.drop_index(op.f("ix_products_tax_rate_id"), table_name="products")
     op.drop_column("products", "tax_rate_id")
     op.drop_column("products", "customs_rate_pct")
@@ -214,7 +245,9 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_categories_default_tax_rate_id"), table_name="categories")
     op.drop_column("categories", "default_tax_rate_id")
 
-    op.drop_constraint("fk_users_price_group_id_price_groups", "users", type_="foreignkey")
+    op.drop_constraint(
+        "fk_users_price_group_id_price_groups", "users", type_="foreignkey"
+    )
     op.drop_index(op.f("ix_users_price_group_id"), table_name="users")
     op.drop_column("users", "price_group_id")
 

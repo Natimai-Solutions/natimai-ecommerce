@@ -1,0 +1,19 @@
+{% extends "_layout.html" %}
+{% block title %}Return request received{% endblock %}
+{% block header_color %}#1a5e9e{% endblock %}
+{% block heading %}Return request received{% endblock %}
+{% block content %}
+      <p>Hello {{ full_name }},</p>
+      <p>We have received your return request <strong>{{ return_number }}</strong> for order <strong>{{ order_ref }}</strong>.</p>
+      <div class="summary">
+        <table>
+          <tr><td>Reason</td><td>{% if reason == "withdrawal" %}Withdrawal{% elif reason == "defect" %}Defect{% else %}Delivery error{% endif %}</td></tr>
+          {% for line in lines %}<tr><td>{{ line.name }}</td><td>× {{ line.quantity }}</td></tr>
+          {% endfor %}{% if iban_masked %}<tr><td>Refund to the account</td><td>{{ iban_masked }}</td></tr>{% endif %}
+        </table>
+      </div>
+      <p>Our team is studying your request and will answer by e-mail. Please do not send anything back before we agree: we will then give you the return address and instructions.</p>
+      {% if order_url %}<p>Follow your request:<br>
+        <a href="{{ order_url }}">{{ order_url }}</a></p>{% endif %}
+      <p>The {{ shop_name }} team</p>
+{% endblock %}

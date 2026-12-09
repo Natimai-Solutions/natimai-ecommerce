@@ -46,6 +46,7 @@ from app.features.payment.services.receipts import (
     order_payment_summary,
 )
 from app.features.product.services.pack_discounts import snapshot_name
+from app.features.returns.services.requests import can_return
 from app.features.shipping.crud import (
     crud_shipping_route_tracking,
     crud_status_definition,
@@ -189,6 +190,9 @@ class MyOrderDetail(MyOrderPublic):
     amount_due: Decimal = Decimal("0")
     #: Whether « Annuler la commande » is offered (nothing paid yet).
     can_cancel: bool = False
+    #: Whether « Retourner un article » is offered: the module is on and some
+    #: return reason is open for the order (the form checks the lines).
+    can_return: bool = False
     #: The part payable online now — ``full`` / ``deposit`` for an order still
     #: unpaid, ``balance`` for a deposit order — and its amount. None when
     #: there is nothing to pay. An order whose card was refused or whose
@@ -316,6 +320,7 @@ async def get_my_order(
     summary = await order_payment_summary(session, order=order)
     item.amount_paid, item.amount_due = summary.paid, summary.due
     item.can_cancel = await cancellation_refusal(session, order) is None
+    item.can_return = await can_return(session, order)
     item.pay_now_kind, item.pay_now_amount = await _pay_now(
         session, order, item.order_status_name
     )

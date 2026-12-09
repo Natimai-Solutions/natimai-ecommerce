@@ -32,10 +32,14 @@ def upgrade():
         sa.Column("expires_at", sa.DateTime(), nullable=False),
         sa.Column("revoked_at", sa.DateTime(), nullable=True),
         sa.Column(
-            "replaced_by_jti", sqlmodel.sql.sqltypes.AutoString(length=64), nullable=True
+            "replaced_by_jti",
+            sqlmodel.sql.sqltypes.AutoString(length=64),
+            nullable=True,
         ),
         sa.Column(
-            "revoked_reason", sqlmodel.sql.sqltypes.AutoString(length=120), nullable=True
+            "revoked_reason",
+            sqlmodel.sql.sqltypes.AutoString(length=120),
+            nullable=True,
         ),
         sa.Column("last_used_at", sa.DateTime(), nullable=True),
         sa.Column("id", sa.Uuid(), nullable=False),
@@ -84,7 +88,9 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_index(op.f("ix_user_refresh_tokens_user_id"), table_name="user_refresh_tokens")
+    op.drop_index(
+        op.f("ix_user_refresh_tokens_user_id"), table_name="user_refresh_tokens"
+    )
     op.drop_index(
         op.f("ix_user_refresh_tokens_revoked_at"), table_name="user_refresh_tokens"
     )

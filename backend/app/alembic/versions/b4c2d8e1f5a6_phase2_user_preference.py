@@ -19,8 +19,18 @@ def upgrade() -> None:
         "user_preferences",
         sa.Column("id", sa.UUID(), nullable=False),
         sa.Column("user_id", sa.UUID(), nullable=False),
-        sa.Column("notification_email_enabled", sa.Boolean(), nullable=False, server_default="true"),
-        sa.Column("notification_shipping_steps", sa.Boolean(), nullable=False, server_default="true"),
+        sa.Column(
+            "notification_email_enabled",
+            sa.Boolean(),
+            nullable=False,
+            server_default="true",
+        ),
+        sa.Column(
+            "notification_shipping_steps",
+            sa.Boolean(),
+            nullable=False,
+            server_default="true",
+        ),
         sa.Column("default_shipping_preference", sa.String(length=50), nullable=True),
         sa.Column("locale", sa.String(length=10), nullable=True),
         sa.Column("currency_pref", sa.String(length=10), nullable=True),
@@ -30,7 +40,9 @@ def upgrade() -> None:
         sa.UniqueConstraint("user_id"),
     )
     op.create_index("ix_user_preferences_id", "user_preferences", ["id"], unique=False)
-    op.create_index("ix_user_preferences_user_id", "user_preferences", ["user_id"], unique=True)
+    op.create_index(
+        "ix_user_preferences_user_id", "user_preferences", ["user_id"], unique=True
+    )
 
 
 def downgrade() -> None:

@@ -4,13 +4,14 @@ The privacy page promises access, rectification and erasure; this module is
 what « Mon compte → Profil et sécurité » calls for the first and the last.
 
 * :func:`export_account` gathers every row the shop holds about the customer
-  (profile, preferences, addresses, orders and lines, payments, quotes,
-  alerts, favourites, reviews, group requests, notifications, sign-in
+  (profile, preferences, addresses, orders and lines, payments, returns,
+  quotes, alerts, favourites, reviews, group requests, notifications, sign-in
   providers) as plain JSON. Credentials and secrets are never exported.
 * :func:`erase_account` removes what only served the account (addresses,
   favourites, preferences, notifications, open carts, sign-in providers,
   reviews), scrubs the personal data of what must stay for the shop's books
-  (quote requests, stock alerts) and turns the user row into an anonymous
+  (quote requests, stock alerts, return requests: bank details, comment,
+  photos and the name signing a withdrawal declaration) and turns the user row into an anonymous
   shell: orders, invoices and payments reference it and are kept for the
   legal retention period, without a name, e-mail, phone or credential.
   An account with an order still in progress cannot be erased.
@@ -42,6 +43,9 @@ from app.features.order.models.order_line import OrderLine
 from app.features.order.models.order_status import OrderStatus
 from app.features.payment.models.payment import Payment
 from app.features.product.models.stock_alert import StockAlert
+from app.features.returns.declaration import redact_signature
+from app.features.returns.models import ReturnRequest, ReturnRequestLine
+from app.features.returns.services.photos import delete_photo_files, drop_photo_rows
 from app.features.user.crud.refresh_token import crud_user_refresh_token
 from app.features.user.models.address import Address
 from app.features.user.models.group_upgrade_request import GroupUpgradeRequest
@@ -75,6 +79,7 @@ _PRIVATE_FIELDS: frozenset[str] = frozenset(
         "modify_by_id",
         "is_admin_active",
         "admin_comment",
+        "iban_encrypted",
     }
 )
 
@@ -112,6 +117,27 @@ async def export_account(session: AsyncSession, user: User) -> dict[str, Any]:
             )
         ).all():
             lines_by_order.setdefault(line.order_id, []).append(_dump(line))
+    returns = (
+        await session.exec(
+            select(ReturnRequest)
+            .where(col(ReturnRequest.user_id) == uid)
+            .order_by(col(ReturnRequest.requested_at))
+        )
+    ).all()
+    lines_by_return: dict[uuid.UUID, list[dict[str, Any]]] = {}
+    if returns:
+        for return_line in (
+            await session.exec(
+                select(ReturnRequestLine).where(
+                    col(ReturnRequestLine.return_request_id).in_(
+                        [r.id for r in returns]
+                    )
+                )
+            )
+        ).all():
+            lines_by_return.setdefault(return_line.return_request_id, []).append(
+                _dump(return_line)
+            )
     wishlists = (
         await session.exec(select(Wishlist).where(col(Wishlist.user_id) == uid))
     ).all()
@@ -157,6 +183,10 @@ async def export_account(session: AsyncSession, user: User) -> dict[str, Any]:
             .where(col(Payment.user_id) == uid)
             .order_by(col(Payment.created_at)),
         ),
+        # The IBAN stays out (encrypted, a secret): its masked form is in.
+        "return_requests": [
+            {**_dump(r), "lines": lines_by_return.get(r.id, [])} for r in returns
+        ],
         "quote_requests": await _rows(
             session,
             select(QuoteRequest)
@@ -285,6 +315,29 @@ async def erase_account(session: AsyncSession, user: User) -> None:
             notes=None,
         )
     )
+    # Returns stay with their order; the bank details, the free comment, the
+    # photos and the name signing a withdrawal declaration go (the
+    # declaration itself, its date and version stay as the proof). Photo
+    # files are removed once the erasure is committed. (Refusing the erasure
+    # while a return is open: lot 5.)
+    returns = list(
+        (
+            await session.exec(
+                select(ReturnRequest).where(col(ReturnRequest.user_id) == uid)
+            )
+        ).all()
+    )
+    photo_keys = await drop_photo_rows(session, [r.id for r in returns])
+    for request in returns:
+        request.iban_encrypted = None
+        request.iban_masked = None
+        request.iban_holder = None
+        request.comment = None
+        if request.declaration_text:
+            request.declaration_text = redact_signature(
+                request.declaration_text, request.locale
+            )
+        session.add(request)
     # The e-mails sent to the person: address and bodies are personal data.
     if user.email:
         await session.execute(
@@ -315,6 +368,7 @@ async def erase_account(session: AsyncSession, user: User) -> None:
     user.locked_until = None
     session.add(user)
     await session.commit()
+    await delete_photo_files(photo_keys)
 
 
 __all__ = [

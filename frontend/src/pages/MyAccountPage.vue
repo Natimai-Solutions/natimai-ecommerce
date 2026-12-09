@@ -61,6 +61,7 @@ import AccountOverview from '@/components/account/AccountOverview.vue';
 import AccountPreferences from '@/components/account/AccountPreferences.vue';
 import AccountProfile from '@/components/account/AccountProfile.vue';
 import AccountQuotes from '@/components/account/AccountQuotes.vue';
+import AccountReturns from '@/components/account/AccountReturns.vue';
 import AccountWishlist from '@/components/account/AccountWishlist.vue';
 import GuestAccountOffer from '@/components/GuestAccountOffer.vue';
 import { getMyProfile, type MyProfile } from '@/api/profile';
@@ -90,6 +91,12 @@ const SECTIONS: AccountSection[] = [
     labelKey: 'account.section.orders',
     icon: 'ph:receipt',
     component: AccountOrders,
+  },
+  {
+    key: 'returns',
+    labelKey: 'account.section.returns',
+    icon: 'ph:arrow-u-up-left',
+    component: AccountReturns,
   },
   {
     key: 'messages',
@@ -147,12 +154,15 @@ const SECTION_MODULES: Record<string, string> = {
   quotes: 'quotes',
   group: 'price_groups',
   messages: 'messaging',
+  returns: 'returns',
 };
+/** Modules off by default: hidden until the shop config says otherwise. */
+const OFF_BY_DEFAULT = new Set(['returns']);
 const shopModules = useShopModulesStore();
 const sections = computed<AccountSection[]>(() =>
   SECTIONS.filter((s) => {
     const module = SECTION_MODULES[s.key];
-    return !module || shopModules.isOn(module);
+    return !module || shopModules.isOn(module, !OFF_BY_DEFAULT.has(module));
   }),
 );
 

@@ -18,9 +18,7 @@ depends_on = None
 def upgrade() -> None:
     op.add_column(
         "products",
-        sa.Column(
-            "is_draft", sa.Boolean(), nullable=False, server_default=sa.false()
-        ),
+        sa.Column("is_draft", sa.Boolean(), nullable=False, server_default=sa.false()),
     )
     op.create_index(op.f("ix_products_is_draft"), "products", ["is_draft"])
     op.add_column(

@@ -33,9 +33,7 @@ def upgrade() -> None:
         ["parent_product_id"],
         ["id"],
     )
-    op.create_index(
-        "ix_products_parent_product_id", "products", ["parent_product_id"]
-    )
+    op.create_index("ix_products_parent_product_id", "products", ["parent_product_id"])
 
 
 def downgrade() -> None:

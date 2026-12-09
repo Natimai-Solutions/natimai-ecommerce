@@ -41,7 +41,9 @@ def _digest(values: Mapping[str, Any], fields: Sequence[str]) -> str:
     return hashlib.sha1(joined.encode("utf-8")).hexdigest()[:16]  # noqa: S324
 
 
-def restamp(conn: sa.engine.Connection, *, old: Sequence[str], new: Sequence[str]) -> int:
+def restamp(
+    conn: sa.engine.Connection, *, old: Sequence[str], new: Sequence[str]
+) -> int:
     """Re-stamp the product translations that were up to date under ``old``
     with the digest of ``new``; returns how many products changed."""
     columns = ", ".join(sorted(set(old) | set(new)))
@@ -114,9 +116,7 @@ def upgrade() -> None:
         sa.Column("requested_by_id", sa.Uuid(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
-        sa.ForeignKeyConstraint(
-            ["requested_by_id"], ["users.id"], ondelete="SET NULL"
-        ),
+        sa.ForeignKeyConstraint(["requested_by_id"], ["users.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(

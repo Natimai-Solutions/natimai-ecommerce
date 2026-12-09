@@ -55,9 +55,7 @@ def upgrade() -> None:
         sa.Column("ended_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("cancel_requested_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("stuck_alerted_at", sa.DateTime(timezone=True), nullable=True),
-        sa.ForeignKeyConstraint(
-            ["requested_by_id"], ["users.id"], ondelete="SET NULL"
-        ),
+        sa.ForeignKeyConstraint(["requested_by_id"], ["users.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index("ix_ai_batches_status", "ai_batches", ["status"])
@@ -71,9 +69,7 @@ def upgrade() -> None:
         ["id"],
         ondelete="SET NULL",
     )
-    op.create_index(
-        op.f("ix_ai_generations_batch_id"), "ai_generations", ["batch_id"]
-    )
+    op.create_index(op.f("ix_ai_generations_batch_id"), "ai_generations", ["batch_id"])
 
 
 def downgrade() -> None:

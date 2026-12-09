@@ -353,6 +353,23 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "[Payments] {label} — order {order}",
         "[Paiements] {label} — commande {order}",
     ),
+    # --- Returns ------------------------------------------------------------
+    "returns.staff_subject": (
+        "New return request {number} — order {order} ({reason})",
+        "Nouvelle demande de retour {number} — commande {order} ({reason})",
+    ),
+    "returns.staff_body": (
+        "{customer} asks to return {units} unit(s) of order {order}, reason: "
+        "{reason}. Nothing is to be sent back before the team accepts the "
+        "return. Open the order in the back-office: {url}",
+        "{customer} demande le retour de {units} article(s) de la commande "
+        "{order}, motif : {reason}. Rien ne doit être renvoyé avant "
+        "l'accord de l'équipe. Ouvrez la commande dans l'administration : "
+        "{url}",
+    ),
+    "returns.reason.withdrawal": ("withdrawal", "rétractation"),
+    "returns.reason.defect": ("defect", "défaut"),
+    "returns.reason.wrong_item": ("delivery error", "erreur de livraison"),
 }
 
 

@@ -1,0 +1,13 @@
+Bonjour {{ full_name }},
+
+Nous avons bien reçu votre demande de retour {{ return_number }} pour la commande {{ order_ref }}.
+
+Motif : {% if reason == "withdrawal" %}rétractation{% elif reason == "defect" %}défaut{% else %}erreur de livraison{% endif %}
+{% for line in lines %}- {{ line.name }} × {{ line.quantity }}
+{% endfor %}{% if iban_masked %}Remboursement sur le compte {{ iban_masked }}.
+{% endif %}
+Notre équipe étudie votre demande et vous répond par e-mail. Merci de ne rien renvoyer avant notre accord : nous vous indiquerons alors l'adresse et les consignes de retour.
+{% if order_url %}
+Suivre votre demande : {{ order_url }}
+{% endif %}
+L'équipe {{ shop_name }}

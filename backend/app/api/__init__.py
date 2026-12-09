@@ -91,6 +91,7 @@ from app.api.routes.product import (
 )
 from app.api.routes.product_catalog import router as product_catalog_router
 from app.api.routes.quote_direct import router as quote_direct_router
+from app.api.routes.returns_me import router as returns_me_router
 from app.api.routes.reviews import router as reviews_router
 from app.api.routes.shipping import shipping_router
 from app.api.routes.signup import router as signup_router
@@ -175,6 +176,7 @@ api_router.include_router(group_security_router)
 api_router.include_router(order_status_router)
 api_router.include_router(order_router)
 api_router.include_router(orders_me_router)
+api_router.include_router(returns_me_router)
 api_router.include_router(invoices_me_router)
 api_router.include_router(order_line_router)
 

@@ -56,9 +56,7 @@ def upgrade() -> None:
     )
     op.add_column(
         "brands",
-        sa.Column(
-            "is_validated", sa.Boolean(), server_default="true", nullable=False
-        ),
+        sa.Column("is_validated", sa.Boolean(), server_default="true", nullable=False),
     )
     op.create_table(
         "brand_aliases",

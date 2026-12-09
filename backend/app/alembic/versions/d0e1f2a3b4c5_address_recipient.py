@@ -18,7 +18,9 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("addresses", sa.Column("recipient_name", sa.String(150), nullable=True))
+    op.add_column(
+        "addresses", sa.Column("recipient_name", sa.String(150), nullable=True)
+    )
     op.add_column("addresses", sa.Column("company", sa.String(150), nullable=True))
     op.add_column("addresses", sa.Column("phone", sa.String(40), nullable=True))
 

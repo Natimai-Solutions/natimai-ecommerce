@@ -25,16 +25,14 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.alter_column(
-        "quote_requests", "user_id", existing_type=sa.Uuid(), nullable=True
-    )
-    op.alter_column(
-        "quote_requests", "cart_id", existing_type=sa.Uuid(), nullable=True
-    )
+    op.alter_column("quote_requests", "user_id", existing_type=sa.Uuid(), nullable=True)
+    op.alter_column("quote_requests", "cart_id", existing_type=sa.Uuid(), nullable=True)
     op.add_column(
         "quote_requests",
         sa.Column(
-            "admin_comment", sqlmodel.sql.sqltypes.AutoString(length=2000), nullable=True
+            "admin_comment",
+            sqlmodel.sql.sqltypes.AutoString(length=2000),
+            nullable=True,
         ),
     )
     op.add_column(
@@ -62,9 +60,7 @@ def downgrade() -> None:
     # Les lignes invitées (user_id / cart_id NULL) empêcheraient le retour à
     # NOT NULL : elles sont supprimées, ce qui est la seule issue cohérente
     # puisque la version précédente ne savait pas les représenter.
-    op.execute(
-        "DELETE FROM quote_requests WHERE user_id IS NULL OR cart_id IS NULL"
-    )
+    op.execute("DELETE FROM quote_requests WHERE user_id IS NULL OR cart_id IS NULL")
     op.alter_column(
         "quote_requests", "cart_id", existing_type=sa.Uuid(), nullable=False
     )

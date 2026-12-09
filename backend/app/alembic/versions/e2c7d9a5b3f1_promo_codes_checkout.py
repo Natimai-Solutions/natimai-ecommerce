@@ -22,7 +22,9 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.alter_column("discounts", "percentage", existing_type=sa.Numeric(5, 2), nullable=True)
+    op.alter_column(
+        "discounts", "percentage", existing_type=sa.Numeric(5, 2), nullable=True
+    )
     op.add_column("discounts", sa.Column("amount", sa.Numeric(12, 2), nullable=True))
     op.add_column(
         "discounts", sa.Column("min_order_amount", sa.Numeric(12, 2), nullable=True)
@@ -65,4 +67,6 @@ def downgrade() -> None:
     op.drop_column("discounts", "max_uses_per_customer")
     op.drop_column("discounts", "min_order_amount")
     op.drop_column("discounts", "amount")
-    op.alter_column("discounts", "percentage", existing_type=sa.Numeric(5, 2), nullable=False)
+    op.alter_column(
+        "discounts", "percentage", existing_type=sa.Numeric(5, 2), nullable=False
+    )

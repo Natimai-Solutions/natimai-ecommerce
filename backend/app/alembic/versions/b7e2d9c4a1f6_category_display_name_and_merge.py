@@ -33,9 +33,7 @@ def upgrade() -> None:
         "categories",
         sa.Column("merged_into_id", sa.Uuid(), nullable=True),
     )
-    op.create_index(
-        "ix_categories_merged_into_id", "categories", ["merged_into_id"]
-    )
+    op.create_index("ix_categories_merged_into_id", "categories", ["merged_into_id"])
     op.create_foreign_key(
         "fk_categories_merged_into_id",
         "categories",
