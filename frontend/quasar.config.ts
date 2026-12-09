@@ -178,6 +178,7 @@ export default defineConfig((ctx) => {
 
       middlewares: [
         'seo', // robots.txt and sitemap.xml (R8 / U6)
+        'siteIcon', // /favicon.ico and the chosen icon on this origin
         'render', // keep this as last one
       ],
 

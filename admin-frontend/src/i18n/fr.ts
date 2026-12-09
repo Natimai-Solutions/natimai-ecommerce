@@ -269,7 +269,7 @@ const fr = {
     hint: "Le logo s'affiche dans l'en-tête de la vitrine, les e-mails et les PDF (devis, factures) ; l'icône sert de favicon et d'icône d'écran d'accueil. Sans réglage, la vitrine affiche le nom de la boutique et ses icônes par défaut. L'admin reprend la même icône dans son onglet.",
     icon: 'Icône du site',
     icon_hint:
-      'Carrée, motif simple : les tailles 16, 32, 180, 192 et 512 px sont dérivées automatiquement.',
+      'Carrée, motif simple : les tailles 16, 32, 48, 96, 180, 192 et 512 px sont dérivées automatiquement.',
     icon_sizes: 'Tailles servies : 16, 32 (favicon), 180 (Apple), 192 et 512 px (manifeste).',
     logo: 'Logo',
     logo_hint: "Affiché sur 40 px de haut dans l'en-tête ; privilégiez un fond transparent.",

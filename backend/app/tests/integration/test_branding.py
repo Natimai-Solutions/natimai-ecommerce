@@ -61,7 +61,7 @@ async def test_logo_and_icon_reach_the_storefront_config(
     assert config.branding.logo is not None
     assert config.branding.logo.src.endswith(f"/branding/{logo_asset.id}/logo.webp")
     assert config.branding.icon is not None
-    assert config.branding.icon.sizes == [16, 32, 180, 192, 512]
+    assert config.branding.icon.sizes == [16, 32, 48, 96, 180, 192, 512]
     assert config.branding.icon.manifest.endswith("/site.webmanifest")
     # The e-mail and PDF renderers get the same stable URL, synchronously, from
     # the process snapshot a previous read filled (the test fixture disables
@@ -78,6 +78,10 @@ async def test_logo_and_icon_reach_the_storefront_config(
     assert png.media_type == "image/png"
     with Image.open(io.BytesIO(png.body)) as rendered:
         assert rendered.size == (180, 180)
+    # The size search engines take a favicon from (a multiple of 48 px).
+    png48 = await icon(icon_asset.id, 48, db_session)
+    with Image.open(io.BytesIO(png48.body)) as rendered:
+        assert rendered.size == (48, 48)
     with pytest.raises(AppError):
         await icon(icon_asset.id, 99, db_session)
 

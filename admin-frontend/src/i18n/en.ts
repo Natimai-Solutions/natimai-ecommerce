@@ -271,7 +271,7 @@ const en: MessageSchema = {
     hint: 'The logo shows in the storefront header, the e-mails and the PDFs (quotes, invoices); the icon is the favicon and the home-screen icon. Without a setting the storefront shows the shop name and its default icons. The admin tab shows the same icon.',
     icon: 'Site icon',
     icon_hint:
-      'Square, simple motif: the 16, 32, 180, 192 and 512 px sizes are derived automatically.',
+      'Square, simple motif: the 16, 32, 48, 96, 180, 192 and 512 px sizes are derived automatically.',
     icon_sizes: 'Sizes served: 16, 32 (favicon), 180 (Apple), 192 and 512 px (manifest).',
     logo: 'Logo',
     logo_hint: 'Shown 40 px high in the header; prefer a transparent background.',
