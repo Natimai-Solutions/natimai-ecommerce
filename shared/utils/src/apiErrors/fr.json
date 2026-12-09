@@ -64,6 +64,7 @@
   "auth.admin.network_denied": "Accès réservé : administration depuis un réseau autorisé.",
   "auth.credentials.invalid": "Votre session n'est plus valide : reconnectez-vous.",
   "auth.logistics.required": "Accès réservé à la logistique.",
+  "auth.role.forbidden": "Votre rôle ne donne pas accès à cette action.",
   "auth.superuser.required": "Accès réservé aux administrateurs.",
   "auth.totp.already_enabled": "La double authentification est déjà active.",
   "auth.totp.enrollment_required": "La double authentification est obligatoire pour l'administration : activez-la pour continuer.",

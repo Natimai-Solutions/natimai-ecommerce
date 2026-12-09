@@ -64,6 +64,7 @@
   "auth.admin.network_denied": "Restricted access: administration from an authorised network only.",
   "auth.credentials.invalid": "Your session is no longer valid: sign in again.",
   "auth.logistics.required": "Restricted to the logistics team.",
+  "auth.role.forbidden": "Your role does not give access to this action.",
   "auth.superuser.required": "Administrator access required.",
   "auth.totp.already_enabled": "Two-factor authentication is already enabled.",
   "auth.totp.enrollment_required": "Two-factor authentication is required for the back office: enable it to continue.",

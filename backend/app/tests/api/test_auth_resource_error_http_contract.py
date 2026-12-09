@@ -108,3 +108,27 @@ def test_resource_filter_unsupported_returns_error_payload(
             },
         }
     }
+
+
+def test_a_team_member_refused_for_their_role_gets_role_forbidden(
+    client: TestClient,
+) -> None:
+    async def _override_current_user() -> SimpleNamespace:
+        return SimpleNamespace(
+            id=uuid.uuid4(),
+            is_superuser=False,
+            is_active=True,
+            staff_role="writer",
+            two_factor_enabled=True,
+        )
+
+    app.dependency_overrides[get_current_user] = _override_current_user
+    try:
+        response = client.get("/api/v1/admin/currency-rates")
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+    assert response.status_code == 403
+    payload = response.json()["error"]
+    assert payload["code"] == "auth.role.forbidden"
+    assert payload["message"] == "Your role does not give access to this action."
