@@ -4,11 +4,35 @@
 # Variables (fournies par docker-compose.proxy.yml depuis le .env racine) :
 #   {$DOMAIN}      domaine racine, ex. natimai.solutions
 #   {$ACME_EMAIL}  contact Let's Encrypt (notifications d'expiration)
+#   {$TUNNEL_SUBNET} sous-réseau du réseau Docker `tunnel` (défaut 172.31.254.0/29)
 #
 # Prérequis : enregistrements DNS A/AAAA pour le domaine nu, www, api et admin
 # pointant vers l'IP publique du serveur ; ports 80 et 443 ouverts.
+#
+# Entrée Cloudflare à deux voies, prêtes en même temps
+# (docs/CLOUDFLARE_TUNNEL.md) :
+#   - accès direct : Cloudflare joint les ports 80/443 publiés, Caddy termine
+#     TLS (certificat Let's Encrypt) ;
+#   - tunnel : `cloudflared` (conteneur du profil `tunnel` de
+#     docker-compose.proxy.yml, ou service de l'hôte) joint Caddy en HTTP sur
+#     :8080, port jamais publié, par le réseau Docker `tunnel`.
+# Chaque site écoute sur les deux ; la bascule ne touche que le DNS chez
+# Cloudflare (scripts/deploy/edge.sh), jamais ce fichier.
 {
 	email {$ACME_EMAIL}
+	# Voie tunnel : seul `cloudflared` est cru sur CF-Connecting-IP, par le
+	# sous-réseau du réseau Docker `tunnel`, où il est seul avec Caddy
+	# (conteneur, ou l'hôte, qui y apparaît par la passerelle .1). Jamais
+	# `private_ranges` : l'API et tout conteneur du réseau `default` pourraient
+	# alors choisir l'adresse vue par le throttle de connexion, le journal
+	# d'audit et ADMIN_ALLOWED_IPS. X-Forwarded-For n'est pas lu sur cette voie.
+	# Premier bloc applicable gagne : celui-ci doit rester AVANT le suivant, qui,
+	# sans adresse, s'applique à toutes les écoutes.
+	servers :8080 {
+		trusted_proxies static {$TUNNEL_SUBNET:172.31.254.0/29}
+		client_ip_headers CF-Connecting-IP
+		trusted_proxies_strict
+	}
 	# Adresse réelle du visiteur ({client_ip}). Par défaut, aucun proxy amont
 	# n'est cru : c'est l'adresse du pair TCP. Derrière Cloudflare (nuage
 	# orange), CADDY_TRUSTED_PROXIES liste ses plages (docs/DEPLOYMENT.md §9) :
@@ -68,8 +92,12 @@
 	header {$CSP_HEADER:Content-Security-Policy} "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; connect-src 'self' https://api.{$DOMAIN} {$CSP_EXTRA_SOURCES:}; frame-src 'none'; worker-src 'self' blob:; manifest-src 'self'; upgrade-insecure-requests; {$CSP_REPORT:}"
 }
 
+# Chaque site a deux adresses : HTTPS (voie directe) et HTTP sur :8080 (voie
+# tunnel), même corps. Le défi HTTP de Let's Encrypt est servi sur les deux : le
+# certificat se renouvelle aussi pendant que le tunnel porte le trafic.
+
 # Vitrine (Quasar SSR — Node) sur le domaine nu
-{$DOMAIN} {
+{$DOMAIN}, http://{$DOMAIN}:8080 {
 	import security_headers
 	import csp_storefront
 	encode zstd gzip
@@ -77,14 +105,14 @@
 }
 
 # Redirection www → domaine nu
-www.{$DOMAIN} {
+www.{$DOMAIN}, http://www.{$DOMAIN}:8080 {
 	redir https://{$DOMAIN}{uri} permanent
 }
 
 # API (FastAPI) — corps limité : l'application accepte des uploads de 10 Mo max,
 # la limite proxy (16 Mo, marge incluse) évite de recevoir des corps arbitraires
 # avant que l'application ne les rejette.
-api.{$DOMAIN} {
+api.{$DOMAIN}, http://api.{$DOMAIN}:8080 {
 	encode zstd gzip
 	request_body {
 		max_size 16MB
@@ -97,8 +125,8 @@ api.{$DOMAIN} {
 	}
 	respond @admin_api_denied "Accès réservé" 403
 	# X-Forwarded-For est *remplacé* (et non complété) par l'adresse réelle du
-	# visiteur ({client_ip}, cf. bloc global) : le backend (CLIENT_IP_HEADER,
-	# posé par docker-compose.proxy.yml) le lit pour le throttle par IP et le
+	# visiteur ({client_ip}, cf. bloc global, sur l'une ou l'autre voie) : le
+	# backend (CLIENT_IP_HEADER, posé par docker-compose.proxy.yml) le lit pour le throttle par IP et le
 	# journal d'audit, et un client ne peut pas l'allonger pour s'y cacher.
 	# `api` tourne en replicas: 2. Un upstream statique `api:8000` ne cible
 	# qu'une adresse résolue au démarrage : la seconde réplique ne recevait
@@ -136,7 +164,7 @@ api.{$DOMAIN} {
 # espaces (ex. « 203.0.113.0/24 2001:db8::/32 »). Vide = tout le monde (défaut).
 # Derrière Cloudflare, renseigner CADDY_TRUSTED_PROXIES (bloc global) pour que
 # client_ip soit l'adresse réelle du visiteur et non celle de Cloudflare.
-admin.{$DOMAIN} {
+admin.{$DOMAIN}, http://admin.{$DOMAIN}:8080 {
 	import security_headers
 	import csp_admin
 	@admin_denied not client_ip {$ADMIN_ALLOWED_IPS:0.0.0.0/0 ::/0}

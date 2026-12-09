@@ -129,11 +129,13 @@ jobs:
               - '.github/workflows/ci.yml'
             scripts:
               - 'scripts/**'
+              - 'infra/caddy/**'
               - '.github/workflows/ci.yml'
 
   # Scripts d'exploitation lancés sur le serveur : shellcheck, le test du
-  # déploiement par tag (faux docker/cosign/curl, vrai git) et celui de
-  # l'autoheal (faux docker/curl).
+  # déploiement par tag (faux docker/cosign/curl, vrai git), celui de
+  # l'autoheal (faux docker/curl), celui de la bascule de l'entrée Cloudflare
+  # (fausse API Cloudflare, faux docker) et la validation du Caddyfile.
   scripts:
     name: Scripts serveur — shellcheck & déploiement
     runs-on: ubuntu-latest
@@ -151,6 +153,16 @@ jobs:
         run: scripts/tests/test_deploy.sh
       - name: Redémarrage des conteneurs unhealthy
         run: scripts/tests/test_restart_unhealthy.sh
+      - name: Bascule accès direct ↔ tunnel Cloudflare (edge.sh)
+        run: scripts/tests/test_edge_switch.sh
+      # Deux écoutes par site (HTTPS et :8080 du tunnel) et blocs `servers`
+      # dans le bon ordre : une erreur ne se verrait qu'au redémarrage de Caddy.
+      - name: Caddyfile de production valide
+        run: |
+          docker run --rm -e DOMAIN=shop.example.com -e ACME_EMAIL=ci@example.com \
+            -e TUNNEL_SUBNET=172.31.254.0/29 \
+            -v "$PWD/infra/caddy:/srv/caddyfiles:ro" caddy:2-alpine \
+            caddy validate --config /srv/caddyfiles/Caddyfile --adapter caddyfile
       - name: Fragments du CHANGELOG (script de release)
         run: python3 scripts/tests/test_changelog.py
       - name: URLs figées dans les frontends (script de release)
