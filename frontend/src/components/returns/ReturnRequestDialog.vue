@@ -40,7 +40,7 @@
               outlined
               dense
               multiple
-              counter
+              :counter="(photos?.length ?? 0) > 0"
               :accept="PHOTO_ACCEPT"
               :max-files="photosLeft"
               :max-file-size="MAX_PHOTO_BYTES"
@@ -86,10 +86,6 @@
 
       <q-form v-else novalidate @submit.prevent="submit">
         <q-card-section class="q-pt-none return-form">
-          <AppNotice v-if="error" dense tone="error" data-testid="return-error">
-            {{ error }}
-          </AppNotice>
-
           <!-- Reason -->
           <fieldset class="return-form__group">
             <legend class="return-form__legend">{{ $t('returns.reason_label') }}</legend>
@@ -170,7 +166,10 @@
                       }}
                     </span>
                   </template>
-                  <span v-if="line.already_returned > 0" class="return-line__meta">
+                  <span
+                    v-if="line.already_returned > 0 && maxFor(line) > 0"
+                    class="return-line__meta"
+                  >
                     {{ $t('returns.already_returned', { n: line.already_returned }) }}
                   </span>
                   <span v-if="reason === 'defect' && line.warranty_until" class="return-line__meta">
@@ -230,7 +229,7 @@
               dense
               multiple
               append
-              counter
+              :counter="(photos?.length ?? 0) > 0"
               :accept="PHOTO_ACCEPT"
               :max-files="eligibility.max_photos"
               :max-file-size="MAX_PHOTO_BYTES"
@@ -296,6 +295,10 @@
               }}
             </AppNotice>
           </template>
+          <!-- Next to the submit button, where the customer is looking. -->
+          <AppNotice v-if="error" dense tone="error" data-testid="return-error">
+            {{ error }}
+          </AppNotice>
         </q-card-section>
 
         <q-card-actions align="right" class="app-dialog__actions">
