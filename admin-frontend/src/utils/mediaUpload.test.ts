@@ -21,10 +21,13 @@ const MB = 1024 * 1024;
 const file = (name: string, type: string, size = 1000) => ({ name, type, size });
 
 describe('checkImageFile', () => {
-  it('accepts JPEG, PNG and WebP under the server cap', () => {
+  it('accepts JPEG, PNG, WebP and AVIF under the server cap', () => {
     expect(checkImageFile(file('a.jpg', 'image/jpeg'))).toBeNull();
     expect(checkImageFile(file('a.png', 'image/png'))).toBeNull();
     expect(checkImageFile(file('a.webp', 'image/webp', MEDIA_MAX_UPLOAD_BYTES))).toBeNull();
+    expect(checkImageFile(file('a.avif', 'image/avif', 100))).toBeNull();
+    // Some systems give no type for .avif yet: the extension decides.
+    expect(checkImageFile(file('b.avif', '', 100))).toBeNull();
   });
 
   it('refuses another format with its name', () => {

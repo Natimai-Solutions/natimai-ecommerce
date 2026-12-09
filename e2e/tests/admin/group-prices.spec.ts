@@ -22,7 +22,7 @@ test('the admin sets a group discount and a group price on an article', async ({
     await page.getByRole('button', { name: 'Nouveau produit' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Nom *').fill(name)
-    await dialog.getByText('Prix TTC fixé').click()
+    await dialog.getByRole('radio', { name: 'Prix TTC fixé' }).click()
     await dialog.getByTestId('product-base-price').fill('11600')
     await dialog.getByTestId('product-cost').fill('6000')
 

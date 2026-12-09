@@ -22,7 +22,7 @@ import uuid
 from decimal import Decimal
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlmodel import col, select
@@ -59,6 +59,10 @@ from app.features.product.models.product_link import (
     ProductLinkPublic,
     ProductLinkWrite,
 )
+from app.features.product.services.category_guard import (
+    ensure_not_mirror,
+    main_category_id,
+)
 from app.features.product.services.group_pricing import apply_discount
 from app.features.product.services.manual_specs import (
     SpecFormResponse,
@@ -66,6 +70,7 @@ from app.features.product.services.manual_specs import (
     apply_manual_specs,
     spec_form_rows,
 )
+from app.features.product.services.margin import compute_margin
 from app.features.product.services.overrides import clean_gallery_urls, release_lock
 from app.features.product.services.pricing import CurrencyRateMissing, PricingContext
 from app.features.product.services.product_update import (
@@ -75,13 +80,22 @@ from app.features.product.services.product_update import (
     clean_features,
     product_translations,
     read_product,
+    realign_variants,
     refresh_parent_of,
     resolve_supplier,
 )
 from app.features.product.services.related import replace_product_links
+from app.features.product.services.variant_delete import (
+    delete_variant_rows,
+    deletion_blockers,
+)
+from app.features.product.services.variant_options import (
+    checked_variant_options,
+    load_referential,
+    ordered_axes,
+)
 from app.features.product.services.variants import (
     list_variants,
-    option_axes,
     refresh_parent_from_variants,
     supplemented_price,
     variant_display_name,
@@ -198,7 +212,11 @@ async def admin_product_specs_form(
     per spec definition of the product's (or the chosen) category, with the
     current value and its source."""
     product = await _read_product(session, product_id) if product_id else None
-    return await spec_form_rows(session, product=product, category_id=category_id)
+    return await spec_form_rows(
+        session,
+        product=product,
+        category_id=await main_category_id(session, category_id),
+    )
 
 
 @router.put(
@@ -309,6 +327,7 @@ async def admin_create_product(
 ) -> ProductPublic:
     """Create a manually-managed product (never overwritten by the supplier sync)."""
     data = payload.model_dump(exclude_unset=True)
+    await ensure_not_mirror(session, data.get("category_id"))
     if "gallery_urls" in data:
         data["gallery_urls"] = clean_gallery_urls(data["gallery_urls"])
     if data.get("long_description"):
@@ -319,6 +338,10 @@ async def admin_create_product(
     _apply_supplier_defaults(data, supplier)
     if supplier is None:
         apply_no_supplier_default(data)
+    if data.get("parent_product_id") and data.get("variant_options"):
+        data["variant_options"] = await checked_variant_options(
+            session, data["parent_product_id"], data["variant_options"]
+        )
     if "translations" in data:
         data["translations"] = _product_translations(data, previous=None, source=data)
     create_data = ProductCreate.model_validate({**data, "is_supplier_managed": False})
@@ -467,6 +490,7 @@ async def preview_margin(
             )
         fields = existing.model_dump()
     fields.update(payload.model_dump(exclude={"product_id"}, exclude_unset=True))
+    fields["category_id"] = await main_category_id(session, fields.get("category_id"))
     fields.pop("id", None)
     fields.setdefault("name", "aperçu")
     # A transient row, never added to the session.
@@ -514,9 +538,20 @@ async def preview_margin(
     lines = _group_lines(groups, typed, reference=price, context=context, product=draft)
     figures = context.margin(draft, price)
     if figures is None:
+        # No cost entered: the margin is unknown, the price split is not —
+        # the tax and the price excl. tax depend on the price alone.
+        split = compute_margin(
+            price_incl_tax=price,
+            tax_rate_pct=tax_pct,
+            unit_cost=Decimal("0"),
+            commission_pct=context.payment_commission_pct,
+        )
         return empty.model_copy(
             update={
                 "price_incl_tax": price,
+                "price_excl_tax": split.price_excl_tax if split else None,
+                "tax_amount": split.tax_amount if split else None,
+                "commission_amount": split.commission_amount if split else None,
                 "price_before_rounding": before_rounding,
                 "note": "Saisissez le coût d'achat pour voir la marge.",
                 "groups": lines,
@@ -944,7 +979,7 @@ async def admin_list_variants(
     variants = await list_variants(session, parent.id, include_inactive=True)
     return ProductVariantsAdminResponse(
         parent_id=parent.id,
-        axes=option_axes(variants),
+        axes=ordered_axes(await load_referential(session), variants),
         variants=await publish_with_availability(session, variants),
     )
 
@@ -959,22 +994,7 @@ async def admin_create_variant(
     """Add a variant: a manual product row under the parent, which becomes
     the storefront entry (``has_variants``) and shows the cheapest price."""
     parent = await _load_parent(session, product_id)
-    options = {k.strip(): v.strip() for k, v in payload.options.items() if k.strip()}
-    if not options or any(not v for v in options.values()):
-        raise AppError(
-            code="product.variant.options_invalid",
-            status_code=400,
-            message="Each option needs a name and a value.",
-            details={"options": payload.options},
-        )
-    existing = await list_variants(session, parent.id, include_inactive=True)
-    if any((v.variant_options or {}) == options and v.is_active for v in existing):
-        raise AppError(
-            code="product.variant.duplicate",
-            status_code=409,
-            message="A variant with these options already exists.",
-            details={"options": options},
-        )
+    options = await checked_variant_options(session, parent.id, payload.options)
 
     data: dict[str, Any] = {
         field: getattr(parent, field) for field in _INHERITED_FIELDS
@@ -1020,6 +1040,32 @@ async def admin_create_variant(
     return (await publish_with_availability(session, [variant]))[0]
 
 
+@router.post(
+    "/{product_id}/variants/realign", response_model=ProductVariantsAdminResponse
+)
+async def admin_realign_variants(
+    session: SessionDep,
+    _current_user: CurrentSuperUser,
+    product_id: uuid.UUID,
+) -> ProductVariantsAdminResponse:
+    """Put every variant back on the parent's cost currency, tax rate and
+    category, and price them again.
+
+    For variants created before they followed their parent (12/2026), left
+    on an old tax rate or category (and the wrong characteristics). Their
+    pricing mode is set in their own form, which shows it.
+    """
+    parent = await _load_parent(session, product_id)
+    parent_id = parent.id
+    await realign_variants(session, parent)
+    variants = await list_variants(session, parent_id, include_inactive=True)
+    return ProductVariantsAdminResponse(
+        parent_id=parent_id,
+        axes=ordered_axes(await load_referential(session), variants),
+        variants=await publish_with_availability(session, variants),
+    )
+
+
 @router.delete("/{product_id}/variants/{variant_id}", response_model=ProductPublic)
 async def admin_deactivate_variant(
     session: SessionDep,
@@ -1050,5 +1096,108 @@ async def admin_deactivate_variant(
     await refresh_parent_from_variants(session, parent)
     await session.commit()
     # The commit expired the row; reload it before serialising (no lazy IO).
+    await session.refresh(updated)
+    return ProductPublic.model_validate(updated)
+
+
+@router.delete("/{product_id}/variants/{variant_id}/permanent", status_code=204)
+async def admin_delete_variant(
+    session: SessionDep,
+    _current_user: CurrentSuperUser,
+    product_id: uuid.UUID,
+    variant_id: uuid.UUID,
+) -> Response:
+    """Delete a retired variant for good: one created by mistake, never
+    ordered, quoted, received, stocked, reviewed nor part of a configuration
+    or a discount (``product.variant.delete.blocked`` lists why otherwise)."""
+    parent = await _load_parent(session, product_id)
+    # Locked: a reactivation or an edit waits for the delete, not the reverse.
+    variant = (
+        await session.exec(
+            select(Product)
+            .where(col(Product.id) == variant_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).first()
+    if variant is None or variant.parent_product_id != parent.id:
+        raise AppError(
+            code="product.variant.not_found",
+            status_code=404,
+            message="Variant not found.",
+            details={"product_id": str(product_id), "variant_id": str(variant_id)},
+        )
+    if variant.is_active:
+        raise AppError(
+            code="product.variant.delete.active",
+            status_code=409,
+            message="Retire the variant before deleting it.",
+            details={"variant_id": str(variant_id)},
+        )
+    reasons = await deletion_blockers(session, variant_id)
+    if reasons:
+        raise AppError(
+            code="product.variant.delete.blocked",
+            status_code=409,
+            message=(
+                "This variant has a history (order, quote, stock…): retire it instead."
+            ),
+            details={"reasons": reasons},
+        )
+    parent_id = parent.id
+    await delete_variant_rows(session, variant)
+    parent = await session.get(Product, parent_id)  # type: ignore[assignment]
+    assert parent is not None
+    await refresh_parent_from_variants(session, parent)
+    await session.commit()
+    logger.info("Variant %s of %s deleted for good", variant_id, parent_id)
+    return Response(status_code=204)
+
+
+@router.post(
+    "/{product_id}/variants/{variant_id}/reactivate", response_model=ProductPublic
+)
+async def admin_reactivate_variant(
+    session: SessionDep,
+    current_user: CurrentSuperUser,
+    product_id: uuid.UUID,
+    variant_id: uuid.UUID,
+) -> ProductPublic:
+    """Put a retired variant back on sale (the undo of the removal).
+
+    Refused when an active variant took the same options in the meantime.
+    """
+    parent = await _load_parent(session, product_id)
+    variant = await session.get(Product, variant_id)
+    if variant is None or variant.parent_product_id != parent.id:
+        raise AppError(
+            code="product.variant.not_found",
+            status_code=404,
+            message="Variant not found.",
+            details={"product_id": str(product_id), "variant_id": str(variant_id)},
+        )
+    options = variant.variant_options or {}
+    siblings = await list_variants(session, parent.id)
+    if any(
+        v.id != variant_id and (v.variant_options or {}) == options for v in siblings
+    ):
+        raise AppError(
+            code="product.variant.duplicate",
+            status_code=409,
+            message="A variant with these options already exists.",
+            details={"options": options},
+        )
+    parent_id = parent.id
+    updated = await crud_product.update(
+        session=session,
+        id=variant_id,
+        data={"is_active": True},
+        user=current_user,
+        record=variant,
+    )
+    parent = await session.get(Product, parent_id)  # type: ignore[assignment]
+    assert parent is not None
+    await refresh_parent_from_variants(session, parent)
+    await session.commit()
     await session.refresh(updated)
     return ProductPublic.model_validate(updated)

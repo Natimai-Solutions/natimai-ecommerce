@@ -119,6 +119,13 @@ api.{$DOMAIN} {
 		lb_policy round_robin
 		lb_try_duration 5s
 		fail_duration 10s
+		# Une connexion inactive vers l'API est refermée par Caddy avant
+		# qu'Uvicorn ne le fasse (KEEP_ALIVE_TIMEOUT, 75 s) : sinon un POST
+		# (téléversement) parti sur une connexion qu'Uvicorn vient de fermer
+		# n'est pas rejoué et sort en 502, sans trace côté API.
+		transport http {
+			keepalive 30s
+		}
 	}
 }
 

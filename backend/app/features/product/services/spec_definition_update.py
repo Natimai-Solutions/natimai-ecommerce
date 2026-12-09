@@ -21,6 +21,10 @@ from app.core.content_i18n import (
 )
 from app.core.errors import AppError
 from app.features.product.models.spec_definition import SpecDefinition
+from app.features.product.services.category_guard import (
+    ensure_not_mirror,
+    scope_ids,
+)
 
 
 def spec_translations(
@@ -48,6 +52,10 @@ async def apply_spec_definition_update(
     """Write ``changed`` (the PUT payload's set fields) on ``spec``;
     commits and refreshes."""
     changed = dict(changed)
+    if changed.get("category_ids"):
+        await ensure_not_mirror(
+            session, scope_ids(changed["category_ids"]), field="category_ids"
+        )
     if "translations" in changed:
         source = {"label_fr": changed.get("label_fr", spec.label_fr)}
         changed["translations"] = spec_translations(

@@ -44,6 +44,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'discounts', component: () => import('@/pages/DiscountsPage.vue') },
       { path: 'gift-cards', component: () => import('@/pages/GiftCardsPage.vue') },
       { path: 'spec-definitions', component: () => import('@/pages/SpecDefinitionsPage.vue') },
+      { path: 'variant-options', component: () => import('@/pages/VariantOptionsPage.vue') },
       { path: 'supplier-orders', component: () => import('@/pages/SupplierOrdersPage.vue') },
       { path: 'suppliers', component: () => import('@/pages/SuppliersPage.vue') },
       { path: 'system-settings', component: () => import('@/pages/SystemSettingsPage.vue') },
@@ -54,6 +55,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'audit-log', component: () => import('@/pages/AuditLogPage.vue') },
       { path: 'system-status', component: () => import('@/pages/SystemStatusPage.vue') },
       { path: 'pages', component: () => import('@/pages/PagesPage.vue') },
+      { path: 'media', component: () => import('@/pages/MediaPage.vue') },
       { path: 'homepage', component: () => import('@/pages/HomepagePage.vue') },
       // `/blog/<id>` opens an article (the links of the team's notifications).
       { path: 'blog/:id?', component: () => import('@/pages/BlogPage.vue') },

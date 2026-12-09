@@ -466,6 +466,8 @@
       :product="editingProduct"
       :duplicate-of="duplicateSource"
       :focus-section="focusSection"
+      :open-variant-id="openVariantId"
+      @full-form="openVariantFull"
       @saved="store.fetchPage()"
     />
 
@@ -493,7 +495,7 @@ import { storefrontBlockerLabel } from '@/utils/storefrontBlockers';
 import { extractApiError } from '@/api/errors';
 import { useI18n } from 'vue-i18n';
 import { labels } from '@/i18n/global';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useQuasar } from 'quasar';
 import type { QTableColumn } from 'quasar';
@@ -532,25 +534,65 @@ const editingProduct = ref<ProductPublic | null>(null);
 const duplicateSource = ref<ProductPublic | null>(null);
 /** Form section brought into view on opening (« … » › Variants). */
 const focusSection = ref<string | null>(null);
+/** The variant whose form opens on top of its article's. */
+const openVariantId = ref<string | null>(null);
 
 function openCreate() {
+  openRequest++;
   editingProduct.value = null;
   duplicateSource.value = null;
   focusSection.value = null;
+  openVariantId.value = null;
   formOpen.value = true;
 }
-function openEdit(product: ProductPublic, section: string | null = null) {
+function openForm(product: ProductPublic, section: string | null, variantId: string | null) {
   editingProduct.value = product;
   duplicateSource.value = null;
   focusSection.value = section;
+  openVariantId.value = variantId;
   formOpen.value = true;
+}
+/**
+ * A variant is edited from its article: one form for a variant, wherever it
+ * is opened from. The article's form opens on its variants, that variant's
+ * form on top.
+ */
+/**
+ * The last row asked for: a variant's article arriving after another row was
+ * opened is dropped, instead of swapping the product under an open form.
+ */
+let openRequest = 0;
+function openEdit(product: ProductPublic, section: string | null = null) {
+  const request = ++openRequest;
+  const parentId = product.parent_product_id;
+  if (!parentId) {
+    openForm(product, section, null);
+    return;
+  }
+  const stillWanted = () => request === openRequest && !formOpen.value;
+  store.fetchOne(parentId).then(
+    (parent) => {
+      if (stillWanted()) openForm(parent, 'variants', product.id);
+    },
+    // The article cannot be read: the variant's own form is better than nothing.
+    () => {
+      if (stillWanted()) openForm(product, section, null);
+    },
+  );
+}
+/** Every field of a variant, asked from its form in the article. */
+function openVariantFull(variant: ProductPublic) {
+  formOpen.value = false;
+  void nextTick(() => openForm(variant, null, null));
 }
 /** The whole row opens the form; checkbox, image, fields and menu keep their action. */
 const onRowClick = useRowOpen<ProductPublic>((row) => openEdit(row));
 /** Nouveau produit pré-rempli depuis `product` ; l'original n'est pas touché. */
 function openDuplicate(product: ProductPublic) {
+  openRequest++;
   editingProduct.value = null;
   focusSection.value = null;
+  openVariantId.value = null;
   duplicateSource.value = product;
   formOpen.value = true;
 }

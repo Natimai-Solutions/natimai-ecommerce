@@ -92,6 +92,7 @@ from app.features.product.models.brand import Brand
 from app.features.product.models.category import Category
 from app.features.product.models.price_group import PriceGroup
 from app.features.product.models.product import Product, ProductPublic
+from app.features.product.services.category_guard import ensure_not_mirror
 from app.features.product.services.group_pricing import resolve_customer_group
 from app.features.product.services.popularity import popular_products
 from app.features.system.modules import module_enabled
@@ -750,6 +751,9 @@ async def _prepare(session: SessionDep, body: HomepageBlockWrite) -> None:
             raise _invalid("Invalid list of the section.", "homepage.items", "items")
         if await session.get(model, target) is None:
             raise _invalid("Invalid list of the section.", "homepage.items", "items")
+        if manual_categories:
+            # A tile links to its category's page: choose the main one.
+            await ensure_not_mirror(session, target, field="items")
         seen.add(target)
         translations: dict[str, str] = {}
         media_id = None

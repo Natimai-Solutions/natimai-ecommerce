@@ -71,6 +71,10 @@ from app.features.product.models.product_view import ProductViewDaily
 from app.features.product.models.spec_definition import SpecDefinition
 from app.features.product.models.stock_alert import StockAlert
 from app.features.product.models.tax_rate import TaxRate
+from app.features.product.models.variant_option import (
+    VariantOption,
+    VariantOptionValue,
+)
 from app.features.shipping.models.carrier import Carrier
 from app.features.shipping.models.delivery_task import DeliveryTask
 from app.features.shipping.models.route import ShippingRoute
@@ -128,6 +132,8 @@ __all__ = [
     "PriceGroup",
     "ProductGroupPrice",
     "TaxRate",
+    "VariantOption",
+    "VariantOptionValue",
     "Carrier",
     "DeliveryTask",
     "Discount",

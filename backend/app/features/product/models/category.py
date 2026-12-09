@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any
 
 from pydantic import computed_field
-from sqlalchemy import Column
+from sqlalchemy import CheckConstraint, Column
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
@@ -111,6 +111,12 @@ class Category(CategoryBase, table=True):
     """Represents category."""
 
     __tablename__ = "categories"
+    __table_args__ = (
+        CheckConstraint(
+            "mirror_of_id IS NULL OR mirror_of_id <> id",
+            name="ck_categories_mirror_not_self",
+        ),
+    )
     id: uuid.UUID = Field(
         default_factory=uuid.uuid4,
         primary_key=True,
@@ -127,6 +133,17 @@ class Category(CategoryBase, table=True):
             "to the target instead of recreating it"
         ),
     )
+    mirror_of_id: uuid.UUID | None = Field(
+        default=None,
+        foreign_key="categories.id",
+        index=True,
+        description=(
+            "Set on a mirror: a menu entry under its own parent that leads "
+            "to this main category (« Composants › SSD interne » showing "
+            "« Stockage › SSD interne »). A mirror holds no product, no "
+            "subcategory and no pricing default; it is set at creation only"
+        ),
+    )
 
 
 class CategoryPublic(CategoryBase, BasePublic):
@@ -134,6 +151,9 @@ class CategoryPublic(CategoryBase, BasePublic):
 
     id: uuid.UUID
     merged_into_id: uuid.UUID | None = None
+    #: The main category a mirror leads to (``None`` for a main category):
+    #: the storefront links a mirror to its target's page.
+    mirror_of_id: uuid.UUID | None = None
     #: Alternative text of ``image_url`` when it is a media-library image
     #: (edited there after the upload); filled by the storefront routes.
     image_alt: str | None = None

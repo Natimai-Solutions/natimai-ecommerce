@@ -238,6 +238,7 @@ const allNav: NavSection[] = [
       { label: 'layout.nav.packs', icon: 'ph:stack', to: '/packs' },
       { label: 'layout.nav.ai', icon: 'ph:sparkle', to: '/ai' },
       { label: 'layout.nav.specs', icon: 'ph:sliders-horizontal', to: '/spec-definitions' },
+      { label: 'layout.nav.variant_options', icon: 'ph:swatches', to: '/variant-options' },
       { label: 'layout.nav.promotions', icon: 'ph:seal-percent', to: '/promotions' },
       { label: 'layout.nav.discounts', icon: 'ph:tag', to: '/discounts' },
       { label: 'layout.nav.gift_cards', icon: 'ph:gift', to: '/gift-cards' },
@@ -280,6 +281,7 @@ const allNav: NavSection[] = [
     links: [
       { label: 'layout.nav.homepage', icon: 'ph:house', to: '/homepage' },
       { label: 'layout.nav.pages', icon: 'ph:article', to: '/pages' },
+      { label: 'layout.nav.media', icon: 'ph:images', to: '/media' },
       { label: 'layout.nav.blog', icon: 'ph:newspaper', to: '/blog' },
       { label: 'layout.nav.branding', icon: 'ph:paint-brush', to: '/branding' },
       { label: 'layout.nav.languages', icon: 'ph:translate', to: '/languages' },

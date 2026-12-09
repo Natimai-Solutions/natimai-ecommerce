@@ -26,19 +26,25 @@ from app.core.errors import AppError
 from app.core.html_clean import clean_html
 from app.features.base.crud import RecordNotFoundError
 from app.features.integrations.models.supplier import Supplier
-from app.features.product.crud.product import crud_product
+from app.features.product.crud.product import crud_product, restore_reference_price
 from app.features.product.models.product import (
     PricingMode,
     Product,
     ProductUpdate,
 )
+from app.features.product.services.category_guard import ensure_not_mirror
 from app.features.product.services.overrides import clean_gallery_urls, merge_locks
 from app.features.product.services.pricing import PricingContext
+from app.features.product.services.variant_options import (
+    checked_variant_options,
+    is_composed_name,
+)
 from app.features.product.services.variants import (
     apply_price_extras,
     list_variants,
     refresh_parent_from_variants,
     supplemented_price,
+    variant_display_name,
 )
 from app.features.user.models.user import User
 from app.services.suppliers import load_supplier
@@ -232,6 +238,139 @@ async def pass_service_to_variants(session: AsyncSession, parent: Product) -> No
     await session.refresh(parent)
 
 
+#: What a variant takes from its parent and keeps following: a parent edit of
+#: one of these reaches every variant still carrying the parent's old value
+#: (a variant given its own value keeps it). ``is_service`` has its own,
+#: unconditional path (:func:`pass_service_to_variants`).
+VARIANT_FOLLOWED_FIELDS: tuple[str, ...] = (
+    "description",
+    "long_description",
+    "pricing_mode",
+    "cost_currency",
+    "margin_rate_pct",
+    "customs_rate_pct",
+    "supplier_name",
+    "supplier_place_id",
+    "manufacturer",
+    "weight",
+    "dimensions_length",
+    "dimensions_width",
+    "dimensions_height",
+    "tax_rate_id",
+    "category_id",
+)
+#: What « realign » puts back on every variant, whatever it carries: what
+#: the variant form does not show (cost currency, tax rate, category — the
+#: characteristics follow it). Not the pricing mode: the form sets it per
+#: variant, a difference there can be a choice.
+VARIANT_REALIGNED_FIELDS: tuple[str, ...] = (
+    "cost_currency",
+    "tax_rate_id",
+    "category_id",
+)
+
+
+async def _reprice_variants(
+    session: AsyncSession, parent: Product, variants: list[Product], reason: str
+) -> None:
+    await session.flush()
+    context = await PricingContext.load(session)
+    await crud_product.refresh_cached_prices(
+        session, variants, context=context, reason=reason
+    )
+    if _supplements_apply(parent):
+        # A supplement over the article's price counts again under a fixed
+        # article: parent + supplement.
+        await apply_price_extras(session, parent)
+    await refresh_parent_from_variants(session, parent)
+    await session.commit()
+    await session.refresh(parent)
+
+
+def _supplements_apply(parent: Product) -> bool:
+    """A supplement is « article + supplement » only over a fixed article
+    with a price: an article just brought from a computed price without one
+    typed keeps 0 as reference (the variants would be sold at their bare
+    supplement), so its variants keep their computed price instead."""
+    restore_reference_price(parent, for_write=False)
+    return parent.pricing_mode == PricingMode.FIXED and bool(
+        parent.base_price and parent.base_price > 0
+    )
+
+
+def _keep_computed_price(
+    variant: Product, previous_mode: PricingMode, parent: Product
+) -> None:
+    """A variant brought from a computed price to a fixed one keeps the price
+    it was sold at: its last computed price becomes its fixed price.
+
+    Its stored ``base_price`` is not a price anyone chose: ignored while the
+    price is computed (the field is read-only then), it is 0 or the
+    article's price copied when the variant was created — the two cannot be
+    told apart, so a price typed under a computed mode before the field was
+    locked (11/2026) gives way to the price customers saw. A variant with a
+    supplement under a fixed article with a price is left to the supplement
+    (article + supplement, :func:`apply_price_extras`)."""
+    if previous_mode == PricingMode.FIXED or variant.pricing_mode != PricingMode.FIXED:
+        return
+    if variant.price_extra is not None and _supplements_apply(parent):
+        return
+    restore_reference_price(variant, for_write=False)
+    if variant.sale_price_cached and variant.sale_price_cached > 0:
+        variant.base_price = variant.sale_price_cached
+
+
+async def pass_changes_to_variants(
+    session: AsyncSession, parent: Product, previous: dict[str, Any]
+) -> int:
+    """The parent's followed fields changed (``previous``: their old values):
+    each variant still carrying the old value takes the new one, and is
+    priced again. Returns how many variants moved.
+
+    Until 12/2026 a variant copied these fields once, when created: switching
+    the parent to a fixed price, or filing it in another category, left its
+    variants on the old pricing mode and the old category's characteristics.
+    """
+    if not previous:
+        return 0
+    touched: list[Product] = []
+    for variant in await list_variants(session, parent.id, include_inactive=True):
+        moved = False
+        mode_before = variant.pricing_mode
+        for field, old in previous.items():
+            if getattr(variant, field) == old:
+                setattr(variant, field, getattr(parent, field))
+                moved = True
+        if moved:
+            _keep_computed_price(variant, mode_before, parent)
+            session.add(variant)
+            touched.append(variant)
+    if touched:
+        await _reprice_variants(session, parent, touched, "variant_follows_parent")
+    return len(touched)
+
+
+async def realign_variants(session: AsyncSession, parent: Product) -> int:
+    """Put every variant back on the parent's cost currency, tax rate and
+    category (:data:`VARIANT_REALIGNED_FIELDS`). Returns how
+    many variants moved."""
+    touched: list[Product] = []
+    for variant in await list_variants(session, parent.id, include_inactive=True):
+        moved = False
+        mode_before = variant.pricing_mode
+        for field in VARIANT_REALIGNED_FIELDS:
+            if getattr(variant, field) != getattr(parent, field):
+                setattr(variant, field, getattr(parent, field))
+                moved = True
+        if moved:
+            _keep_computed_price(variant, mode_before, parent)
+            session.add(variant)
+            touched.append(variant)
+    if touched:
+        await _reprice_variants(session, parent, touched, "variant_realigned")
+    return len(touched)
+
+
 async def apply_product_update(
     session: AsyncSession,
     product: Product,
@@ -245,6 +384,8 @@ async def apply_product_update(
     then on). Commits; returns the refreshed product.
     """
     changed = payload.model_dump(exclude_unset=True)
+    if changed.get("category_id") not in (None, product.category_id):
+        await ensure_not_mirror(session, changed["category_id"])
     if "gallery_urls" in changed:
         try:
             changed["gallery_urls"] = clean_gallery_urls(changed["gallery_urls"])
@@ -276,6 +417,31 @@ async def apply_product_update(
             apply_supplier_defaults(changed, supplier)
             if supplier is None:
                 await apply_supplier_removed_default(session, product, changed)
+    if (
+        changed.get("variant_options") is not None
+        and product.parent_product_id is not None
+    ):
+        options = await checked_variant_options(
+            session,
+            product.parent_product_id,
+            changed["variant_options"],
+            own_id=product.id,
+        )
+        if options == (product.variant_options or {}):
+            changed.pop("variant_options")
+        else:
+            changed["variant_options"] = options
+            parent = await session.get(Product, product.parent_product_id)
+            # A name composed from the options follows them; the back office
+            # sends the name back unchanged with the form, which is no edit.
+            if (
+                parent is not None
+                and changed.get("name", product.name) == product.name
+                and is_composed_name(
+                    product.name, parent.name, product.variant_options or {}
+                )
+            ):
+                changed["name"] = variant_display_name(parent.name, options)[:100]
     merged = merge_locks(product.overridden_fields, changed)
 
     if product.parent_product_id is not None and (
@@ -288,6 +454,19 @@ async def apply_product_update(
             if parent is not None:
                 changed["base_price"] = supplemented_price(parent, extra)
 
+    # What its variants follow, as it stood before this edit.
+    followed_before: dict[str, Any] = (
+        {
+            field: getattr(product, field)
+            for field in VARIANT_FOLLOWED_FIELDS
+            if field in changed and changed[field] != getattr(product, field)
+        }
+        # Not ``has_variants``: it counts active variants only, and retired
+        # ones follow too (they come back on sale as they are).
+        if product.parent_product_id is None
+        else {}
+    )
+
     update_data: dict[str, Any] = {**changed, "overridden_fields": merged}
     updated = await crud_product.update(
         session=session,
@@ -296,7 +475,12 @@ async def apply_product_update(
         user=actor,
         record=product,
     )
-    if updated.has_variants and "base_price" in changed:
+    # Retired variants too (``has_variants`` counts active ones only): they
+    # come back on sale as they are.
+    has_variant_rows = updated.parent_product_id is None and bool(
+        await list_variants(session, updated.id, include_inactive=True)
+    )
+    if has_variant_rows and "base_price" in changed:
         # The parent's price moved: the supplements follow (R9 / T6).
         await apply_price_extras(session, updated)
         # Its « à partir de » is the roll-up of the variants at their new
@@ -304,8 +488,10 @@ async def apply_product_update(
         await refresh_parent_from_variants(session, updated)
         await session.commit()
         await session.refresh(updated)
-    if "is_service" in changed and updated.has_variants:
+    if "is_service" in changed and has_variant_rows:
         await pass_service_to_variants(session, updated)
+    if followed_before:
+        await pass_changes_to_variants(session, updated, followed_before)
     await refresh_parent_of(session, updated)
     return updated
 
@@ -317,9 +503,11 @@ __all__ = [
     "apply_supplier_removed_default",
     "clean_features",
     "cost_bought_abroad",
+    "pass_changes_to_variants",
     "pass_service_to_variants",
     "product_translations",
     "read_product",
+    "realign_variants",
     "refresh_parent_of",
     "resolve_supplier",
 ]

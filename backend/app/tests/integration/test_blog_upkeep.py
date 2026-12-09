@@ -270,14 +270,16 @@ async def test_daily_check_and_weekly_alert(
     db_session.add(source)
     due = await db_session.get(BlogPost, fine.id)
     assert due is not None
-    # Before today, hence before the Monday checked too.
-    due.review_after = utcnow().date() - datetime.timedelta(days=1)
+    # Before the Monday checked (a fixed date: one taken from today stopped
+    # being « before Monday » once the calendar passed it), hence before
+    # today too.
+    due.review_after = datetime.date(2026, 12, 5)
     db_session.add(due)
     # A draft past its date to read again is not « to take up »: the check
     # and its alert count published articles only, and so does the list.
     forgotten = await db_session.get(BlogPost, draft.id)
     assert forgotten is not None
-    forgotten.review_after = utcnow().date() - datetime.timedelta(days=1)
+    forgotten.review_after = datetime.date(2026, 12, 5)
     db_session.add(forgotten)
     await db_session.commit()
 

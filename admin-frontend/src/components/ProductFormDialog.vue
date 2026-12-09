@@ -632,6 +632,14 @@
                     @update:model-value="followNoSupplierDefault"
                   />
                 </div>
+                <AppNotice
+                  v-if="costMissingForPrice"
+                  tone="warning"
+                  dense
+                  data-testid="product-cost-missing"
+                >
+                  {{ $t('product_form.cost_missing') }}
+                </AppNotice>
                 <div v-if="form.pricing_mode !== 'fixed'" class="product-form__row">
                   <q-input
                     v-if="form.pricing_mode === 'import'"
@@ -1113,7 +1121,11 @@
             <ProductVariantsPanel
               v-if="isEdit && product"
               :product-id="product.id"
-              :parent-price="form.pricing_mode === 'fixed' ? form.base_price : null"
+              :parent-price="product.pricing_mode === 'fixed' ? product.base_price : null"
+              :price-computed="product.pricing_mode !== 'fixed'"
+              :parent="product"
+              :open-variant-id="openVariantId ?? null"
+              @full-form="onVariantFullForm"
               @changed="emit('saved')"
             />
             <template v-else>
@@ -1259,6 +1271,8 @@ const props = defineProps<{
   duplicateOf?: ProductPublic | null;
   /** Section scrolled into view on opening (e.g. `variants`, from the list's « … » menu). */
   focusSection?: string | null;
+  /** The variant whose form opens on top of its article (opened from the list). */
+  openVariantId?: string | null;
 }>();
 const mediaPickerOpen = ref(false);
 /** Where the next picked image goes: the main image or the gallery. */
@@ -1312,6 +1326,8 @@ function makeMain(index: number) {
 const emit = defineEmits<{
   'update:modelValue': [value: boolean];
   saved: [];
+  /** « Full form » asked from a variant: the page opens it as a product. */
+  fullForm: [variant: ProductPublic];
 }>();
 
 const store = useProductsStore();
@@ -1507,6 +1523,17 @@ const PRICING_MODE_HINTS: Record<PricingMode, string> = labels({
  *  under the variants option; none on creation. */
 const variantsNotice = computed(() => variantsOptionalNotice(form, isEdit.value));
 const pricingModeHint = computed(() => PRICING_MODE_HINTS[form.pricing_mode]);
+/** A computed price (local or import mode) needs a cost: without one the
+ *  price is 0 and the storefront shows the article « on quote ». */
+const costMissingForPrice = computed(
+  () =>
+    !form.is_service &&
+    form.pricing_mode !== 'fixed' &&
+    form.sale_mode !== 'quote' &&
+    // Not sold itself: its price is its cheapest variant's.
+    !(props.product?.has_variants && !form.variants_optional) &&
+    !(Number(form.cost_amount) > 0),
+);
 
 const availabilityModeOptions = computed<{ label: string; value: AvailabilityMode }[]>(() => [
   { label: t('product_form.am_stock'), value: 'stock' },
@@ -1702,6 +1729,14 @@ function hasUnsavedChanges(): boolean {
 }
 
 // Unsaved edits are not lost on Escape, backdrop or navigation (R9 / T5).
+/**
+ * « Fiche complète » from a variant: this form closes for the variant's, so
+ * unsaved changes to the article are confirmed first, as on any close.
+ */
+async function onVariantFullForm(variant: ProductPublic) {
+  if (await guard.confirmLeave()) emit('fullForm', variant);
+}
+
 const guard = useDialogGuard({
   isOpen: () => props.modelValue,
   close: () => emit('update:modelValue', false),

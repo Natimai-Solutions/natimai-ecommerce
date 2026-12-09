@@ -9,7 +9,7 @@
  */
 
 /** The image types the API accepts (re-encoded in WebP server-side). */
-export const MEDIA_ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const MEDIA_ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'] as const;
 /** The `accept` attribute of a file input. */
 export const MEDIA_ACCEPT = MEDIA_ACCEPTED_TYPES.join(',');
 /** Same cap as the API (`MEDIA_MAX_UPLOAD_BYTES`, 8 MB). */
@@ -22,6 +22,7 @@ const EXTENSION_TYPES: Record<string, (typeof MEDIA_ACCEPTED_TYPES)[number]> = {
   jpeg: 'image/jpeg',
   png: 'image/png',
   webp: 'image/webp',
+  avif: 'image/avif',
 };
 
 /** What a file input, a drop or a paste hands over. */

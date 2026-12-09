@@ -56,3 +56,37 @@ export async function deactivateVariant(
   );
   return data;
 }
+
+/**
+ * Delete a variant for good: only one with no history (never ordered,
+ * quoted, bought nor in stock); the server refuses the others with
+ * `product.variant.delete.blocked` and the reasons in `details.reasons`.
+ */
+export async function deleteVariantPermanently(
+  productId: string,
+  variantId: string,
+): Promise<void> {
+  await api.delete(`/admin/products/${productId}/variants/${variantId}/permanent`);
+}
+
+/** Put a retired variant back on sale. */
+export async function reactivateVariant(
+  productId: string,
+  variantId: string,
+): Promise<ProductPublic> {
+  const { data } = await api.post<ProductPublic>(
+    `/admin/products/${productId}/variants/${variantId}/reactivate`,
+  );
+  return data;
+}
+
+/**
+ * Put every variant back on the article's pricing mode, cost currency, tax
+ * rate and category, and reprice them.
+ */
+export async function realignVariants(productId: string): Promise<ProductVariantsAdminResponse> {
+  const { data } = await api.post<ProductVariantsAdminResponse>(
+    `/admin/products/${productId}/variants/realign`,
+  );
+  return data;
+}

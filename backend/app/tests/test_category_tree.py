@@ -22,6 +22,8 @@ from app.features.product.services.category_tree import (
     descendant_ids,
     inherited_defaults,
     lineage_ids,
+    navigation_cycle,
+    navigation_subtree_ids,
     path_titles,
     subtree_ids,
 )
@@ -48,6 +50,7 @@ def _row(
         default_tax_rate_id=defaults.get("tax"),
         default_customs_rate_pct=defaults.get("customs"),
         default_margin_rate_pct=defaults.get("margin"),
+        mirror_of_id=None,
     )
 
 
@@ -148,3 +151,50 @@ def test_promotions_and_codes_on_a_category_cover_its_descendants() -> None:
     assert eligible_lines(code, items, products) == []
     covered = eligible_lines(code, items, products, ancestors_map(_tree()))
     assert [line.product_id for line in covered] == [ap_product.id]
+
+
+# -- mirrors ------------------------------------------------------------------
+
+STOCKAGE, SSD, COMPOSANTS, MIROIR, NVME = (uuid.uuid4() for _ in range(5))
+
+
+def _mirror_tree(**extra_mirrors: tuple[uuid.UUID, uuid.UUID]) -> Any:
+    """« Stockage › SSD interne › NVMe », « Composants › SSD interne (miroir) »."""
+    rows = [
+        _row(STOCKAGE, "Stockage"),
+        _row(SSD, "SSD interne", STOCKAGE),
+        _row(NVME, "NVMe", SSD),
+        _row(COMPOSANTS, "Composants"),
+        _row(MIROIR, "SSD interne", COMPOSANTS),
+    ]
+    rows[-1].mirror_of_id = SSD
+    for name, (parent, target) in extra_mirrors.items():
+        row = _row(uuid.uuid4(), name, parent)
+        row.mirror_of_id = target
+        rows.append(row)
+    return build_tree(rows)
+
+
+def test_a_mirror_brings_its_main_category_into_the_navigation_only() -> None:
+    tree = _mirror_tree()
+
+    # The storefront page of « Composants » lists the SSDs and below.
+    assert navigation_subtree_ids(tree, COMPOSANTS) == {COMPOSANTS, MIROIR, SSD, NVME}
+    # A mirror's own id lists its main category.
+    assert navigation_subtree_ids(tree, MIROIR) == {MIROIR, SSD, NVME}
+    # The strict tree (pricing, discounts, guards) never follows a mirror.
+    assert subtree_ids(tree, COMPOSANTS) == {COMPOSANTS, MIROIR}
+    assert lineage_ids(tree, NVME) == [NVME, SSD, STOCKAGE]
+    assert not navigation_cycle(tree)
+
+
+def test_a_mirror_leading_to_its_own_branch_is_a_cycle_that_never_hangs() -> None:
+    # « Stockage › SSD › Retour » leading back to « Stockage ».
+    tree = _mirror_tree(Retour=(SSD, STOCKAGE))
+    assert navigation_cycle(tree)
+    assert navigation_subtree_ids(tree, STOCKAGE) >= {STOCKAGE, SSD, NVME}
+
+    # Two mirrors leading into each other's branch.
+    crossed = _mirror_tree(Croisé=(NVME, COMPOSANTS))
+    assert navigation_cycle(crossed)
+    assert COMPOSANTS in navigation_subtree_ids(crossed, STOCKAGE)

@@ -18,6 +18,14 @@ services:
       - ENVIRONMENT=production
       - LOG_LEVEL=INFO
       - RELOAD=false
+      # Un worker Uvicorn occupe ~230 Mo au repos. À 4 workers, le conteneur
+      # était plein avant toute requête : le noyau tuait un worker au premier
+      # envoi dans la médiathèque, et toutes les requêtes qu'il servait
+      # sortaient en 502. 2 workers × 2 répliques (1 CPU par réplique : plus
+      # de workers n'apportent rien). Pic d'un encodage d'image (un seul à la
+      # fois par worker) : ~80 Mo pour un JPEG, ~350 Mo pour un PNG de 40 Mpx.
+      # Compter 230 Mo par worker + 350 Mo par worker qui encode.
+      - WORKERS=${API_WORKERS:-2}
     restart: unless-stopped
     # Pas d'exposition hôte : Caddy joint api:8000 en interne (et 2 répliques ne
     # peuvent pas partager le port 8000 de l'hôte).
@@ -27,7 +35,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1G
+          # 2 workers au repos (460 Mo) + deux grands PNG encodés en même
+          # temps (700 Mo) + marge.
+          memory: 1536M
           cpus: '1.0'
         reservations:
           memory: 512M

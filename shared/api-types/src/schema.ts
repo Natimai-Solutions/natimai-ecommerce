@@ -2899,6 +2899,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/products/{product_id}/variants/realign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Realign Variants
+         * @description Put every variant back on the parent's cost currency, tax rate and
+         *     category, and price them again.
+         *
+         *     For variants created before they followed their parent (12/2026), left
+         *     on an old tax rate or category (and the wrong characteristics). Their
+         *     pricing mode is set in their own form, which shows it.
+         */
+        post: operations["admin-product-admin_realign_variants"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/products/{product_id}/variants/{variant_id}": {
         parameters: {
             query?: never;
@@ -2914,6 +2939,50 @@ export interface paths {
          * @description Retire a variant (soft: past orders keep referencing it).
          */
         delete: operations["admin-product-admin_deactivate_variant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/products/{product_id}/variants/{variant_id}/permanent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Admin Delete Variant
+         * @description Delete a retired variant for good: one created by mistake, never
+         *     ordered, quoted, received, stocked, reviewed nor part of a configuration
+         *     or a discount (``product.variant.delete.blocked`` lists why otherwise).
+         */
+        delete: operations["admin-product-admin_delete_variant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/products/{product_id}/variants/{variant_id}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Reactivate Variant
+         * @description Put a retired variant back on sale (the undo of the removal).
+         *
+         *     Refused when an active variant took the same options in the meantime.
+         */
+        post: operations["admin-product-admin_reactivate_variant"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3383,7 +3452,18 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Category
+         * @description Supprimer une catégorie que rien n'utilise (créée par erreur, mal nommée).
+         *
+         *     Refusée tant qu'un produit, une sous-catégorie, un miroir, une règle fournisseur, une
+         *     remise, une caractéristique, une suggestion d'une autre catégorie, un
+         *     article de blog ou une section d'accueil s'y rattache, et pour
+         *     une catégorie fusionnée : sa ligne est ce qui envoie encore son nom
+         *     fournisseur vers la cible. Si un fournisseur envoie de nouveau ce nom, la
+         *     synchronisation recrée la catégorie.
+         */
+        delete: operations["admin-categories-delete_category"];
         options?: never;
         head?: never;
         /**
@@ -4151,6 +4231,181 @@ export interface paths {
          * @description Soft-delete a spec definition (sets is_active=False). Triggers re-projection.
          */
         delete: operations["admin-spec-delete_spec_definition"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/variant-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Variant Options
+         * @description Every option with its values, in display order, and their usage.
+         */
+        get: operations["admin-variant-options-list_variant_options"];
+        put?: never;
+        /**
+         * Create Variant Option
+         * @description A new option, placed last.
+         */
+        post: operations["admin-variant-options-create_variant_option"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/variant-options/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Variant Options
+         * @description Options in the given order (ids not listed keep theirs, after).
+         */
+        put: operations["admin-variant-options-order_variant_options"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/variant-options/{option_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Variant Option
+         * @description Delete an option no variant uses (its values go with it).
+         */
+        delete: operations["admin-variant-options-delete_variant_option"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Variant Option
+         * @description Rename (the variants follow), translate, mark as a colour.
+         */
+        patch: operations["admin-variant-options-update_variant_option"];
+        trace?: never;
+    };
+    "/api/v1/admin/variant-options/{option_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge Variant Option
+         * @description « Couleurs » into « Couleur »: the variants take the target's name,
+         *     the source's values join the target's (one spelling per value), the
+         *     source goes away.
+         */
+        post: operations["admin-variant-options-merge_variant_option"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/variant-options/{option_id}/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Variant Option Value
+         * @description A new value of the option, placed last.
+         */
+        post: operations["admin-variant-options-create_variant_option_value"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/variant-options/{option_id}/values/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Variant Option Values
+         * @description The option's values in the given order (ids not listed after).
+         */
+        put: operations["admin-variant-options-order_variant_option_values"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/variant-options/{option_id}/values/{value_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Variant Option Value
+         * @description Delete a value no variant uses.
+         */
+        delete: operations["admin-variant-options-delete_variant_option_value"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Variant Option Value
+         * @description Rename (the variants follow), translate, set the swatch.
+         */
+        patch: operations["admin-variant-options-update_variant_option_value"];
+        trace?: never;
+    };
+    "/api/v1/admin/variant-options/{option_id}/values/{value_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge Variant Option Value
+         * @description « noir » into « Noir »: the variants take the target's spelling and
+         *     the source goes away.
+         */
+        post: operations["admin-variant-options-merge_variant_option_value"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5228,6 +5483,10 @@ export interface paths {
          *     lifts a shown category whose parent is hidden to the first level of its
          *     tree (``categoryChildren`` / ``pickCategoryTiles``), so that page is
          *     reachable from the navigation and belongs here.
+         *
+         *     A mirror is never listed: its link is its main category's page. Its
+         *     parent's page lists the main category's products, so they count for the
+         *     parent and its ancestors.
          */
         get: operations["category-category_sitemap"];
         put?: never;
@@ -8501,8 +8760,10 @@ export interface paths {
         };
         /**
          * List Media
-         * @description Latest images first, optionally for one kind (an editorial role sees
-         *     the blog and page images only).
+         * @description A page of images (newest first by default), optionally of one kind,
+         *     matching ``q`` in the file name or the alternative text (any language),
+         *     uploaded since ``since``, or used nowhere (``unused``). An editorial role
+         *     sees the blog and page images only.
          */
         get: operations["media-list_media"];
         put?: never;
@@ -8543,6 +8804,47 @@ export interface paths {
          * @description Change the alternative text, its translations or the kind.
          */
         patch: operations["media-update_media"];
+        trace?: never;
+    };
+    "/api/v1/admin/media/{asset_id}/uses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Media Uses
+         * @description Where an image is used (the library's « utilisée par… »).
+         */
+        get: operations["media-get_media_uses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/media/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Many Media
+         * @description Delete several images at once; one still in use is kept and listed
+         *     with where it is used (the others go).
+         */
+        post: operations["media-delete_many_media"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/homepage": {
@@ -11121,6 +11423,8 @@ export interface components {
             description?: string | null;
             /** Parent Id */
             parent_id?: string | null;
+            /** Mirror Of Id */
+            mirror_of_id?: string | null;
         };
         /**
          * AdminCategoryItem
@@ -11154,6 +11458,15 @@ export interface components {
             merged_into_id: string | null;
             /** Merged Into Name */
             merged_into_name?: string | null;
+            /** Mirror Of Id */
+            mirror_of_id?: string | null;
+            /** Mirror Of Path */
+            mirror_of_path?: string[];
+            /**
+             * Mirror Count
+             * @default 0
+             */
+            mirror_count: number;
             /**
              * Product Count
              * @default 0
@@ -14114,6 +14427,8 @@ export interface components {
             id: string;
             /** Merged Into Id */
             merged_into_id?: string | null;
+            /** Mirror Of Id */
+            mirror_of_id?: string | null;
             /** Image Alt */
             image_alt?: string | null;
             /**
@@ -18571,6 +18886,59 @@ export interface components {
                     [key: string]: unknown;
                 };
             } | null;
+        };
+        /**
+         * MediaAssetsPublic
+         * @description A page of the library and how many images match in all.
+         */
+        MediaAssetsPublic: {
+            /** Data */
+            data: components["schemas"]["MediaAssetPublic"][];
+            /** Count */
+            count: number;
+        };
+        /** MediaBulkDelete */
+        MediaBulkDelete: {
+            /** Ids */
+            ids: string[];
+        };
+        /**
+         * MediaBulkDeleteResult
+         * @description The images deleted, and those kept because something uses them.
+         */
+        MediaBulkDeleteResult: {
+            /** Deleted */
+            deleted: string[];
+            /** In Use */
+            in_use: components["schemas"]["MediaInUse"][];
+        };
+        /** MediaInUse */
+        MediaInUse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Uses */
+            uses: components["schemas"]["MediaUse"][];
+        };
+        /**
+         * MediaUse
+         * @description One place an image is used. ``kind`` is a code the back office
+         *     translates (homepage, brand, pack, product, category, page, blog, logo,
+         *     icon);
+         *     ``name`` the record's own name, ``count`` how many records (products).
+         */
+        MediaUse: {
+            /** Kind */
+            kind: string;
+            /** Name */
+            name?: string | null;
+            /**
+             * Count
+             * @default 1
+             */
+            count: number;
         };
         /**
          * MediaVariantPublic
@@ -23720,6 +24088,8 @@ export interface components {
             parent_id: string;
             /** Axes */
             axes?: string[];
+            /** Options */
+            options?: components["schemas"]["VariantAxis"][];
             /** Variants */
             variants?: components["schemas"]["ProductPublic"][];
         };
@@ -28482,6 +28852,35 @@ export interface components {
             ctx?: Record<string, never>;
         };
         /**
+         * VariantAxis
+         * @description One selector of a product page (« Couleur »), ordered and translated.
+         */
+        VariantAxis: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Is Color
+             * @default false
+             */
+            is_color: boolean;
+            /** Values */
+            values?: components["schemas"]["VariantAxisValue"][];
+        };
+        /**
+         * VariantAxisValue
+         * @description One value of a product page selector, in the visitor's language.
+         */
+        VariantAxisValue: {
+            /** Value */
+            value: string;
+            /** Label */
+            label: string;
+            /** Swatch */
+            swatch?: string | null;
+        };
+        /**
          * VariantCreateRequest
          * @description A new variant of a parent product.
          *
@@ -28515,6 +28914,162 @@ export interface components {
             image_url?: string | null;
             /** Weight */
             weight?: number | null;
+        };
+        /** VariantOptionMergeBody */
+        VariantOptionMergeBody: {
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+        };
+        /** VariantOptionMergeResult */
+        VariantOptionMergeResult: {
+            target: components["schemas"]["VariantOptionPublic"];
+            /** Rewritten Variants */
+            rewritten_variants: number;
+        };
+        /** VariantOptionOrderBody */
+        VariantOptionOrderBody: {
+            /** Ids */
+            ids: string[];
+        };
+        /**
+         * VariantOptionPublic
+         * @description An option and its values, seen from the back office.
+         */
+        VariantOptionPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Is Color */
+            is_color: boolean;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** Values */
+            values?: components["schemas"]["VariantOptionValuePublic"][];
+            /**
+             * Usage
+             * @default 0
+             */
+            usage: number;
+            /**
+             * Translation Status
+             * @description Per offered language: ``ok`` / ``stale`` / ``missing``.
+             */
+            readonly translation_status: {
+                [key: string]: string;
+            };
+        };
+        /** VariantOptionUpdate */
+        VariantOptionUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Is Color */
+            is_color?: boolean | null;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
+        };
+        /**
+         * VariantOptionValuePublic
+         * @description A value seen from the back office.
+         */
+        VariantOptionValuePublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Value */
+            value: string;
+            /** Position */
+            position: number;
+            /** Swatch */
+            swatch?: string | null;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /**
+             * Usage
+             * @default 0
+             */
+            usage: number;
+            /**
+             * Translation Status
+             * @description Per offered language: ``ok`` / ``stale`` / ``missing``.
+             */
+            readonly translation_status: {
+                [key: string]: string;
+            };
+        };
+        /** VariantOptionValueUpdate */
+        VariantOptionValueUpdate: {
+            /** Value */
+            value?: string | null;
+            /** Swatch */
+            swatch?: string | null;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
+        };
+        /** VariantOptionValueWrite */
+        VariantOptionValueWrite: {
+            /** Value */
+            value: string;
+            /** Swatch */
+            swatch?: string | null;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
+        };
+        /** VariantOptionWrite */
+        VariantOptionWrite: {
+            /** Name */
+            name: string;
+            /**
+             * Is Color
+             * @default false
+             */
+            is_color: boolean;
+            /** Translations */
+            translations?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
+        };
+        /** VariantOptionsPublic */
+        VariantOptionsPublic: {
+            /** Data */
+            data?: components["schemas"]["VariantOptionPublic"][];
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
         };
         /**
          * VariantSpecOverride
@@ -33768,7 +34323,100 @@ export interface operations {
             };
         };
     };
+    "admin-product-admin_realign_variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductVariantsAdminResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     "admin-product-admin_deactivate_variant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+                variant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-product-admin_delete_variant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+                variant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-product-admin_reactivate_variant": {
         parameters: {
             query?: never;
             header?: never;
@@ -34579,6 +35227,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AdminCategoryItem"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-categories-delete_category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -36016,6 +36693,363 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-list_variant_options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionsPublic"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-create_variant_option": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-order_variant_options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionOrderBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionsPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-delete_variant_option": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-update_variant_option": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-merge_variant_option": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionMergeBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionMergeResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-create_variant_option_value": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionValueWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-order_variant_option_values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionOrderBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-delete_variant_option_value": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+                value_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-update_variant_option_value": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+                value_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionValueUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-variant-options-merge_variant_option_value": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: string;
+                value_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantOptionMergeBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOptionPublic"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -44435,6 +45469,10 @@ export interface operations {
         parameters: {
             query?: {
                 kind?: string | null;
+                q?: string | null;
+                unused?: boolean;
+                since?: string | null;
+                sort?: "newest" | "oldest" | "largest" | "name";
                 limit?: number;
                 offset?: number;
             };
@@ -44450,7 +45488,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MediaAssetPublic"][];
+                    "application/json": components["schemas"]["MediaAssetsPublic"];
                 };
             };
             /** @description Validation Error */
@@ -44579,6 +45617,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MediaAssetPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "media-get_media_uses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaUse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "media-delete_many_media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaBulkDelete"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaBulkDeleteResult"];
                 };
             };
             /** @description Validation Error */

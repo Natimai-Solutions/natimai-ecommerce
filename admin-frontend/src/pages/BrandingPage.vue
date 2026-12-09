@@ -135,8 +135,8 @@ async function load() {
   loading.value = true;
   error.value = null;
   try {
-    const [settings, media] = await Promise.all([listSystemSettings(), listMedia('branding')]);
-    assets.value = Object.fromEntries(media.map((asset) => [asset.id, asset]));
+    const [settings, media] = await Promise.all([listSystemSettings(), listMedia({ kind: 'branding', limit: 200 })]);
+    assets.value = Object.fromEntries(media.data.map((asset) => [asset.id, asset]));
     for (const key of ['logo', 'icon'] as SlotKey[]) {
       const setting = settings.find((s) => s.key === SETTING_KEYS[key]);
       const value = setting ? String(setting.value ?? '').trim() : '';

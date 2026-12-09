@@ -15,7 +15,10 @@ export function pickCategoryTiles(
   all: CategoryPublic[],
   limit: number = CATEGORY_TILES,
 ): CategoryPublic[] {
-  const visible = all.filter((c) => c.is_active && c.is_admin_active && !c.merged_into_id);
+  // A mirror is an entry under its parent, never a tile of its own.
+  const visible = all.filter(
+    (c) => c.is_active && c.is_admin_active && !c.merged_into_id && !c.mirror_of_id,
+  );
   const ids = new Set(visible.map((c) => c.id));
   return visible
     .filter((c) => !c.parent_id || !ids.has(c.parent_id))
@@ -37,7 +40,39 @@ export const CATEGORY_PATH_SEPARATOR = ' › ';
 /** Profondeur maximale suivie (garde-fou contre une boucle, pas une limite). */
 const MAX_DEPTH = 32;
 
-type CategoryLike = Pick<CategoryPublic, 'id' | 'name' | 'display_name' | 'parent_id'>;
+type CategoryLike = Pick<CategoryPublic, 'id' | 'name' | 'display_name' | 'parent_id'> & {
+  mirror_of_id?: string | null;
+};
+
+/**
+ * Where a category's link leads: a mirror (« Composants › SSD interne »)
+ * leads to its main category's page (« Stockage › SSD interne »), the one
+ * URL search engines know; any other category to its own.
+ */
+export function categoryTargetId(category: { id: string; mirror_of_id?: string | null }): string {
+  return category.mirror_of_id ?? category.id;
+}
+
+/** The main category behind `id` when it is a mirror listed in `all`; `id` otherwise. */
+export function mainCategoryId(
+  all: { id: string; mirror_of_id?: string | null }[],
+  id: string | null,
+): string | null {
+  if (!id) return id;
+  const category = all.find((c) => c.id === id);
+  return category ? categoryTargetId(category) : id;
+}
+
+/**
+ * The shown categories without the mirrors whose main category is not
+ * shown (switched off, merged, deleted): their link would lead nowhere.
+ */
+export function withoutDanglingMirrors<T extends { id: string; mirror_of_id?: string | null }>(
+  shown: T[],
+): T[] {
+  const ids = new Set(shown.map((c) => c.id));
+  return shown.filter((c) => !c.mirror_of_id || ids.has(c.mirror_of_id));
+}
 
 /**
  * La catégorie et ses parents, de la racine à elle : fil d'Ariane de la
@@ -62,7 +97,10 @@ export function categoryLineage<T extends CategoryLike>(all: T[], id: string | n
 export function categoryChildren<T extends CategoryLike>(all: T[], parentId: string | null): T[] {
   const ids = new Set(all.map((c) => c.id));
   return all.filter((c) =>
-    parentId === null ? !c.parent_id || !ids.has(c.parent_id) : c.parent_id === parentId,
+    parentId === null
+      ? // A mirror whose parent is hidden does not rise to the first level.
+        !c.mirror_of_id && (!c.parent_id || !ids.has(c.parent_id))
+      : c.parent_id === parentId,
   );
 }
 

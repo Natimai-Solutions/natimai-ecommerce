@@ -1483,7 +1483,8 @@ const unmappedOptions = computed(() =>
 async function loadCategories() {
   try {
     categories.value = (await listAdminCategories()).filter(
-      (c) => c.is_active && !c.merged_into_id,
+      // A supplier rule files products: never in a mirror.
+      (c) => c.is_active && !c.merged_into_id && !c.mirror_of_id,
     );
   } catch {
     categories.value = [];

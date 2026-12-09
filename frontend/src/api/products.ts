@@ -97,7 +97,20 @@ export interface ProductVariantsResponse {
   parent_id: string;
   /** Option names in selector order (« Taille », « Couleur »…). */
   axes: string[];
+  /**
+   * The selectors, from the options referential: for each axis its label in
+   * the visitor's language and its values in order (``value`` is the text the
+   * variants carry, ``label`` the one shown, ``swatch`` a colour).
+   */
+  options?: VariantAxis[];
   variants: ProductPublic[];
+}
+
+export interface VariantAxis {
+  key: string;
+  label: string;
+  is_color?: boolean;
+  values: { value: string; label: string; swatch?: string | null }[];
 }
 
 /** Active variants of a parent product, with price and sellable stock. */

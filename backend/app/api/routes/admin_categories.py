@@ -3,10 +3,12 @@
 GET   /admin/categories               — toutes les catégories, fusionnées comprises,
                                         avec le nombre de produits, dans l'ordre
                                         de l'arbre (parents puis enfants)
-POST  /admin/categories               — créer une catégorie (sous un parent ou non)
+POST  /admin/categories               — créer une catégorie (sous un parent ou non),
+                                        ou un miroir (``mirror_of_id``)
 PATCH /admin/categories/{id}          — titre vitrine, description, image, activation,
                                         parent, marge par défaut
 POST  /admin/categories/{id}/merge    — fusionner dans une autre catégorie
+DELETE /admin/categories/{id}         — supprimer une catégorie que rien n'utilise
 
 Hiérarchie (« Réseau > WiFi > Point d'accès WiFi ») : ``parent_id``. Une
 sous-catégorie hérite des valeurs par défaut que sa branche ne fixe pas (TVA,
@@ -20,6 +22,13 @@ renomme pas. Ce que l'admin personnalise vit à côté — ``display_name`` pour
 titre vitrine (résolu par ``CategoryPublic.title``), ``description`` et
 ``image_url`` que la sync ne touche jamais. Le taux de TVA et le taux de douane
 par défaut ont déjà leurs endpoints dans ``admin_tax_rates.py``.
+
+Un **miroir** (``mirror_of_id``) est une entrée de menu rangée sous son propre
+parent qui mène à une catégorie principale rangée ailleurs (« Composants ›
+SSD interne » → « Stockage › SSD interne »). Il ne porte ni produit, ni
+sous-catégorie, ni valeur par défaut, ni description : seulement son titre.
+Il se crée comme miroir (la cible ne se change plus ensuite) et se supprime
+librement ; sa catégorie principale ne se supprime pas tant qu'il existe.
 """
 
 from __future__ import annotations
@@ -29,18 +38,22 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func
+from sqlalchemy import String, func
+from sqlalchemy import cast as sa_cast
 from sqlalchemy import update as sa_update
 from sqlmodel import col, select
 
 from app.api.deps import CurrentSuperUser, SessionDep
 from app.core.content_i18n import (
     CATEGORY_FIELDS,
+    clean_translations,
     translation_status,
 )
 from app.core.errors import AppError
+from app.features.blog.models import BlogPost
+from app.features.content.models import HomepageBlock, HomepageBlockItem
 from app.features.discount.models import Discount
 from app.features.integrations.models.supplier import Supplier
 from app.features.integrations.models.supplier_category_mapping import (
@@ -50,7 +63,10 @@ from app.features.integrations.services.category_mapping import retarget_after_m
 from app.features.product.crud.category import crud_category
 from app.features.product.models.category import Category
 from app.features.product.models.product import Product
+from app.features.product.models.product_link import CategoryLink
+from app.features.product.models.spec_definition import SpecDefinition
 from app.features.product.services.category_tree import (
+    InheritedDefaults,
     Tree,
     build_tree,
     depth_of,
@@ -62,6 +78,8 @@ from app.features.product.services.category_tree import (
 from app.features.product.services.category_update import (
     apply_category_update,
     check_category_parent,
+    check_merged_tree,
+    check_mirror,
 )
 from app.features.product.services.related import (
     suggested_categories_map,
@@ -90,6 +108,12 @@ class AdminCategoryItem(BaseModel):
     default_margin_rate_pct: Decimal | None = None
     merged_into_id: uuid.UUID | None
     merged_into_name: str | None = None
+    #: A mirror: the main category it leads to and that one's path
+    #: (« Stockage › SSD interne »). ``mirror_count``: how many mirrors lead
+    #: to this category.
+    mirror_of_id: uuid.UUID | None = None
+    mirror_of_path: list[str] = Field(default_factory=list)
+    mirror_count: int = 0
     product_count: int = 0
     #: Hierarchy: the parent, the titles from the root down to this one
     #: (« Réseau › WiFi › Point d'accès »), the level (0 = root) and how
@@ -177,7 +201,9 @@ def _to_item(
     children_count: int = 0,
 ) -> AdminCategoryItem:
     tree = tree if tree is not None else build_tree([category])
-    effective = inherited_defaults(tree, category.id)
+    mirror = category.mirror_of_id is not None
+    # A mirror inherits nothing: no product is ever filed in it.
+    effective = InheritedDefaults() if mirror else inherited_defaults(tree, category.id)
     parent = tree.get(category.parent_id) if category.parent_id else None
     return AdminCategoryItem(
         id=category.id,
@@ -192,6 +218,17 @@ def _to_item(
         default_margin_rate_pct=category.default_margin_rate_pct,
         merged_into_id=category.merged_into_id,
         merged_into_name=merged_into_name,
+        mirror_of_id=category.mirror_of_id,
+        mirror_of_path=(
+            path_titles(tree, category.mirror_of_id)
+            if category.mirror_of_id in tree
+            else []
+        ),
+        mirror_count=sum(
+            1
+            for node in tree.values()
+            if node.mirror_of_id == category.id and node.merged_into_id is None
+        ),
         product_count=product_count,
         translations=dict(category.translations or {}),
         translation_status=translation_status(
@@ -350,6 +387,10 @@ class AdminCategoryCreate(BaseModel):
     description: str | None = Field(default=None, max_length=500)
     #: Catégorie parente (« Réseau » pour « WiFi »), None = premier niveau.
     parent_id: uuid.UUID | None = None
+    #: Crée un miroir de cette catégorie principale, rangé sous ``parent_id``
+    #: (obligatoire). ``name`` est alors ignoré : le miroir prend celui de sa
+    #: cible, que la synchronisation ne lui fait jamais correspondre.
+    mirror_of_id: uuid.UUID | None = None
 
 
 @router.post("", response_model=AdminCategoryItem, status_code=201)
@@ -363,32 +404,81 @@ async def create_category(
     Le nom est unique sans tenir compte de la casse, catégories fusionnées ou
     inactives comprises : la synchronisation les résout par leur nom.
     """
-    name = " ".join(payload.name.split())
-    existing = await crud_category.get_by_name_ilike_any(session, name)
-    if existing is not None:
-        raise AppError(
-            code="category.name.conflict",
-            status_code=409,
-            message="A category with this name already exists.",
-            details={"category_id": str(existing.id)},
-        )
-    if payload.parent_id is not None:
-        _check_parent(await load_tree(session), None, payload.parent_id)
     display = (payload.display_name or "").strip()
-    category = Category(
-        name=name,
-        display_name=display if display and display != name else None,
-        description=payload.description,
-        parent_id=payload.parent_id,
-        is_active=True,
-        is_admin_active=True,
-    )
+    if payload.mirror_of_id is not None:
+        category = await _new_mirror(session, payload, display)
+    else:
+        name = " ".join(payload.name.split())
+        existing = await crud_category.get_by_name_ilike_any(session, name)
+        if existing is not None:
+            raise AppError(
+                code="category.name.conflict",
+                status_code=409,
+                message="A category with this name already exists.",
+                details={"category_id": str(existing.id)},
+            )
+        if payload.parent_id is not None:
+            _check_parent(await load_tree(session), None, payload.parent_id)
+        category = Category(
+            name=name,
+            display_name=display if display and display != name else None,
+            description=payload.description,
+            parent_id=payload.parent_id,
+            is_active=True,
+            is_admin_active=True,
+        )
     category.created_by_id = current_user.id
     session.add(category)
     await session.commit()
     await session.refresh(category)
-    logger.info("Admin created category %s (%s)", category.id, name)
+    logger.info(
+        "Admin created category %s (%s) mirror_of=%s",
+        category.id,
+        category.name,
+        category.mirror_of_id,
+    )
     return await _item_for(session, category)
+
+
+async def _new_mirror(
+    session: SessionDep, payload: AdminCategoryCreate, display: str
+) -> Category:
+    """A mirror of ``payload.mirror_of_id`` under ``payload.parent_id``.
+
+    It carries its target's name (never matched by the supplier sync, which
+    skips mirrors) and, without a title of its own, its target's title and
+    translated titles, which the admin may then change."""
+    assert payload.mirror_of_id is not None
+    check_mirror(
+        await load_tree(session), None, payload.parent_id, payload.mirror_of_id
+    )
+    target = await _load(session, payload.mirror_of_id)
+    if display:
+        display_name: str | None = display if display != target.name else None
+        translations: dict[str, dict[str, Any]] = {}
+    else:
+        display_name = target.display_name
+        translations = {
+            lang: {"display_name": values["display_name"]}
+            for lang, values in (target.translations or {}).items()
+            if isinstance(values, dict) and values.get("display_name")
+        }
+    if translations:
+        translations = clean_translations(
+            translations,
+            previous=None,
+            source_values={"display_name": display_name or target.name},
+            fields=CATEGORY_FIELDS,
+        )
+    return Category(
+        name=target.name,
+        display_name=display_name,
+        translations=translations,
+        parent_id=payload.parent_id,
+        mirror_of_id=target.id,
+        is_active=True,
+        is_admin_active=True,
+    )
 
 
 @router.patch("/{category_id}", response_model=AdminCategoryItem)
@@ -431,6 +521,13 @@ async def merge_category(
         )
     source = await _load(session, category_id)
     target = await _load(session, payload.target_id)
+    if source.mirror_of_id is not None or target.mirror_of_id is not None:
+        raise AppError(
+            code="category.merge.mirror",
+            status_code=409,
+            message="A mirror cannot be merged nor receive a merge: delete it instead.",
+            details={"category_id": str(category_id), "target_id": str(target.id)},
+        )
 
     if source.merged_into_id is not None:
         raise AppError(
@@ -459,6 +556,9 @@ async def merge_category(
             ),
             details={"target_id": str(payload.target_id)},
         )
+    # The source's children move under the target and its mirrors lead to
+    # the target: neither may leave a duplicate entry nor a loop.
+    check_merged_tree(tree, category_id, payload.target_id)
 
     admin_id = current_user.id
     source_id, target_id = source.id, target.id
@@ -471,6 +571,12 @@ async def merge_category(
             .values(parent_id=target_id)
         )
     ).rowcount
+
+    await session.exec(
+        sa_update(Category)
+        .where(col(Category.mirror_of_id) == source_id)
+        .values(mirror_of_id=target_id)
+    )
 
     moved_products = (
         await session.exec(
@@ -518,3 +624,115 @@ async def merge_category(
         moved_products=int(moved_products),
         moved_discounts=int(moved_discounts),
     )
+
+
+async def category_usage(session: SessionDep, category: Category) -> dict[str, int]:
+    """What still hangs on a category, by kind (only the kinds in use).
+
+    Anything listed here would be lost, orphaned or silently widened by a
+    deletion: the products and sub-categories, the categories merged into it
+    (their supplier names resolve to it), the supplier rules and discounts
+    aiming at it, the characteristics scoped to it (an emptied scope means
+    « every category »), the other categories suggesting it, the blog
+    articles filed in it, and the home page tiles and « category »
+    collections showing it. Its own suggestions go with it.
+    """
+    category_id = category.id
+
+    async def count(model: Any, column: Any) -> int:
+        stmt = select(func.count()).select_from(model).where(column == category_id)
+        return int((await session.exec(stmt)).one())
+
+    usage = {
+        "products": await count(Product, col(Product.category_id)),
+        "subcategories": await count(Category, col(Category.parent_id)),
+        "mirrors": await count(Category, col(Category.mirror_of_id)),
+        "merged_categories": await count(Category, col(Category.merged_into_id)),
+        "supplier_rules": await count(
+            SupplierCategoryMapping, col(SupplierCategoryMapping.category_id)
+        ),
+        "discounts": await count(Discount, col(Discount.category_id)),
+        "homepage_items": await count(
+            HomepageBlockItem, col(HomepageBlockItem.category_id)
+        ),
+        # A « collection » section keeps its category in its JSON config.
+        "homepage_sections": int(
+            (
+                await session.exec(
+                    select(func.count())
+                    .select_from(HomepageBlock)
+                    .where(
+                        col(HomepageBlock.config)["category_id"].astext
+                        == str(category_id)
+                    )
+                )
+            ).one()
+        ),
+        "suggested_by": await count(
+            CategoryLink, col(CategoryLink.suggested_category_id)
+        ),
+        "blog_posts": await count(BlogPost, col(BlogPost.category_id)),
+        "spec_definitions": int(
+            (
+                await session.exec(
+                    select(func.count())
+                    .select_from(SpecDefinition)
+                    .where(
+                        sa_cast(col(SpecDefinition.category_ids), String).contains(
+                            str(category_id)
+                        )
+                    )
+                )
+            ).one()
+        ),
+    }
+    return {kind: n for kind, n in usage.items() if n}
+
+
+@router.delete("/{category_id}", status_code=204)
+async def delete_category(
+    category_id: uuid.UUID,
+    session: SessionDep,
+    current_user: CurrentSuperUser,
+) -> Response:
+    """Supprimer une catégorie que rien n'utilise (créée par erreur, mal nommée).
+
+    Refusée tant qu'un produit, une sous-catégorie, un miroir, une règle fournisseur, une
+    remise, une caractéristique, une suggestion d'une autre catégorie, un
+    article de blog ou une section d'accueil s'y rattache, et pour
+    une catégorie fusionnée : sa ligne est ce qui envoie encore son nom
+    fournisseur vers la cible. Si un fournisseur envoie de nouveau ce nom, la
+    synchronisation recrée la catégorie.
+    """
+    category = await _load(session, category_id)
+    if category.merged_into_id is not None:
+        raise AppError(
+            code="category.delete.merged",
+            status_code=409,
+            message=(
+                "This category was merged: it stays so that its supplier name "
+                "keeps leading to the target."
+            ),
+            details={
+                "category_id": str(category_id),
+                "merged_into_id": str(category.merged_into_id),
+            },
+        )
+    usage = await category_usage(session, category)
+    if usage:
+        raise AppError(
+            code="category.delete.in_use",
+            status_code=409,
+            message=(
+                "This category is still in use (products, subcategories, mirrors, "
+                "merged categories, supplier rules, discounts, characteristics, "
+                "suggestions, blog articles or home page): empty it or merge it "
+                "into another one."
+            ),
+            details={"category_id": str(category_id), "usage": usage},
+        )
+    name, admin_id = category.name, current_user.id
+    await session.delete(category)
+    await session.commit()
+    logger.info("Admin deleted category %s (%s) admin=%s", category_id, name, admin_id)
+    return Response(status_code=204)

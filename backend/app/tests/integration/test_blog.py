@@ -511,13 +511,12 @@ async def test_media_library_for_the_editorial_roles(db_session: AsyncSession) -
     seen = await media_routes.list_media(
         _request(), db_session, await _get(db_session, writer_id)
     )
-    assert {m.id for m in seen} == {uploaded.id, page_image}
+    assert {m.id for m in seen.data} == {uploaded.id, page_image}
     assert (
         await media_routes.list_media(
             _request(), db_session, await _get(db_session, writer_id), kind="product"
         )
-        == []
-    )
+    ).data == []
     with pytest.raises(AppError):
         await media_routes.get_media(
             product_image, _request(), db_session, await _get(db_session, writer_id)
@@ -530,7 +529,7 @@ async def test_media_library_for_the_editorial_roles(db_session: AsyncSession) -
     everything = await media_routes.list_media(
         _request(), db_session, await _get(db_session, admin_id)
     )
-    assert product_image in {m.id for m in everything}
+    assert product_image in {m.id for m in everything.data}
     with pytest.raises(AppError):
         await deps.get_current_active_superuser(await _get(db_session, writer_id))
 

@@ -75,12 +75,27 @@
                   >{{ props.row.title }}</RowLink
                 >
                 <template v-else>{{ props.row.title }}</template>
+                <q-icon
+                  v-if="props.row.mirror_of_id"
+                  name="ph:arrow-square-out"
+                  size="14px"
+                  class="text-muted q-ml-xs"
+                  :title="
+                    $t('categories.mirror_badge', { path: props.row.mirror_of_path.join(' › ') })
+                  "
+                />
                 <span v-if="props.row.children_count" class="text-caption text-muted">
                   · {{ $t('categories.children_n', { n: props.row.children_count }) }}
                 </span>
+                <span v-if="props.row.mirror_count" class="text-caption text-muted">
+                  · {{ $t('categories.mirrors_n', { n: props.row.mirror_count }) }}
+                </span>
               </div>
-              <div v-if="props.row.display_name" class="text-caption text-muted">
-                {{ $t('categories.supplier_name', { name: props.row.name }) }}
+              <div
+                v-if="props.row.display_name && !props.row.mirror_of_id"
+                class="text-caption text-muted"
+              >
+                {{ $t('categories.original_name', { name: props.row.name }) }}
               </div>
               <div v-if="props.row.depth > 0" class="text-caption text-subtle">
                 {{ props.row.path.slice(0, -1).join(' › ') }}
@@ -96,6 +111,15 @@
             tone="neutral"
             icon="ph:git-merge"
             :label="$t('categories.merged_into', { name: props.row.merged_into_name ?? '?' })"
+          />
+          <StatusTag
+            v-else-if="props.row.mirror_of_id"
+            :tone="props.row.is_active && mirrorTargetShown(props.row) ? 'neutral' : 'warn'"
+            icon="ph:arrow-square-out"
+            :label="$t('categories.mirror_badge', { path: props.row.mirror_of_path.join(' › ') })"
+            :title="
+              mirrorTargetShown(props.row) ? undefined : $t('categories.mirror_target_hidden')
+            "
           />
           <StatusTag
             v-else-if="props.row.is_active"
@@ -182,6 +206,7 @@
               @click="openEdit(props.row)"
             />
             <RowAction
+              v-if="!props.row.mirror_of_id"
               icon="ph:git-merge"
               :label="$t('categories.merge_into')"
               @click="openMerge(props.row)"
@@ -192,6 +217,13 @@
               :danger="props.row.is_active"
               :disable="busyIds.has(props.row.id)"
               @click="onToggleActive(props.row)"
+            />
+            <RowAction
+              icon="ph:trash"
+              :label="$t('common.delete')"
+              danger
+              :disable="busyIds.has(props.row.id)"
+              @click="onDelete(props.row)"
             />
           </RowActionsMenu>
         </q-td>
@@ -205,7 +237,8 @@
       {{ $t('categories.count', { n: visibleRows.length }) }}
     </div>
 
-    <!-- Édition -->
+    <!-- One form to create and to edit: a new category is filled in here,
+         in one go, instead of a name-only dialog followed by this one. -->
     <q-dialog
       :model-value="editDialog"
       :persistent="guard.persistent.value"
@@ -214,8 +247,11 @@
       <q-card class="app-dialog">
         <q-card-section class="app-dialog__head">
           <div class="row items-center no-wrap q-gutter-sm">
-            <h2 class="app-dialog__title col">{{ editing?.name }}</h2>
+            <h2 class="app-dialog__title col">
+              {{ editing ? editing.title : $t('categories.new_title') }}
+            </h2>
             <AiTextAssist
+              v-if="editing && !mirrorMode"
               entity-type="category"
               :entity-id="editing?.id"
               :field-label="categoryFieldLabel"
@@ -224,11 +260,16 @@
               @accepted="onCategoryAccepted"
             />
           </div>
-          <p class="app-dialog__text">{{ $t('categories.sync_safe') }}</p>
+          <p class="app-dialog__text">
+            {{ editing ? $t('categories.sync_safe') : $t('categories.new_intro') }}
+          </p>
         </q-card-section>
         <q-form @submit.prevent="submitEdit">
           <q-card-section class="q-gutter-sm">
             <AppNotice v-if="dialogError" tone="error" dense>{{ dialogError }}</AppNotice>
+            <AppNotice v-if="editing?.mirror_of_id" tone="info" dense>{{
+              $t('categories.mirror_notice', { path: editing.mirror_of_path.join(' › ') })
+            }}</AppNotice>
             <ContentLanguageTabs
               v-model="content.lang.value"
               :source="content.source.value"
@@ -246,13 +287,16 @@
                 lang: content.lang.value,
               }"
               :field-label="categoryFieldLabel"
-              :label="$t('categories.shop_title')"
-              :hint="$t('categories.title_hint', { name: editing?.name ?? '' })"
+              :label="mirrorMode ? $t('categories.name_label') : $t('categories.name')"
+              :hint="mirrorMode && !editing ? $t('categories.name_hint_mirror') : nameHint"
               outlined
               dense
               clearable
+              :autofocus="!editing"
+              data-testid="category-name"
             />
             <AiField
+              v-if="!mirrorMode"
               v-model="texts.description"
               :ai="{
                 entityType: 'category',
@@ -278,11 +322,38 @@
               dense
               clearable
               use-input
+              hide-selected
+              fill-input
               input-debounce="0"
+              :placeholder="$t('categories.search_placeholder')"
+              options-dense
+              popup-content-class="category-select-menu"
               data-testid="category-parent"
               @filter="filterParents"
             />
             <q-select
+              v-if="!editing"
+              v-model="editForm.mirror_of_id"
+              :options="mirrorOptions"
+              :label="$t('categories.mirror_of')"
+              :hint="$t('categories.mirror_of_hint')"
+              emit-value
+              map-options
+              outlined
+              dense
+              clearable
+              use-input
+              hide-selected
+              fill-input
+              input-debounce="0"
+              :placeholder="$t('categories.search_placeholder')"
+              options-dense
+              popup-content-class="category-select-menu"
+              data-testid="category-mirror-of"
+              @filter="filterMirrors"
+            />
+            <q-select
+              v-if="!mirrorMode"
               v-model="editForm.suggested_category_ids"
               :options="suggestionOptions"
               :label="$t('categories.suggested')"
@@ -294,9 +365,16 @@
               outlined
               dense
               clearable
+              use-input
+              input-debounce="0"
+              :placeholder="$t('categories.search_placeholder')"
+              options-dense
+              popup-content-class="category-select-menu"
               data-testid="category-suggested"
+              @filter="filterSuggestions"
             />
             <ImageDropTarget
+              v-if="!mirrorMode"
               kind="category"
               :label="$t('categories.tile')"
               @uploaded="onImageDropped"
@@ -324,7 +402,7 @@
               </q-input>
             </ImageDropTarget>
             <q-input
-              v-if="imageMediaId"
+              v-if="imageMediaId && !mirrorMode"
               v-model="editForm.image_alt"
               :label="$t('categories.image_alt')"
               :hint="$t('categories.image_alt_hint')"
@@ -346,6 +424,7 @@
               </template>
             </q-input>
             <q-select
+              v-if="!mirrorMode"
               v-model="editForm.default_tax_rate_id"
               :options="taxRateOptions"
               :label="$t('categories.vat')"
@@ -358,7 +437,7 @@
               data-testid="category-tax-rate"
             />
             <q-input
-              v-if="customsOn"
+              v-if="customsOn && !mirrorMode"
               v-model="editForm.default_customs_rate_pct"
               :label="$t('categories.customs')"
               :hint="inheritedHint('customs') ?? $t('categories.customs_hint')"
@@ -371,6 +450,7 @@
               data-testid="category-customs-rate"
             />
             <q-input
+              v-if="!mirrorMode"
               v-model="editForm.default_margin_rate_pct"
               :label="$t('categories.margin')"
               :hint="inheritedHint('margin') ?? $t('categories.margin_hint')"
@@ -388,8 +468,9 @@
               color="primary"
               unelevated
               no-caps
-              :label="$t('common.save')"
+              :label="editing ? $t('common.save') : $t('categories.create')"
               :loading="saving"
+              data-testid="category-save"
             />
           </q-card-actions>
         </q-form>
@@ -416,7 +497,12 @@
               emit-value
               map-options
               use-input
+              hide-selected
+              fill-input
               input-debounce="0"
+              :placeholder="$t('categories.search_placeholder')"
+              options-dense
+              popup-content-class="category-select-menu"
               @filter="filterTargets"
             />
             <AppNotice tone="warning" dense>
@@ -436,61 +522,6 @@
               :label="$t('categories.merge')"
               :loading="saving"
               :disable="!mergeTarget"
-            />
-          </q-card-actions>
-        </q-form>
-      </q-card>
-    </q-dialog>
-    <q-dialog v-model="createDialog">
-      <q-card class="app-dialog">
-        <q-card-section class="app-dialog__head">
-          <h2 class="app-dialog__title">{{ $t('categories.new_title') }}</h2>
-        </q-card-section>
-        <q-form @submit.prevent="submitCreate">
-          <q-card-section class="q-gutter-sm">
-            <AppNotice v-if="createError" tone="error" dense>{{ createError }}</AppNotice>
-            <q-input
-              v-model="createForm.name"
-              :label="$t('categories.name')"
-              :hint="$t('categories.key_hint')"
-              outlined
-              dense
-              autofocus
-              :rules="[(v: string) => !!v?.trim() || $t('common.required')]"
-              data-testid="category-create-name"
-            />
-            <q-input
-              v-model="createForm.display_name"
-              :label="$t('categories.shop_title')"
-              :hint="$t('categories.name_hint')"
-              outlined
-              dense
-            />
-            <q-select
-              v-model="createForm.parent_id"
-              :options="parentOptions"
-              :label="$t('categories.parent')"
-              :hint="$t('categories.parent_hint')"
-              emit-value
-              map-options
-              outlined
-              dense
-              clearable
-              use-input
-              input-debounce="0"
-              data-testid="category-create-parent"
-              @filter="filterParents"
-            />
-          </q-card-section>
-          <q-card-actions align="right" class="app-dialog__actions">
-            <q-btn v-close-popup flat no-caps :label="$t('common.cancel')" />
-            <q-btn
-              type="submit"
-              color="primary"
-              unelevated
-              no-caps
-              :label="$t('categories.create')"
-              :loading="creating"
             />
           </q-card-actions>
         </q-form>
@@ -521,6 +552,7 @@ import { getMedia, updateMedia, type MediaAsset } from '@/api/media';
 import { mediaIdFromUrl } from '@/utils/media';
 import ContentLanguageTabs from '@/components/ContentLanguageTabs.vue';
 import { provideAiForm } from '@/composables/useAiForm';
+import { useConfirm } from '@/composables/useConfirm';
 import { useDialogGuard, useFormSnapshot } from '@/composables/useUnsavedGuard';
 import {
   cloneTranslations,
@@ -535,6 +567,7 @@ import RowLink from '@/components/table/RowLink.vue';
 import { useColumnChooser, useRowOpen } from '@/composables/useTableView';
 import {
   createAdminCategory,
+  deleteAdminCategory,
   listAdminCategories,
   mergeCategory,
   updateAdminCategory,
@@ -550,6 +583,7 @@ import {
 import { useShopConfigStore } from '@/stores/shopConfig';
 
 const { t } = useI18n();
+const { confirmDelete } = useConfirm();
 const shopConfig = useShopConfigStore();
 /** The customs module decides whether a customs rate is asked here. */
 const customsOn = computed(() => shopConfig.moduleOn('customs'));
@@ -607,24 +641,6 @@ const onRowClick = useRowOpen<AdminCategory>((row) => {
   if (!row.merged_into_id) openEdit(row);
 });
 
-const createDialog = ref(false);
-const creating = ref(false);
-const createError = ref<string | null>(null);
-const createForm = reactive<{ name: string; display_name: string; parent_id: string | null }>({
-  name: '',
-  display_name: '',
-  parent_id: null,
-});
-
-function openCreate() {
-  createForm.name = '';
-  createForm.display_name = '';
-  createForm.parent_id = null;
-  createError.value = null;
-  parentOptions.value = allParents();
-  createDialog.value = true;
-}
-
 // --- Hiérarchie : parents proposés (actives, non fusionnées, hors la
 // catégorie éditée et ses sous-catégories, qui boucleraient).
 const parentOptions = ref<{ label: string; value: string }[]>([]);
@@ -648,9 +664,17 @@ function descendantsOf(id: string): Set<string> {
 function allParents(exclude?: string): { label: string; value: string }[] {
   const below = exclude ? descendantsOf(exclude) : new Set<string>();
   return rows.value
-    .filter((c) => c.is_active && !c.merged_into_id && c.id !== exclude && !below.has(c.id))
+    .filter(
+      (c) =>
+        c.is_active &&
+        !c.merged_into_id &&
+        // A mirror holds no subcategory.
+        !c.mirror_of_id &&
+        c.id !== exclude &&
+        !below.has(c.id),
+    )
     .map((c) => ({ label: c.path.join(' › '), value: c.id }))
-    .sort((a, b) => a.label.localeCompare(b.label, 'fr'));
+    .sort((a, b) => a.label.localeCompare(b.label, 'fr', { numeric: true }));
 }
 
 function filterParents(needle: string, update: (fn: () => void) => void) {
@@ -660,6 +684,37 @@ function filterParents(needle: string, update: (fn: () => void) => void) {
       (o) => !q || o.label.toLowerCase().includes(q),
     );
   });
+}
+
+// --- Miroirs : une entrée de menu sous son parent qui mène à une catégorie
+// principale rangée ailleurs. Choisi à la création seulement.
+const mirrorOptions = ref<{ label: string; value: string }[]>([]);
+
+/** Main categories a new mirror may lead to (the server checks the rest:
+ * no loop, no duplicate under the same parent). */
+function allMirrorTargets(): { label: string; value: string }[] {
+  return rows.value
+    .filter((c) => !c.merged_into_id && !c.mirror_of_id && c.id !== editForm.parent_id)
+    .map((c) => ({ label: c.path.join(' › '), value: c.id }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'fr', { numeric: true }));
+}
+
+function filterMirrors(needle: string, update: (fn: () => void) => void) {
+  update(() => {
+    const q = needle.trim().toLowerCase();
+    mirrorOptions.value = allMirrorTargets().filter((o) => !q || o.label.toLowerCase().includes(q));
+  });
+}
+
+/** The form edits (or creates) a mirror: only its title and place. */
+const mirrorMode = computed(() =>
+  editing.value ? !!editing.value.mirror_of_id : !!editForm.mirror_of_id,
+);
+
+/** A mirror is shown in the shop only while its main category is. */
+function mirrorTargetShown(row: AdminCategory): boolean {
+  const target = rows.value.find((c) => c.id === row.mirror_of_id);
+  return !!target && target.is_active && !target.merged_into_id;
 }
 
 /** « Vide : héritée de Réseau (12,5 %) » — shown under a field left blank. */
@@ -685,29 +740,6 @@ function inheritedHint(kind: 'tax' | 'customs' | 'margin'): string | null {
     });
   }
   return null;
-}
-
-async function submitCreate() {
-  creating.value = true;
-  createError.value = null;
-  try {
-    const created = await createAdminCategory({
-      name: createForm.name.trim(),
-      display_name: createForm.display_name.trim() || null,
-      parent_id: createForm.parent_id,
-    });
-    createDialog.value = false;
-    notice.value = t('categories.created', { title: created.title });
-    await load();
-    // Enchaîner sur la fiche complète (image, description, marge, TVA) :
-    // la création ne demande que le nom, qui ne change plus ensuite.
-    const row = rows.value.find((r) => r.id === created.id);
-    if (row) openEdit(row);
-  } catch (err) {
-    createError.value = extractApiError(err) ?? t('categories.create_failed');
-  } finally {
-    creating.value = false;
-  }
 }
 
 async function load() {
@@ -741,6 +773,29 @@ async function onToggleActive(category: AdminCategory) {
   }
 }
 
+/**
+ * Deleting is for a category nothing uses (created by mistake, misnamed):
+ * the server refuses as long as products, sub-categories, supplier rules…
+ * hang on it, and says so.
+ */
+async function onDelete(category: AdminCategory) {
+  if (!(await confirmDelete(category.title, t('categories.delete_warning')))) return;
+  notice.value = null;
+  error.value = null;
+  busyIds.value = new Set(busyIds.value).add(category.id);
+  try {
+    await deleteAdminCategory(category.id);
+    notice.value = t('categories.deleted', { title: category.title });
+    await load();
+  } catch (err) {
+    error.value = extractApiError(err) ?? t('categories.delete_failed');
+  } finally {
+    const next = new Set(busyIds.value);
+    next.delete(category.id);
+    busyIds.value = next;
+  }
+}
+
 // Édition
 const editDialog = ref(false);
 const editing = ref<AdminCategory | null>(null);
@@ -758,6 +813,8 @@ const editForm = reactive<{
   translations: Translations;
   suggested_category_ids: string[];
   parent_id: string | null;
+  /** Creating a mirror of this main category (null: a main category). */
+  mirror_of_id: string | null;
 }>({
   display_name: '',
   description: '',
@@ -769,14 +826,33 @@ const editForm = reactive<{
   translations: {},
   suggested_category_ids: [],
   parent_id: null,
+  mirror_of_id: null,
 });
 
 /** Categories a product of the edited one may suggest (R9 / T7): the live ones, itself excluded. */
-const suggestionOptions = computed(() =>
+const allSuggestions = computed(() =>
   rows.value
-    .filter((c) => c.is_active && !c.merged_into_id && c.id !== editing.value?.id)
-    .map((c) => ({ value: c.id, label: c.title })),
+    .filter(
+      (c) => c.is_active && !c.merged_into_id && !c.mirror_of_id && c.id !== editing.value?.id,
+    )
+    .map((c) => ({ value: c.id, label: c.path.join(' › ') }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'fr', { numeric: true })),
 );
+const suggestionNeedle = ref('');
+const suggestionOptions = computed(() => {
+  const q = suggestionNeedle.value;
+  // The chosen ones stay in the options, so their chips keep their label.
+  return allSuggestions.value.filter(
+    (o) =>
+      !q || o.label.toLowerCase().includes(q) || editForm.suggested_category_ids.includes(o.value),
+  );
+});
+
+function filterSuggestions(needle: string, update: (fn: () => void) => void) {
+  update(() => {
+    suggestionNeedle.value = needle.trim().toLowerCase();
+  });
+}
 const content = useContentTranslations({
   form: editForm,
   fields: ['display_name', 'description'],
@@ -786,7 +862,7 @@ const texts = content.texts;
 
 /** The AI help (lot 6): the server saved the texts; the form shows them. */
 function categoryFieldLabel(field: string): string {
-  return field === 'display_name' ? t('categories.shop_title') : t('categories.description');
+  return field === 'display_name' ? t('categories.name_label') : t('categories.description');
 }
 
 function onCategoryAccepted(payload: {
@@ -879,10 +955,48 @@ function onMediaUpdated(asset: MediaAsset) {
   loadedImageAlt.value = asset.alt ?? '';
 }
 
+/**
+ * The « Name » field is the storefront title (`display_name`), shown with
+ * the original name while none was chosen. The original name itself stays
+ * what the supplier sync matches on, so renaming here never detaches a
+ * category from its supplier rows.
+ */
+const nameHint = computed(() => {
+  const row = editing.value;
+  if (!row) return t('categories.name_hint_new');
+  const shown = (editForm.display_name ?? '').trim();
+  return shown === row.name
+    ? t('categories.name_hint')
+    : t('categories.name_hint_renamed', { name: row.name });
+});
+
+function openCreate() {
+  dialogError.value = null;
+  notice.value = null;
+  editing.value = null;
+  editForm.display_name = '';
+  editForm.description = '';
+  editForm.image_url = '';
+  editForm.image_alt = '';
+  loadedImageAlt.value = '';
+  editForm.default_margin_rate_pct = '';
+  editForm.default_customs_rate_pct = '';
+  editForm.default_tax_rate_id = null;
+  editForm.parent_id = null;
+  editForm.mirror_of_id = null;
+  parentOptions.value = allParents();
+  mirrorOptions.value = allMirrorTargets();
+  editForm.translations = {};
+  editForm.suggested_category_ids = [];
+  content.reset();
+  snapshot.take();
+  editDialog.value = true;
+}
+
 function openEdit(category: AdminCategory) {
   dialogError.value = null;
   editing.value = category;
-  editForm.display_name = category.display_name ?? '';
+  editForm.display_name = category.display_name ?? category.name;
   editForm.description = category.description ?? '';
   editForm.image_url = category.image_url ?? '';
   editForm.image_alt = '';
@@ -892,6 +1006,7 @@ function openEdit(category: AdminCategory) {
   editForm.default_customs_rate_pct = category.default_customs_rate_pct ?? '';
   editForm.default_tax_rate_id = category.default_tax_rate_id ?? null;
   editForm.parent_id = category.parent_id ?? null;
+  editForm.mirror_of_id = category.mirror_of_id;
   parentOptions.value = allParents(category.id);
   editForm.translations = cloneTranslations(category.translations);
   editForm.suggested_category_ids = [...(category.suggested_category_ids ?? [])];
@@ -901,12 +1016,35 @@ function openEdit(category: AdminCategory) {
 }
 
 async function submitEdit() {
-  if (!editing.value) return;
+  const name = (editForm.display_name ?? '').trim().replace(/\s+/g, ' ');
+  if (!editing.value && editForm.mirror_of_id) {
+    await submitNewMirror(name, editForm.mirror_of_id);
+    return;
+  }
+  if (!editing.value && !name) {
+    content.reset();
+    dialogError.value = t('categories.name_required');
+    return;
+  }
+  if (editing.value?.mirror_of_id) {
+    await submitMirror(editing.value, name);
+    return;
+  }
   saving.value = true;
   dialogError.value = null;
+  notice.value = null;
+  let created: AdminCategory | null = null;
   try {
+    if (!editing.value) {
+      created = await createAdminCategory({ name, parent_id: editForm.parent_id });
+      // From here on the form edits the new category: a later step that
+      // fails leaves it open on it, and saving again does not create twice.
+      editing.value = created;
+    }
     await updateAdminCategory(editing.value.id, {
-      display_name: (editForm.display_name ?? '').trim() || null,
+      // Spaces collapsed as the API does for the name: a stray double space
+      // must not read as a storefront title different from the name.
+      display_name: (editForm.display_name ?? '').trim().replace(/\s+/g, ' ') || null,
       description: editForm.description.trim() || null,
       translations: editForm.translations,
       suggested_category_ids: editForm.suggested_category_ids,
@@ -926,6 +1064,75 @@ async function submitEdit() {
       await updateMedia(mediaId, { alt: editForm.image_alt.trim() || null });
     }
     editDialog.value = false;
+    if (created) notice.value = t('categories.created', { title: created.title });
+    await load();
+  } catch (err) {
+    const reason = extractApiError(err);
+    if (created) {
+      const partly = t('categories.created_partly', { title: created.title });
+      dialogError.value = `${partly} ${reason ?? t('common.save_failed')}`;
+      void load();
+    } else {
+      dialogError.value =
+        reason ?? t(editing.value ? 'common.save_failed' : 'categories.create_failed');
+    }
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** A new mirror: its title (empty = the main category's) and its parent. */
+async function submitNewMirror(name: string, targetId: string) {
+  if (!editForm.parent_id) {
+    dialogError.value = t('categories.mirror_parent_required');
+    return;
+  }
+  const target = rows.value.find((c) => c.id === targetId);
+  saving.value = true;
+  dialogError.value = null;
+  notice.value = null;
+  let created: AdminCategory | null = null;
+  try {
+    created = await createAdminCategory({
+      // Ignored by the API: a mirror carries its main category's name.
+      name: target?.name ?? name,
+      display_name: name || null,
+      parent_id: editForm.parent_id,
+      mirror_of_id: targetId,
+    });
+    editing.value = created;
+    if (name && Object.keys(editForm.translations).length) {
+      await updateAdminCategory(created.id, { translations: editForm.translations });
+    }
+    editDialog.value = false;
+    notice.value = t('categories.created', { title: created.title });
+    await load();
+  } catch (err) {
+    const reason = extractApiError(err);
+    if (created) {
+      const partly = t('categories.created_partly', { title: created.title });
+      dialogError.value = `${partly} ${reason ?? t('common.save_failed')}`;
+      void load();
+    } else {
+      dialogError.value = reason ?? t('categories.create_failed');
+    }
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** A mirror keeps only its title, its translations and its place. */
+async function submitMirror(mirror: AdminCategory, name: string) {
+  saving.value = true;
+  dialogError.value = null;
+  notice.value = null;
+  try {
+    await updateAdminCategory(mirror.id, {
+      display_name: name || null,
+      translations: editForm.translations,
+      parent_id: editForm.parent_id,
+    });
+    editDialog.value = false;
     await load();
   } catch (err) {
     dialogError.value = extractApiError(err) ?? t('common.save_failed');
@@ -942,7 +1149,9 @@ const mergeTargets = ref<{ label: string; value: string }[]>([]);
 
 function allTargets(): { label: string; value: string }[] {
   return rows.value
-    .filter((c) => c.is_active && !c.merged_into_id && c.id !== merging.value?.id)
+    .filter(
+      (c) => c.is_active && !c.merged_into_id && !c.mirror_of_id && c.id !== merging.value?.id,
+    )
     .map((c) => ({ label: `${c.title} (${c.product_count})`, value: c.id }));
 }
 
@@ -989,6 +1198,25 @@ onMounted(() => {
 });
 const mediaPickerOpen = ref(false);
 </script>
+
+<style lang="scss">
+// The category pickers' list (teleported to <body>, hence unscoped). Its
+// scrollbar is always drawn: with the overlay scrollbars of macOS, a long
+// list cut at the edge of the screen looked like the whole list.
+.category-select-menu {
+  scrollbar-width: thin;
+  scrollbar-color: var(--n-ink-3) transparent;
+
+  &::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--n-ink-3);
+    border-radius: var(--n-radius-sm);
+  }
+}
+</style>
 
 <style scoped lang="scss">
 .category-row {

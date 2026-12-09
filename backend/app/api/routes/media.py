@@ -15,18 +15,17 @@ from __future__ import annotations
 
 import re
 import uuid
-from typing import Annotated, Any
+from datetime import datetime
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile
-from sqlalchemy import Text, cast
-from sqlmodel import col, func, or_, select
+from sqlalchemy import Text, cast, literal_column
+from sqlmodel import Field, SQLModel, col, func, or_, select
 
 from app.api.deps import CurrentEditorialStaff, CurrentSuperUser, SessionDep
 from app.core.datetimes import utcnow
 from app.core.errors import AppError
 from app.features.attachment.storage.factory import get_file_storage
-from app.features.blog.models import BlogPost
-from app.features.content.models import ContentPage, HomepageBlock, HomepageBlockItem
 from app.features.media.models import (
     EDITORIAL_MEDIA_KINDS,
     MediaAsset,
@@ -41,10 +40,12 @@ from app.features.media.service import (
     update_media_texts,
     validate_kind,
 )
-from app.features.product.models.brand import Brand
-from app.features.product.models.category import Category
-from app.features.product.models.pack import Pack
-from app.features.product.models.product import Product
+from app.features.media.usage import (
+    MediaUse,
+    media_uses,
+    use_labels,
+    used_media_ids,
+)
 
 router = APIRouter(tags=["media"])
 
@@ -143,30 +144,90 @@ async def upload_media(
     return to_public(asset, public_base_url(request_origin(request)))
 
 
-@router.get("/admin/media", response_model=list[MediaAssetPublic])
+class MediaAssetsPublic(SQLModel):
+    """A page of the library and how many images match in all."""
+
+    data: list[MediaAssetPublic]
+    count: int
+
+
+#: The library's orders: newest first (the default), oldest, heaviest, name.
+MEDIA_SORTS: dict[str, tuple[Any, ...]] = {
+    "newest": (col(MediaAsset.created_at).desc().nulls_last(),),
+    "oldest": (col(MediaAsset.created_at).asc().nulls_last(),),
+    "largest": (col(MediaAsset.size_bytes).desc(),),
+    "name": (func.lower(func.coalesce(col(MediaAsset.original_filename), "")).asc(),),
+}
+
+
+def _like(text: str) -> str:
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+@router.get("/admin/media", response_model=MediaAssetsPublic)
 async def list_media(
     request: Request,
     session: SessionDep,
     admin: CurrentEditorialStaff,
     kind: str | None = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    unused: bool = False,
+    since: datetime | None = None,
+    sort: Annotated[Literal["newest", "oldest", "largest", "name"], Query()] = (
+        "newest"
+    ),
     limit: Annotated[int, Query(ge=1, le=200)] = 60,
-    offset: int = 0,
-) -> list[MediaAssetPublic]:
-    """Latest images first, optionally for one kind (an editorial role sees
-    the blog and page images only)."""
-    statement = select(MediaAsset).where(col(MediaAsset.is_active).is_(True))
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> MediaAssetsPublic:
+    """A page of images (newest first by default), optionally of one kind,
+    matching ``q`` in the file name or the alternative text (any language),
+    uploaded since ``since``, or used nowhere (``unused``). An editorial role
+    sees the blog and page images only."""
+    conditions: list[Any] = [col(MediaAsset.is_active).is_(True)]
     if kind:
-        statement = statement.where(col(MediaAsset.kind) == kind)
+        conditions.append(col(MediaAsset.kind) == kind)
     allowed = _kinds_for(admin)
     if allowed is not None:
-        statement = statement.where(col(MediaAsset.kind).in_(allowed))
+        conditions.append(col(MediaAsset.kind).in_(allowed))
+    needle = " ".join((q or "").split())
+    if needle:
+        pattern = _like(needle)
+        conditions.append(
+            or_(
+                col(MediaAsset.original_filename).ilike(pattern, escape="\\"),
+                col(MediaAsset.alt).ilike(pattern, escape="\\"),
+                # The alternative texts of the other languages only (not the
+                # ``_source`` digests stored beside them).
+                cast(
+                    func.jsonb_path_query_array(
+                        col(MediaAsset.translations), literal_column("'$.*.alt'")
+                    ),
+                    Text,
+                ).ilike(pattern, escape="\\"),
+            )
+        )
+    if since is not None:
+        conditions.append(col(MediaAsset.created_at) >= since)
+    if unused:
+        used = await used_media_ids(session)
+        if used:
+            conditions.append(col(MediaAsset.id).not_in(used))
+    total = (
+        await session.exec(
+            select(func.count()).select_from(MediaAsset).where(*conditions)
+        )
+    ).one()
     statement = (
-        statement.order_by(col(MediaAsset.created_at).desc().nulls_last())
-        .offset(max(offset, 0))
-        .limit(min(max(limit, 1), 200))
+        select(MediaAsset)
+        .where(*conditions)
+        .order_by(*MEDIA_SORTS[sort], col(MediaAsset.id))
+        .offset(offset)
+        .limit(limit)
     )
     base = public_base_url(request_origin(request))
-    return [to_public(a, base) for a in (await session.exec(statement)).all()]
+    rows = (await session.exec(statement)).all()
+    return MediaAssetsPublic(data=[to_public(a, base) for a in rows], count=total)
 
 
 @router.get("/admin/media/{asset_id}", response_model=MediaAssetPublic)
@@ -216,107 +277,68 @@ async def update_media(
 
 
 async def media_usages(session: SessionDep, asset_id: uuid.UUID) -> list[str]:
-    """Where an image is still in use, as human labels."""
-    pattern = f"%/media/{asset_id}/%"
-    usages: list[str] = []
-    blocks = (
-        await session.exec(
-            select(HomepageBlock.title).where(
-                or_(
-                    col(HomepageBlock.media_id) == asset_id,
-                    col(HomepageBlock.image_url).like(pattern),
-                )
-            )
-        )
-    ).all()
-    usages += [f"Accueil : {title}" for title in blocks]
-    # The tiles of a homepage section (reassurance, brand strip, free block)
-    # and the brand logos: deleting the image emptied them without a word
-    # (review of PR 204).
-    tiles = (
-        await session.exec(
-            select(HomepageBlock.title)
-            .join(
-                HomepageBlockItem, col(HomepageBlockItem.block_id) == HomepageBlock.id
-            )
-            .where(col(HomepageBlockItem.media_id) == asset_id)
-            .distinct()
-        )
-    ).all()
-    usages += [f"Accueil : {title}" for title in tiles if title not in blocks]
-    logos = (
-        await session.exec(
-            select(Brand.name).where(
-                or_(
-                    col(Brand.media_id) == asset_id,
-                    col(Brand.hero_media_id) == asset_id,
-                    col(Brand.long_description).like(pattern),
-                    # The long text in the other languages (lot A).
-                    cast(col(Brand.translations), Text).like(pattern),
-                )
-            )
-        )
-    ).all()
-    usages += [f"Marque : {name}" for name in logos]
-    # A configuration's picture and its long text, in every language (lot D).
-    packs = (
-        await session.exec(
-            select(Pack.name).where(
-                or_(
-                    col(Pack.media_id) == asset_id,
-                    col(Pack.description).like(pattern),
-                    cast(col(Pack.translations), Text).like(pattern),
-                )
-            )
-        )
-    ).all()
-    usages += [f"Configuration : {name}" for name in packs]
-    products = (
-        await session.exec(
-            select(func.count())
-            .select_from(Product)
-            .where(
-                or_(
-                    col(Product.image_url).like(pattern),
-                    cast(col(Product.gallery_urls), Text).like(pattern),
-                )
-            )
-        )
-    ).one()
-    if products:
-        usages.append(f"{products} produit(s)")
-    categories = (
-        await session.exec(
-            select(Category.name).where(col(Category.image_url).like(pattern))
-        )
-    ).all()
-    usages += [f"Catégorie : {name}" for name in categories]
-    pages = (
-        await session.exec(
-            select(ContentPage.slug).where(
-                or_(
-                    col(ContentPage.body_html).like(pattern),
-                    # The text in the other languages (chantier blog, §11).
-                    cast(col(ContentPage.translations), Text).like(pattern),
-                )
-            )
-        )
-    ).all()
-    usages += [f"Page : {slug}" for slug in pages]
-    # A blog article's cover and its text, in every language.
-    posts = (
-        await session.exec(
-            select(BlogPost.title).where(
-                or_(
-                    col(BlogPost.cover_media_id) == asset_id,
-                    col(BlogPost.body_html).like(pattern),
-                    cast(col(BlogPost.translations), Text).like(pattern),
-                )
-            )
-        )
-    ).all()
-    usages += [f"Article : {title}" for title in posts]
-    return usages
+    """Where an image is still in use, as French labels (the delete
+    refusal's ``usages``; the back office reads the structured ``uses``)."""
+    return use_labels(await media_uses(session, asset_id))
+
+
+@router.get("/admin/media/{asset_id}/uses", response_model=list[MediaUse])
+async def get_media_uses(
+    asset_id: uuid.UUID, session: SessionDep, admin: CurrentEditorialStaff
+) -> list[MediaUse]:
+    """Where an image is used (the library's « utilisée par… »)."""
+    asset = await session.get(MediaAsset, asset_id)
+    allowed = _kinds_for(admin)
+    if (
+        asset is None
+        or not asset.is_active
+        or (allowed is not None and asset.kind not in allowed)
+    ):
+        raise _not_found(asset_id)
+    return await media_uses(session, asset_id)
+
+
+class MediaBulkDelete(SQLModel):
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+
+
+class MediaInUse(SQLModel):
+    id: uuid.UUID
+    uses: list[MediaUse]
+
+
+class MediaBulkDeleteResult(SQLModel):
+    """The images deleted, and those kept because something uses them."""
+
+    deleted: list[uuid.UUID]
+    in_use: list[MediaInUse]
+
+
+@router.post("/admin/media/delete", response_model=MediaBulkDeleteResult)
+async def delete_many_media(
+    payload: MediaBulkDelete, session: SessionDep, _admin: CurrentSuperUser
+) -> MediaBulkDeleteResult:
+    """Delete several images at once; one still in use is kept and listed
+    with where it is used (the others go)."""
+    deleted: list[uuid.UUID] = []
+    in_use: list[MediaInUse] = []
+    stored: list[MediaAsset] = []
+    for asset_id in dict.fromkeys(payload.ids):
+        asset = await session.get(MediaAsset, asset_id)
+        if asset is None:
+            continue
+        uses = await media_uses(session, asset_id)
+        if uses:
+            in_use.append(MediaInUse(id=asset_id, uses=uses))
+            continue
+        stored.append(asset)
+        deleted.append(asset_id)
+        await session.delete(asset)
+    await session.commit()
+    # The files once the rows are gone: a failed commit leaves both.
+    for asset in stored:
+        await delete_stored_variants(asset)
+    return MediaBulkDeleteResult(deleted=deleted, in_use=in_use)
 
 
 @router.delete("/admin/media/{asset_id}", status_code=204)
@@ -327,13 +349,16 @@ async def delete_media(
     asset = await session.get(MediaAsset, asset_id)
     if asset is None:
         raise _not_found(asset_id)
-    usages = await media_usages(session, asset_id)
-    if usages:
+    uses = await media_uses(session, asset_id)
+    if uses:
         raise AppError(
             code="media.in_use",
             status_code=409,
             message="This image is still in use.",
-            details={"usages": usages},
+            details={
+                "usages": use_labels(uses),
+                "uses": [u.model_dump() for u in uses],
+            },
         )
     await delete_stored_variants(asset)
     await session.delete(asset)
