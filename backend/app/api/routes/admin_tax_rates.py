@@ -371,8 +371,6 @@ async def assign_tax_rate_to_category(
     """Assign (or clear) the default tax rate on a category."""
     if payload.tax_rate_id is not None:
         await _get_active_tax_rate(session, payload.tax_rate_id)
-    await ensure_not_mirror(session, category_id)
-
     try:
         category = await crud_category.read(session, id=category_id, user=current_user)
     except RecordNotFoundError as exc:
@@ -382,6 +380,8 @@ async def assign_tax_rate_to_category(
             message="Unknown category.",
             details={"category_id": str(category_id)},
         ) from exc
+    # After the 404: an unknown category is unknown, not « a mirror ».
+    await ensure_not_mirror(session, category_id)
 
     category.default_tax_rate_id = payload.tax_rate_id
     session.add(category)
