@@ -8,8 +8,9 @@
  * host that must answer them, and `/favicon.ico` — the address they and old
  * browsers try first — would still give the bundled icon. So:
  *
- * - `/branding/{id}/icon-{size}.png` relays the API's PNG (immutable: a new
- *   icon is a new id), and App.vue links the icon sizes there;
+ * - `/branding/{id}/icon-{size}.png` relays the API's PNG of the chosen icon
+ *   (immutable: a new icon is a new id), and App.vue links the icon sizes
+ *   there;
  * - `/favicon.ico` gives the chosen icon's 48 px PNG (a multiple of 48 px, the
  *   sizes Google shows in its results), the bundled icon while none is chosen
  *   or the API cannot be reached.
@@ -21,9 +22,13 @@ import { siteIconId } from '../../src/utils/siteIcon';
 const FETCH_TIMEOUT_MS = 10_000;
 /** The icon setting changes rarely: read at most every 5 minutes. */
 const CONFIG_TTL_MS = 5 * 60 * 1000;
+/** Least time between two reads of the configuration asked by a request
+ *  naming an id not known yet. */
+const FORCED_READ_MS = 30 * 1000;
 /** Size `/favicon.ico` answers with. */
 const FAVICON_SIZE = 48;
-const ICON_PATH = /^\/branding\/([0-9a-f-]{36})\/icon-(\d{1,3})\.png$/;
+/** The sizes the API derives (`ICON_SIZES` in `app/features/media/branding.py`). */
+const ICON_SIZES = [16, 32, 48, 96, 180, 192, 512] as const;
 
 function apiBase(): string {
   return (process.env.API_URL || import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
@@ -71,8 +76,13 @@ async function fetchIconId(): Promise<string | null | undefined> {
 export default defineSsrMiddleware(({ app, resolve }) => {
   let config: { id: string | null; readAt: number } | null = null;
 
-  async function chosenIconId(): Promise<string | null> {
-    if (config && Date.now() - config.readAt < CONFIG_TTL_MS) return config.id;
+  let forcedAt = 0;
+
+  async function chosenIconId(fresh = false): Promise<string | null> {
+    // A forced read at most every 30 s: unknown ids cannot flood the API.
+    if (fresh && Date.now() - forcedAt < FORCED_READ_MS) fresh = false;
+    if (fresh) forcedAt = Date.now();
+    if (!fresh && config && Date.now() - config.readAt < CONFIG_TTL_MS) return config.id;
     const id = await fetchIconId();
     // An unreachable API keeps the last answer (or none) and asks again soon.
     if (id === undefined) return config?.id ?? null;
@@ -80,13 +90,18 @@ export default defineSsrMiddleware(({ app, resolve }) => {
     return id;
   }
 
+  // Only the icon the shop has chosen is relayed, under the id and the size
+  // the server knows: nothing from the request reaches the API's address.
   app.get(resolve.urlPath('/branding/:id/:file'), async (req: Request, res: Response, next) => {
-    const match = ICON_PATH.exec(`/branding/${String(req.params.id)}/${String(req.params.file)}`);
-    if (!match) {
+    const size = ICON_SIZES.find((s) => req.params.file === `icon-${s}.png`);
+    if (size === undefined) {
       next();
       return;
     }
-    const body = await fetchIcon(match[1]!, Number(match[2]));
+    let id = await chosenIconId();
+    // Just changed in the back-office: the page names an id not read yet.
+    if (id !== req.params.id) id = await chosenIconId(true);
+    const body = id !== null && id === req.params.id ? await fetchIcon(id, size) : null;
     if (!body) {
       res.status(404).end();
       return;
