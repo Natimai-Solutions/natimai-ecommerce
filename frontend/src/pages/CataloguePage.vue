@@ -28,7 +28,20 @@
         :to="categoryHref(crumb.id, pageLang)"
         custom
       >
+        <!-- The category shown, when it has sub-categories: selected, not a
+             way back (its link is this page). -->
         <a
+          v-if="crumb.current"
+          :href="href"
+          class="chip chip--active"
+          aria-current="true"
+          data-testid="catalogue-current-category"
+          @click="onCategoryLink($event, crumb.id)"
+        >
+          {{ crumb.label }}
+        </a>
+        <a
+          v-else
           :href="href"
           class="chip chip--parent"
           :aria-label="$t('catalogue.back_to', { name: crumb.label })"
@@ -522,8 +535,8 @@ const categoryOptions = computed(() =>
     value: categoryTargetId(c),
   })),
 );
-// Its ancestors (nearest last), and the category itself when it has
-// sub-categories (the chips then show them, so it needs a way back to it).
+// Its ancestors (nearest last, each a way back up), and the category itself
+// when it has sub-categories (shown selected before them).
 const categoryLineageList = computed(() =>
   categoryLineage(store.categories, selectedCategory.value),
 );
@@ -533,7 +546,7 @@ const categoryCrumbs = computed(() => {
   const hasChildren = !!current && categoryChildren(store.categories, current.id).length > 0;
   return chain
     .slice(0, hasChildren ? chain.length : -1)
-    .map((c) => ({ id: c.id, label: c.title ?? c.name }));
+    .map((c) => ({ id: c.id, label: c.title ?? c.name, current: c.id === current?.id }));
 });
 
 // Après les refs et `categoryOptions` : Quasar évalue ce callback dès l'appel,
