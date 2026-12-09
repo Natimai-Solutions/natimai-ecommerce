@@ -22,7 +22,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
-from sqlmodel import col, func, or_, select
+from sqlmodel import and_, col, func, or_, select
 
 from app.api.deps import CurrentLogisticsAdmin, SessionDep
 from app.core.errors import AppError
@@ -153,15 +153,21 @@ async def list_inventory(
     limit: int = Query(default=50, ge=1, le=200),
 ) -> AdminInventoryList:
     """Product-centric stock view (local stock + supplier availability)."""
+    # Only the row without a place is sellable local stock: a row on another
+    # place (the returns' after-sales place) would list the product twice.
+    sellable_row = and_(
+        col(Inventory.product_id) == col(Product.id),
+        col(Inventory.place_id).is_(None),
+    )
     statement = (
         select(Product, Inventory)
-        .join(Inventory, col(Inventory.product_id) == col(Product.id), isouter=True)
+        .join(Inventory, sellable_row, isouter=True)
         .where(col(Product.is_active).is_(True))
     )
     count_statement = (
         select(func.count(col(Product.id)))
         .select_from(Product)
-        .join(Inventory, col(Inventory.product_id) == col(Product.id), isouter=True)
+        .join(Inventory, sellable_row, isouter=True)
         .where(col(Product.is_active).is_(True))
     )
 

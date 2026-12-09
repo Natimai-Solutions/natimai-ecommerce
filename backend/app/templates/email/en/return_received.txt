@@ -1,0 +1,10 @@
+Hello {{ full_name }},
+
+We have received the parcel of your return {{ return_number }} (order {{ order_ref }}).
+{% for line in lines %}- {{ line.name }}: {{ line.received_quantity or 0 }} received of {{ line.quantity }}
+{% endfor %}
+We will come back to you for what follows (refund, repair or exchange).
+{% if order_url %}
+Follow your request: {{ order_url }}
+{% endif %}
+The {{ shop_name }} team

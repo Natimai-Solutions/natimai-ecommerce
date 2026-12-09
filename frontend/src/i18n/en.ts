@@ -1427,6 +1427,15 @@ const en: MessageSchema = {
     requested_on: 'Requested on {date}',
     units: '{n} article | {n} articles',
     order_ref: 'Order {ref}',
+    accepted_text:
+      'Your return is accepted. Write the number {number} on the parcel and send it back as shown below.',
+    return_address: 'Return address',
+    return_instructions: 'Instructions',
+    team_message: 'Message from our team',
+    rejection_reason: 'Why it was refused',
+    received_text:
+      'We have received your articles: we will come back to you for what follows (refund, repair or exchange).',
+    closing_note: 'Closing note',
     status: {
       requested: 'Request received',
       accepted: 'Accepted',

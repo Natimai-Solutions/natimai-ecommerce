@@ -1,0 +1,12 @@
+Bonjour {{ full_name }},
+
+Nous ne pouvons pas accepter votre demande de retour {{ return_number }} pour la commande {{ order_ref }}.
+{% if rejection_reason %}
+Motif :
+{{ rejection_reason }}
+{% endif %}
+Merci de ne rien nous renvoyer. Pour toute question, répondez à cet e-mail ou écrivez-nous depuis votre compte.
+{% if order_url %}
+Votre commande : {{ order_url }}
+{% endif %}
+L'équipe {{ shop_name }}

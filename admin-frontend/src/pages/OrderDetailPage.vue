@@ -138,6 +138,46 @@
             </div>
           </section>
 
+          <!-- Return requests of the order (chantier « Retours », lot 3) -->
+          <section
+            v-if="orderReturns.length"
+            class="app-section"
+            aria-labelledby="order-returns-title"
+            data-testid="order-returns"
+          >
+            <div class="app-section__head">
+              <h2 id="order-returns-title" class="app-section__title">
+                {{ $t('returns.order_section') }}
+              </h2>
+              <p class="app-section__hint">{{ $t('returns.order_section_hint') }}</p>
+            </div>
+            <q-list bordered separator class="rounded-borders">
+              <q-item
+                v-for="ret in orderReturns"
+                :key="ret.id"
+                clickable
+                :to="`/returns/${ret.id}`"
+                :data-testid="`order-return-${ret.number}`"
+              >
+                <q-item-section>
+                  <q-item-label class="font-mono">{{ ret.number }}</q-item-label>
+                  <q-item-label caption>
+                    {{ returnReasonLabel(ret.reason) }} —
+                    {{ $t('returns.n_units', { n: ret.units }) }} —
+                    {{ new Date(ret.requested_at).toLocaleDateString(intlLocale()) }}
+                  </q-item-label>
+                </q-item-section>
+                <q-item-section side>
+                  <StatusTag
+                    :label="returnStatusLabel(ret.status)"
+                    :tone="returnStatusTone(ret.status)"
+                    :icon="toneIcon(returnStatusTone(ret.status))"
+                  />
+                </q-item-section>
+              </q-item>
+            </q-list>
+          </section>
+
           <!-- Payments -->
           <section class="app-section" aria-labelledby="order-payments-title">
             <div class="app-section__head">
@@ -1074,6 +1114,14 @@ import {
   type JourneyLeg,
 } from '@/api/shipping';
 import { extractApiError } from '@/api/errors';
+import {
+  listReturns,
+  returnReasonLabel,
+  returnStatusLabel,
+  returnStatusTone,
+  type AdminReturnListItem,
+} from '@/api/returns';
+import { canOpen } from '@/utils/staffAccess';
 import { assignOrders, listDepartures, type Departure } from '@/api/departures';
 import {
   LOYALTY_KIND_LABELS,
@@ -1105,6 +1153,16 @@ const canCollect = computed(
 const canManage = computed(
   () => !!access.me && (!access.me.staff_role || access.me.is_superuser === true),
 );
+
+// Its return requests: whoever opens « Retours » while the module is on.
+const orderReturns = ref<AdminReturnListItem[]>([]);
+async function loadReturns() {
+  const allowed = !!access.me && canOpen(access.me, '/returns') && shopConfig.moduleOn('returns');
+  if (!allowed) return;
+  orderReturns.value = await listReturns({ orderId: orderId.value, limit: 50 })
+    .then((page) => page.data)
+    .catch(() => []);
+}
 
 const statusOptions = computed(() =>
   statusNames.value.map((s) => ({ label: orderStatusLabel(s), value: s })),
@@ -1287,7 +1345,7 @@ async function load() {
   } finally {
     loading.value = false;
   }
-  await loadJourney();
+  await Promise.all([loadJourney(), loadReturns()]);
 }
 
 // --- Transport (journey legs) ---

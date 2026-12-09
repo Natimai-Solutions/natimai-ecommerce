@@ -1427,6 +1427,173 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Returns
+         * @description One page of the returns, most recent request first by default.
+         *     ``search``: return number, order number, customer e-mail or name.
+         */
+        get: operations["admin-returns-list_returns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/returns/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count Returns
+         * @description Returns waiting for a decision and parcels waiting for reception.
+         */
+        get: operations["admin-returns-count_returns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/returns/{return_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Return */
+        get: operations["admin-returns-get_return"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Note
+         * @description The team's note (never shown to the customer).
+         */
+        patch: operations["admin-returns-update_note"];
+        trace?: never;
+    };
+    "/api/v1/admin/returns/{return_id}/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Return Photo
+         * @description Download one of the return's photos (never rendered inline).
+         */
+        get: operations["admin-returns-get_return_photo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/returns/{return_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept
+         * @description Accept a requested return: the customer gets the return address, the
+         *     instructions and who pays the shipping.
+         */
+        post: operations["admin-returns-accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/returns/{return_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject
+         * @description Refuse a requested return, with the reason the customer reads. Its
+         *     units may be asked for again.
+         */
+        post: operations["admin-returns-reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/returns/{return_id}/receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive
+         * @description Record the parcel of an accepted return: per line the units received
+         *     and their condition. Resellable units go back to the sellable stock,
+         *     damaged or defective ones to the after-sales place.
+         */
+        post: operations["admin-returns-receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/returns/{return_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close
+         * @description Close an accepted or received return without a refund (an exchange,
+         *     a repair, a goodwill gesture).
+         */
+        post: operations["admin-returns-close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders": {
         parameters: {
             query?: never;
@@ -10629,6 +10796,11 @@ export interface components {
              */
             failed_at: string;
         };
+        /** AcceptReturnIn */
+        AcceptReturnIn: {
+            /** Message */
+            message?: string | null;
+        };
         /**
          * AccessTokenResponse
          * @description Login/refresh response — access token only.
@@ -12452,6 +12624,206 @@ export interface components {
              * @default 90
              */
             sales_window_days: number;
+        };
+        /**
+         * AdminReturnCounts
+         * @description The work queues: returns to decide, parcels to receive.
+         */
+        AdminReturnCounts: {
+            /** Requested */
+            requested: number;
+            /** Accepted */
+            accepted: number;
+        };
+        /** AdminReturnDetail */
+        AdminReturnDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Number */
+            number: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Order Number */
+            order_number?: string | null;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Customer Name */
+            customer_name?: string | null;
+            /** Customer Email */
+            customer_email?: string | null;
+            /** Reason */
+            reason: string;
+            /** Status */
+            status: string;
+            /**
+             * Units
+             * @default 0
+             */
+            units: number;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Decided At */
+            decided_at?: string | null;
+            /** Received At */
+            received_at?: string | null;
+            /** Closed At */
+            closed_at?: string | null;
+            /** Order Status */
+            order_status?: string | null;
+            /** Order Currency */
+            order_currency?: string | null;
+            /** Comment */
+            comment?: string | null;
+            /** Iban Masked */
+            iban_masked?: string | null;
+            /** Iban Holder */
+            iban_holder?: string | null;
+            /** Declaration Text */
+            declaration_text?: string | null;
+            /** Declaration Version */
+            declaration_version?: string | null;
+            /** Declared At */
+            declared_at?: string | null;
+            /** Return Shipping Paid By */
+            return_shipping_paid_by: string;
+            /** Decision Message */
+            decision_message?: string | null;
+            /** Rejection Reason */
+            rejection_reason?: string | null;
+            /** Closing Note */
+            closing_note?: string | null;
+            /** Staff Note */
+            staff_note?: string | null;
+            /** Decided By */
+            decided_by?: string | null;
+            /** Received By */
+            received_by?: string | null;
+            /** Closed By */
+            closed_by?: string | null;
+            /** Actions */
+            actions?: string[];
+            /** Lines */
+            lines?: components["schemas"]["AdminReturnLine"][];
+            /** Photos */
+            photos?: components["schemas"]["AdminReturnPhoto"][];
+        };
+        /** AdminReturnLine */
+        AdminReturnLine: {
+            /**
+             * Order Line Id
+             * Format: uuid
+             */
+            order_line_id: string;
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Name */
+            product_name: string;
+            /** Sku */
+            sku?: string | null;
+            /** Quantity Bought */
+            quantity_bought: number;
+            /** Quantity */
+            quantity: number;
+            /** Unit Price */
+            unit_price: string;
+            /** Discount Amount */
+            discount_amount: string;
+            /** Serial Numbers */
+            serial_numbers?: string[];
+            /** Condition */
+            condition?: string | null;
+            /** Received Quantity */
+            received_quantity?: number | null;
+        };
+        /** AdminReturnListItem */
+        AdminReturnListItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Number */
+            number: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Order Number */
+            order_number?: string | null;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Customer Name */
+            customer_name?: string | null;
+            /** Customer Email */
+            customer_email?: string | null;
+            /** Reason */
+            reason: string;
+            /** Status */
+            status: string;
+            /**
+             * Units
+             * @default 0
+             */
+            units: number;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Decided At */
+            decided_at?: string | null;
+            /** Received At */
+            received_at?: string | null;
+            /** Closed At */
+            closed_at?: string | null;
+        };
+        /** AdminReturnPhoto */
+        AdminReturnPhoto: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Filename */
+            filename: string;
+            /** Mime */
+            mime: string;
+            /** Size */
+            size: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * AdminReturnsPage
+         * @description One page of the returns and how many the filters match.
+         */
+        AdminReturnsPage: {
+            /** Data */
+            data: components["schemas"]["AdminReturnListItem"][];
+            /** Count */
+            count: number;
         };
         /**
          * AdminReviewBody
@@ -15173,6 +15545,11 @@ export interface components {
             /** Next Departure Id */
             next_departure_id?: string | null;
         };
+        /** CloseReturnIn */
+        CloseReturnIn: {
+            /** Note */
+            note?: string | null;
+        };
         /**
          * CommerceObservabilityMetrics
          * @description Represents commerce observability metrics.
@@ -15971,6 +16348,11 @@ export interface components {
              * @default 0
              */
             product_drafts: number;
+            /**
+             * Returns Requested
+             * @default 0
+             */
+            returns_requested: number;
         };
         /**
          * DeliveryTaskCreate
@@ -24736,6 +25118,11 @@ export interface components {
             /** Payment Settled */
             payment_settled: boolean;
         };
+        /** ReceiveReturnIn */
+        ReceiveReturnIn: {
+            /** Lines */
+            lines: components["schemas"]["ReceivedLineIn"][];
+        };
         /** Received */
         Received: {
             /**
@@ -24743,6 +25130,17 @@ export interface components {
              * @default received
              */
             status: string;
+        };
+        /** ReceivedLineIn */
+        ReceivedLineIn: {
+            /**
+             * Order Line Id
+             * Format: uuid
+             */
+            order_line_id: string;
+            /** Received Quantity */
+            received_quantity: number;
+            condition?: components["schemas"]["ReturnCondition"] | null;
         };
         /** RecoveryCodes */
         RecoveryCodes: {
@@ -24813,6 +25211,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        };
+        /** RejectReturnIn */
+        RejectReturnIn: {
+            /** Reason */
+            reason: string;
         };
         /**
          * RelatedProductsResponse
@@ -24893,6 +25296,13 @@ export interface components {
             /** Measured */
             measured: boolean;
         };
+        /**
+         * ReturnCondition
+         * @description What the team finds on reception. Only ``resellable`` units go back
+         *     to the sellable stock; the others go to the after-sales place.
+         * @enum {string}
+         */
+        ReturnCondition: "resellable" | "damaged" | "defective";
         /** ReturnEligibility */
         ReturnEligibility: {
             /**
@@ -24975,6 +25385,13 @@ export interface components {
             quantity: number;
             /** Condition */
             condition?: string | null;
+            /** Received Quantity */
+            received_quantity?: number | null;
+        };
+        /** ReturnNoteIn */
+        ReturnNoteIn: {
+            /** Staff Note */
+            staff_note?: string | null;
         };
         /** ReturnPhotoPublic */
         ReturnPhotoPublic: {
@@ -25036,6 +25453,21 @@ export interface components {
              * @default 0
              */
             units: number;
+            /**
+             * Return Shipping Paid By
+             * @default shop
+             */
+            return_shipping_paid_by: string;
+            /** Return Address */
+            return_address?: string | null;
+            /** Return Instructions */
+            return_instructions?: string | null;
+            /** Decision Message */
+            decision_message?: string | null;
+            /** Rejection Reason */
+            rejection_reason?: string | null;
+            /** Closing Note */
+            closing_note?: string | null;
             /** Comment */
             comment?: string | null;
             /** Iban Masked */
@@ -25109,7 +25541,32 @@ export interface components {
              * @default 0
              */
             units: number;
+            /**
+             * Return Shipping Paid By
+             * @default shop
+             */
+            return_shipping_paid_by: string;
+            /** Return Address */
+            return_address?: string | null;
+            /** Return Instructions */
+            return_instructions?: string | null;
+            /** Decision Message */
+            decision_message?: string | null;
+            /** Rejection Reason */
+            rejection_reason?: string | null;
+            /** Closing Note */
+            closing_note?: string | null;
         };
+        /**
+         * ReturnStatus
+         * @description ``requested`` → ``accepted`` | ``rejected``; ``accepted`` →
+         *     ``received`` → ``refunded``, or ``closed`` without a refund (an
+         *     exchange). Lot 2 creates ``requested``; the back office (lot 3) moves it
+         *     to ``accepted``, ``rejected``, ``received`` and ``closed``; the refund
+         *     (lot 4) to ``refunded``.
+         * @enum {string}
+         */
+        ReturnStatus: "requested" | "accepted" | "rejected" | "received" | "refunded" | "closed";
         /**
          * ReviewAnonymousPublic
          * @description A review as anyone may read it: no user id (audit 2026-11 — the
@@ -32187,6 +32644,302 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-returns-list_returns": {
+        parameters: {
+            query?: {
+                skip?: number;
+                limit?: number;
+                status?: components["schemas"]["ReturnStatus"] | null;
+                reason?: components["schemas"]["ReturnReason"] | null;
+                order_id?: string | null;
+                search?: string | null;
+                sort_by?: string;
+                descending?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReturnsPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-returns-count_returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReturnCounts"];
+                };
+            };
+        };
+    };
+    "admin-returns-get_return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReturnDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-returns-update_note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnNoteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReturnDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-returns-get_return_photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-returns-accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptReturnIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReturnDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-returns-reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectReturnIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReturnDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-returns-receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiveReturnIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReturnDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-returns-close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseReturnIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReturnDetail"];
                 };
             };
             /** @description Validation Error */

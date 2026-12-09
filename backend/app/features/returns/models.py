@@ -27,12 +27,18 @@ return_number_seq = Sequence("return_number_seq", metadata=SQLModel.metadata)
 
 COMMENT_MAX = 2000
 HOLDER_MAX = 140
+#: Bounds of the team's texts: the note kept for the team, and the message,
+#: the refusal reason and the closing note sent to the customer.
+STAFF_NOTE_MAX = 4000
+CUSTOMER_MESSAGE_MAX = 2000
 
 
 class ReturnStatus(StrEnum):
     """``requested`` → ``accepted`` | ``rejected``; ``accepted`` →
     ``received`` → ``refunded``, or ``closed`` without a refund (an
-    exchange). Lot 2 only creates ``requested``."""
+    exchange). Lot 2 creates ``requested``; the back office (lot 3) moves it
+    to ``accepted``, ``rejected``, ``received`` and ``closed``; the refund
+    (lot 4) to ``refunded``."""
 
     REQUESTED = "requested"
     ACCEPTED = "accepted"
@@ -44,6 +50,31 @@ class ReturnStatus(StrEnum):
 
 #: A refused return gives its units back: they may be asked for again.
 RELEASING_STATUSES: frozenset[str] = frozenset({ReturnStatus.REJECTED.value})
+
+
+class ReturnCondition(StrEnum):
+    """What the team finds on reception. Only ``resellable`` units go back
+    to the sellable stock; the others go to the after-sales place."""
+
+    RESELLABLE = "resellable"
+    DAMAGED = "damaged"
+    DEFECTIVE = "defective"
+
+
+class ReturnShippingPayer(StrEnum):
+    """Who pays the return shipping: the customer for a withdrawal, the shop
+    for a defect or a delivery error."""
+
+    CUSTOMER = "customer"
+    SHOP = "shop"
+
+
+def return_shipping_payer(reason: str) -> ReturnShippingPayer:
+    return (
+        ReturnShippingPayer.CUSTOMER
+        if reason == "withdrawal"
+        else ReturnShippingPayer.SHOP
+    )
 
 
 class ReturnRequest(Base, table=True):
@@ -76,6 +107,16 @@ class ReturnRequest(Base, table=True):
     decided_at: datetime.datetime | None = None
     received_at: datetime.datetime | None = None
     closed_at: datetime.datetime | None = None
+    # Back office (lot 3). Who decided, received, closed; the texts sent to
+    # the customer (a message with the acceptance, the refusal reason, a
+    # closing note) and the team's own note, never shown to the customer.
+    decided_by_id: uuid.UUID | None = Field(default=None, foreign_key="users.id")
+    received_by_id: uuid.UUID | None = Field(default=None, foreign_key="users.id")
+    closed_by_id: uuid.UUID | None = Field(default=None, foreign_key="users.id")
+    decision_message: str | None = Field(default=None, sa_column=Column(Text))
+    rejection_reason: str | None = Field(default=None, sa_column=Column(Text))
+    closing_note: str | None = Field(default=None, sa_column=Column(Text))
+    staff_note: str | None = Field(default=None, sa_column=Column(Text))
 
 
 class ReturnRequestLine(SQLModel, table=True):
@@ -97,8 +138,10 @@ class ReturnRequestLine(SQLModel, table=True):
     )
     order_line_id: uuid.UUID = Field(foreign_key="order_lines.id", index=True)
     quantity: int = Field(ge=1)
-    #: What the team found on reception (lot 3): resellable, damaged, faulty.
+    #: What the team found on reception (lot 3): :class:`ReturnCondition`.
     condition: str | None = Field(default=None, max_length=20)
+    #: Units actually received (0 to ``quantity``); None before reception.
+    received_quantity: int | None = None
 
 
 class ReturnRequestPhoto(SQLModel, table=True):
@@ -123,11 +166,16 @@ class ReturnRequestPhoto(SQLModel, table=True):
 
 __all__ = [
     "COMMENT_MAX",
+    "CUSTOMER_MESSAGE_MAX",
     "HOLDER_MAX",
     "RELEASING_STATUSES",
+    "STAFF_NOTE_MAX",
+    "ReturnCondition",
     "ReturnRequest",
     "ReturnRequestLine",
     "ReturnRequestPhoto",
+    "ReturnShippingPayer",
     "ReturnStatus",
     "return_number_seq",
+    "return_shipping_payer",
 ]

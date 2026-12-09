@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime
 import urllib.parse
 import uuid
+from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Response, UploadFile
@@ -24,6 +25,7 @@ from sqlmodel import col, select
 
 from app.api.deps import CurrentUser, SessionDep, module_required
 from app.api.routes.orders_me import _my_order_or_error
+from app.core import runtime_settings
 from app.core.datetimes import utcnow
 from app.core.errors import AppError
 from app.core.rate_limit import hit_rate_limit
@@ -38,6 +40,9 @@ from app.features.returns.models import (
     ReturnRequest,
     ReturnRequestLine,
     ReturnRequestPhoto,
+    ReturnShippingPayer,
+    ReturnStatus,
+    return_shipping_payer,
 )
 from app.features.returns.services.photos import (
     check_photo_allowed,
@@ -116,6 +121,8 @@ class ReturnLinePublic(BaseModel):
     product_name: str
     quantity: int
     condition: str | None = None
+    #: Units the team received (None before the parcel arrives).
+    received_quantity: int | None = None
 
 
 class ReturnPhotoPublic(BaseModel):
@@ -138,6 +145,17 @@ class ReturnRequestSummary(BaseModel):
     received_at: datetime.datetime | None = None
     closed_at: datetime.datetime | None = None
     units: int = 0
+    #: ``customer`` (withdrawal) or ``shop`` (defect, delivery error).
+    return_shipping_paid_by: str = ReturnShippingPayer.SHOP.value
+    #: Once accepted: where and how to send the parcel back (the shop's
+    #: settings), and the team's message, if any.
+    return_address: str | None = None
+    return_instructions: str | None = None
+    decision_message: str | None = None
+    #: Once refused: why.
+    rejection_reason: str | None = None
+    #: Once closed without a refund: what was done instead.
+    closing_note: str | None = None
 
 
 class ReturnRequestDetail(ReturnRequestSummary):
@@ -215,9 +233,26 @@ async def _units(
     return totals
 
 
+@dataclass(frozen=True)
+class _ReturnSettings:
+    address: str | None
+    instructions: str | None
+
+
+async def _return_settings(session: SessionDep) -> _ReturnSettings:
+    address = str(await runtime_settings.get("return_address", session) or "")
+    instructions = str(await runtime_settings.get("return_instructions", session) or "")
+    return _ReturnSettings(address.strip() or None, instructions.strip() or None)
+
+
 def _summary(
-    request: ReturnRequest, order_number: str | None, units: int
+    request: ReturnRequest,
+    order_number: str | None,
+    units: int,
+    shop: _ReturnSettings,
 ) -> ReturnRequestSummary:
+    # The address and the instructions matter while the parcel is expected.
+    accepted = request.status == ReturnStatus.ACCEPTED.value
     return ReturnRequestSummary(
         id=request.id,
         number=request.number,
@@ -230,6 +265,12 @@ def _summary(
         received_at=request.received_at,
         closed_at=request.closed_at,
         units=units,
+        return_shipping_paid_by=return_shipping_payer(request.reason).value,
+        return_address=shop.address if accepted else None,
+        return_instructions=shop.instructions if accepted else None,
+        decision_message=request.decision_message,
+        rejection_reason=request.rejection_reason,
+        closing_note=request.closing_note,
     )
 
 
@@ -260,10 +301,16 @@ async def _detail(session: SessionDep, request: ReturnRequest) -> ReturnRequestD
             product_name=product.name,
             quantity=line.quantity,
             condition=line.condition,
+            received_quantity=line.received_quantity,
         )
         for line, _, product in line_rows
     ]
-    summary = _summary(request, order_number, sum(line.quantity for line in lines))
+    summary = _summary(
+        request,
+        order_number,
+        sum(line.quantity for line in lines),
+        await _return_settings(session),
+    )
     try:
         check_photo_allowed(request)
         can_add = len(photos) < MAX_PHOTOS
@@ -387,8 +434,9 @@ async def list_my_returns(
     ).all()
     numbers = await _order_numbers(session, {r.order_id for r in requests})
     units = await _units(session, [r.id for r in requests])
+    shop = await _return_settings(session)
     return [
-        _summary(request, numbers.get(request.order_id), units.get(request.id, 0))
+        _summary(request, numbers.get(request.order_id), units.get(request.id, 0), shop)
         for request in requests
     ]
 

@@ -103,6 +103,7 @@ async def test_empty_dashboard(db_session: AsyncSession) -> None:
         "orders_to_process": 0,
         "supplier_orders_draft": 0,
         "product_drafts": 0,
+        "returns_requested": 0,
     }
     assert result.activity.currency == settings.REFERENCE_CURRENCY
     assert result.activity.orders_today == 0

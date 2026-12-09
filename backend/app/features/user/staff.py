@@ -7,12 +7,15 @@ that does not name the role refuses it):
 ==================  =========================================  ===========
 Role                Messaging channels                         Other
 ==================  =========================================  ===========
-customer_service    customer service, technical support        orders (read)
+customer_service    customer service, technical support        orders (read),
+                                                               returns (decide)
 sales               sales                                      orders (read),
                                                                quote requests
-preparer            —                                          shipping, stock
+preparer            —                                          shipping, stock,
+                                                               returns (receive)
 accountant          —                                          payments,
-                                                               invoices
+                                                               invoices,
+                                                               returns (read)
 writer              —                                          blog articles
                                                                (own drafts)
 editor              —                                          blog articles
@@ -58,6 +61,9 @@ ORDER_READER_ROLES: tuple[str, ...] = (
     "preparer",
     "accountant",
 )
+#: The roles that read the returns (chantier « Retours », lot 3): the
+#: customer service decides, the preparer receives, the accountant refunds.
+RETURNS_READER_ROLES: tuple[str, ...] = ("customer_service", "preparer", "accountant")
 #: The editorial roles of the blog.
 EDITORIAL_ROLES: tuple[str, ...] = ("writer", "editor")
 
@@ -87,6 +93,7 @@ __all__ = [
     "EDITORIAL_ROLES",
     "MESSAGING_ROLES",
     "ORDER_READER_ROLES",
+    "RETURNS_READER_ROLES",
     "STAFF_ROLES",
     "has_role",
     "is_back_office",

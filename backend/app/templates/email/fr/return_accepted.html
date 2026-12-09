@@ -1,0 +1,25 @@
+{% extends "_layout.html" %}
+{% block title %}Retour accepté{% endblock %}
+{% block header_color %}#1a5e9e{% endblock %}
+{% block heading %}Retour accepté{% endblock %}
+{% block content %}
+      <p>Bonjour {{ full_name }},</p>
+      <p>Votre demande de retour <strong>{{ return_number }}</strong> pour la commande <strong>{{ order_ref }}</strong> est acceptée.</p>
+      <div class="summary">
+        <table>
+          {% for line in lines %}<tr><td>{{ line.name }}</td><td>× {{ line.quantity }}</td></tr>
+          {% endfor %}
+        </table>
+      </div>
+      {% if decision_message %}<p>Message de notre équipe :</p>
+      <p style="white-space: pre-line">{{ decision_message }}</p>{% endif %}
+      <p>Écrivez le numéro <strong>{{ return_number }}</strong> sur le colis.</p>
+      {% if return_address %}<p>Adresse de retour :</p>
+      <p style="white-space: pre-line"><strong>{{ return_address }}</strong></p>{% endif %}
+      {% if return_instructions %}<p>Consignes :</p>
+      <p style="white-space: pre-line">{{ return_instructions }}</p>{% endif %}
+      <p>{% if shipping_paid_by == "customer" %}Les frais de renvoi sont à votre charge.{% else %}Les frais de renvoi sont pris en charge par la boutique.{% endif %} La suite (remboursement, réparation ou échange) intervient après réception et vérification des articles.</p>
+      {% if order_url %}<p>Suivre votre demande :<br>
+        <a href="{{ order_url }}">{{ order_url }}</a></p>{% endif %}
+      <p>L'équipe {{ shop_name }}</p>
+{% endblock %}

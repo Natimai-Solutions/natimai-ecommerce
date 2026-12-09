@@ -191,12 +191,22 @@ async def can_return(session: AsyncSession, order: Order) -> bool:
 async def returned_quantities(
     session: AsyncSession, order_id: uuid.UUID
 ) -> dict[uuid.UUID, int]:
-    """Order line → units in this order's returns that were not refused."""
+    """Order line → units in this order's returns that were not refused.
+
+    Once a return was received, its line counts the units that came back
+    (``received_quantity``), not the ones asked for: the units that never
+    arrived may be asked for again, and no stock movement exists for them.
+    """
     rows = (
         await session.exec(
             select(
                 col(ReturnRequestLine.order_line_id),
-                func.sum(col(ReturnRequestLine.quantity)),
+                func.sum(
+                    func.coalesce(
+                        col(ReturnRequestLine.received_quantity),
+                        col(ReturnRequestLine.quantity),
+                    )
+                ),
             )
             .join(
                 ReturnRequest,

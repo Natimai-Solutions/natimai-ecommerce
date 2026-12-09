@@ -1,0 +1,25 @@
+{% extends "_layout.html" %}
+{% block title %}Return accepted{% endblock %}
+{% block header_color %}#1a5e9e{% endblock %}
+{% block heading %}Return accepted{% endblock %}
+{% block content %}
+      <p>Hello {{ full_name }},</p>
+      <p>Your return request <strong>{{ return_number }}</strong> for order <strong>{{ order_ref }}</strong> is accepted.</p>
+      <div class="summary">
+        <table>
+          {% for line in lines %}<tr><td>{{ line.name }}</td><td>× {{ line.quantity }}</td></tr>
+          {% endfor %}
+        </table>
+      </div>
+      {% if decision_message %}<p>Message from our team:</p>
+      <p style="white-space: pre-line">{{ decision_message }}</p>{% endif %}
+      <p>Write the number <strong>{{ return_number }}</strong> on the parcel.</p>
+      {% if return_address %}<p>Return address:</p>
+      <p style="white-space: pre-line"><strong>{{ return_address }}</strong></p>{% endif %}
+      {% if return_instructions %}<p>Instructions:</p>
+      <p style="white-space: pre-line">{{ return_instructions }}</p>{% endif %}
+      <p>{% if shipping_paid_by == "customer" %}The return shipping is at your expense.{% else %}The return shipping is paid by the shop.{% endif %} What follows (refund, repair or exchange) comes once the articles are received and checked.</p>
+      {% if order_url %}<p>Follow your request:<br>
+        <a href="{{ order_url }}">{{ order_url }}</a></p>{% endif %}
+      <p>The {{ shop_name }} team</p>
+{% endblock %}

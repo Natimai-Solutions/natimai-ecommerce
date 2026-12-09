@@ -3,14 +3,22 @@
  * reaches everything; the API checks the same allow-list on every route.
  */
 export const ROLE_SCREENS: Record<string, string[]> = {
-  customer_service: ['/messages', '/orders', '/quote-requests'],
+  customer_service: ['/messages', '/orders', '/quote-requests', '/returns'],
   sales: ['/messages', '/orders', '/quote-requests'],
   // Rôles fins (§4 of the work plan, grid validated on 19/11/2026).
-  preparer: ['/shipping', '/orders', '/grouped-departures', '/inventory', '/supplier-orders'],
+  preparer: [
+    '/shipping',
+    '/orders',
+    '/grouped-departures',
+    '/inventory',
+    '/supplier-orders',
+    '/returns',
+  ],
   accountant: [
     '/payment-validations',
     '/payments',
     '/orders',
+    '/returns',
     '/invoices',
     '/credit-notes',
     '/currency-rates',

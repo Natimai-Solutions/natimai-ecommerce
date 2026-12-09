@@ -1451,6 +1451,15 @@ const fr = {
     requested_on: 'Demandé le {date}',
     units: '{n} article | {n} articles',
     order_ref: 'Commande {ref}',
+    accepted_text:
+      'Votre retour est accepté. Écrivez le numéro {number} sur le colis et renvoyez-le selon les indications ci-dessous.',
+    return_address: 'Adresse de retour',
+    return_instructions: 'Consignes',
+    team_message: 'Message de notre équipe',
+    rejection_reason: 'Motif du refus',
+    received_text:
+      'Nous avons reçu vos articles : nous revenons vers vous pour la suite (remboursement, réparation ou échange).',
+    closing_note: 'Note de clôture',
     status: {
       requested: 'Demande reçue',
       accepted: 'Acceptée',

@@ -80,6 +80,8 @@ _PRIVATE_FIELDS: frozenset[str] = frozenset(
         "is_admin_active",
         "admin_comment",
         "iban_encrypted",
+        # The team's internal note on a return (lot 3), like ``admin_comment``.
+        "staff_note",
     }
 )
 
@@ -333,6 +335,7 @@ async def erase_account(session: AsyncSession, user: User) -> None:
         request.iban_masked = None
         request.iban_holder = None
         request.comment = None
+        request.staff_note = None
         if request.declaration_text:
             request.declaration_text = redact_signature(
                 request.declaration_text, request.locale

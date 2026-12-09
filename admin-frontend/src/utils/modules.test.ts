@@ -10,6 +10,8 @@ describe('moduleOfPath', () => {
     expect(moduleOfPath('/blog/0d1c')).toBe('blog');
     // The AI review queue, batches and costs (module « ai_writing »).
     expect(moduleOfPath('/ai')).toBe('ai_writing');
+    // The returns screen and the return a staff e-mail links to.
+    expect(moduleOfPath('/returns/0d1c')).toBe('returns');
   });
 
   it('knows no module for the always-on screens', () => {

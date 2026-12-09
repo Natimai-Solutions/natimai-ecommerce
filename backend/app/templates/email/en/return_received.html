@@ -1,0 +1,18 @@
+{% extends "_layout.html" %}
+{% block title %}Return received{% endblock %}
+{% block header_color %}#1a5e9e{% endblock %}
+{% block heading %}Return received{% endblock %}
+{% block content %}
+      <p>Hello {{ full_name }},</p>
+      <p>We have received the parcel of your return <strong>{{ return_number }}</strong> (order <strong>{{ order_ref }}</strong>).</p>
+      <div class="summary">
+        <table>
+          {% for line in lines %}<tr><td>{{ line.name }}</td><td>{{ line.received_quantity or 0 }} received of {{ line.quantity }}</td></tr>
+          {% endfor %}
+        </table>
+      </div>
+      <p>We will come back to you for what follows (refund, repair or exchange).</p>
+      {% if order_url %}<p>Follow your request:<br>
+        <a href="{{ order_url }}">{{ order_url }}</a></p>{% endif %}
+      <p>The {{ shop_name }} team</p>
+{% endblock %}

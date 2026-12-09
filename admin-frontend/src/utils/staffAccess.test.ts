@@ -47,6 +47,17 @@ describe('back-office screens by role (lot ROLE)', () => {
     expect(canOpen(accountant, '/system-settings')).toBe(false);
   });
 
+  it('opens the returns to the customer service, the preparer and the accountant', () => {
+    for (const role of ['customer_service', 'preparer', 'accountant']) {
+      expect(canOpen({ staff_role: role }, '/returns/0d1c')).toBe(true);
+    }
+    expect(canOpen({ staff_role: 'sales' }, '/returns')).toBe(false);
+    expect(canOpen({ staff_role: 'writer' }, '/returns')).toBe(false);
+    // Their landing screen does not change.
+    expect(homeOf({ staff_role: 'preparer' })).toBe('/shipping');
+    expect(homeOf({ staff_role: 'accountant' })).toBe('/payment-validations');
+  });
+
   it('opens the blog only to the writer and the editor', () => {
     for (const role of ['writer', 'editor']) {
       const member = { is_superuser: false, staff_role: role };

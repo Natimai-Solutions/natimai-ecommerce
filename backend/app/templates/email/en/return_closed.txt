@@ -1,0 +1,11 @@
+Hello {{ full_name }},
+
+Your return {{ return_number }} (order {{ order_ref }}) is closed.
+{% if closing_note %}
+{{ closing_note }}
+{% endif %}
+For any question, reply to this e-mail or write to us from your account.
+{% if order_url %}
+Your order: {{ order_url }}
+{% endif %}
+The {{ shop_name }} team

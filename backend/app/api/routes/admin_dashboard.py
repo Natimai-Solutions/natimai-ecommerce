@@ -19,6 +19,8 @@ the number on the home page is the number of rows the admin finds there:
 - ``product_drafts``: products imported as drafts by a supplier sync or file
   import (``Product.is_draft``), the « Brouillons (à publier) » filter of the
   product list.
+- ``returns_requested``: return requests waiting for the team's decision
+  (``requested``), the « Retours » queue filtered on that status.
 
 Activity counts the orders that count as sales for the grouped-departure
 dashboard (``RECEIVABLE_STATUSES``: paid, on the way or handed over — neither
@@ -83,6 +85,7 @@ from app.features.product.services.pricing import (
     CurrencyRateMissing,
     convert_to_reference_currency,
 )
+from app.features.returns.models import ReturnRequest, ReturnStatus
 from app.features.user.models.group_upgrade_request import (
     GroupUpgradeRequest,
     UpgradeRequestStatus,
@@ -112,6 +115,8 @@ class DashboardTodo(BaseModel):
     orders_to_process: int = 0
     supplier_orders_draft: int = 0
     product_drafts: int = 0
+    #: Return requests waiting for the team's decision (chantier « Retours »).
+    returns_requested: int = 0
 
 
 class DashboardActivity(BaseModel):
@@ -211,6 +216,11 @@ async def _todo(session: AsyncSession) -> DashboardTodo:
             col(SupplierOrder.status).in_(SUPPLIER_ORDER_TODO_STATUSES),
         ),
         product_drafts=await _count(session, Product, col(Product.is_draft).is_(True)),
+        returns_requested=await _count(
+            session,
+            ReturnRequest,
+            col(ReturnRequest.status) == ReturnStatus.REQUESTED.value,
+        ),
     )
 
 
