@@ -1,0 +1,21 @@
+Hello {{ full_name }},
+
+Your return request {{ return_number }} for order {{ order_ref }} is accepted.
+{% for line in lines %}- {{ line.name }} × {{ line.quantity }}
+{% endfor %}{% if decision_message %}
+Message from our team:
+{{ decision_message }}
+{% endif %}
+Write the number {{ return_number }} on the parcel.{% if return_address %}
+
+Return address:
+{{ return_address }}{% endif %}{% if return_instructions %}
+
+Instructions:
+{{ return_instructions }}{% endif %}
+
+{% if shipping_paid_by == "customer" %}The return shipping is at your expense.{% else %}The return shipping is paid by the shop.{% endif %} What follows (refund, repair or exchange) comes once the articles are received and checked.
+{% if order_url %}
+Follow your request: {{ order_url }}
+{% endif %}
+The {{ shop_name }} team

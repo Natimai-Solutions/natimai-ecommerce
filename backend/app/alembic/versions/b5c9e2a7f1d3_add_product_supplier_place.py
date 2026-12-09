@@ -36,8 +36,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_constraint(
-        "fk_products_supplier_place_id", "products", type_="foreignkey"
-    )
+    op.drop_constraint("fk_products_supplier_place_id", "products", type_="foreignkey")
     op.drop_index(op.f("ix_products_supplier_place_id"), table_name="products")
     op.drop_column("products", "supplier_place_id")

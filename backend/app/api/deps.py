@@ -22,6 +22,7 @@ from app.features.user.staff import (
     EDITORIAL_ROLES,
     MESSAGING_ROLES,
     ORDER_READER_ROLES,
+    RETURNS_READER_ROLES,
     has_role,
     is_back_office,
 )
@@ -377,6 +378,34 @@ async def get_current_accountant(current_user: CurrentUser) -> User:
 
 
 CurrentAccountant = Annotated[User, Depends(get_current_accountant)]
+
+
+async def get_current_returns_reader(current_user: CurrentUser) -> User:
+    """The returns screen (chantier « Retours », lot 3): superusers, the
+    customer service (decides), the preparer (receives) and the accountant
+    (refunds, lot 4) read the returns and keep the team's note."""
+    return _require_role(current_user, *RETURNS_READER_ROLES)
+
+
+CurrentReturnsReader = Annotated[User, Depends(get_current_returns_reader)]
+
+
+async def get_current_returns_decider(current_user: CurrentUser) -> User:
+    """Accepting, refusing and closing a return: superusers and the customer
+    service."""
+    return _require_role(current_user, "customer_service")
+
+
+CurrentReturnsDecider = Annotated[User, Depends(get_current_returns_decider)]
+
+
+async def get_current_returns_receiver(current_user: CurrentUser) -> User:
+    """Receiving a returned parcel and putting it in stock: superusers and
+    the preparer."""
+    return _require_role(current_user, "preparer")
+
+
+CurrentReturnsReceiver = Annotated[User, Depends(get_current_returns_receiver)]
 
 
 async def get_current_journey_reader(

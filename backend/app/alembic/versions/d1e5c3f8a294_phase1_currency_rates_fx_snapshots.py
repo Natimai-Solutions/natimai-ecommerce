@@ -28,7 +28,9 @@ def upgrade() -> None:
         sa.Column("rate_to_xpf", sa.Numeric(precision=16, scale=6), nullable=False),
         sa.Column("valid_from", sa.Date(), nullable=False),
         sa.Column("valid_until", sa.Date(), nullable=True),
-        sa.Column("source", sa.String(length=16), nullable=False, server_default="manual"),
+        sa.Column(
+            "source", sa.String(length=16), nullable=False, server_default="manual"
+        ),
         sa.Column("updated_by_user_id", sa.Uuid(), nullable=True),
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.ForeignKeyConstraint(["created_by_id"], ["users.id"]),
@@ -36,9 +38,14 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["updated_by_user_id"], ["users.id"]),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index(op.f("ix_currency_rates_id"), "currency_rates", ["id"], unique=False)
     op.create_index(
-        op.f("ix_currency_rates_currency_code"), "currency_rates", ["currency_code"], unique=False
+        op.f("ix_currency_rates_id"), "currency_rates", ["id"], unique=False
+    )
+    op.create_index(
+        op.f("ix_currency_rates_currency_code"),
+        "currency_rates",
+        ["currency_code"],
+        unique=False,
     )
     op.create_index(
         "ix_currency_rates_code_active",
@@ -48,7 +55,10 @@ def upgrade() -> None:
     )
 
     # CartItem FX snapshots
-    op.add_column("cart_items", sa.Column("fx_source_currency", sa.String(length=8), nullable=True))
+    op.add_column(
+        "cart_items",
+        sa.Column("fx_source_currency", sa.String(length=8), nullable=True),
+    )
     op.add_column(
         "cart_items",
         sa.Column("fx_rate_used", sa.Numeric(precision=16, scale=6), nullable=True),
@@ -57,10 +67,13 @@ def upgrade() -> None:
     # OrderLine FX + pricing snapshots
     op.add_column(
         "order_lines",
-        sa.Column("cost_amount_snapshot", sa.Numeric(precision=12, scale=2), nullable=True),
+        sa.Column(
+            "cost_amount_snapshot", sa.Numeric(precision=12, scale=2), nullable=True
+        ),
     )
     op.add_column(
-        "order_lines", sa.Column("cost_currency_snapshot", sa.String(length=8), nullable=True)
+        "order_lines",
+        sa.Column("cost_currency_snapshot", sa.String(length=8), nullable=True),
     )
     op.add_column(
         "order_lines",
@@ -68,13 +81,19 @@ def upgrade() -> None:
     )
     op.add_column(
         "order_lines",
-        sa.Column("customs_rate_pct_snapshot", sa.Numeric(precision=8, scale=2), nullable=True),
+        sa.Column(
+            "customs_rate_pct_snapshot", sa.Numeric(precision=8, scale=2), nullable=True
+        ),
     )
     op.add_column(
         "order_lines",
-        sa.Column("margin_rate_pct_snapshot", sa.Numeric(precision=8, scale=2), nullable=True),
+        sa.Column(
+            "margin_rate_pct_snapshot", sa.Numeric(precision=8, scale=2), nullable=True
+        ),
     )
-    op.add_column("order_lines", sa.Column("price_group_id_snapshot", sa.Uuid(), nullable=True))
+    op.add_column(
+        "order_lines", sa.Column("price_group_id_snapshot", sa.Uuid(), nullable=True)
+    )
 
 
 def downgrade() -> None:

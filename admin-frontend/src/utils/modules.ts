@@ -19,6 +19,7 @@ export const ROUTE_MODULES: Record<string, string> = {
   '/abandoned-carts': 'abandoned_carts',
   '/blog': 'blog',
   '/ai': 'ai_writing',
+  '/returns': 'returns',
 };
 
 /** The module a path belongs to (its first segment), if any. */

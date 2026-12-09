@@ -37,7 +37,9 @@ def upgrade() -> None:
     )
     op.add_column(
         "products",
-        sa.Column("sale_price_cached", sa.Numeric(precision=14, scale=2), nullable=True),
+        sa.Column(
+            "sale_price_cached", sa.Numeric(precision=14, scale=2), nullable=True
+        ),
     )
     op.add_column(
         "products", sa.Column("sale_price_cached_at", sa.DateTime(), nullable=True)

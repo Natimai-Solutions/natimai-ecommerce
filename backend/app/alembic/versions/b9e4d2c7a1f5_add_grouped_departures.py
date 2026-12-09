@@ -43,7 +43,13 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["modify_by_id"], ["users.id"]),
         sa.PrimaryKeyConstraint("id"),
     )
-    for column in ("id", "order_cutoff_at", "status", "is_published", "consolidation_id"):
+    for column in (
+        "id",
+        "order_cutoff_at",
+        "status",
+        "is_published",
+        "consolidation_id",
+    ):
         op.create_index(
             op.f(f"ix_grouped_departures_{column}"),
             "grouped_departures",
@@ -51,9 +57,7 @@ def upgrade() -> None:
             unique=False,
         )
 
-    op.add_column(
-        "orders", sa.Column("grouped_departure_id", sa.Uuid(), nullable=True)
-    )
+    op.add_column("orders", sa.Column("grouped_departure_id", sa.Uuid(), nullable=True))
     op.create_index(
         op.f("ix_orders_grouped_departure_id"),
         "orders",
@@ -73,7 +77,13 @@ def downgrade() -> None:
     op.drop_constraint("fk_orders_grouped_departure_id", "orders", type_="foreignkey")
     op.drop_index(op.f("ix_orders_grouped_departure_id"), table_name="orders")
     op.drop_column("orders", "grouped_departure_id")
-    for column in ("consolidation_id", "is_published", "status", "order_cutoff_at", "id"):
+    for column in (
+        "consolidation_id",
+        "is_published",
+        "status",
+        "order_cutoff_at",
+        "id",
+    ):
         op.drop_index(
             op.f(f"ix_grouped_departures_{column}"), table_name="grouped_departures"
         )

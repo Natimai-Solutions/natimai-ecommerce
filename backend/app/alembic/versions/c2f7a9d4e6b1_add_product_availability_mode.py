@@ -26,9 +26,7 @@ def upgrade() -> None:
             server_default=sa.text("'stock'"),
         ),
     )
-    op.create_index(
-        "ix_products_availability_mode", "products", ["availability_mode"]
-    )
+    op.create_index("ix_products_availability_mode", "products", ["availability_mode"])
 
 
 def downgrade() -> None:

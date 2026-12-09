@@ -28,7 +28,9 @@ def upgrade() -> None:
             nullable=False,
         ),
     )
-    op.add_column("homepage_block_items", sa.Column("media_id", sa.Uuid(), nullable=True))
+    op.add_column(
+        "homepage_block_items", sa.Column("media_id", sa.Uuid(), nullable=True)
+    )
     op.create_foreign_key(
         "homepage_block_items_media_id_fkey",
         "homepage_block_items",

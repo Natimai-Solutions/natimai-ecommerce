@@ -40,7 +40,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    for column in ("warranty_months", "os_licence", "battery_health_pct", "condition_grade"):
+    for column in (
+        "warranty_months",
+        "os_licence",
+        "battery_health_pct",
+        "condition_grade",
+    ):
         op.drop_column("products", column)
     op.drop_index("ix_products_condition", table_name="products")
     op.drop_column("products", "condition")

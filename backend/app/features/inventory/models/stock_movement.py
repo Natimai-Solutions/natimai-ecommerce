@@ -29,6 +29,8 @@ class ReferenceType(StrEnum):
     MANUAL = "manual"
     SYSTEM = "system"
     CORRECTION = "correction"
+    #: Units a customer sent back (``reference_id``: the return request).
+    RETURN = "return"
 
 
 class MovementStatus(StrEnum):

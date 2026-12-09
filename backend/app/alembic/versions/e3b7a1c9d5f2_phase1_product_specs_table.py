@@ -26,11 +26,16 @@ def upgrade() -> None:
         sa.Column("unit", sa.String(length=32), nullable=True),
         sa.ForeignKeyConstraint(["product_id"], ["products.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("product_id", "spec_key", name="uq_product_spec_product_key"),
+        sa.UniqueConstraint(
+            "product_id", "spec_key", name="uq_product_spec_product_key"
+        ),
     )
     op.create_index(op.f("ix_product_specs_id"), "product_specs", ["id"], unique=False)
     op.create_index(
-        op.f("ix_product_specs_product_id"), "product_specs", ["product_id"], unique=False
+        op.f("ix_product_specs_product_id"),
+        "product_specs",
+        ["product_id"],
+        unique=False,
     )
     op.create_index(
         op.f("ix_product_specs_spec_key"), "product_specs", ["spec_key"], unique=False

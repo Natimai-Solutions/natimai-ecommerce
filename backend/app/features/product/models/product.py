@@ -367,6 +367,16 @@ class ProductBase(Base):
             "product's tax rate."
         ),
     )
+    returnable: bool = Field(
+        default=True,
+        sa_column=Column(Boolean, nullable=False, server_default=sa_text("true")),
+        description=(
+            "Whether a consumer may return the article under the right of "
+            "withdrawal (off: unsealed software, made to measure…). Services "
+            "and gift cards are never returnable, whatever this says; a "
+            "defect or a delivery error is always returnable."
+        ),
+    )
 
     # Generic supplier/vendor integration fields
     supplier_sku: str | None = Field(
@@ -678,6 +688,7 @@ class ProductUpdate(ProductBase, BaseUpdate):
     price_extra: Decimal | None = None
     gift_card_amount: Decimal | None = None
     is_service: bool | None = None
+    returnable: bool | None = None
     category_id: uuid.UUID | None = None
     supplier_quantity: Decimal | None = None
     supplier_price: Decimal | None = None

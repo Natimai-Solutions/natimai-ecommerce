@@ -44,9 +44,7 @@ def upgrade() -> None:
         sa.Column("reviewed_by_id", sa.Uuid(), nullable=True),
         sa.Column("brand_id", sa.Uuid(), nullable=True),
         sa.Column("category_id", sa.Uuid(), nullable=True),
-        sa.Column(
-            "quote_cta", sa.Boolean(), server_default="true", nullable=False
-        ),
+        sa.Column("quote_cta", sa.Boolean(), server_default="true", nullable=False),
         sa.Column("review_after", sa.Date(), nullable=True),
         sa.Column("review_comment", sa.String(length=1000), nullable=True),
         sa.Column(
@@ -60,9 +58,7 @@ def upgrade() -> None:
         # No ON DELETE: an image an article uses cannot be deleted.
         sa.ForeignKeyConstraint(["cover_media_id"], ["media_assets.id"]),
         sa.ForeignKeyConstraint(["author_id"], ["users.id"], ondelete="SET NULL"),
-        sa.ForeignKeyConstraint(
-            ["reviewed_by_id"], ["users.id"], ondelete="SET NULL"
-        ),
+        sa.ForeignKeyConstraint(["reviewed_by_id"], ["users.id"], ondelete="SET NULL"),
         sa.ForeignKeyConstraint(["brand_id"], ["brands.id"], ondelete="SET NULL"),
         sa.ForeignKeyConstraint(
             ["category_id"], ["categories.id"], ondelete="SET NULL"
@@ -93,9 +89,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["post_id"], ["blog_posts.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["product_id"], ["products.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint(
-            "post_id", "product_id", name="uq_blog_post_products_pair"
-        ),
+        sa.UniqueConstraint("post_id", "product_id", name="uq_blog_post_products_pair"),
     )
     op.create_index(
         op.f("ix_blog_post_products_post_id"), "blog_post_products", ["post_id"]

@@ -49,7 +49,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("UPDATE products SET customs_rate_pct = 0 WHERE customs_rate_pct IS NULL")
+    op.execute(
+        "UPDATE products SET customs_rate_pct = 0 WHERE customs_rate_pct IS NULL"
+    )
     op.alter_column(
         "products",
         "customs_rate_pct",

@@ -148,6 +148,16 @@
               >
                 {{ restockPending.count }}
               </q-badge>
+              <q-badge
+                v-else-if="link.to === '/returns' && returnsTodo > 0"
+                rounded
+                color="primary"
+                class="q-ml-auto"
+                :title="$t('returns.nav_todo')"
+                data-testid="nav-returns-count"
+              >
+                {{ returnsTodo }}
+              </q-badge>
             </router-link>
           </section>
         </nav>
@@ -183,6 +193,7 @@ import { useAccessStore } from '@/stores/access';
 import { useAiContentTypesStore } from '@/stores/aiContentTypes';
 import { useAiPendingStore } from '@/stores/aiPending';
 import { useRestockPendingStore } from '@/stores/restockPending';
+import { useReturnsPendingStore } from '@/stores/returnsPending';
 import { useMessagingStore } from '@/stores/messaging';
 import { canOpen } from '@/utils/staffAccess';
 import { useShopConfigStore } from '@/stores/shopConfig';
@@ -217,6 +228,7 @@ const allNav: NavSection[] = [
       { label: 'layout.nav.messages', icon: 'ph:chat-circle-text', to: '/messages' },
       { label: 'layout.nav.canned_replies', icon: 'ph:chat-text', to: '/canned-replies' },
       { label: 'layout.nav.orders', icon: 'ph:receipt', to: '/orders' },
+      { label: 'layout.nav.returns', icon: 'ph:arrow-u-up-left', to: '/returns' },
       {
         label: 'layout.nav.payment_validations',
         icon: 'ph:check-square-offset',
@@ -334,6 +346,24 @@ watch(
   { immediate: true },
 );
 onBeforeUnmount(() => restockPending.stop());
+// Returns waiting for the team: the customer service decides the requested
+// ones, the preparer receives the accepted ones; a superuser sees both, the
+// accountant none (refunds come later).
+const returnsPending = useReturnsPendingStore();
+watch(
+  () => shopConfig.moduleOn('returns') && !!access.me && canOpen(access.me, '/returns'),
+  (on) => (on ? returnsPending.start() : returnsPending.stop()),
+  { immediate: true },
+);
+onBeforeUnmount(() => returnsPending.stop());
+const returnsTodo = computed(() => {
+  const me = access.me;
+  if (!me) return 0;
+  if (me.is_superuser) return returnsPending.requested + returnsPending.accepted;
+  if (me.staff_role === 'customer_service') return returnsPending.requested;
+  if (me.staff_role === 'preparer') return returnsPending.accepted;
+  return 0;
+});
 // What the AI help offers depends on who is signed in: read again for another.
 const aiContentTypes = useAiContentTypesStore();
 watch(

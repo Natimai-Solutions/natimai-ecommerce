@@ -1,0 +1,13 @@
+Hello {{ full_name }},
+
+We have received your return request {{ return_number }} for order {{ order_ref }}.
+
+Reason: {% if reason == "withdrawal" %}withdrawal{% elif reason == "defect" %}defect{% else %}delivery error{% endif %}
+{% for line in lines %}- {{ line.name }} × {{ line.quantity }}
+{% endfor %}{% if iban_masked %}Refund to the account {{ iban_masked }}.
+{% endif %}
+Our team is studying your request and will answer by e-mail. Please do not send anything back before we agree: we will then give you the return address and instructions.
+{% if order_url %}
+Follow your request: {{ order_url }}
+{% endif %}
+The {{ shop_name }} team

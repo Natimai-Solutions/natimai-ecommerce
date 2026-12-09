@@ -21,6 +21,8 @@ const routes: RouteRecordRaw[] = [
       { path: 'ai', component: () => import('@/pages/AiPage.vue') },
       { path: 'orders', component: () => import('@/pages/OrdersPage.vue') },
       { path: 'orders/:id', component: () => import('@/pages/OrderDetailPage.vue') },
+      // `/returns/<id>` opens a return (the link of the team's e-mail).
+      { path: 'returns/:id?', component: () => import('@/pages/ReturnsPage.vue') },
       {
         path: 'grouped-departures',
         component: () => import('@/pages/GroupedDeparturesPage.vue'),

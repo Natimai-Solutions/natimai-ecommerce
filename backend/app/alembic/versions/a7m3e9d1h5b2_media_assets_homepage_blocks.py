@@ -73,8 +73,12 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_homepage_blocks_id"), "homepage_blocks", ["id"])
     op.create_index(op.f("ix_homepage_blocks_kind"), "homepage_blocks", ["kind"])
-    op.create_index(op.f("ix_homepage_blocks_media_id"), "homepage_blocks", ["media_id"])
-    op.create_index(op.f("ix_homepage_blocks_position"), "homepage_blocks", ["position"])
+    op.create_index(
+        op.f("ix_homepage_blocks_media_id"), "homepage_blocks", ["media_id"]
+    )
+    op.create_index(
+        op.f("ix_homepage_blocks_position"), "homepage_blocks", ["position"]
+    )
     op.create_index(
         op.f("ix_homepage_blocks_is_published"), "homepage_blocks", ["is_published"]
     )

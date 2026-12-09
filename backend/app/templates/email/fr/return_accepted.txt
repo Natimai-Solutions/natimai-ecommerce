@@ -1,0 +1,21 @@
+Bonjour {{ full_name }},
+
+Votre demande de retour {{ return_number }} pour la commande {{ order_ref }} est acceptée.
+{% for line in lines %}- {{ line.name }} × {{ line.quantity }}
+{% endfor %}{% if decision_message %}
+Message de notre équipe :
+{{ decision_message }}
+{% endif %}
+Écrivez le numéro {{ return_number }} sur le colis.{% if return_address %}
+
+Adresse de retour :
+{{ return_address }}{% endif %}{% if return_instructions %}
+
+Consignes :
+{{ return_instructions }}{% endif %}
+
+{% if shipping_paid_by == "customer" %}Les frais de renvoi sont à votre charge.{% else %}Les frais de renvoi sont pris en charge par la boutique.{% endif %} La suite (remboursement, réparation ou échange) intervient après réception et vérification des articles.
+{% if order_url %}
+Suivre votre demande : {{ order_url }}
+{% endif %}
+L'équipe {{ shop_name }}

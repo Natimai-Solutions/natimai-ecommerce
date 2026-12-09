@@ -30,6 +30,7 @@ from app.api.routes.admin_payments import router as admin_payments_router
 from app.api.routes.admin_price_groups import router as admin_price_groups_router
 from app.api.routes.admin_product import router as admin_product_router
 from app.api.routes.admin_quote_requests import router as admin_quote_requests_router
+from app.api.routes.admin_returns import router as admin_returns_router
 from app.api.routes.admin_setup_checklist import router as admin_setup_checklist_router
 from app.api.routes.admin_shipping import router as admin_shipping_router
 from app.api.routes.admin_spec_definitions import (
@@ -91,6 +92,7 @@ from app.api.routes.product import (
 )
 from app.api.routes.product_catalog import router as product_catalog_router
 from app.api.routes.quote_direct import router as quote_direct_router
+from app.api.routes.returns_me import router as returns_me_router
 from app.api.routes.reviews import router as reviews_router
 from app.api.routes.shipping import shipping_router
 from app.api.routes.signup import router as signup_router
@@ -126,6 +128,7 @@ api_router.include_router(admin_payments_router)
 api_router.include_router(admin_payment_providers_router)
 api_router.include_router(admin_payment_methods_router)
 api_router.include_router(admin_quote_requests_router)
+api_router.include_router(admin_returns_router)
 api_router.include_router(admin_orders_router)
 api_router.include_router(admin_grouped_departures_router)
 api_router.include_router(admin_invoices_router)
@@ -175,6 +178,7 @@ api_router.include_router(group_security_router)
 api_router.include_router(order_status_router)
 api_router.include_router(order_router)
 api_router.include_router(orders_me_router)
+api_router.include_router(returns_me_router)
 api_router.include_router(invoices_me_router)
 api_router.include_router(order_line_router)
 

@@ -1,0 +1,14 @@
+{% extends "_layout.html" %}
+{% block title %}Return refused{% endblock %}
+{% block header_color %}#1a5e9e{% endblock %}
+{% block heading %}Return refused{% endblock %}
+{% block content %}
+      <p>Hello {{ full_name }},</p>
+      <p>We cannot accept your return request <strong>{{ return_number }}</strong> for order <strong>{{ order_ref }}</strong>.</p>
+      {% if rejection_reason %}<p>Reason:</p>
+      <p style="white-space: pre-line">{{ rejection_reason }}</p>{% endif %}
+      <p>Please do not send anything back. For any question, reply to this e-mail or write to us from your account.</p>
+      {% if order_url %}<p>Your order:<br>
+        <a href="{{ order_url }}">{{ order_url }}</a></p>{% endif %}
+      <p>The {{ shop_name }} team</p>
+{% endblock %}

@@ -102,6 +102,16 @@ _SAMPLE_CONTEXT: dict[str, dict[str, Any]] = {
         "subtotal": "2000.00",
         "shop_name": "Natimai",
     },
+    "return_requested": {
+        "full_name": "Alice",
+        "return_number": "RET-2026-00001",
+        "order_ref": "CMD-2026-00042",
+        "reason": "defect",
+        "lines": [{"name": "Laptop Test", "quantity": 1}],
+        "iban_masked": "FR76 **** **** 0189",
+        "order_url": "https://shop.example.com/mon-compte/commandes/x",
+        "shop_name": "Natimai",
+    },
 }
 
 

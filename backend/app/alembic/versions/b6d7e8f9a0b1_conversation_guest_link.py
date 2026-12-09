@@ -24,9 +24,7 @@ def upgrade() -> None:
     )
     op.add_column(
         "conversations",
-        sa.Column(
-            "guest_token_expires_at", sa.DateTime(timezone=True), nullable=True
-        ),
+        sa.Column("guest_token_expires_at", sa.DateTime(timezone=True), nullable=True),
     )
     op.create_index(
         "ix_conversations_guest_token_hash", "conversations", ["guest_token_hash"]

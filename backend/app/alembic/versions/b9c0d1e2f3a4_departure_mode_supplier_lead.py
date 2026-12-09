@@ -33,5 +33,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_column("suppliers", "lead_time_days")
-    op.drop_index("ix_grouped_departures_service_level", table_name="grouped_departures")
+    op.drop_index(
+        "ix_grouped_departures_service_level", table_name="grouped_departures"
+    )
     op.drop_column("grouped_departures", "service_level")

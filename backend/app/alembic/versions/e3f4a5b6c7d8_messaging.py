@@ -41,7 +41,9 @@ def upgrade() -> None:
         sa.Column("assigned_to_id", sa.Uuid(), nullable=True),
         sa.Column("assigned_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_message_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("last_customer_message_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column(
+            "last_customer_message_at", sa.DateTime(timezone=True), nullable=True
+        ),
         sa.Column("last_staff_message_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("customer_read_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("staff_read_at", sa.DateTime(timezone=True), nullable=True),

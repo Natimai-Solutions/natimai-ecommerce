@@ -48,9 +48,7 @@ def upgrade() -> None:
         sa.Column("user_agent", sa.String(length=300), nullable=True),
         sa.Column("details", sa.JSON(), nullable=True),
     )
-    op.create_index(
-        "ix_admin_audit_log_created_at", "admin_audit_log", ["created_at"]
-    )
+    op.create_index("ix_admin_audit_log_created_at", "admin_audit_log", ["created_at"])
     op.create_index("ix_admin_audit_log_actor_id", "admin_audit_log", ["actor_id"])
     op.create_index("ix_admin_audit_log_event", "admin_audit_log", ["event"])
 

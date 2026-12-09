@@ -27,7 +27,9 @@ def upgrade():
         sa.Column("modify_at", sa.DateTime(), nullable=True),
         sa.Column("modify_by_id", sa.Uuid(), nullable=True),
         sa.Column("user_id", sa.Uuid(), nullable=False),
-        sa.Column("currency", sqlmodel.sql.sqltypes.AutoString(length=3), nullable=False),
+        sa.Column(
+            "currency", sqlmodel.sql.sqltypes.AutoString(length=3), nullable=False
+        ),
         sa.Column("total_amount", sa.Numeric(precision=12, scale=2), nullable=False),
         sa.Column("is_checked_out", sa.Boolean(), nullable=False),
         sa.Column("id", sa.Uuid(), nullable=False),
@@ -59,9 +61,13 @@ def upgrade():
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("cart_id", "product_id"),
     )
-    op.create_index(op.f("ix_cart_items_cart_id"), "cart_items", ["cart_id"], unique=False)
+    op.create_index(
+        op.f("ix_cart_items_cart_id"), "cart_items", ["cart_id"], unique=False
+    )
     op.create_index(op.f("ix_cart_items_id"), "cart_items", ["id"], unique=False)
-    op.create_index(op.f("ix_cart_items_product_id"), "cart_items", ["product_id"], unique=False)
+    op.create_index(
+        op.f("ix_cart_items_product_id"), "cart_items", ["product_id"], unique=False
+    )
 
 
 def downgrade():

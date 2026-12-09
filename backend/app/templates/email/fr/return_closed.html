@@ -1,0 +1,13 @@
+{% extends "_layout.html" %}
+{% block title %}Retour clôturé{% endblock %}
+{% block header_color %}#1a5e9e{% endblock %}
+{% block heading %}Retour clôturé{% endblock %}
+{% block content %}
+      <p>Bonjour {{ full_name }},</p>
+      <p>Votre retour <strong>{{ return_number }}</strong> (commande <strong>{{ order_ref }}</strong>) est clôturé.</p>
+      {% if closing_note %}<p style="white-space: pre-line">{{ closing_note }}</p>{% endif %}
+      <p>Pour toute question, répondez à cet e-mail ou écrivez-nous depuis votre compte.</p>
+      {% if order_url %}<p>Votre commande :<br>
+        <a href="{{ order_url }}">{{ order_url }}</a></p>{% endif %}
+      <p>L'équipe {{ shop_name }}</p>
+{% endblock %}

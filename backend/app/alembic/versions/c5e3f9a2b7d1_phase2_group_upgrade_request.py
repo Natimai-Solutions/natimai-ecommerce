@@ -26,7 +26,9 @@ def upgrade() -> None:
             nullable=False,
             server_default="PENDING",
         ),
-        sa.Column("business_registration_number", sa.String(length=100), nullable=False),
+        sa.Column(
+            "business_registration_number", sa.String(length=100), nullable=False
+        ),
         sa.Column("attestation_notes", sa.String(length=2000), nullable=True),
         sa.Column("admin_comment", sa.String(length=1000), nullable=True),
         sa.Column("reviewed_by_id", sa.UUID(), nullable=True),
@@ -61,10 +63,14 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_group_upgrade_requests_status", table_name="group_upgrade_requests")
+    op.drop_index(
+        "ix_group_upgrade_requests_status", table_name="group_upgrade_requests"
+    )
     op.drop_index(
         "ix_group_upgrade_requests_price_group_id", table_name="group_upgrade_requests"
     )
-    op.drop_index("ix_group_upgrade_requests_user_id", table_name="group_upgrade_requests")
+    op.drop_index(
+        "ix_group_upgrade_requests_user_id", table_name="group_upgrade_requests"
+    )
     op.drop_index("ix_group_upgrade_requests_id", table_name="group_upgrade_requests")
     op.drop_table("group_upgrade_requests")

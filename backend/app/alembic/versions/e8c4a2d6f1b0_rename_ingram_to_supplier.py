@@ -19,12 +19,11 @@ def _table_exists(bind: sa.engine.Connection, table_name: str) -> bool:
 
 def _index_exists(bind: sa.engine.Connection, index_name: str) -> bool:
     result = bind.execute(
-        sa.text(
-            "SELECT 1 FROM pg_indexes WHERE indexname = :name"
-        ),
+        sa.text("SELECT 1 FROM pg_indexes WHERE indexname = :name"),
         {"name": index_name},
     )
     return result.fetchone() is not None
+
 
 # revision identifiers, used by Alembic.
 revision = "e8c4a2d6f1b0"

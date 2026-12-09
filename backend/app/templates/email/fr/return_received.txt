@@ -1,0 +1,10 @@
+Bonjour {{ full_name }},
+
+Nous avons reçu le colis de votre retour {{ return_number }} (commande {{ order_ref }}).
+{% for line in lines %}- {{ line.name }} : {{ line.received_quantity or 0 }} reçu(s) sur {{ line.quantity }}
+{% endfor %}
+Nous revenons vers vous pour la suite (remboursement, réparation ou échange).
+{% if order_url %}
+Suivre votre demande : {{ order_url }}
+{% endif %}
+L'équipe {{ shop_name }}

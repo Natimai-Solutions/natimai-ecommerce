@@ -380,8 +380,17 @@ class OutboxPoller:
             logger.debug("Found %d pending events to process", len(pending_events))
             processed_count = 0
             failed_count = 0
+            # Each event is committed on its own, and a commit expires every
+            # loaded row: reading the next event's attributes would then load
+            # lazily outside a greenlet (MissingGreenlet). Keep the ids and
+            # load each event fresh.
+            event_ids = [event.id for event in pending_events]
 
-            for event in pending_events:
+            for event_id in event_ids:
+                loaded = await session.get(OutboxEvent, event_id)
+                if loaded is None or loaded.status != "PENDING":
+                    continue
+                event = loaded
                 try:
                     logger.debug(
                         "Processing event ID %s of type: %s", event.id, event.type

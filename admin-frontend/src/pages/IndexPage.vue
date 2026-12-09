@@ -288,6 +288,14 @@ const TODO = computed<TodoItem[]>(() => [
     module: 'quotes',
   },
   {
+    key: 'returns_requested',
+    label: t('dashboard.t_returns'),
+    hint: t('dashboard.t_returns_hint'),
+    icon: 'ph:arrow-u-up-left',
+    to: '/returns?status=requested',
+    module: 'returns',
+  },
+  {
     key: 'group_upgrade_requests_pending',
     label: t('dashboard.t_groups'),
     hint: t('dashboard.t_groups_hint'),

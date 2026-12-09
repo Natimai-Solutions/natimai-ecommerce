@@ -359,6 +359,9 @@
               {{ $t('quote_request.from_page_link') }}
             </button>
           </p>
+          <p v-if="notReturnable" class="product__quote" data-testid="product-not-returnable">
+            {{ $t('product.not_returnable') }}
+          </p>
           <QuoteRequestDialog
             v-if="quotesOn"
             v-model="quoteDialog"
@@ -1063,6 +1066,13 @@ const onQuote = computed(() => effectiveProduct.value?.sale_mode === 'quote');
 /** The quote module is on: without it, no quote button nor dialog — an
  * article on quote then offers « Contact us » instead. */
 const quotesOn = computed(() => shopModules.isOn('quotes'));
+/** Excluded from the right of withdrawal (the article's or its parent's
+ * flag); a defect is still taken back, so only said with returns on. */
+const notReturnable = computed(
+  () =>
+    shopModules.isOn('returns') &&
+    (product.value?.returnable === false || selectedVariant.value?.returnable === false),
+);
 // On quote with no weight: only the quote prices its delivery, no estimate.
 const quoteWithoutWeight = computed(
   () => onQuote.value && !((effectiveProduct.value?.weight ?? 0) > 0),

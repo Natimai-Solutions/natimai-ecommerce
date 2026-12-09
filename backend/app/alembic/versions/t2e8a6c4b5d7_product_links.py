@@ -21,9 +21,7 @@ def upgrade() -> None:
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("product_id", sa.Uuid(), nullable=False),
         sa.Column("linked_product_id", sa.Uuid(), nullable=False),
-        sa.Column(
-            "kind", sqlmodel.sql.sqltypes.AutoString(length=16), nullable=False
-        ),
+        sa.Column("kind", sqlmodel.sql.sqltypes.AutoString(length=16), nullable=False),
         sa.Column("position", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("created_at", sa.DateTime(), nullable=True),
         sa.ForeignKeyConstraint(["product_id"], ["products.id"], ondelete="CASCADE"),
@@ -38,9 +36,13 @@ def upgrade() -> None:
     op.create_index(op.f("ix_product_links_id"), "product_links", ["id"])
     op.create_index(op.f("ix_product_links_kind"), "product_links", ["kind"])
     op.create_index(
-        op.f("ix_product_links_linked_product_id"), "product_links", ["linked_product_id"]
+        op.f("ix_product_links_linked_product_id"),
+        "product_links",
+        ["linked_product_id"],
     )
-    op.create_index(op.f("ix_product_links_product_id"), "product_links", ["product_id"])
+    op.create_index(
+        op.f("ix_product_links_product_id"), "product_links", ["product_id"]
+    )
 
     op.create_table(
         "category_links",
@@ -48,9 +50,7 @@ def upgrade() -> None:
         sa.Column("category_id", sa.Uuid(), nullable=False),
         sa.Column("suggested_category_id", sa.Uuid(), nullable=False),
         sa.Column("position", sa.Integer(), nullable=False, server_default="0"),
-        sa.ForeignKeyConstraint(
-            ["category_id"], ["categories.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["category_id"], ["categories.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(
             ["suggested_category_id"], ["categories.id"], ondelete="CASCADE"
         ),

@@ -99,6 +99,8 @@ export interface OrderDetail extends Order {
   amount_due?: string;
   /** « Annuler la commande » is offered: nothing paid yet. */
   can_cancel?: boolean;
+  /** « Retourner un article » is offered: the returns module is on and a return reason is open. */
+  can_return?: boolean;
   /**
    * What the customer can pay online right now: `full` or `deposit` for an
    * order still unpaid (refused card, abandoned PayPal…), `balance` once the
@@ -139,6 +141,8 @@ export async function getMyOrderTracking(orderId: string): Promise<OrderTracking
 
 /** A line of the order as the customer sees it (`MyOrderLine`). */
 export interface OrderLine {
+  /** The order line itself (a return names it; one product may sit on two lines). */
+  order_line_id: string;
   product_id: string;
   product_name: string;
   quantity: number;

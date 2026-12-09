@@ -1,0 +1,1 @@
+Return {{ return_number }} accepted — order {{ order_ref }}

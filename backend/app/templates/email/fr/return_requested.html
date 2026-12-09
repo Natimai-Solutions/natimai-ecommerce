@@ -1,0 +1,19 @@
+{% extends "_layout.html" %}
+{% block title %}Demande de retour reçue{% endblock %}
+{% block header_color %}#1a5e9e{% endblock %}
+{% block heading %}Demande de retour reçue{% endblock %}
+{% block content %}
+      <p>Bonjour {{ full_name }},</p>
+      <p>Nous avons bien reçu votre demande de retour <strong>{{ return_number }}</strong> pour la commande <strong>{{ order_ref }}</strong>.</p>
+      <div class="summary">
+        <table>
+          <tr><td>Motif</td><td>{% if reason == "withdrawal" %}Rétractation{% elif reason == "defect" %}Défaut{% else %}Erreur de livraison{% endif %}</td></tr>
+          {% for line in lines %}<tr><td>{{ line.name }}</td><td>× {{ line.quantity }}</td></tr>
+          {% endfor %}{% if iban_masked %}<tr><td>Remboursement sur le compte</td><td>{{ iban_masked }}</td></tr>{% endif %}
+        </table>
+      </div>
+      <p>Notre équipe étudie votre demande et vous répond par e-mail. Merci de ne rien renvoyer avant notre accord : nous vous indiquerons alors l'adresse et les consignes de retour.</p>
+      {% if order_url %}<p>Suivre votre demande :<br>
+        <a href="{{ order_url }}">{{ order_url }}</a></p>{% endif %}
+      <p>L'équipe {{ shop_name }}</p>
+{% endblock %}

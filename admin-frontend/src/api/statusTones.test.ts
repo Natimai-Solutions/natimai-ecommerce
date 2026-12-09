@@ -7,6 +7,7 @@ vi.mock('@/boot/api', () => ({ api: {} }));
 
 import { orderStatusTone } from './orders';
 import { quoteStatusTone } from './quoteRequests';
+import { returnStatusTone } from './returns';
 
 describe('orderStatusTone', () => {
   it('marks settled, failed and blocked orders', () => {
@@ -32,5 +33,15 @@ describe('quoteStatusTone', () => {
     expect(quoteStatusTone('won')).toBe('ok');
     expect(quoteStatusTone('requested')).toBe('warn');
     expect(quoteStatusTone('lost')).toBe('neutral');
+  });
+});
+
+describe('returnStatusTone', () => {
+  it('puts the returns waiting for the team first', () => {
+    expect(returnStatusTone('requested')).toBe('danger');
+    expect(returnStatusTone('accepted')).toBe('warn');
+    expect(returnStatusTone('received')).toBe('ok');
+    expect(returnStatusTone('rejected')).toBe('neutral');
+    expect(returnStatusTone('closed')).toBe('neutral');
   });
 });

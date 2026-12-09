@@ -1,0 +1,11 @@
+Bonjour {{ full_name }},
+
+Votre retour {{ return_number }} (commande {{ order_ref }}) est clôturé.
+{% if closing_note %}
+{{ closing_note }}
+{% endif %}
+Pour toute question, répondez à cet e-mail ou écrivez-nous depuis votre compte.
+{% if order_url %}
+Votre commande : {{ order_url }}
+{% endif %}
+L'équipe {{ shop_name }}

@@ -34,7 +34,9 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(op.f("ix_content_pages_id"), "content_pages", ["id"])
-    op.create_index(op.f("ix_content_pages_slug"), "content_pages", ["slug"], unique=True)
+    op.create_index(
+        op.f("ix_content_pages_slug"), "content_pages", ["slug"], unique=True
+    )
     op.create_index(
         op.f("ix_content_pages_is_published"), "content_pages", ["is_published"]
     )

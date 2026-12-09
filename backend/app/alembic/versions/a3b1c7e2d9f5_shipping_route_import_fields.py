@@ -30,7 +30,9 @@ def upgrade() -> None:
     )
     op.add_column(
         "shipping_routes",
-        sa.Column("is_default_import", sa.Boolean(), nullable=False, server_default="false"),
+        sa.Column(
+            "is_default_import", sa.Boolean(), nullable=False, server_default="false"
+        ),
     )
     op.create_index(
         "ix_shipping_routes_service_level",

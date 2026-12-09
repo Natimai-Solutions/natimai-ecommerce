@@ -120,8 +120,12 @@ def downgrade() -> None:
         "payments", sa.Column("payzen_payment_method", sa.String(), nullable=True)
     )
     op.add_column("payments", sa.Column("payzen_status", sa.String(), nullable=True))
-    op.add_column("payments", sa.Column("payzen_error_code", sa.String(), nullable=True))
-    op.add_column("payments", sa.Column("payzen_form_token", sa.String(), nullable=True))
+    op.add_column(
+        "payments", sa.Column("payzen_error_code", sa.String(), nullable=True)
+    )
+    op.add_column(
+        "payments", sa.Column("payzen_form_token", sa.String(), nullable=True)
+    )
     op.add_column("payments", sa.Column("payzen_data", sa.JSON(), nullable=True))
 
     op.create_index(

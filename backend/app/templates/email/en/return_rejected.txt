@@ -1,0 +1,12 @@
+Hello {{ full_name }},
+
+We cannot accept your return request {{ return_number }} for order {{ order_ref }}.
+{% if rejection_reason %}
+Reason:
+{{ rejection_reason }}
+{% endif %}
+Please do not send anything back. For any question, reply to this e-mail or write to us from your account.
+{% if order_url %}
+Your order: {{ order_url }}
+{% endif %}
+The {{ shop_name }} team

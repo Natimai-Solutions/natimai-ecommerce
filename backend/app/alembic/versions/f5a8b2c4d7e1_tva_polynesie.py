@@ -30,9 +30,7 @@ _RENAMES = (
 def _rename(old_code: str, new_code: str, old_label: str, new_label: str) -> None:
     bind = op.get_bind()
     taken = bind.execute(
-        sa.text(
-            "SELECT 1 FROM tax_rates WHERE territory_code = 'PF' AND code = :code"
-        ),
+        sa.text("SELECT 1 FROM tax_rates WHERE territory_code = 'PF' AND code = :code"),
         {"code": new_code},
     ).first()
     if taken is not None:

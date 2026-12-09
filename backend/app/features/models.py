@@ -75,6 +75,11 @@ from app.features.product.models.variant_option import (
     VariantOption,
     VariantOptionValue,
 )
+from app.features.returns.models import (
+    ReturnRequest,
+    ReturnRequestLine,
+    ReturnRequestPhoto,
+)
 from app.features.shipping.models.carrier import Carrier
 from app.features.shipping.models.delivery_task import DeliveryTask
 from app.features.shipping.models.route import ShippingRoute
@@ -162,6 +167,9 @@ __all__ = [
     "PlacePostalCode",
     "Product",
     "Refund",
+    "ReturnRequest",
+    "ReturnRequestLine",
+    "ReturnRequestPhoto",
     "Review",
     "RouteServedPlace",
     "ShippingRoute",
