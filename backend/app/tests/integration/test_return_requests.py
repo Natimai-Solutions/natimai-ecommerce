@@ -569,7 +569,8 @@ async def test_photos_of_a_defect(db_session: AsyncSession) -> None:
     assert photo.mime == "image/jpeg" and photo.filename == "écran cassé.jpg"
     await db_session.refresh(buyer)
     response = await routes.get_my_return_photo(defect.id, photo.id, db_session, buyer)
-    assert not Image.open(io.BytesIO(bytes(response.body))).getexif()
+    exif = Image.open(io.BytesIO(bytes(response.body))).getexif()
+    assert not exif
 
     # Refused on its bytes, whatever its name.
     with pytest.raises(AppError) as wrong_type:
