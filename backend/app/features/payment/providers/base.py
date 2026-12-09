@@ -11,6 +11,13 @@ class PaymentProviderError(Exception):
     """Base exception for provider layer errors."""
 
 
+class PaymentProviderOutcomeUnknown(PaymentProviderError):
+    """The request may have reached the provider but its answer was lost (a
+    read timeout, a dropped connection): the operation may have happened.
+    Never retried blindly — a refund in this state waits to be checked at
+    the provider."""
+
+
 class UnknownPaymentProviderError(PaymentProviderError):
     """Raised when the provider registry receives an unknown provider code."""
 
@@ -221,6 +228,7 @@ class PaymentProvider(ABC):
         amount: Decimal,
         currency: str,
         reason: str | None = None,
+        idempotency_key: str | None = None,
     ) -> RefundResult:
         """Refund (full or partial) of a captured payment.
 
@@ -312,6 +320,7 @@ class ManualPaymentProvider(PaymentProvider, ABC):
         amount: Decimal,
         currency: str,
         reason: str | None = None,
+        idempotency_key: str | None = None,
     ) -> RefundResult:
         """Manual refund: an immediate decision — the accounting entry / cheque
         reissue / transfer is performed off-system by the back office."""
@@ -369,6 +378,7 @@ class DocumentValidatedProvider(PaymentProvider, ABC):
         amount: Decimal,
         currency: str,
         reason: str | None = None,
+        idempotency_key: str | None = None,
     ) -> RefundResult:
         """Document-validated refund (e.g. purchase order): a pure admin
         decision, applied immediately."""

@@ -122,6 +122,9 @@ def next_payment_kind(order: Any, settled: Mapping[str, Decimal]) -> str | None:
     settled per kind; ``None`` when nothing is due any more."""
     if getattr(order, "payment_plan", PLAN_FULL) != PLAN_DEPOSIT:
         return KIND_FULL if remaining_amount(order, KIND_FULL, settled) > 0 else None
+    if getattr(order, "balance_cancelled_at", None):
+        # The whole order came back before its balance (returns, lot 4).
+        return None
     if remaining_amount(order, KIND_DEPOSIT, settled) > 0:
         return KIND_DEPOSIT
     if getattr(order, "balance_paid_at", None):
@@ -135,6 +138,7 @@ def balance_due(order: Any) -> bool:
         getattr(order, "payment_plan", PLAN_FULL) == PLAN_DEPOSIT
         and getattr(order, "balance_requested_at", None) is not None
         and getattr(order, "balance_paid_at", None) is None
+        and getattr(order, "balance_cancelled_at", None) is None
     )
 
 

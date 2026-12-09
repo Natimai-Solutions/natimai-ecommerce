@@ -222,7 +222,11 @@ async def _build_lines_snapshot(
     Rates are keyed by their string form so the mapping survives the JSON
     round-trip in ``Invoice.snapshot``.
     """
-    result = await session.exec(select(OrderLine).where(OrderLine.order_id == order.id))
+    result = await session.exec(
+        select(OrderLine)
+        .where(OrderLine.order_id == order.id)
+        .order_by(col(OrderLine.id))
+    )
     order_lines = list(result.all())
 
     lines: list[dict[str, Any]] = []
@@ -250,6 +254,10 @@ async def _build_lines_snapshot(
 
         lines.append(
             {
+                # Which order line it bills: a return credits its own lines
+                # (lot 4). Invoices issued before carry no id.
+                "order_line_id": str(order_line.id),
+                "product_id": str(order_line.product_id),
                 "description": (
                     getattr(product, "name", None) or f"Produit {order_line.product_id}"
                 ),

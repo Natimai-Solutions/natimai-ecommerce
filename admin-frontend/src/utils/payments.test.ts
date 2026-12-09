@@ -6,7 +6,7 @@ describe('providerLabel', () => {
   it('names the known providers', () => {
     expect(providerLabel('payzen')).toBe('Carte bancaire');
     expect(providerLabel('paypal')).toBe('PayPal');
-    expect(providerLabel('store_credit')).toBe('Avoir');
+    expect(providerLabel('store_credit')).toBe('Porte-monnaie');
     expect(providerLabel('manual_cash')).toBe('Espèces');
   });
 

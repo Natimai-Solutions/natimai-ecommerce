@@ -171,3 +171,5 @@ class CreditNotePublic(SQLModel):
     #: can label the row without a second lookup (None on legacy documents).
     order_number: str | None = None
     invoice_number: str | None = None
+    #: The return the note credits (``RET-…``), for a return's note.
+    return_number: str | None = None

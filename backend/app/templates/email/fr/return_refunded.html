@@ -1,0 +1,25 @@
+{% extends "_layout.html" %}
+{% block title %}Retour remboursé{% endblock %}
+{% block header_color %}#1a5e9e{% endblock %}
+{% block heading %}Retour remboursé{% endblock %}
+{% block content %}
+      <p>Bonjour {{ full_name }},</p>
+      <p>Votre retour <strong>{{ return_number }}</strong> (commande <strong>{{ order_ref }}</strong>) est remboursé.</p>
+      <div class="summary">
+        <table>
+          {% for line in refunded_lines %}<tr><td>{{ line.name }} ({{ line.received_quantity }})</td><td>{{ money(line.amount, currency) }}</td></tr>
+          {% endfor %}
+          {% if has_deduction %}<tr><td>Décote{% if deduction_reason %} ({{ deduction_reason }}){% endif %}</td><td>-{{ money(deduction_amount, currency) }}</td></tr>{% endif %}
+          {% if has_fees %}<tr><td>Frais de livraison et de paiement</td><td>{{ money(fees_amount, currency) }}</td></tr>{% endif %}
+          {% if has_return_shipping %}<tr><td>Frais de retour remboursés</td><td>{{ money(return_shipping_amount, currency) }}</td></tr>{% endif %}
+          <tr><td><strong>Total remboursé</strong></td><td><strong>{{ money(refund_amount, currency) }}</strong></td></tr>
+        </table>
+      </div>
+      {% if by_card %}<p>Le remboursement est fait sur votre moyen de paiement ; le délai de réception dépend de votre banque.</p>{% endif %}
+      {% if by_store_credit %}<p>Une partie est créditée sur votre avoir client, utilisable sur vos prochaines commandes.</p>{% endif %}
+      {% if by_transfer %}<p>Le virement a été fait sur votre compte {{ transfer_iban }}.</p>{% endif %}
+      <p>Votre avoir (document comptable) vous est envoyé séparément.</p>
+      {% if order_url %}<p>Suivre votre demande :<br>
+        <a href="{{ order_url }}">{{ order_url }}</a></p>{% endif %}
+      <p>L'équipe {{ shop_name }}</p>
+{% endblock %}

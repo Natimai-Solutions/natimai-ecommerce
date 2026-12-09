@@ -409,7 +409,8 @@ async def test_damaged_units_go_to_the_after_sales_place(
     )
     assert received.lines[0].received_quantity == 2
     assert received.lines[0].quantity == 3
-    assert received.actions == ["close"]  # a superuser may close it
+    # A superuser may close it, or refund it (lot 4).
+    assert received.actions == ["close", "refund"]
     place = (
         await db_session.exec(
             select(Place).where(col(Place.code) == AFTER_SALES_PLACE_CODE)
@@ -676,7 +677,8 @@ async def test_the_team_note_stays_internal(db_session: AsyncSession) -> None:
         await _fresh(db_session, accountant),
     )
     assert detail.staff_note == "Client rappelé le 09/12."
-    assert detail.actions == []  # the accountant reads, refunds come in lot 4
+    # A requested return: nothing for the accountant yet (refunds once received).
+    assert detail.actions == []
     mine = await returns_me.get_my_return(
         return_id, db_session, await _fresh(db_session, buyer)
     )
@@ -801,3 +803,76 @@ async def test_the_inventory_list_ignores_the_after_sales_place(
     assert [item.local_quantity for item in listed.data] == [Decimal(4)]
     lines = (await db_session.exec(select(ReturnRequestLine))).all()
     assert lines == []
+
+
+async def _with_iban(session: AsyncSession, return_id: uuid.UUID) -> None:
+    from app.features.returns.services.iban import encrypt_iban, mask_iban
+
+    iban = "FR7630006000011234567890189"
+    request = await session.get(ReturnRequest, return_id)
+    assert request is not None
+    request.iban_encrypted = encrypt_iban(iban)
+    request.iban_masked = mask_iban(iban)
+    request.iban_holder = "Client Test"
+    session.add(request)
+    await session.commit()
+
+
+async def _iban_erased(session: AsyncSession, return_id: uuid.UUID) -> bool:
+    request = await session.get(ReturnRequest, return_id)
+    assert request is not None
+    await session.refresh(request)
+    return (
+        request.iban_encrypted is None
+        and request.iban_masked is None
+        and request.iban_holder is None
+        and request.iban_erased_at is not None
+    )
+
+
+@pytest.mark.asyncio
+async def test_no_transfer_to_come_forgets_the_iban(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from cryptography.fernet import Fernet
+
+    from app.core.config import settings
+
+    monkeypatch.setattr(
+        settings, "SECRETS_ENCRYPTION_KEY", Fernet.generate_key().decode()
+    )
+    support = await _staff(db_session, "customer_service")
+    preparer = await _staff(db_session, "preparer")
+
+    # Refused: no transfer will ever be made.
+    _, _, _, _, refused_id = await _requested_return(db_session)
+    await _with_iban(db_session, refused_id)
+    await admin.reject(
+        refused_id,
+        admin.RejectReturnIn(reason="Hors délai."),
+        db_session,
+        await _fresh(db_session, support),
+    )
+    assert await _iban_erased(db_session, refused_id)
+
+    # Received, then closed without a refund (an exchange).
+    _, _, _, line_id, closed_id = await _requested_return(db_session)
+    await _with_iban(db_session, closed_id)
+    await admin.accept(
+        closed_id, admin.AcceptReturnIn(), db_session, await _fresh(db_session, support)
+    )
+    await receive_return(
+        db_session,
+        closed_id,
+        actor=await _fresh(db_session, preparer),
+        lines=[ReceivedLine(line_id, 2, ReturnCondition.RESELLABLE)],
+    )
+    request = await db_session.get(ReturnRequest, closed_id)
+    assert request is not None and request.iban_encrypted is not None
+    await admin.close(
+        closed_id,
+        admin.CloseReturnIn(note="Échange effectué."),
+        db_session,
+        await _fresh(db_session, support),
+    )
+    assert await _iban_erased(db_session, closed_id)

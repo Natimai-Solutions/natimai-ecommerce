@@ -7,7 +7,7 @@ vi.mock('@/boot/api', () => ({ api: {} }));
 
 import { orderStatusTone } from './orders';
 import { quoteStatusTone } from './quoteRequests';
-import { returnStatusTone } from './returns';
+import { refundStatusTone, returnStatusTone } from './returns';
 
 describe('orderStatusTone', () => {
   it('marks settled, failed and blocked orders', () => {
@@ -41,7 +41,19 @@ describe('returnStatusTone', () => {
     expect(returnStatusTone('requested')).toBe('danger');
     expect(returnStatusTone('accepted')).toBe('warn');
     expect(returnStatusTone('received')).toBe('ok');
+    expect(returnStatusTone('refund_pending')).toBe('warn');
+    expect(returnStatusTone('refunded')).toBe('ok');
     expect(returnStatusTone('rejected')).toBe('neutral');
     expect(returnStatusTone('closed')).toBe('neutral');
+  });
+});
+
+describe('refundStatusTone', () => {
+  it('shows what the accountant still has to do', () => {
+    expect(refundStatusTone('completed')).toBe('ok');
+    expect(refundStatusTone('failed')).toBe('danger');
+    expect(refundStatusTone('pending')).toBe('warn');
+    expect(refundStatusTone('processing')).toBe('warn');
+    expect(refundStatusTone('other')).toBe('neutral');
   });
 });

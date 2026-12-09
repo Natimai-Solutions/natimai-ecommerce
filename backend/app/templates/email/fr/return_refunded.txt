@@ -1,0 +1,17 @@
+Bonjour {{ full_name }},
+
+Votre retour {{ return_number }} (commande {{ order_ref }}) est remboursé.
+{% for line in refunded_lines %}- {{ line.name }} ({{ line.received_quantity }}) : {{ money(line.amount, currency) }}
+{% endfor %}{% if has_deduction %}Décote : -{{ money(deduction_amount, currency) }}{% if deduction_reason %} ({{ deduction_reason }}){% endif %}
+{% endif %}{% if has_fees %}Frais de livraison et de paiement remboursés : {{ money(fees_amount, currency) }}
+{% endif %}{% if has_return_shipping %}Frais de retour remboursés : {{ money(return_shipping_amount, currency) }}
+{% endif %}
+Total remboursé : {{ money(refund_amount, currency) }}
+{% if by_card %}Le remboursement est fait sur votre moyen de paiement ; le délai de réception dépend de votre banque.
+{% endif %}{% if by_store_credit %}Une partie est créditée sur votre avoir client, utilisable sur vos prochaines commandes.
+{% endif %}{% if by_transfer %}Le virement a été fait sur votre compte {{ transfer_iban }}.
+{% endif %}Votre avoir (document comptable) vous est envoyé séparément.
+{% if order_url %}
+Suivre votre demande : {{ order_url }}
+{% endif %}
+L'équipe {{ shop_name }}

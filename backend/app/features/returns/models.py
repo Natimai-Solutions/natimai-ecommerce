@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime
 import uuid
+from decimal import Decimal
 from enum import StrEnum
 
 from sqlalchemy import CheckConstraint, Sequence, Text, UniqueConstraint
@@ -38,12 +39,15 @@ class ReturnStatus(StrEnum):
     ``received`` → ``refunded``, or ``closed`` without a refund (an
     exchange). Lot 2 creates ``requested``; the back office (lot 3) moves it
     to ``accepted``, ``rejected``, ``received`` and ``closed``; the refund
-    (lot 4) to ``refunded``."""
+    (lot 4) to ``refund_pending`` (money on its way: a transfer to make, a
+    provider to confirm, a failed refund to retry) and ``refunded`` (every
+    refund completed)."""
 
     REQUESTED = "requested"
     ACCEPTED = "accepted"
     REJECTED = "rejected"
     RECEIVED = "received"
+    REFUND_PENDING = "refund_pending"
     REFUNDED = "refunded"
     CLOSED = "closed"
 
@@ -117,6 +121,38 @@ class ReturnRequest(Base, table=True):
     rejection_reason: str | None = Field(default=None, sa_column=Column(Text))
     closing_note: str | None = Field(default=None, sa_column=Column(Text))
     staff_note: str | None = Field(default=None, sa_column=Column(Text))
+    # Refund (lot 4), frozen when the accountant refunds: the lines' amount
+    # before deduction, the deduction (« décote ») and its reason, the fees
+    # given back (outbound shipping, payment and deposit fees), the customer's
+    # return postage reimbursed (defect, delivery error: never on the credit
+    # note), what the credit note credits and what goes back to the customer.
+    currency: str | None = Field(default=None, max_length=8)
+    lines_amount: Decimal | None = Field(default=None, max_digits=12, decimal_places=2)
+    deduction_amount: Decimal = Field(
+        default=Decimal("0"), max_digits=12, decimal_places=2
+    )
+    deduction_reason: str | None = Field(default=None, sa_column=Column(Text))
+    fees_amount: Decimal = Field(default=Decimal("0"), max_digits=12, decimal_places=2)
+    return_shipping_amount: Decimal = Field(
+        default=Decimal("0"), max_digits=12, decimal_places=2
+    )
+    #: The part of the return postage the payments could no longer give
+    #: back, credited at once to the customer's wallet (no payment refund).
+    postage_wallet_amount: Decimal = Field(
+        default=Decimal("0"), max_digits=12, decimal_places=2
+    )
+    credited_amount: Decimal | None = Field(
+        default=None, max_digits=12, decimal_places=2
+    )
+    refund_amount: Decimal | None = Field(default=None, max_digits=12, decimal_places=2)
+    refund_requested_at: datetime.datetime | None = None
+    refund_requested_by_id: uuid.UUID | None = Field(
+        default=None, foreign_key="users.id"
+    )
+    refunded_at: datetime.datetime | None = None
+    refunded_by_id: uuid.UUID | None = Field(default=None, foreign_key="users.id")
+    #: When the bank details were erased (once refunded).
+    iban_erased_at: datetime.datetime | None = None
 
 
 class ReturnRequestLine(SQLModel, table=True):
@@ -142,6 +178,17 @@ class ReturnRequestLine(SQLModel, table=True):
     condition: str | None = Field(default=None, max_length=20)
     #: Units actually received (0 to ``quantity``); None before reception.
     received_quantity: int | None = None
+    # Frozen at the refund (lot 4): the amount credited for the received
+    # units after this line's deduction, the deduction, the net unit price
+    # and the invoiced tax rate.
+    refund_amount: Decimal | None = Field(default=None, max_digits=12, decimal_places=2)
+    deduction_amount: Decimal = Field(
+        default=Decimal("0"), max_digits=12, decimal_places=2
+    )
+    unit_price_incl_tax: Decimal | None = Field(
+        default=None, max_digits=12, decimal_places=2
+    )
+    tax_rate_pct: Decimal | None = Field(default=None, max_digits=6, decimal_places=3)
 
 
 class ReturnRequestPhoto(SQLModel, table=True):

@@ -154,7 +154,7 @@
             <div class="app-section__head">
               <h2 class="app-section__title">{{ $t('returns.order_returns') }}</h2>
             </div>
-            <ReturnRows :returns="orderReturns" />
+            <ReturnRows :returns="orderReturns" :credit-notes="orderCreditNotes" />
           </section>
 
           <section class="app-section">
@@ -505,6 +505,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useCartStore } from '@/stores/cart';
 import { useCurrencyStore } from '@/stores/currency';
 import { useShopModulesStore } from '@/stores/shopModules';
+import { listMyCreditNotesForOrder, type CreditNote } from '@/api/creditNotes';
 import { listMyReturns, type ReturnSummary } from '@/api/returns';
 import { apiErrorMessage } from '@/utils/errors';
 import { amountMinus, isPositiveAmount, orderMoney } from '@/utils/money';
@@ -707,10 +708,15 @@ const canReturn = computed(
 );
 const returnOpen = ref(false);
 const orderReturns = ref<ReturnSummary[]>([]);
+const orderCreditNotes = ref<CreditNote[]>([]);
 
 async function loadReturns() {
   orderReturns.value = returnsOn.value
     ? await listMyReturns({ orderId: orderId.value }).catch(() => [])
+    : [];
+  // The credit notes of refunded returns: a failure only hides the links.
+  orderCreditNotes.value = orderReturns.value.some((item) => item.refund_state === 'refunded')
+    ? await listMyCreditNotesForOrder(orderId.value).catch(() => [])
     : [];
 }
 
@@ -820,6 +826,7 @@ async function load() {
   invoice.value = null;
   departure.value = null;
   orderReturns.value = [];
+  orderCreditNotes.value = [];
   if (token) await loadFromLink(token);
   else await loadMine();
   loading.value = false;
@@ -829,6 +836,12 @@ onMounted(load);
 // Le routeur réutilise le composant d'une commande à l'autre.
 watch(orderId, (next, previous) => {
   if (next && next !== previous) void load();
+});
+// A direct load (the « return refunded » e-mail's link) can mount the page
+// before the shop configuration says the returns module is on: read the
+// returns once it does.
+watch(returnsOn, (on, was) => {
+  if (on && !was && orderId.value) void loadReturns();
 });
 </script>
 

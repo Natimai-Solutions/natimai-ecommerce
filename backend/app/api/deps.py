@@ -412,6 +412,15 @@ async def get_current_returns_receiver(current_user: CurrentUser) -> User:
 CurrentReturnsReceiver = Annotated[User, Depends(get_current_returns_receiver)]
 
 
+async def get_current_returns_refunder(current_user: CurrentUser) -> User:
+    """Refunding a return and reading the customer's bank details for it:
+    superusers and the accountant."""
+    return _require_role(current_user, "accountant")
+
+
+CurrentReturnsRefunder = Annotated[User, Depends(get_current_returns_refunder)]
+
+
 async def get_current_journey_reader(
     current_user: CurrentUser, session: SessionDep
 ) -> User:

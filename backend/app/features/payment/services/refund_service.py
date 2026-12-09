@@ -12,10 +12,13 @@ Exposed flow (``refund_payment``):
 
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any, Literal
 
 from sqlalchemy import func
 from sqlmodel import col, select
@@ -29,10 +32,15 @@ from app.features.payment.models.payment import Payment
 from app.features.payment.models.payment_validation import PaymentValidation
 from app.features.payment.models.refund import Refund
 from app.features.payment.providers import get_provider
-from app.features.payment.providers.base import PaymentProviderError
+from app.features.payment.providers.base import (
+    PaymentProviderError,
+    PaymentProviderOutcomeUnknown,
+)
 from app.features.payment.services.store_credit import SETTLED_PAYMENT_STATUSES
 from app.features.user.models.user import User
 from app.outbox.registry import outbox_registry
+
+logger = logging.getLogger(__name__)
 
 PAYMENT_STATUS_REFUNDED = "Refunded"
 PAYMENT_STATUS_PARTIALLY_REFUNDED = "PartiallyRefunded"
@@ -117,10 +125,50 @@ async def _settle_completed_refund(
             "fully_refunded": order_fully_refunded,
             "payment_fully_refunded": fully_refunded,
             "provider_code": payment.provider_code,
+            # A refund made for a return (lot 4): the return issues one credit
+            # note and one e-mail for all its refunds, so the per-refund
+            # handlers step aside.
+            "return_id": str(refund.return_id) if refund.return_id else None,
         },
         correlation_id=payment_id,
     )
     return fully_refunded
+
+
+async def _confirm_refunds(
+    session: AsyncSession,
+    *,
+    payment: Payment,
+    refunds: list[Refund],
+    actor_id: uuid.UUID | None,
+    provider_reference: str | None = None,
+    now: datetime | None = None,
+) -> None:
+    """Complete ``refunds`` (pending on ``payment``, both locked by the
+    caller): audit row and settlement each. No commit."""
+    moment = now or datetime.now(UTC)
+    for refund in refunds:
+        refund.status = "completed"
+        refund.processed_at = moment
+        if provider_reference:
+            refund.provider_reference = provider_reference
+        session.add(refund)
+        extra: dict[str, str] = {
+            "amount": str(refund.amount),
+            "refund_id": str(refund.id),
+        }
+        if refund.return_id is not None:
+            extra["return_id"] = str(refund.return_id)
+        session.add(
+            PaymentValidation(
+                payment_id=payment.id,
+                action="refund_confirmed",
+                admin_user_id=actor_id,
+                reason=refund.reason,
+                extra_data=extra,
+            )
+        )
+        await _settle_completed_refund(session, payment=payment, refund=refund)
 
 
 async def confirm_pending_refunds(
@@ -151,6 +199,9 @@ async def confirm_pending_refunds(
                 .where(
                     col(Refund.payment_id) == payment.id,
                     col(Refund.status) == "pending",
+                    # A return's transfer is confirmed from the return, with
+                    # its reference, once made (the IBAN is erased then).
+                    col(Refund.kind) != "manual",
                 )
                 .order_by(col(Refund.created_at))
                 .with_for_update()
@@ -164,25 +215,226 @@ async def confirm_pending_refunds(
             message="No refund pending on this payment.",
             details={"payment_id": str(payment.id)},
         )
-    now = datetime.now(UTC)
-    for refund in pending:
-        refund.status = "completed"
-        refund.processed_at = now
-        session.add(refund)
-        session.add(
-            PaymentValidation(
-                payment_id=payment.id,
-                action="refund_confirmed",
-                admin_user_id=admin_id,
-                reason=refund.reason,
-                extra_data={"amount": str(refund.amount), "refund_id": str(refund.id)},
-            )
-        )
-        await _settle_completed_refund(session, payment=payment, refund=refund)
+    await _confirm_refunds(session, payment=payment, refunds=pending, actor_id=admin_id)
     await session.commit()
     for refund in pending:
         await session.refresh(refund)
     return pending
+
+
+async def lock_payment(session: AsyncSession, payment_id: uuid.UUID) -> Payment | None:
+    """The payment row, locked until the transaction ends."""
+    return (
+        await session.exec(
+            select(Payment)
+            .where(col(Payment.id) == payment_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).first()
+
+
+def _check_amount(amount: Decimal, refundable: Decimal) -> None:
+    if amount <= 0:
+        raise AppError(
+            code="refund.invalid_amount",
+            status_code=400,
+            message="The refund amount must be positive.",
+            details={"refundable": str(refundable)},
+        )
+    if amount > refundable:
+        raise AppError(
+            code="refund.exceeds_refundable",
+            status_code=400,
+            message="The refund exceeds the refundable amount.",
+            details={"requested": str(amount), "refundable": str(refundable)},
+        )
+
+
+RefundMode = Literal["provider", "manual_pending", "store_credit"]
+
+#: The error a payment gateway raises when it answered and refused (PayZen
+#: « ERROR »): nothing was refunded.
+PROVIDER_REFUSED_CODE = "payment.provider.gateway_error"
+
+
+def _outcome_unknown(refund: Refund, audit: dict[str, Any], exc: BaseException) -> None:
+    refund.status = "pending"
+    audit["status"] = "pending"
+    audit["outcome"] = "unknown"
+    audit["error"] = str(exc)[:500]
+
+
+async def execute_refund(
+    session: AsyncSession,
+    *,
+    payment: Payment,
+    actor_id: uuid.UUID | None,
+    amount: Decimal,
+    reason: str | None,
+    return_id: uuid.UUID | None = None,
+    mode: RefundMode = "provider",
+    locked: bool = False,
+    now: datetime | None = None,
+) -> Refund:
+    """Refund ``amount`` of ``payment`` inside the caller's transaction (the
+    returns' refund, lot 4). Never commits.
+
+    * ``provider``: the ``Refund`` is written (« processing ») and flushed
+      BEFORE the provider is called, with its own id as the idempotency key;
+      the provider's answer makes it completed, pending or failed. A
+      :class:`PaymentProviderError` does not raise: the refund is recorded
+      « failed » (several payments may be refunded in one transaction, and
+      money that already moved on another one must stay recorded);
+    * ``manual_pending``: a transfer the team makes by hand — the manual
+      provider is not called (it would answer « completed » while no money
+      moved); the refund stays « pending » until the team confirms it;
+    * ``store_credit``: credited at once to the customer's wallet.
+
+    A completed refund is settled (payment status, ``payment.refunded``).
+    A provider error never raises: refused, the refund is « failed »; its
+    outcome unknown (an answer lost), it stays « pending », to check.
+    """
+    if not locked:
+        payment = await lock_payment(session, payment.id) or payment
+    moment = now or datetime.now(UTC)
+    payment_id = payment.id
+    already = await crud_refund.get_total_refunded(session, payment_id=payment_id)
+    refundable = Decimal(payment.amount) - already
+    _check_amount(amount, refundable)
+
+    refund = Refund(
+        id=uuid.uuid4(),
+        payment_id=payment_id,
+        order_id=payment.order_id,
+        amount=amount,
+        currency=payment.currency,
+        reason=reason,
+        status="processing",
+        return_id=return_id,
+        kind="provider",
+        created_at=moment,
+        created_by_id=actor_id,
+    )
+    refund.idempotency_key = str(refund.id)
+    audit: dict[str, Any] = {
+        "amount": str(amount),
+        "currency": payment.currency,
+        "refund_id": str(refund.id),
+    }
+    if return_id is not None:
+        audit["return_id"] = str(return_id)
+
+    if mode == "store_credit":
+        from app.features.payment.services import store_credit
+
+        entry = await store_credit.grant(
+            session,
+            user_id=payment.user_id,
+            amount=amount,
+            reason=reason or "Refund",
+            currency=payment.currency,
+            order_id=payment.order_id,
+            admin=SimpleNamespace(id=actor_id),
+            payment_id=payment_id,
+        )
+        refund.kind = "store_credit"
+        refund.status = "completed"
+        refund.processed_at = moment
+        refund.provider_reference = f"wallet:{entry.id}"
+    elif mode == "manual_pending":
+        refund.kind = "manual"
+        refund.status = "pending"
+    session.add(refund)
+    await session.flush()
+
+    if mode == "provider":
+        try:
+            provider = get_provider(payment.provider_code)
+        except PaymentProviderError as exc:
+            raise AppError(
+                code="refund.provider_unknown",
+                status_code=400,
+                message="Unknown payment provider.",
+                details={"provider_code": payment.provider_code},
+            ) from exc
+        logger.warning(
+            "Refund %s: asking %s to refund %s %s of payment %s (return %s)",
+            refund.id,
+            payment.provider_code,
+            amount,
+            payment.currency,
+            payment_id,
+            return_id,
+        )
+        try:
+            result = await provider.refund(
+                payment_reference=provider.refund_reference(
+                    provider_data=dict(payment.provider_data or {}),
+                    provider_reference=payment.provider_reference,
+                    fallback=str(payment.order_id or payment_id),
+                ),
+                amount=amount,
+                currency=payment.currency,
+                reason=reason,
+                idempotency_key=refund.idempotency_key,
+            )
+            refund.status = (
+                result.status
+                if result.status in ("completed", "pending", "failed")
+                else "pending"
+            )
+            refund.provider_reference = result.provider_reference
+            audit["status"] = refund.status
+        except PaymentProviderOutcomeUnknown as exc:
+            # Sent, answer lost: the provider may have refunded. Never
+            # « failed » (a retry would refund twice): pending, to check at
+            # the provider, then confirmed or marked failed by the team.
+            logger.error(
+                "Refund %s: outcome unknown at the provider: %s", refund.id, exc
+            )
+            _outcome_unknown(refund, audit, exc)
+        except PaymentProviderError as exc:
+            logger.error("Refund %s failed at the provider: %s", refund.id, exc)
+            refund.status = "failed"
+            audit["status"] = "failed"
+            audit["error"] = str(exc)[:500]
+        except AppError as exc:
+            if exc.code == PROVIDER_REFUSED_CODE:
+                # The gateway answered and refused: nothing moved.
+                logger.error("Refund %s refused by the provider: %s", refund.id, exc)
+                refund.status = "failed"
+                audit["status"] = "failed"
+                audit["error"] = str(exc)[:500]
+            else:
+                logger.exception("Refund %s: provider call broke", refund.id)
+                _outcome_unknown(refund, audit, exc)
+        except Exception as exc:  # noqa: BLE001 - money may have moved already
+            # Whatever broke (transport, an unreadable answer), it must not
+            # roll back the refunds of the same transaction that already
+            # moved money: recorded, outcome to check.
+            logger.exception("Refund %s: provider call broke", refund.id)
+            _outcome_unknown(refund, audit, exc)
+        if refund.status == "completed":
+            refund.processed_at = moment
+        session.add(refund)
+    else:
+        audit["status"] = refund.status
+
+    session.add(
+        PaymentValidation(
+            payment_id=payment_id,
+            action="refund",
+            admin_user_id=actor_id,
+            reason=reason,
+            extra_data=audit,
+        )
+    )
+    if refund.status == "completed":
+        await _settle_completed_refund(session, payment=payment, refund=refund)
+    else:
+        await session.flush()
+    return refund
 
 
 async def refund_payment(
@@ -224,21 +476,7 @@ async def refund_payment(
     )
     refundable = payment_total - already_refunded
     refund_amount = amount if amount is not None else refundable
-
-    if refund_amount <= 0:
-        raise AppError(
-            code="refund.invalid_amount",
-            status_code=400,
-            message="The refund amount must be positive.",
-            details={"refundable": str(refundable)},
-        )
-    if refund_amount > refundable:
-        raise AppError(
-            code="refund.exceeds_refundable",
-            status_code=400,
-            message="The refund exceeds the refundable amount.",
-            details={"requested": str(refund_amount), "refundable": str(refundable)},
-        )
+    _check_amount(refund_amount, refundable)
 
     try:
         provider = get_provider(provider_code)
@@ -280,6 +518,7 @@ async def refund_payment(
         status=result.status,
         provider_reference=result.provider_reference,
         processed_at=now if completed else None,
+        created_at=now,
         created_by_id=admin_id,
     )
     session.add(refund)

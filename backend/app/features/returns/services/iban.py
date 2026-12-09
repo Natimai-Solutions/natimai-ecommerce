@@ -9,8 +9,10 @@ checked (shape and ISO 13616 mod-97 key), stored encrypted with
 from __future__ import annotations
 
 import re
+from datetime import datetime
 
 from app.core.secrets_box import decrypt_json, encrypt_json
+from app.features.returns.models import ReturnRequest
 
 _SHAPE = re.compile(r"^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$")
 
@@ -48,9 +50,20 @@ def decrypt_iban(token: str | None) -> str | None:
     return decrypt_json(token).get("iban") or None
 
 
+def erase_iban(request: ReturnRequest, moment: datetime) -> None:
+    """Forget the account once no transfer will be made with it: the return
+    is refunded, refused or closed without a refund."""
+    if request.iban_encrypted or request.iban_masked or request.iban_holder:
+        request.iban_encrypted = None
+        request.iban_masked = None
+        request.iban_holder = None
+        request.iban_erased_at = moment
+
+
 __all__ = [
     "decrypt_iban",
     "encrypt_iban",
+    "erase_iban",
     "iban_is_valid",
     "mask_iban",
     "normalize_iban",

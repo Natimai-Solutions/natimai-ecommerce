@@ -43,7 +43,9 @@ async function downloadBlob(url: string, filename: string, params?: object): Pro
   }
 }
 
-export async function downloadCreditNotePdf(note: CreditNote): Promise<void> {
+export async function downloadCreditNotePdf(
+  note: Pick<CreditNote, 'id' | 'credit_note_number'>,
+): Promise<void> {
   await downloadBlob(`/admin/credit-notes/${note.id}/pdf`, `${note.credit_note_number}.pdf`);
 }
 

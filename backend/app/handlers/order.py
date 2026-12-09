@@ -344,7 +344,11 @@ async def on_order_received_request_balance(
         return
     if not isinstance(order, Order) or order.payment_plan != PLAN_DEPOSIT:
         return
-    if order.balance_paid_at is not None or order.balance_requested_at is not None:
+    if (
+        order.balance_paid_at is not None
+        or order.balance_requested_at is not None
+        or order.balance_cancelled_at is not None
+    ):
         return
     order_id = order.id
     if not await _customer_reachable(session, order.user_id):
@@ -672,6 +676,11 @@ async def on_payment_refunded_customer(
     session: AsyncSession, payload: dict[str, Any]
 ) -> None:
     """Send a 'Remboursement effectué' email to the customer."""
+    if payload.get("return_id"):
+        # A return may take several refunds (two payments, a retry): the
+        # customer gets one « return refunded » e-mail with the whole amount
+        # (handlers/returns.py), not one per refund.
+        return
     logger.info(
         "Payment refunded (customer email): order_id=%s user_id=%s amount=%s",
         payload.get("order_id"),

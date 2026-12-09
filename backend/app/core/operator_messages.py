@@ -370,6 +370,20 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "returns.reason.withdrawal": ("withdrawal", "rétractation"),
     "returns.reason.defect": ("defect", "défaut"),
     "returns.reason.wrong_item": ("delivery error", "erreur de livraison"),
+    "returns.refund_failed": (
+        "Refund of return {number} (order {order}): the payment provider "
+        "failed to refund {amount} on payment {payment}. The return waits "
+        "with an amount outstanding: retry from the return in the back-office.",
+        "Remboursement du retour {number} (commande {order}) : le prestataire "
+        "de paiement n'a pas remboursé {amount} sur le paiement {payment}. Le "
+        "retour attend avec un montant restant : relancez-le depuis le retour "
+        "dans l'administration.",
+    ),
+    "returns.credit_note_failed": (
+        "Return {number} is refunded but its credit note could not be issued: {error}",
+        "Le retour {number} est remboursé mais son avoir n'a pas pu être "
+        "émis : {error}",
+    ),
 }
 
 

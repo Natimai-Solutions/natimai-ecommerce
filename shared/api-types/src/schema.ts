@@ -1594,6 +1594,157 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/returns/{return_id}/refund-proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Refund Proposal
+         * @description What refunding a received return would give: per line the worth of
+         *     the units received, the fees, what the payments can give back, how it
+         *     would be spread, and what would stop it (error codes). Reads only.
+         */
+        get: operations["admin-returns-get_refund_proposal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/returns/{return_id}/refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refund
+         * @description Refund a received return: the amounts are frozen and spread over the
+         *     order's payments (card and PayPal first, then the manual payments — a
+         *     transfer to make —, then the store credit). Answers the detail even when
+         *     a provider failed: its refund shows « failed », to retry.
+         */
+        post: operations["admin-returns-refund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/returns/{return_id}/refunds/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Refund
+         * @description Refund again what failed (only the outstanding amount): to the
+         *     order's payments again, or to the customer's wallet.
+         */
+        post: operations["admin-returns-retry_refund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/returns/{return_id}/refunds/{refund_id}/mark-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Refund Failed
+         * @description A pending refund that never happened (checked at the provider or the
+         *     bank): failed, its amount outstanding again.
+         */
+        post: operations["admin-returns-mark_refund_failed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/returns/{return_id}/refunds/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Refunds
+         * @description The refunds the provider left pending were done (PayZen back
+         *     office): completed.
+         */
+        post: operations["admin-returns-confirm_refunds"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/returns/{return_id}/refunds/confirm-transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Transfer
+         * @description The team made the transfer to the customer's account: the manual
+         *     refunds are completed, the credit note follows and the bank details are
+         *     erased.
+         */
+        post: operations["admin-returns-confirm_transfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/returns/{return_id}/iban": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reveal Iban
+         * @description The customer's IBAN in clear, to make the transfer: only while a
+         *     transfer refund of the return is pending. Each reading is audited.
+         */
+        get: operations["admin-returns-reveal_iban"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders": {
         parameters: {
             query?: never;
@@ -12570,6 +12721,85 @@ export interface components {
             /** Context Url */
             context_url?: string | null;
         };
+        /** AdminRefundPlannedPayment */
+        AdminRefundPlannedPayment: {
+            /**
+             * Payment Id
+             * Format: uuid
+             */
+            payment_id: string;
+            /** Provider Code */
+            provider_code: string;
+            /** Kind */
+            kind: string;
+            /** Amount */
+            amount: string;
+        };
+        /**
+         * AdminRefundProposal
+         * @description What refunding the return would give; amounts computed server side.
+         */
+        AdminRefundProposal: {
+            /** Currency */
+            currency: string;
+            /** Lines */
+            lines: components["schemas"]["AdminRefundProposalLine"][];
+            /** Lines Amount */
+            lines_amount: string;
+            /** Whole Order Returned */
+            whole_order_returned: boolean;
+            /** Fees Available */
+            fees_available: string;
+            /** Fees Default */
+            fees_default: boolean;
+            /** Return Shipping Allowed */
+            return_shipping_allowed: boolean;
+            /** Refundable */
+            refundable: string;
+            /** Other Refunds */
+            other_refunds: string;
+            /** Invoice Available */
+            invoice_available?: string | null;
+            /** Default Total */
+            default_total: string;
+            /** Payments */
+            payments: components["schemas"]["AdminRefundPlannedPayment"][];
+            /** Sources */
+            sources?: components["schemas"]["AdminRefundPlannedPayment"][];
+            /**
+             * Balance Given Up
+             * @default false
+             */
+            balance_given_up: boolean;
+            /** Balance Share Ratio */
+            balance_share_ratio?: string | null;
+            /** Blockers */
+            blockers: string[];
+        };
+        /** AdminRefundProposalLine */
+        AdminRefundProposalLine: {
+            /**
+             * Order Line Id
+             * Format: uuid
+             */
+            order_line_id: string;
+            /** Product Name */
+            product_name: string;
+            /** Quantity Bought */
+            quantity_bought: number;
+            /** Received Quantity */
+            received_quantity: number;
+            /** Condition */
+            condition?: string | null;
+            /** Unit Price Incl Tax */
+            unit_price_incl_tax: string;
+            /** Amount */
+            amount: string;
+            /** Tax Rate Pct */
+            tax_rate_pct: string;
+            /** Source */
+            source: string;
+        };
         /** AdminRestockCount */
         AdminRestockCount: {
             /** Count */
@@ -12627,13 +12857,36 @@ export interface components {
         };
         /**
          * AdminReturnCounts
-         * @description The work queues: returns to decide, parcels to receive.
+         * @description The work queues: returns to decide, parcels to receive, returns to
+         *     refund and refunds under way.
          */
         AdminReturnCounts: {
             /** Requested */
             requested: number;
             /** Accepted */
             accepted: number;
+            /**
+             * Received
+             * @default 0
+             */
+            received: number;
+            /**
+             * Refund Pending
+             * @default 0
+             */
+            refund_pending: number;
+        };
+        /** AdminReturnCreditNote */
+        AdminReturnCreditNote: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Credit Note Number */
+            credit_note_number: string;
+            /** Total Incl Tax */
+            total_incl_tax: string;
         };
         /** AdminReturnDetail */
         AdminReturnDetail: {
@@ -12718,6 +12971,39 @@ export interface components {
             lines?: components["schemas"]["AdminReturnLine"][];
             /** Photos */
             photos?: components["schemas"]["AdminReturnPhoto"][];
+            /** Currency */
+            currency?: string | null;
+            /** Lines Amount */
+            lines_amount?: string | null;
+            /** Deduction Amount */
+            deduction_amount?: string | null;
+            /** Deduction Reason */
+            deduction_reason?: string | null;
+            /** Fees Amount */
+            fees_amount?: string | null;
+            /** Return Shipping Amount */
+            return_shipping_amount?: string | null;
+            /** Postage Wallet Amount */
+            postage_wallet_amount?: string | null;
+            /** Credited Amount */
+            credited_amount?: string | null;
+            /** Refund Amount */
+            refund_amount?: string | null;
+            /** Outstanding Amount */
+            outstanding_amount?: string | null;
+            /** Refund Requested At */
+            refund_requested_at?: string | null;
+            /** Refund Requested By */
+            refund_requested_by?: string | null;
+            /** Refunded At */
+            refunded_at?: string | null;
+            /** Refunded By */
+            refunded_by?: string | null;
+            /** Iban Erased At */
+            iban_erased_at?: string | null;
+            /** Refunds */
+            refunds?: components["schemas"]["AdminReturnRefund"][];
+            credit_note?: components["schemas"]["AdminReturnCreditNote"] | null;
         };
         /** AdminReturnLine */
         AdminReturnLine: {
@@ -12749,6 +13035,10 @@ export interface components {
             condition?: string | null;
             /** Received Quantity */
             received_quantity?: number | null;
+            /** Refund Amount */
+            refund_amount?: string | null;
+            /** Deduction Amount */
+            deduction_amount?: string | null;
         };
         /** AdminReturnListItem */
         AdminReturnListItem: {
@@ -12814,6 +13104,34 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * AdminReturnRefund
+         * @description One refund of the return (one per payment drawn on, plus retries).
+         */
+        AdminReturnRefund: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Payment Id
+             * Format: uuid
+             */
+            payment_id: string;
+            /** Provider Code */
+            provider_code?: string | null;
+            /** Kind */
+            kind: string;
+            /** Amount */
+            amount: string;
+            /** Status */
+            status: string;
+            /** Created At */
+            created_at?: string | null;
+            /** Processed At */
+            processed_at?: string | null;
         };
         /**
          * AdminReturnsPage
@@ -15591,6 +15909,11 @@ export interface components {
             /** Full Name */
             full_name?: string | null;
         };
+        /** ConfirmTransferIn */
+        ConfirmTransferIn: {
+            /** Transfer Reference */
+            transfer_reference?: string | null;
+        };
         /**
          * ConsolidationCreateRequest
          * @description Create a consolidation for a route.
@@ -16016,6 +16339,8 @@ export interface components {
             order_number?: string | null;
             /** Invoice Number */
             invoice_number?: string | null;
+            /** Return Number */
+            return_number?: string | null;
         };
         /**
          * CurrencyDisplayDefaultRequest
@@ -19140,6 +19465,16 @@ export interface components {
              */
             customs_declaration_fee: string;
         };
+        /** LineDeductionIn */
+        LineDeductionIn: {
+            /**
+             * Order Line Id
+             * Format: uuid
+             */
+            order_line_id: string;
+            /** Amount */
+            amount: number | string;
+        };
         /** LinkResult */
         LinkResult: {
             /** Linked */
@@ -19791,6 +20126,11 @@ export interface components {
              */
             balance_paid_at?: string | null;
             /**
+             * Balance Cancelled At
+             * @description Solde abandonné : toute la commande est revenue (retour) avant que le solde soit payé
+             */
+            balance_cancelled_at?: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -20090,6 +20430,11 @@ export interface components {
              * @description Encaissement du solde
              */
             balance_paid_at?: string | null;
+            /**
+             * Balance Cancelled At
+             * @description Solde abandonné : toute la commande est revenue (retour) avant que le solde soit payé
+             */
+            balance_cancelled_at?: string | null;
             /**
              * Id
              * Format: uuid
@@ -20478,6 +20823,11 @@ export interface components {
              * @description Encaissement du solde
              */
             balance_paid_at?: string | null;
+            /**
+             * Balance Cancelled At
+             * @description Solde abandonné : toute la commande est revenue (retour) avant que le solde soit payé
+             */
+            balance_cancelled_at?: string | null;
         };
         /**
          * OrderLineAllocation
@@ -20977,6 +21327,11 @@ export interface components {
              * @description Encaissement du solde
              */
             balance_paid_at?: string | null;
+            /**
+             * Balance Cancelled At
+             * @description Solde abandonné : toute la commande est revenue (retour) avant que le solde soit payé
+             */
+            balance_cancelled_at?: string | null;
             /**
              * Id
              * Format: uuid
@@ -25207,6 +25562,22 @@ export interface components {
              */
             processed_at?: string | null;
             /**
+             * Return Id
+             * @description The return this refund pays back, if any
+             */
+            return_id?: string | null;
+            /**
+             * Kind
+             * @description provider (through the payment provider) | manual (a transfer the team makes by hand, confirmed in the back office) | store_credit (credited to the customer's wallet)
+             * @default provider
+             */
+            kind: string;
+            /**
+             * Idempotency Key
+             * @description Key sent to the provider so a retried call is not re-executed
+             */
+            idempotency_key?: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -25296,6 +25667,15 @@ export interface components {
             /** Measured */
             measured: boolean;
         };
+        /** RetryRefundIn */
+        RetryRefundIn: {
+            /**
+             * Method
+             * @default original
+             * @enum {string}
+             */
+            method: "original" | "store_credit";
+        };
         /**
          * ReturnCondition
          * @description What the team finds on reception. Only ``resellable`` units go back
@@ -25360,6 +25740,13 @@ export interface components {
                 [key: string]: string | null;
             };
         };
+        /** ReturnIbanOut */
+        ReturnIbanOut: {
+            /** Iban */
+            iban: string;
+            /** Holder */
+            holder?: string | null;
+        };
         /** ReturnLineIn */
         ReturnLineIn: {
             /**
@@ -25387,6 +25774,10 @@ export interface components {
             condition?: string | null;
             /** Received Quantity */
             received_quantity?: number | null;
+            /** Refund Amount */
+            refund_amount?: string | null;
+            /** Deduction Amount */
+            deduction_amount?: string | null;
         };
         /** ReturnNoteIn */
         ReturnNoteIn: {
@@ -25417,6 +25808,22 @@ export interface components {
          * @enum {string}
          */
         ReturnReason: "withdrawal" | "defect" | "wrong_item";
+        /** ReturnRefundIn */
+        ReturnRefundIn: {
+            /** Line Deductions */
+            line_deductions?: components["schemas"]["LineDeductionIn"][];
+            /** Deduction Reason */
+            deduction_reason?: string | null;
+            /** Include Fees */
+            include_fees?: boolean | null;
+            /**
+             * Return Shipping Amount
+             * @default 0
+             */
+            return_shipping_amount: number | string;
+            /** Expected Total */
+            expected_total?: number | string | null;
+        };
         /** ReturnRequestDetail */
         ReturnRequestDetail: {
             /**
@@ -25468,6 +25875,25 @@ export interface components {
             rejection_reason?: string | null;
             /** Closing Note */
             closing_note?: string | null;
+            /**
+             * Refund State
+             * @default none
+             */
+            refund_state: string;
+            /** Currency */
+            currency?: string | null;
+            /** Refund Amount */
+            refund_amount?: string | null;
+            /** Deduction Amount */
+            deduction_amount?: string | null;
+            /** Deduction Reason */
+            deduction_reason?: string | null;
+            /** Fees Amount */
+            fees_amount?: string | null;
+            /** Return Shipping Amount */
+            return_shipping_amount?: string | null;
+            /** Refunded At */
+            refunded_at?: string | null;
             /** Comment */
             comment?: string | null;
             /** Iban Masked */
@@ -25492,6 +25918,8 @@ export interface components {
             lines?: components["schemas"]["ReturnLinePublic"][];
             /** Photos */
             photos?: components["schemas"]["ReturnPhotoPublic"][];
+            /** Credit Note Id */
+            credit_note_id?: string | null;
         };
         /** ReturnRequestIn */
         ReturnRequestIn: {
@@ -25556,6 +25984,25 @@ export interface components {
             rejection_reason?: string | null;
             /** Closing Note */
             closing_note?: string | null;
+            /**
+             * Refund State
+             * @default none
+             */
+            refund_state: string;
+            /** Currency */
+            currency?: string | null;
+            /** Refund Amount */
+            refund_amount?: string | null;
+            /** Deduction Amount */
+            deduction_amount?: string | null;
+            /** Deduction Reason */
+            deduction_reason?: string | null;
+            /** Fees Amount */
+            fees_amount?: string | null;
+            /** Return Shipping Amount */
+            return_shipping_amount?: string | null;
+            /** Refunded At */
+            refunded_at?: string | null;
         };
         /**
          * ReturnStatus
@@ -25563,10 +26010,12 @@ export interface components {
          *     ``received`` → ``refunded``, or ``closed`` without a refund (an
          *     exchange). Lot 2 creates ``requested``; the back office (lot 3) moves it
          *     to ``accepted``, ``rejected``, ``received`` and ``closed``; the refund
-         *     (lot 4) to ``refunded``.
+         *     (lot 4) to ``refund_pending`` (money on its way: a transfer to make, a
+         *     provider to confirm, a failed refund to retry) and ``refunded`` (every
+         *     refund completed).
          * @enum {string}
          */
-        ReturnStatus: "requested" | "accepted" | "rejected" | "received" | "refunded" | "closed";
+        ReturnStatus: "requested" | "accepted" | "rejected" | "received" | "refund_pending" | "refunded" | "closed";
         /**
          * ReviewAnonymousPublic
          * @description A review as anyone may read it: no user id (audit 2026-11 — the
@@ -32940,6 +33389,236 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminReturnDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-returns-get_refund_proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRefundProposal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-returns-refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnRefundIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReturnDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-returns-retry_refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RetryRefundIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReturnDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-returns-mark_refund_failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_id: string;
+                refund_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReturnDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-returns-confirm_refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReturnDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-returns-confirm_transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmTransferIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReturnDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-returns-reveal_iban": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnIbanOut"];
                 };
             };
             /** @description Validation Error */

@@ -155,6 +155,7 @@
         <div><strong>Date d'émission</strong> : {{ issued_at.strftime('%d/%m/%Y') }}</div>
         {% if order.number %}<div><strong>Commande</strong> : {{ order.number }}</div>{% endif %}
         <div><strong>Facture corrigée</strong> : {{ invoice.number }}</div>
+        {% if return_request %}<div><strong>Retour</strong> : {{ return_request.number }}</div>{% endif %}
       </div>
     </div>
 
@@ -176,6 +177,49 @@
       </div>
     </div>
 
+    {% if lines is defined and lines %}
+    <table class="lines">
+      <thead>
+        <tr>
+          <th>Articles retournés</th>
+          <th class="num">Qté</th>
+          <th class="num">PU TTC</th>
+          <th class="num">Montant TTC</th>
+          <th class="num">Décote</th>
+          <th class="num">Net TTC</th>
+          <th class="num">TVA</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for line in lines %}
+        <tr>
+          <td>
+            {{ line.description }}
+            {% if line.reference %}<span class="lines__reference">Réf. {{ line.reference }}</span>{% endif %}
+          </td>
+          <td class="num">{{ line.quantity }}</td>
+          <td class="num">{{ line.unit_price_incl_tax | amount(currency) }}</td>
+          <td class="num">{{ line.amount_incl_tax | amount(currency) }}</td>
+          <td class="num">{% if line.deduction_incl_tax and line.deduction_incl_tax | float > 0 %}-{{ line.deduction_incl_tax | amount(currency) }}{% endif %}</td>
+          <td class="num">{{ line.net_incl_tax | amount(currency) }}</td>
+          <td class="num">{{ line.tax_rate_pct }} %</td>
+        </tr>
+        {% endfor %}
+        {% if fees_line %}
+        <tr>
+          <td>Frais de livraison et de paiement</td>
+          <td class="num"></td>
+          <td class="num"></td>
+          <td class="num">{{ fees_line.net_incl_tax | amount(currency) }}</td>
+          <td class="num"></td>
+          <td class="num">{{ fees_line.net_incl_tax | amount(currency) }}</td>
+          <td class="num">{{ fees_line.tax_rate_pct }} %</td>
+        </tr>
+        {% endif %}
+      </tbody>
+    </table>
+    {% if deduction_reason %}<p class="lines__reference">Décote : {{ deduction_reason }}</p>{% endif %}
+    {% else %}
     <table class="lines">
       <thead>
         <tr>
@@ -197,6 +241,7 @@
         </tr>
       </tbody>
     </table>
+    {% endif %}
 
     <div class="summary">
       <table class="breakdown">
