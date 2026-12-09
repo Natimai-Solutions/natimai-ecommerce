@@ -849,6 +849,44 @@ register(
         extra={"unit": "j"},
     ),
     SettingSpec(
+        "return_withdrawal_days",
+        "int",
+        "orders",
+        "Délai de rétractation (jours)",
+        "Un particulier peut se rétracter pendant ce nombre de jours après la "
+        "livraison (passage de la commande à « Livrée »). Régime à faire "
+        "valider par le conseil juridique. 0 = pas de rétractation (seuls les "
+        "retours pour défaut ou erreur de livraison restent ouverts).",
+        default=14,
+        public=True,
+        minimum=ZERO,
+        maximum=_d(365),
+        order=70,
+        extra={"unit": "j"},
+    ),
+    SettingSpec(
+        "return_address",
+        "text",
+        "orders",
+        "Adresse de retour",
+        "Où le client renvoie ou dépose le colis ; donnée dans l'e-mail "
+        "d'acceptation du retour.",
+        default="",
+        max_length=1000,
+        order=71,
+    ),
+    SettingSpec(
+        "return_instructions",
+        "text",
+        "orders",
+        "Consignes de retour",
+        "Emballage, accessoires, numéro de retour à écrire sur le colis… "
+        "Données dans l'e-mail d'acceptation du retour.",
+        default="",
+        max_length=2000,
+        order=72,
+    ),
+    SettingSpec(
         "checkout_supplier_availability_check",
         "bool",
         "orders",

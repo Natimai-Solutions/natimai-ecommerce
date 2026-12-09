@@ -2610,6 +2610,10 @@ const en: MessageSchema = {
     service: 'Service',
     service_hint:
       'Installation, configuration, on-site setup… Fixed price, always orderable; nothing ships: no stock nor supplier purchase, no weight, no freight nor customs, no grouped departure. Can be a configuration component; invoiced with the chosen VAT rate.',
+    returnable: 'Returnable (withdrawal)',
+    returnable_hint:
+      'Off: a consumer cannot withdraw from this article (unsealed software, made to measure…); the product page says so. A defect or a delivery error is always taken back.',
+    f_returnable: 'Returnable',
     service_logistics: 'Service: nothing to ship, no weight nor dimensions.',
     gift_card: 'Gift card',
     gift_card_amount: 'Card value ({currency})',

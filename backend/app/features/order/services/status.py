@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlmodel import col, select
@@ -117,6 +118,19 @@ async def get_or_create_order_status(session: AsyncSession, name: str) -> OrderS
 
 
 ORDER_STATUS_CANCELLED = "Cancelled"
+ORDER_STATUS_DELIVERED = "Delivered"
+
+#: Back to one of these, the order is no longer delivered (a mistake undone).
+_BEFORE_DELIVERY_STATUSES: frozenset[str] = frozenset(
+    {
+        "OrderedFromSupplier",
+        "InTransit",
+        "AtCustoms",
+        "Received",
+        "ReadyForPickup",
+        "Backordered",
+    }
+)
 
 
 async def release_cancelled_order_holds(
@@ -244,6 +258,12 @@ async def set_order_status(
 
     target = await get_or_create_order_status(session, status_name)
     order.order_status_id = target.id
+    if status_name == ORDER_STATUS_DELIVERED:
+        # The start of the withdrawal period: the last time it was delivered
+        # (an order marked delivered by mistake and back gets the real date).
+        order.delivered_at = datetime.now(UTC)
+    elif status_name in _BEFORE_DELIVERY_STATUSES:
+        order.delivered_at = None
     session.add(order)
 
     payload: dict[str, Any] = {

@@ -166,6 +166,7 @@ const fr = {
     unavailable_now: 'Indisponible pour le moment',
   },
   product: {
+    not_returnable: 'Article exclu du droit de rétractation (un défaut reste pris en charge).',
     request_quote: 'Demander un devis',
     quote_only_note:
       'Cet article se commande sur devis : nous confirmons le prix, la configuration et le délai avant la commande.',

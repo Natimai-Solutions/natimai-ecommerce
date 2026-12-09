@@ -522,6 +522,20 @@
                   />
                 </div>
 
+                <div
+                  v-if="!form.is_service && !form.gift_card_amount"
+                  class="product-form__choice"
+                  data-testid="product-returnable"
+                >
+                  <q-toggle
+                    v-model="form.returnable"
+                    :label="$t('product_form.returnable')"
+                    dense
+                    data-testid="product-returnable-toggle"
+                  />
+                  <p class="product-form__help">{{ $t('product_form.returnable_hint') }}</p>
+                </div>
+
                 <div v-if="!form.is_service" class="product-form__choice">
                   <span class="product-form__choice-label">
                     {{ $t('product_form.availability') }}
@@ -1384,6 +1398,8 @@ interface FormState {
   gift_card_amount: string;
   /** A service (installation, configuration…): nothing ships, fixed price. */
   is_service: boolean;
+  /** Off: a consumer cannot withdraw from it (a defect is still taken back). */
+  returnable: boolean;
   /** The variants are options over the base product, which stays sellable as is. */
   variants_optional: boolean;
   category_id: string | null;
@@ -1449,6 +1465,7 @@ function emptyForm(): FormState {
     base_price: '0.00',
     gift_card_amount: '',
     is_service: false,
+    returnable: true,
     // New products: the base product stays orderable (decision of 01/12/2026);
     // existing ones keep their value (loadFromProduct).
     variants_optional: true,
@@ -1937,6 +1954,7 @@ const FIELD_LABELS: Record<string, string> = labels({
   base_price: 'product_form.f_base_price',
   gift_card_amount: 'product_form.f_gift_card_amount',
   is_service: 'product_form.f_is_service',
+  returnable: 'product_form.f_returnable',
   variants_optional: 'product_form.variants_optional',
   category_id: 'product_form.f_category_id',
   tax_rate_id: 'product_form.f_tax_rate_id',
@@ -2101,6 +2119,7 @@ function loadFromProduct(p: ProductPublic | null, asCopy = false) {
     base.margin_rate_pct = str(rec.margin_rate_pct);
     base.gift_card_amount = str(rec.gift_card_amount);
     base.is_service = rec.is_service === true;
+    base.returnable = rec.returnable !== false;
     base.variants_optional = rec.variants_optional === true;
     base.cost_amount = str(rec.cost_amount) || '0.00';
     base.cost_currency = str(rec.cost_currency) || shopConfig.currency;

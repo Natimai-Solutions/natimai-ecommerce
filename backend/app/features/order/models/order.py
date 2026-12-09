@@ -15,6 +15,15 @@ from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
 order_number_seq = Sequence("order_number_seq", metadata=SQLModel.metadata)
 
 
+class CustomerKind(StrEnum):
+    """Who bought, frozen at checkout: the right of withdrawal is a
+    consumer's (a professional has the returns for a defect or a delivery
+    error only)."""
+
+    CONSUMER = "consumer"
+    PROFESSIONAL = "professional"
+
+
 class DeliveryType(StrEnum):
     """Last-leg delivery mode chosen by the customer at checkout."""
 
@@ -285,6 +294,19 @@ class Order(OrderBase, table=True):
         max_length=64,
         description="Clé d'idempotence du checkout (unique par client)",
     )
+    # Server-side only, like order_number: set by set_order_status when the
+    # order moves to « Delivered » (the start of the withdrawal period), and
+    # by the checkout.
+    delivered_at: datetime | None = Field(
+        default=None,
+        description="Date de livraison (passage au statut « Delivered »)",
+    )
+    customer_kind: str = Field(
+        default=CustomerKind.CONSUMER.value,
+        max_length=20,
+        sa_column_kwargs={"server_default": CustomerKind.CONSUMER.value},
+        description="consumer | professional, figé au checkout",
+    )
 
 
 class OrderPublic(OrderBase, BasePublic):
@@ -292,6 +314,8 @@ class OrderPublic(OrderBase, BasePublic):
 
     id: uuid.UUID
     order_number: str | None = None
+    delivered_at: datetime | None = None
+    customer_kind: str = CustomerKind.CONSUMER.value
 
 
 class OrdersPublic(SQLModel):

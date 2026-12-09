@@ -2632,6 +2632,10 @@ const fr = {
     service: 'Prestation de service',
     service_hint:
       "Installation, paramétrage, mise en service… Prix fixe, toujours commandable ; rien n'est expédié : ni stock ni achat fournisseur, ni poids, ni fret ni douane, ni départ groupé. Peut être composant d'une configuration ; figure sur la facture avec le taux de TVA choisi.",
+    returnable: 'Retournable (rétractation)',
+    returnable_hint:
+      'Décoché : un particulier ne peut pas se rétracter sur cet article (logiciel descellé, article sur mesure…) ; la mention apparaît sur la fiche. Un défaut ou une erreur de livraison reste toujours repris.',
+    f_returnable: 'Retournable',
     service_logistics: 'Prestation de service : rien à expédier, ni poids ni dimensions.',
     gift_card: 'Carte cadeau',
     gift_card_amount: 'Valeur de la carte ({currency})',

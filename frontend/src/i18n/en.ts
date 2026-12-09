@@ -166,6 +166,8 @@ const en: MessageSchema = {
     unavailable_now: 'Currently unavailable',
   },
   product: {
+    not_returnable:
+      'This article is excluded from the right of withdrawal (a defect is still covered).',
     request_quote: 'Request a quote',
     quote_only_note:
       'This item is ordered on quote: we confirm the price, configuration and lead time before the order.',

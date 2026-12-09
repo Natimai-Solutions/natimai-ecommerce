@@ -19294,6 +19294,13 @@ export interface components {
             id: string;
             /** Order Number */
             order_number?: string | null;
+            /** Delivered At */
+            delivered_at?: string | null;
+            /**
+             * Customer Kind
+             * @default consumer
+             */
+            customer_kind: string;
             /** Order Status Name */
             order_status_name?: string | null;
             /**
@@ -19577,6 +19584,13 @@ export interface components {
             id: string;
             /** Order Number */
             order_number?: string | null;
+            /** Delivered At */
+            delivered_at?: string | null;
+            /**
+             * Customer Kind
+             * @default consumer
+             */
+            customer_kind: string;
             /** Order Status Name */
             order_status_name?: string | null;
             /**
@@ -20457,6 +20471,13 @@ export interface components {
             id: string;
             /** Order Number */
             order_number?: string | null;
+            /** Delivered At */
+            delivered_at?: string | null;
+            /**
+             * Customer Kind
+             * @default consumer
+             */
+            customer_kind: string;
         };
         /**
          * OrderReconciliation
@@ -22773,6 +22794,12 @@ export interface components {
              */
             is_service: boolean;
             /**
+             * Returnable
+             * @description Whether a consumer may return the article under the right of withdrawal (off: unsealed software, made to measure…). Services and gift cards are never returnable, whatever this says; a defect or a delivery error is always returnable.
+             * @default true
+             */
+            returnable: boolean;
+            /**
              * Supplier Sku
              * @description Supplier/vendor SKU identifier
              */
@@ -23365,6 +23392,12 @@ export interface components {
              * @default false
              */
             is_service: boolean;
+            /**
+             * Returnable
+             * @description Whether a consumer may return the article under the right of withdrawal (off: unsealed software, made to measure…). Services and gift cards are never returnable, whatever this says; a defect or a delivery error is always returnable.
+             * @default true
+             */
+            returnable: boolean;
             /** Supplier Sku */
             supplier_sku?: string | null;
             /** Vendor Part Number */
@@ -23889,6 +23922,8 @@ export interface components {
             gift_card_amount?: number | string | null;
             /** Is Service */
             is_service?: boolean | null;
+            /** Returnable */
+            returnable?: boolean | null;
             /** Supplier Sku */
             supplier_sku?: string | null;
             /** Vendor Part Number */

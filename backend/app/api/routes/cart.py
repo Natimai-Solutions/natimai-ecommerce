@@ -101,6 +101,7 @@ from app.features.order.services.customer_actions import (
     order_line_levels,
     order_lines_to_reorder,
 )
+from app.features.order.services.customer_kind import customer_kind_for
 from app.features.order.services.fulfillment import (
     FulfillmentAllocation,
     FulfillmentSegment,
@@ -4650,6 +4651,11 @@ async def checkout_my_cart(
         )
         order.order_number = order_number
         order.checkout_key = checkout_key
+        order.customer_kind = (
+            await customer_kind_for(
+                session, user_id=current_user.id, billing_tax_id=billing_tax_id
+            )
+        ).value
         session.add(order)
         if checkout_key:
             # Written now: an attempt of the same submission still running

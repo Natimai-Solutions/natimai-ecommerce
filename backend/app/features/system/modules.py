@@ -168,6 +168,18 @@ MODULES: tuple[ModuleSpec, ...] = (
         legacy_simple=True,
     ),
     ModuleSpec(
+        key="returns",
+        label="Retours et rétractation",
+        description=(
+            "Demande de retour depuis « Mes commandes » (rétractation des "
+            "particuliers, défaut, erreur de livraison), traitement dans "
+            "l'écran Retours, remboursement et avoir. Régler d'abord le délai "
+            "et l'adresse de retour (Réglages → Commandes et stock)."
+        ),
+        group="Ventes",
+        full_default=False,
+    ),
+    ModuleSpec(
         key="abandoned_carts",
         label="Relance des paniers abandonnés",
         description="Suivi des paniers abandonnés et e-mail de relance.",
