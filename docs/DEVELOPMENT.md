@@ -393,4 +393,6 @@ uv run coverage run -m pytest -n auto && uv run coverage combine && uv run cover
 
 # Frontend — shared engine (from the repo root)
 pnpm test:coverage
+# Three vitest projects (vitest.config.ts): shared, frontend, admin; each app's
+# tests resolve `@/…` to its own src. One project: npx vitest run --project admin
 ```
