@@ -7,9 +7,11 @@
  * A heuristic on the source text (vitest here does not mount components): an
  * edit button is a `<q-btn>` whose `icon` or bound `:icon` names
  * `ph:pencil-simple`; the file passes when one of its `RowLink`s calls the
- * same handler as one of its pencils. It does not see an edit action in a
- * menu or behind another icon, nor a second list of the same file left
- * without a `RowLink`.
+ * same handler as one of its pencils. A `<CrudPage>` table (no `#list`, no
+ * `#body-cell-actions` of the page's own) draws a pencil calling the
+ * resource's `openEdit`, and its `link-column` is a `RowLink` calling it too.
+ * It does not see an edit action in a menu or behind another icon, nor a
+ * second list of the same file left without a `RowLink`.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -48,6 +50,13 @@ const handlerOf = (attrs: string, event: string): string | null =>
   new RegExp(String.raw`@${event}(?:\.[\w.]+)?="\s*(?:\(\)\s*=>\s*)?([\w$]+)`).exec(attrs)?.[1] ??
   null;
 
+/** The attributes of the file's `<CrudPage>` tags whose table draws the pencil. */
+function crudTables(source: string): string[] {
+  if (/#list\b|#body-cell-actions\b/.test(source)) return [];
+  const tag = new RegExp(String.raw`<CrudPage\b${ATTRS}>`, 'g');
+  return [...source.matchAll(tag)].map((m) => m[1] ?? '');
+}
+
 /** The handlers of the file's pencil buttons (`''` for a pencil without `@click`). */
 function editHandlers(source: string): string[] {
   const out: string[] = [];
@@ -55,7 +64,7 @@ function editHandlers(source: string): string[] {
     const attrs = match[1] ?? '';
     if (PENCIL.test(attrs)) out.push(handlerOf(attrs, 'click') ?? '');
   }
-  return out;
+  return [...out, ...crudTables(source).map(() => 'openEdit')];
 }
 
 const hasEditButton = (source: string): boolean => editHandlers(source).length > 0;
@@ -63,7 +72,11 @@ const hasEditButton = (source: string): boolean => editHandlers(source).length >
 /** The handlers the file's `RowLink`s call on `open`. */
 function rowLinkHandlers(source: string): string[] {
   const tag = new RegExp(String.raw`<RowLink\b${ATTRS}>`, 'g');
-  return [...source.matchAll(tag)].map((m) => handlerOf(m[1] ?? '', 'open') ?? '');
+  const links = [...source.matchAll(tag)].map((m) => handlerOf(m[1] ?? '', 'open') ?? '');
+  for (const attrs of crudTables(source)) {
+    if (/(^|\s)link-column="[^"]+"/.test(attrs)) links.push('openEdit');
+  }
+  return links;
 }
 
 const FILES = ['pages', 'components'].flatMap((dir) => walk(join(SRC, dir)));
