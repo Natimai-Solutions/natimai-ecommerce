@@ -26,7 +26,7 @@ from app.core.http_retry import (
     parse_retry_after,
     request_with_retry,
 )
-from app.services.suppliers.base import (
+from app.features.integrations.suppliers.base import (
     NormalizedPricing,
     NormalizedProductData,
     PurchaseOrderLine,

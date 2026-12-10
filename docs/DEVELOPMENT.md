@@ -181,7 +181,10 @@ docker compose exec redis redis-cli                                  # Redis CLI
   need into plain locals **before** committing (and before a loop that commits).
 - **Providers (plugin pattern)**: an abstract base in `<feature>/providers/base.py`
   plus a registry / `get_provider(code)` in `providers/__init__.py`, keyed by a
-  `code` string (payment providers, notification providers).
+  `code` string (payment providers, notification providers). Supplier
+  integrations follow it in `app/features/integrations/suppliers/`: the
+  `SupplierAdapter` contract in `base.py`, the `ADAPTERS` registry keyed by
+  `adapter_key` in `__init__.py`.
 - **Routes stay thin**: delegate to CRUD/services; use the shared dependencies
   `SessionDep`, `RedisDep`, `CurrentUser`, `CurrentSuperUser`.
 

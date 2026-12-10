@@ -23,6 +23,7 @@ from app.api.routes.admin_suppliers import (
 )
 from app.core.config import settings
 from app.core.errors import AppError
+from app.features.integrations import suppliers as registry
 from app.features.integrations.models.supplier import (
     Supplier,
     SupplierCreate,
@@ -31,11 +32,10 @@ from app.features.integrations.models.supplier import (
 from app.features.integrations.services.supplier_sync_orchestrator import (
     SupplierSyncOrchestrator,
 )
+from app.features.integrations.suppliers import file_feed
+from app.features.integrations.suppliers.file_feed import FileFeedAdapter
 from app.features.product.models.product import Product
 from app.features.user.models.user import User
-from app.services import suppliers as registry
-from app.services.suppliers import file_feed
-from app.services.suppliers.file_feed import FileFeedAdapter
 from app.tasks.supplier_tasks import _due_suppliers
 
 ADMIN = cast(User, SimpleNamespace(id=uuid.uuid4(), is_superuser=True))

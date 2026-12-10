@@ -90,7 +90,7 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 # openpyxl ships no type stubs; it is imported lazily behind a typed wrapper
-# in app/services/suppliers/file_import.py (Excel catalog imports).
+# in app/features/integrations/suppliers/file_import.py (Excel catalog imports).
 module = ["openpyxl.*"]
 ignore_missing_imports = true
 
@@ -138,8 +138,8 @@ omit = [
     "app/scripts/*",
     # External API clients & background tasks: exercised via integration/manual
     # tests, not unit tests (unit-testing them is just HTTP mocking).
-    "app/services/icecat_service.py",
-    "app/services/suppliers/ingram_micro.py",
+    "app/features/integrations/services/icecat_service.py",
+    "app/features/integrations/suppliers/ingram_micro.py",
     # app/tasks/* measured since R8 / U10 (the sweeps, syncs and pricing
     # refreshes have integration tests of their own); only the two external
     # clients above stay out.

@@ -5,8 +5,8 @@ from uuid import uuid4
 import pytest
 
 import app.tasks.icecat_tasks as icecat_tasks
+from app.features.integrations.services.icecat_service import icecat_service
 from app.features.product.crud.product import crud_product
-from app.services.icecat_service import icecat_service
 
 
 @pytest.fixture

@@ -9,9 +9,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import app.services.suppliers as registry
+import app.features.integrations.suppliers as registry
 from app.features.integrations.models.supplier import SupplierKind
-from app.services.suppliers import (
+from app.features.integrations.suppliers import (
     IngramMicroAdapter,
     UnknownAdapterError,
     adapter_for_supplier,
@@ -19,7 +19,7 @@ from app.services.suppliers import (
     describe_adapters,
     resolve_adapter,
 )
-from app.services.suppliers.base import SupplierConfig
+from app.features.integrations.suppliers.base import SupplierConfig
 
 
 @pytest.fixture

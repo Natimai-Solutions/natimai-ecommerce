@@ -6,14 +6,14 @@ import pytest
 
 from app.api.routes import suppliers as suppliers_routes
 from app.core.errors import AppError
-from app.features.user.models.user import User
-from app.services.suppliers.base import (
+from app.features.integrations.suppliers.base import (
     NormalizedPricing,
     NormalizedProductData,
     SupplierAdapter,
     SupplierConfig,
     SupplierHealth,
 )
+from app.features.user.models.user import User
 
 
 class FakeAdapter(SupplierAdapter):

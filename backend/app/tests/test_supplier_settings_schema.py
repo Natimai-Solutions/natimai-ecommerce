@@ -16,7 +16,7 @@ from app.features.integrations.services.supplier_data_normalization import (
 from app.features.integrations.services.supplier_sync_orchestrator import (
     global_filter_action,
 )
-from app.services.suppliers import ADAPTERS, describe_adapters
+from app.features.integrations.suppliers import ADAPTERS, describe_adapters
 from app.tasks.icecat_tasks import _due
 
 

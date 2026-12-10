@@ -4,7 +4,7 @@ Un fournisseur de méthode ``file`` n'a pas d'API : il envoie un tableau. Ce
 module le lit (CSV, délimiteur détecté ; ``.xlsx`` via openpyxl), applique le
 **mapping de colonnes** déclaré sur le fournisseur (``Supplier.column_mapping``
 : ``{champ interne: en-tête du fichier}``) et produit les
-:class:`~app.services.suppliers.base.NormalizedProductData` que
+:class:`~app.features.integrations.suppliers.base.NormalizedProductData` que
 l'orchestrateur traite exactement comme une page de catalogue API.
 
 Les nombres sont lus « à la française » comme « à l'anglaise » : espaces et
@@ -25,7 +25,7 @@ from app.features.integrations.models.supplier import (
     FILE_MAPPING_REQUIRED,
     FILE_MAPPING_TARGETS,
 )
-from app.services.suppliers.base import NormalizedProductData
+from app.features.integrations.suppliers.base import NormalizedProductData
 
 #: Extensions lues par openpyxl ; tout le reste est traité comme du CSV.
 EXCEL_EXTENSIONS: tuple[str, ...] = (".xlsx", ".xlsm")

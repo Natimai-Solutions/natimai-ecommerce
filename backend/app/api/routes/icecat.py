@@ -14,9 +14,15 @@ from app.api.deps import SessionDep, get_current_active_superuser
 from app.core import runtime_settings
 from app.core.config import settings
 from app.core.errors import AppError
+from app.features.integrations.services.icecat_enrichment import (
+    trigger_batch_enrichment,
+    trigger_product_enrichment,
+)
+from app.features.integrations.services.icecat_service import (
+    icecat_credentials_present,
+    icecat_service,
+)
 from app.features.system.modules import module_enabled
-from app.services.icecat_service import icecat_credentials_present, icecat_service
-from app.tasks.icecat_tasks import trigger_batch_enrichment, trigger_product_enrichment
 
 logger = logging.getLogger(__name__)
 

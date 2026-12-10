@@ -33,11 +33,11 @@ from app.features.ai_writing.models import AiDraft, AiGeneration
 from app.features.ai_writing.run import request_generation, run_generation
 from app.features.ai_writing.schemas import GenerationCreate, ProductCopy
 from app.features.integrations.models.icecat_sync import IcecatProductData
+from app.features.integrations.services.icecat_enrichment import enrichment_payload
 from app.features.product.models.product import Product, ProductUpdate
 from app.features.product.services.product_update import apply_product_update
 from app.features.system.modules import set_module
 from app.features.user.models.user import User
-from app.tasks.icecat_tasks import enrichment_payload
 from app.tests.integration.conftest import TEST_DATABASE_URL
 from app.tests.utils import fake_anthropic as fa
 from app.tests.utils.fake_anthropic import FakeAnthropic
@@ -553,6 +553,7 @@ async def test_supplier_sync_does_not_overwrite_an_accepted_title(
         create_supplier,
         put_supplier_credentials,
     )
+    from app.features.integrations import suppliers as registry
     from app.features.integrations.models.supplier import (
         Supplier,
         SupplierCreate,
@@ -561,9 +562,8 @@ async def test_supplier_sync_does_not_overwrite_an_accepted_title(
     from app.features.integrations.services.supplier_sync_orchestrator import (
         SupplierSyncOrchestrator,
     )
-    from app.services import suppliers as registry
-    from app.services.suppliers import file_feed
-    from app.services.suppliers.file_feed import FileFeedAdapter
+    from app.features.integrations.suppliers import file_feed
+    from app.features.integrations.suppliers.file_feed import FileFeedAdapter
 
     monkeypatch.setattr(
         settings, "SECRETS_ENCRYPTION_KEY", Fernet.generate_key().decode()

@@ -7,7 +7,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.services.suppliers.file_import import (
+from app.features.integrations.suppliers.file_import import (
     FileImportError,
     parse_number,
     read_tabular_file,

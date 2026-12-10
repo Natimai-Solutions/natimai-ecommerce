@@ -351,6 +351,26 @@ def _file_supplier(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+def test_import_file_above_the_row_cap_returns_413(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _file_supplier(monkeypatch)
+    monkeypatch.setattr(settings, "SUPPLIER_FILE_IMPORT_MAX_ROWS", 1)
+
+    response = client.post(
+        "/api/v1/suppliers/generic_fr/import-file",
+        files={"file": ("catalogue.csv", b"ref;nom\nA1;X\nA2;Y\n", "text/csv")},
+    )
+
+    assert response.status_code == 413
+    assert response.json()["error"] == {
+        "code": "supplier.import.too_many_rows",
+        "message": "The file has too many rows (2; at most 1).",
+        "details": {"total_rows": 2, "limit": 1},
+    }
+
+
 def test_import_file_above_the_inline_limit_is_queued(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

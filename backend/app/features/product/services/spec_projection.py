@@ -2,7 +2,8 @@
 
 Phase 1: reads spec_definitions.yaml once at import time (YAML fallback).
 Phase 3: reads SpecDefinition rows from the DB when a session is available.
-Called after each Icecat enrichment and by the reproject ARQ job.
+Called after each Icecat enrichment and by the reproject ARQ job
+(:func:`enqueue_reproject_product_specs` queues it).
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import uuid
 from collections.abc import Iterable, Iterator
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import yaml  # type: ignore[import-untyped]
 from sqlmodel import select
@@ -308,6 +309,17 @@ async def upsert_product_specs(
         upserted += 1
 
     return upserted
+
+
+async def enqueue_reproject_product_specs(category_id: str | None = None) -> str:
+    """Enqueue a spec re-projection job. Returns the ARQ job id."""
+    from app.core.arq_pool import get_arq_pool
+
+    arq_pool = await get_arq_pool()  # type: ignore[no-untyped-call]
+    job = await arq_pool.enqueue_job(
+        "reproject_product_specs_task", category_id=category_id
+    )
+    return cast(str, job.job_id)
 
 
 def get_spec_definitions() -> list[dict[str, Any]]:

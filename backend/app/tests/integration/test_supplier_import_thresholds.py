@@ -20,7 +20,7 @@ from app.features.integrations.models.supplier import Supplier, SupplierUpdate
 from app.features.integrations.services.supplier_sync_orchestrator import (
     ImportThresholds,
 )
-from app.services.suppliers.base import NormalizedProductData
+from app.features.integrations.suppliers.base import NormalizedProductData
 from app.tests.integration.test_suppliers_admin_and_file_import import (
     _fresh,
     _products_of,

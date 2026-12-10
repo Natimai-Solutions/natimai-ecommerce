@@ -14,9 +14,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.features.integrations.services.supplier_sync_orchestrator import (
     SupplierSyncOrchestrator,
 )
+from app.features.integrations.suppliers.base import NormalizedProductData
 from app.features.place.models import Place
 from app.features.product.models.product import Product
-from app.services.suppliers.base import NormalizedProductData
 
 
 def _orchestrator(origin_place_code: str | None) -> SupplierSyncOrchestrator:

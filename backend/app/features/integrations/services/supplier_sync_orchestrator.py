@@ -9,14 +9,15 @@ the admin uploaded):
   ``supplier_sku`` + ``supplier_name``)
 - transaction / commit strategy
 
-Each :class:`~app.services.suppliers.base.SupplierAdapter` provides the catalog
-and price/availability data; this class never talks to a vendor API directly.
+Each :class:`~app.features.integrations.suppliers.base.SupplierAdapter`
+provides the catalog and price/availability data; this class never talks to a
+vendor API directly.
 """
 
 import asyncio
 import logging
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -27,12 +28,19 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.features.integrations.crud.supplier_sync import supplier_product_mapping_crud
 from app.features.integrations.models.supplier_sync import SupplierProductMapping
 from app.features.integrations.services.category_mapping import CategoryMapper
+from app.features.integrations.services.icecat_enrichment import (
+    trigger_batch_enrichment,
+)
 from app.features.integrations.services.sku_allowlist import allowed_sku
 from app.features.integrations.services.supplier_data_normalization import (
     DEFAULT_CURRENCY,
     ProductFilterRule,
     evaluate_product_filters,
     normalize_supplier_snapshot,
+)
+from app.features.integrations.suppliers.base import (
+    NormalizedProductData,
+    SupplierAdapter,
 )
 from app.features.inventory.services.availability import net_supplier_quantity
 from app.features.place.crud import crud_place
@@ -45,8 +53,6 @@ from app.features.product.models.product import (
 )
 from app.features.product.services.overrides import merge_locks, strip_locked
 from app.features.system.modules import module_enabled
-from app.services.suppliers.base import NormalizedProductData, SupplierAdapter
-from app.tasks.icecat_tasks import trigger_batch_enrichment
 
 logger = logging.getLogger(__name__)
 
@@ -240,6 +246,30 @@ def global_filter_action(
     )
 
 
+def global_filter_effect(
+    supplier_name: str, supplier_settings: dict[str, Any] | None = None
+) -> Callable[[str | None, str | None, bool], str | None]:
+    """The environment's filter rules for a couple (dry run, no I/O).
+
+    :func:`global_filter_action` bound to one supplier, in the shape
+    ``describe_pairs`` takes as ``global_effect``: ``(category, subcategory,
+    supplier_has_rules) -> "skip" | "deactivate" | None``.
+    """
+
+    def _effect(
+        category: str | None, subcategory: str | None, has_rules: bool
+    ) -> str | None:
+        return global_filter_action(
+            supplier_name,
+            category=category,
+            subcategory=subcategory,
+            supplier_has_rules=has_rules,
+            supplier_settings=supplier_settings,
+        )
+
+    return _effect
+
+
 class SupplierSyncOrchestrator:
     """Application-level orchestrator for one supplier's sync workflows."""
 
@@ -311,7 +341,10 @@ class SupplierSyncOrchestrator:
         cls, session: AsyncSession, supplier_name: str
     ) -> "SupplierSyncOrchestrator":
         """Build an orchestrator for the API-backed supplier ``supplier_name``."""
-        from app.services.suppliers import UnknownSupplierError, resolve_adapter
+        from app.features.integrations.suppliers import (
+            UnknownSupplierError,
+            resolve_adapter,
+        )
 
         adapter = await resolve_adapter(session, supplier_name)
         if adapter is None:

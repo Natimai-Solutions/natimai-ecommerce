@@ -11,9 +11,9 @@ suivi), son régime douanier et sa **méthode d'approvisionnement** :
   mapping de colonnes le traduit vers nos champs, l'orchestrateur fait le
   reste comme pour une API ;
 * ``api`` — une intégration existe dans le code
-  (:mod:`app.services.suppliers`, clé ``adapter_key``) ; la ligne porte la
-  configuration non secrète (catégories, cadence, environnement), les
-  identifiants restent dans l'environnement.
+  (:mod:`app.features.integrations.suppliers`, clé ``adapter_key``) ; la
+  ligne porte la configuration non secrète (catégories, cadence,
+  environnement), les identifiants restent dans l'environnement.
 
 ``code`` est la clé de rapprochement : c'est la valeur portée par
 ``Product.supplier_name``, ``SupplierProductMapping.supplier_name``,

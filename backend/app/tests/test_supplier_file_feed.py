@@ -14,9 +14,9 @@ from cryptography.fernet import Fernet
 from app.core import secrets_box
 from app.core.config import settings
 from app.core.errors import AppError
-from app.services.suppliers import file_feed
-from app.services.suppliers.base import SupplierConfig
-from app.services.suppliers.file_feed import FeedError, FileFeedAdapter
+from app.features.integrations.suppliers import file_feed
+from app.features.integrations.suppliers.base import SupplierConfig
+from app.features.integrations.suppliers.file_feed import FeedError, FileFeedAdapter
 
 CSV = "ref;nom;prix;stock\nF-1;Téléphone A;150,00;4\nF-2;Téléphone B;200;0\n"
 MAPPING = {"supplier_sku": "ref", "name": "nom", "price": "prix", "quantity": "stock"}

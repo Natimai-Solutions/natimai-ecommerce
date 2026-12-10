@@ -38,17 +38,21 @@ from app.features.integrations.models.supplier_order import (
     SupplierOrder,
     SupplierOrderStatus,
 )
-from app.features.order.crud.order_line_crud import crud_order_line
-from app.features.order.services.fulfillment import supplier_quantity
-from app.features.product.models.product import Product
-from app.features.shipping.services.origin import get_main_warehouse
-from app.services.suppliers import (
+from app.features.integrations.suppliers import (
     ADAPTERS,
     adapter_for_supplier,
     is_api_supplier,
     load_supplier,
 )
-from app.services.suppliers.base import PurchaseOrderLine, ShipTo, SupplierAdapter
+from app.features.integrations.suppliers.base import (
+    PurchaseOrderLine,
+    ShipTo,
+    SupplierAdapter,
+)
+from app.features.order.crud.order_line_crud import crud_order_line
+from app.features.order.services.fulfillment import supplier_quantity
+from app.features.product.models.product import Product
+from app.features.shipping.services.origin import get_main_warehouse
 
 logger = logging.getLogger(__name__)
 

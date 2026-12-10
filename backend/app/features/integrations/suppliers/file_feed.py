@@ -42,14 +42,14 @@ from pydantic import Field
 
 from app.core.config import settings
 from app.core.ssrf import is_public_address, public_only_transport
-from app.services.suppliers.base import (
+from app.features.integrations.suppliers.base import (
     NormalizedPricing,
     NormalizedProductData,
     SupplierAdapter,
     SupplierHealth,
     SupplierSettings,
 )
-from app.services.suppliers.file_import import (
+from app.features.integrations.suppliers.file_import import (
     FileImportError,
     read_scanned_tabular_file,
     rows_to_products,

@@ -253,11 +253,12 @@ class SupplierSettings(BaseModel):
 class SupplierAdapter(ABC):
     """Contract implemented by every supplier integration.
 
-    Concrete adapters are registered in :mod:`app.services.suppliers` under
-    :attr:`adapter_key` and instantiated per supplier row with a
-    :class:`SupplierConfig`. Instantiating without a config (``Adapter()``)
-    yields a stand-alone adapter whose code is its ``adapter_key`` — handy in
-    tests and for one-off scripts.
+    Concrete adapters are registered in
+    :mod:`app.features.integrations.suppliers` under :attr:`adapter_key` and
+    instantiated per supplier row with a :class:`SupplierConfig`.
+    Instantiating without a config (``Adapter()``) yields a stand-alone
+    adapter whose code is its ``adapter_key`` — handy in tests and for one-off
+    scripts.
     """
 
     #: Stable identifier of the *implementation*, e.g. ``"ingram_micro"``.

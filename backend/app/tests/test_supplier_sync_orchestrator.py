@@ -15,10 +15,10 @@ from app.features.integrations.crud.supplier_sync import supplier_product_mappin
 from app.features.integrations.services.supplier_sync_orchestrator import (
     SupplierSyncOrchestrator,
 )
+from app.features.integrations.suppliers.base import NormalizedProductData
 from app.features.place.crud import crud_place
 from app.features.product.crud.product import crud_product
 from app.features.product.models.product import PricingMode
-from app.services.suppliers.base import NormalizedProductData
 
 
 @pytest.fixture

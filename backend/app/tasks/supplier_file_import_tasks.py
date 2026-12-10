@@ -23,18 +23,13 @@ from app.features.integrations.crud.supplier_sync import supplier_sync_log_crud
 from app.features.integrations.models.supplier_sync import SyncStatus
 from app.features.integrations.services.file_import_run import (
     orchestrator_for_file_import,
+    read_catalog_file,
     run_file_import,
     thresholds_for,
     thresholds_from_payload,
 )
-from app.services.suppliers import load_supplier
-from app.services.suppliers.file_import import (
-    FileImportError,
-    max_rows_setting,
-    read_scanned_tabular_file,
-    rows_to_products,
-    validate_mapping,
-)
+from app.features.integrations.suppliers import load_supplier
+from app.features.integrations.suppliers.file_import import FileImportError
 from app.tasks.enqueue import enqueue_with_dedup
 
 logger = logging.getLogger(__name__)
@@ -128,18 +123,8 @@ async def run_queued_file_import(
         )
 
         content = await storage.get_bytes(key=storage_key)
-        max_rows = await max_rows_setting(session)
-        parsed = await read_scanned_tabular_file(content, filename, max_rows=max_rows)
-        if parsed.total_rows > max_rows:
-            raise FileImportError(
-                f"Le fichier compte {parsed.total_rows} lignes ; la limite est {max_rows}"
-            )
-        problems = validate_mapping(mapping, parsed.headers)
-        if problems:
-            raise FileImportError("; ".join(problems))
-        result = rows_to_products(
-            parsed.rows, mapping, default_currency=default_currency
-        )
+        catalog = await read_catalog_file(session, content, filename, mapping)
+        result = catalog.to_products(default_currency=default_currency)
     except Exception as exc:
         logger.error(
             "Queued import %s for %s failed: %s", sync_log_id, supplier_code, exc
@@ -166,7 +151,7 @@ async def run_queued_file_import(
             row_errors=result.errors,
             sync_log_id=sync_log_id,
             filename=filename,
-            total_rows=parsed.total_rows,
+            total_rows=catalog.total_rows,
             publish_new=publish_new,
             thresholds=run_thresholds,
         )

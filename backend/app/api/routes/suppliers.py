@@ -40,34 +40,35 @@ from app.features.integrations.models.supplier_sync import SyncStatus, SyncType
 from app.features.integrations.services.category_mapping import describe_pairs
 from app.features.integrations.services.file_import_run import (
     ERROR_SAMPLE_SIZE,
+    CatalogMappingError,
+    CatalogTooLargeError,
     orchestrator_for_file_import,
+    read_catalog_file,
     run_file_import,
     thresholds_for,
     thresholds_payload,
 )
 from app.features.integrations.services.supplier_sync_orchestrator import (
     ImportThresholds,
-    global_filter_action,
+    global_filter_effect,
 )
-from app.features.product.models.category import Category
-from app.features.product.services.category_guard import ensure_not_mirror
-from app.services.suppliers import (
+from app.features.integrations.suppliers import (
     SupplierAdapter,
     adapter_for_supplier,
     has_adapter,
     load_supplier,
 )
-from app.services.suppliers import (
+from app.features.integrations.suppliers import (
     list_suppliers as list_supplier_rows,
 )
-from app.services.suppliers.base import SupplierConfig
-from app.services.suppliers.file_import import (
+from app.features.integrations.suppliers.base import SupplierConfig
+from app.features.integrations.suppliers.file_import import (
     FileImportError,
-    max_rows_setting,
     read_scanned_tabular_file,
-    rows_to_products,
     validate_mapping,
 )
+from app.features.product.models.category import Category
+from app.features.product.services.category_guard import ensure_not_mirror
 from app.tasks.supplier_file_import_tasks import (
     build_import_storage_key,
     trigger_file_import,
@@ -531,23 +532,6 @@ async def _ensure_category(session: SessionDep, category_id: uuid.UUID) -> None:
     await ensure_not_mirror(session, category_id)
 
 
-def _global_effect(code: str, supplier_settings: dict[str, Any] | None = None) -> Any:
-    """The environment's filter rules for a couple (dry run, no I/O)."""
-
-    def _effect(
-        category: str | None, subcategory: str | None, has_rules: bool
-    ) -> str | None:
-        return global_filter_action(
-            code,
-            category=category,
-            subcategory=subcategory,
-            supplier_has_rules=has_rules,
-            supplier_settings=supplier_settings,
-        )
-
-    return _effect
-
-
 @router.post(
     "/{supplier_name}/import-file/inspect",
     response_model=FileInspectResponse,
@@ -670,9 +654,22 @@ async def import_catalog_file(
     )
     effective_mapping = _parse_mapping_field(mapping) or supplier.column_mapping
 
-    max_rows = await max_rows_setting(session)
     try:
-        parsed = await read_scanned_tabular_file(content, filename, max_rows=max_rows)
+        catalog = await read_catalog_file(session, content, filename, effective_mapping)
+    except CatalogMappingError as exc:
+        raise AppError(
+            code="supplier.import.mapping_invalid",
+            status_code=400,
+            message="Invalid column mapping.",
+            details={"problems": exc.problems, "headers": exc.headers},
+        ) from exc
+    except CatalogTooLargeError as exc:
+        raise AppError(
+            code="supplier.import.too_many_rows",
+            status_code=413,
+            message="The file has too many rows ({total_rows}; at most {limit}).",
+            details={"total_rows": exc.total_rows, "limit": exc.limit},
+        ) from exc
     except FileImportError as exc:
         raise AppError(
             code="supplier.import.unreadable",
@@ -681,26 +678,10 @@ async def import_catalog_file(
             details={"filename": filename},
         ) from exc
 
-    problems = validate_mapping(effective_mapping, parsed.headers)
-    if problems or effective_mapping is None:
-        raise AppError(
-            code="supplier.import.mapping_invalid",
-            status_code=400,
-            message="Invalid column mapping.",
-            details={"problems": problems, "headers": parsed.headers},
-        )
-    if parsed.total_rows > max_rows:
-        raise AppError(
-            code="supplier.import.too_many_rows",
-            status_code=413,
-            message="The file has too many rows ({total_rows}; at most {limit}).",
-            details={"total_rows": parsed.total_rows, "limit": max_rows},
-        )
-
     inline_limit = int(
         await runtime_settings.get("supplier_file_import_inline_max_rows", session)
     )
-    if not dry_run and parsed.total_rows > inline_limit:
+    if not dry_run and catalog.total_rows > inline_limit:
         if default_category_id is not None:
             await _ensure_category(session, default_category_id)
         return await _queue_file_import(
@@ -710,16 +691,14 @@ async def import_catalog_file(
             filename=filename,
             content=content,
             content_type=content_type,
-            mapping=effective_mapping,
+            mapping=catalog.mapping,
             publish_new=publish_new,
-            total_rows=parsed.total_rows,
+            total_rows=catalog.total_rows,
             thresholds=thresholds,
             default_category_id=default_category_id,
         )
 
-    result = rows_to_products(
-        parsed.rows, effective_mapping, default_currency=supplier_currency
-    )
+    result = catalog.to_products(default_currency=supplier_currency)
     row_errors = [
         FileImportRowError(row_number=e.row_number, message=e.message)
         for e in result.errors[:ERROR_SAMPLE_SIZE]
@@ -759,14 +738,14 @@ async def import_catalog_file(
             session,
             supplier_code,
             pairs,
-            global_effect=_global_effect(supplier_code, supplier_settings),
+            global_effect=global_filter_effect(supplier_code, supplier_settings),
             default_category_id=default_category_id,
         )
         return FileImportResponse(
             supplier_name=supplier_code,
             filename=filename,
             dry_run=True,
-            total_rows=parsed.total_rows,
+            total_rows=catalog.total_rows,
             parsed_products=len(result.products),
             rejected_rows=len(result.errors),
             row_errors=row_errors,
@@ -796,7 +775,7 @@ async def import_catalog_file(
             row_errors=result.errors,
             sync_log_id=sync_log_id,
             filename=filename,
-            total_rows=parsed.total_rows,
+            total_rows=catalog.total_rows,
             publish_new=publish_new,
             thresholds=thresholds,
         )
@@ -818,7 +797,7 @@ async def import_catalog_file(
         supplier_name=supplier_code,
         filename=filename,
         dry_run=False,
-        total_rows=parsed.total_rows,
+        total_rows=catalog.total_rows,
         parsed_products=len(result.products),
         rejected_rows=len(result.errors),
         row_errors=row_errors,

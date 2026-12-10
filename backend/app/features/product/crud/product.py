@@ -3,7 +3,7 @@
 import logging
 import re
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -536,99 +536,6 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
             .order_by(col(Product.created_at).asc())
         )
         return list((await session.exec(statement)).all())
-
-    async def get_supplier_products(
-        self,
-        session: AsyncSession,
-        supplier_name: str,
-        category: str | None = None,
-        limit: int = 100,
-        offset: int = 0,
-    ) -> list[Product]:
-        """Get all products from a specific supplier, optionally filtered by category"""
-        conditions = [
-            Product.supplier_name == supplier_name,
-            col(Product.is_supplier_managed).is_(True),
-            col(Product.is_active).is_(True),
-        ]
-
-        if category:
-            conditions.append(Product.supplier_category == category)
-
-        statement = (
-            select(Product)
-            .where(*conditions)
-            .order_by(col(Product.created_at).desc())
-            .limit(limit)
-            .offset(offset)
-        )
-
-        result = await session.exec(statement)
-        return list(result.all())
-
-    async def get_products_needing_sync(
-        self,
-        session: AsyncSession,
-        supplier_name: str | None = None,
-        hours_threshold: int = 24,
-    ) -> list[Product]:
-        """Get supplier products that need synchronization (old or never synced)"""
-        threshold_time = datetime.now(UTC) - timedelta(hours=hours_threshold)
-
-        conditions = [
-            col(Product.is_supplier_managed).is_(True),
-            col(Product.is_active).is_(True),
-            (col(Product.last_supplier_sync).is_(None))
-            | (Product.last_supplier_sync < threshold_time),
-        ]
-
-        if supplier_name:
-            conditions.append(Product.supplier_name == supplier_name)
-
-        statement = select(Product).where(*conditions)
-
-        result = await session.exec(statement)
-        return list(result.all())
-
-    async def update_supplier_sync_time(
-        self,
-        session: AsyncSession,
-        product_id: str,
-        sync_time: datetime | None = None,
-    ) -> Product | None:
-        """Update the last sync time for a supplier product"""
-        if sync_time is None:
-            sync_time = datetime.now(UTC)
-
-        product = await session.get(self.model, product_id)
-        if not product:
-            return None
-
-        product.last_supplier_sync = sync_time
-        session.add(product)
-        await session.commit()
-        await session.refresh(product)
-
-        return product
-
-    async def get_by_vendor_part_number(
-        self,
-        session: AsyncSession,
-        vendor_part_number: str,
-        manufacturer: str | None = None,
-    ) -> Product | None:
-        """Get a product by vendor part number and optionally manufacturer"""
-        conditions = [
-            Product.vendor_part_number == vendor_part_number,
-            col(Product.is_active).is_(True),
-        ]
-
-        if manufacturer:
-            conditions.append(Product.manufacturer == manufacturer)
-
-        statement = select(Product).where(*conditions)
-        result = await session.exec(statement)
-        return result.first()
 
     async def get_featured(
         self,

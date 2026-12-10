@@ -8,8 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.suppliers import file_import
-from app.services.suppliers.file_import import FileImportError
+from app.features.integrations.suppliers import file_import
+from app.features.integrations.suppliers.file_import import FileImportError
 
 
 def _xlsx_inflating_to(size: int) -> bytes:

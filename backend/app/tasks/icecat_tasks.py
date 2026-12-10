@@ -5,7 +5,7 @@ Handles background jobs for enriching products with Icecat data (images, specifi
 
 import datetime
 import logging
-from typing import Any, cast
+from typing import Any
 from uuid import UUID
 
 from arq import cron
@@ -17,90 +17,18 @@ from app.core import runtime_settings
 from app.core.config import settings
 from app.core.db import engine
 from app.features.integrations.models.icecat_sync import IcecatProductData
+from app.features.integrations.services.icecat_enrichment import (
+    enrichment_payload,
+    trigger_batch_enrichment,
+)
+from app.features.integrations.services.icecat_service import icecat_service
 from app.features.integrations.services.supplier_data_normalization import (
     evaluate_product_filters,
 )
 from app.features.product.crud.product import crud_product
-from app.features.product.models.product import Product, ProductUpdate
-from app.features.product.services.overrides import strip_locked
 from app.features.system.modules import module_enabled
-from app.services.icecat_service import icecat_service
 
 logger = logging.getLogger(__name__)
-
-
-def update_product_with_icecat_data(
-    icecat_product_data: IcecatProductData,
-) -> ProductUpdate:
-    """
-    Create a ProductUpdate object from IcecatProductData
-
-    Args:
-        icecat_product_data: Icecat product data
-    Returns:
-        ProductUpdate object with fields to update
-    """
-    update_data = ProductUpdate()
-
-    if icecat_product_data.description:
-        update_data.description = icecat_product_data.description
-
-    if icecat_product_data.long_description:
-        update_data.long_description = icecat_product_data.long_description
-
-    if icecat_product_data.specifications:
-        update_data.technical_specifications = icecat_product_data.specifications
-
-    if icecat_product_data.features:
-        update_data.features = icecat_product_data.features
-
-    if icecat_product_data.images:
-        update_data.icecat_images = icecat_product_data.images
-
-    if icecat_product_data.release_date:
-        update_data.release_date = icecat_product_data.release_date
-
-    if icecat_product_data.end_of_life_date:
-        update_data.end_of_life_date = icecat_product_data.end_of_life_date
-
-    if icecat_product_data.image_url:
-        update_data.image_url = icecat_product_data.image_url
-
-    if icecat_product_data.icecat_id:
-        update_data.enrichment_supplier_id = icecat_product_data.icecat_id
-
-    if icecat_product_data.weight_kg is not None:
-        update_data.weight = icecat_product_data.weight_kg
-
-    if icecat_product_data.dimensions_length_cm is not None:
-        update_data.dimensions_length = icecat_product_data.dimensions_length_cm
-
-    if icecat_product_data.dimensions_width_cm is not None:
-        update_data.dimensions_width = icecat_product_data.dimensions_width_cm
-
-    if icecat_product_data.dimensions_height_cm is not None:
-        update_data.dimensions_height = icecat_product_data.dimensions_height_cm
-
-    update_data.is_enriched = True
-    update_data.last_enrichment_sync = datetime.datetime.now(tz=datetime.UTC)
-
-    return update_data
-
-
-def enrichment_payload(
-    product: Product, icecat_product_data: IcecatProductData
-) -> dict[str, Any]:
-    """Champs à appliquer sur ``product`` : l'enrichissement moins les verrous.
-
-    Un admin qui a corrigé la description ou l'image (A14) ne doit pas la voir
-    revenir à la valeur Icecat au prochain passage — même règle que la sync
-    fournisseur, voir ``product/services/overrides.py``. Les marqueurs
-    ``is_enriched`` / ``last_enrichment_sync`` ne sont jamais verrouillés.
-    """
-    update_data = update_product_with_icecat_data(icecat_product_data)
-    return strip_locked(
-        update_data.model_dump(exclude_unset=True), product.overridden_fields
-    )
 
 
 async def enrich_product_with_icecat_task(
@@ -430,26 +358,6 @@ async def batch_enrich_products_task(
             return {"status": "error", "message": str(e), "stats": stats}
 
 
-async def trigger_product_enrichment(product_id: str) -> str:
-    """
-    Trigger Icecat enrichment for a single product
-
-    Args:
-        product_id: Product ID to enrich
-
-    Returns:
-        Job ID
-    """
-    from app.core.arq_pool import get_arq_pool
-
-    arq_pool = await get_arq_pool()  # type: ignore[no-untyped-call]
-
-    job = await arq_pool.enqueue_job(
-        "enrich_product_with_icecat_task", product_id=product_id
-    )
-    return cast(str, job.job_id)
-
-
 async def reproject_product_specs_task(
     _ctx: dict[str, Any], category_id: str | None = None
 ) -> dict[str, Any]:
@@ -501,35 +409,6 @@ async def reproject_product_specs_task(
         except Exception as exc:  # noqa: BLE001
             logger.error("Error in spec re-projection task: %s", exc)
             return {"status": "error", "message": str(exc), **stats}
-
-
-async def enqueue_reproject_product_specs(category_id: str | None = None) -> str:
-    """Enqueue a spec re-projection job. Returns the ARQ job id."""
-    from app.core.arq_pool import get_arq_pool
-
-    arq_pool = await get_arq_pool()  # type: ignore[no-untyped-call]
-    job = await arq_pool.enqueue_job(
-        "reproject_product_specs_task", category_id=category_id
-    )
-    return cast(str, job.job_id)
-
-
-async def trigger_batch_enrichment(limit: int = 50) -> str:
-    """
-    Trigger batch Icecat enrichment
-
-    Args:
-        limit: Maximum number of products to process
-
-    Returns:
-        Job ID
-    """
-    from app.core.arq_pool import get_arq_pool
-
-    arq_pool = await get_arq_pool()  # type: ignore[no-untyped-call]
-
-    job = await arq_pool.enqueue_job("batch_enrich_products_task", limit=limit)
-    return cast(str, job.job_id)
 
 
 # -- cron scheduling ----------------------------------------------------------

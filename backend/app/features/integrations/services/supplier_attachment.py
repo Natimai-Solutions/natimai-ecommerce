@@ -40,11 +40,11 @@ from app.features.integrations.services.supplier_data_normalization import (
 from app.features.integrations.services.supplier_sync_orchestrator import (
     adoption_locks,
 )
+from app.features.integrations.suppliers import is_api_supplier
+from app.features.integrations.suppliers.base import NormalizedProductData
 from app.features.product.crud.product import crud_product
 from app.features.product.models.product import Product, ProductUpdate
 from app.features.product.services.overrides import strip_locked
-from app.services.suppliers import is_api_supplier
-from app.services.suppliers.base import NormalizedProductData
 
 logger = logging.getLogger(__name__)
 

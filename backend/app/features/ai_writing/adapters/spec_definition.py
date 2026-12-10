@@ -18,6 +18,9 @@ from app.features.product.models.spec_definition import SpecDefinition
 from app.features.product.services.spec_definition_update import (
     apply_spec_definition_update,
 )
+from app.features.product.services.spec_projection import (
+    enqueue_reproject_product_specs,
+)
 from app.features.user.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -45,8 +48,6 @@ class SpecDefinitionAdapter(TextAdapter):
             session, entity, {"translations": translations}
         )
         try:
-            from app.tasks.icecat_tasks import enqueue_reproject_product_specs
-
             await enqueue_reproject_product_specs(category_id=None)
         except Exception:  # noqa: BLE001 - as the route: re-projection can be run by hand
             logger.info("Spec re-projection not queued after a label translation")

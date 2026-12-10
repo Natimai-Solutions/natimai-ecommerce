@@ -16,20 +16,14 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
+from app.features.integrations import suppliers as registry
 from app.features.integrations.models.supplier import Supplier, SupplierKind
 from app.features.integrations.models.supplier_order import (
     SupplierOrder,
     SupplierOrderStatus,
 )
 from app.features.integrations.services import supplier_order_service as svc
-from app.features.order.models.order import Order
-from app.features.order.models.order_line import OrderLine
-from app.features.order.models.order_status import OrderStatus
-from app.features.place.models import Place
-from app.features.product.models.product import Product
-from app.features.user.models.user import User
-from app.services import suppliers as registry
-from app.services.suppliers.base import (
+from app.features.integrations.suppliers.base import (
     NormalizedPricing,
     NormalizedProductData,
     PurchaseOrderLine,
@@ -38,6 +32,12 @@ from app.services.suppliers.base import (
     SupplierAdapter,
     SupplierHealth,
 )
+from app.features.order.models.order import Order
+from app.features.order.models.order_line import OrderLine
+from app.features.order.models.order_status import OrderStatus
+from app.features.place.models import Place
+from app.features.product.models.product import Product
+from app.features.user.models.user import User
 
 
 class OrderingAdapter(SupplierAdapter):
