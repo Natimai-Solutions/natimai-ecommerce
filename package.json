@@ -23,10 +23,10 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
-    "@vitest/coverage-v8": "^4.1.11",
+    "@vitest/coverage-v8": "^4.1.12",
     "openapi-typescript": "^7.13.0",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "pnpm": {
     "overrides": {
@@ -36,11 +36,6 @@
       "js-yaml@<4.3.2": "~4.3.2",
       "proxy-addr@<2.0.8": ">=2.0.8",
       "source-map-js@<1.2.2": ">=1.2.2"
-    },
-    "auditConfig": {
-      "ignoreGhsas": [
-        "GHSA-fc5q-39xc-vjpf"
-      ]
     }
   }
 }
