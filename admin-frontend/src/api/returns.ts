@@ -173,6 +173,14 @@ export async function fetchReturnPhoto(returnId: string, photoId: string): Promi
   });
 }
 
+/** Save one photo of the return under its file name. */
+export async function downloadReturnPhoto(
+  returnId: string,
+  photo: Pick<AdminReturnPhoto, 'id' | 'filename'>,
+): Promise<void> {
+  await http.download(`/admin/returns/${returnId}/photos/${photo.id}`, photo.filename);
+}
+
 const STATUS_LABELS: Record<ReturnStatus, string> = labels({
   requested: 'returns.status.requested',
   accepted: 'returns.status.accepted',

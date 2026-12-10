@@ -1049,6 +1049,7 @@ import {
   closeReturn,
   confirmReturnRefunds,
   confirmReturnTransfer,
+  downloadReturnPhoto,
   fetchReturnPhoto,
   markReturnRefundFailed,
   getRefundProposal,
@@ -1357,13 +1358,7 @@ async function openDetail(id: string) {
 async function downloadPhoto(photo: AdminReturnPhoto) {
   if (!detail.value) return;
   try {
-    const blob = await fetchReturnPhoto(detail.value.id, photo.id);
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = photo.filename;
-    link.click();
-    URL.revokeObjectURL(url);
+    await downloadReturnPhoto(detail.value.id, photo);
   } catch (err) {
     $q.notify({ type: 'negative', message: extractApiError(err) ?? t('common.load_failed') });
   }
