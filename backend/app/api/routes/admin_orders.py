@@ -928,6 +928,8 @@ async def get_order_detail(
                 .where(
                     col(Refund.payment_id).in_([p.id for p in payments]),
                     col(Refund.status) == "pending",
+                    # A return's transfer is confirmed from the return.
+                    col(Refund.kind) != "manual",
                 )
                 .group_by(col(Refund.payment_id))
             )
@@ -1082,6 +1084,16 @@ async def request_order_balance(
             details={"order_id": str(order_id)},
         )
     due = balance_amount(order)
+    if order.balance_cancelled_at is not None:
+        raise AppError(
+            code="order.balance_cancelled",
+            status_code=409,
+            message=(
+                "The balance of this order is no longer due: the whole order "
+                "was returned."
+            ),
+            details={"order_id": str(order_id)},
+        )
     if order.payment_plan != PLAN_DEPOSIT or order.balance_paid_at is not None:
         raise AppError(
             code="order.balance.not_due",

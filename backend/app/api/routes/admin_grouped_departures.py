@@ -14,7 +14,13 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlmodel import col, select
 
-from app.api.deps import CurrentPreparer, CurrentSuperUser, SessionDep, module_required
+from app.api.deps import (
+    CurrentOrderReader,
+    CurrentPreparer,
+    CurrentSuperUser,
+    SessionDep,
+    module_required,
+)
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.departure.crud import crud_grouped_departure, utcnow
@@ -125,7 +131,9 @@ def _costs_reserved() -> AppError:
 
 @router.get("", response_model=list[GroupedDeparturePublic])
 async def list_departures(
-    session: SessionDep, _admin: CurrentPreparer
+    # Read by every role that reads orders: the orders screen filters on them.
+    session: SessionDep,
+    _admin: CurrentOrderReader,
 ) -> list[GroupedDeparturePublic]:
     """All departures, nearest cutoff first, with their order count and total."""
     departures = list(

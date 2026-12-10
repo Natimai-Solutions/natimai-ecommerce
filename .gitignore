@@ -100,3 +100,6 @@ dump.rdb
 # Internal documents (work plan, audits, chantiers): private repository
 # Natimai-Solutions/internal-docs, cloned here locally.
 /docs/internal/
+
+# Secrets lus par docker compose (jeton du tunnel Cloudflare…) : jamais dans le dépôt
+/secrets/

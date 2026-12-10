@@ -347,8 +347,8 @@ watch(
 );
 onBeforeUnmount(() => restockPending.stop());
 // Returns waiting for the team: the customer service decides the requested
-// ones, the preparer receives the accepted ones; a superuser sees both, the
-// accountant none (refunds come later).
+// ones, the preparer receives the accepted ones, the accountant refunds the
+// received ones and finishes the refunds under way; a superuser sees all.
 const returnsPending = useReturnsPendingStore();
 watch(
   () => shopConfig.moduleOn('returns') && !!access.me && canOpen(access.me, '/returns'),
@@ -359,9 +359,11 @@ onBeforeUnmount(() => returnsPending.stop());
 const returnsTodo = computed(() => {
   const me = access.me;
   if (!me) return 0;
-  if (me.is_superuser) return returnsPending.requested + returnsPending.accepted;
+  const toRefund = returnsPending.received + returnsPending.refundPending;
+  if (me.is_superuser) return returnsPending.requested + returnsPending.accepted + toRefund;
   if (me.staff_role === 'customer_service') return returnsPending.requested;
   if (me.staff_role === 'preparer') return returnsPending.accepted;
+  if (me.staff_role === 'accountant') return toRefund;
   return 0;
 });
 // What the AI help offers depends on who is signed in: read again for another.

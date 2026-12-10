@@ -15,11 +15,19 @@ export interface CreditNote {
   reason: string | null;
   order_number: string | null;
   invoice_number: string | null;
+  /** Number of the return the credit note settles, if any. */
+  return_number?: string | null;
 }
 
 /** Credit notes issued for the authenticated customer, most recent first. */
 export async function listMyCreditNotes(): Promise<CreditNote[]> {
   const response = await api.get<CreditNote[]>('/invoices/me/credit-notes');
+  return response.data;
+}
+
+/** Credit notes of one of my orders. */
+export async function listMyCreditNotesForOrder(orderId: string): Promise<CreditNote[]> {
+  const response = await api.get<CreditNote[]>(`/invoices/me/credit-notes/by-order/${orderId}`);
   return response.data;
 }
 

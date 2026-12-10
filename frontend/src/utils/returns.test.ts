@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  creditNoteForReturn,
   ibanLooksValid,
   lineMax,
   lineRefusalKey,
   normalizeIban,
   reasonOpen,
   reasonRefusalKey,
+  refundStateKey,
   requestedLines,
   returnReasonKey,
   returnStatusKey,
@@ -104,5 +106,25 @@ describe('return status', () => {
     expect(returnStatusTone('refunded')).toBe('ok');
     expect(returnStatusTone('rejected')).toBe('danger');
     expect(returnStatusTone('closed')).toBe('neutral');
+  });
+});
+
+describe('refund of a return', () => {
+  it('tells where the refund stands', () => {
+    expect(refundStateKey('pending')).toBe('returns.refund_pending_text');
+    expect(refundStateKey('refunded')).toBe('returns.refunded_text');
+    expect(refundStateKey('none')).toBeNull();
+    expect(refundStateKey(null)).toBeNull();
+  });
+
+  it('finds the credit note of a return by its number', () => {
+    const notes = [
+      { id: 'n1', return_number: null },
+      { id: 'n2', return_number: 'RET-2026-0002' },
+      { id: 'n3' },
+    ];
+    expect(creditNoteForReturn(notes, 'RET-2026-0002')?.id).toBe('n2');
+    expect(creditNoteForReturn(notes, 'RET-2026-0009')).toBeNull();
+    expect(creditNoteForReturn([], 'RET-2026-0002')).toBeNull();
   });
 });

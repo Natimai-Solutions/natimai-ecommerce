@@ -1459,12 +1459,20 @@ const fr = {
     rejection_reason: 'Motif du refus',
     received_text:
       'Nous avons reçu vos articles : nous revenons vers vous pour la suite (remboursement, réparation ou échange).',
+    refund_pending_text:
+      'Remboursement en cours : {amount}. Nous vous écrivons dès qu’il est effectué.',
+    refunded_text: 'Remboursé : {amount}, le {date}.',
+    refund_postage: 'Dont frais de retour remboursés : {amount} (ils ne figurent pas sur l’avoir)',
+    refund_deduction: 'Décote appliquée (article abîmé) : {amount}',
+    credit_note_download: 'Télécharger l’avoir {number}',
+    credit_note_failed: 'Le téléchargement de l’avoir a échoué. Réessayez dans un instant.',
     closing_note: 'Note de clôture',
     status: {
       requested: 'Demande reçue',
       accepted: 'Acceptée',
       rejected: 'Refusée',
       received: 'Articles reçus',
+      refund_pending: 'Remboursement en cours',
       refunded: 'Remboursée',
       closed: 'Clôturée',
       other: 'En cours',

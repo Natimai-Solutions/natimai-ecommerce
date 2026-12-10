@@ -41,6 +41,7 @@ from app.features.payment.providers.base import (
     InitiationRequest,
     InitiationResult,
     PaymentProviderError,
+    PaymentProviderOutcomeUnknown,
     ProviderOutcome,
     RefundResult,
     WebhookResult,
@@ -165,8 +166,14 @@ class PaypalProvider(ApiPaymentProvider):
                 return await client.request(
                     method, path, json=json_body, headers=headers
                 )
-            except httpx.HTTPError as exc:
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                # Never sent: nothing happened at PayPal.
                 raise PaymentProviderError(f"PayPal unreachable: {exc}") from exc
+            except httpx.HTTPError as exc:
+                # Sent, answer lost: PayPal may have run it.
+                raise PaymentProviderOutcomeUnknown(
+                    f"PayPal did not answer: {exc}"
+                ) from exc
 
     # -- Initiation -----------------------------------------------------------
 
@@ -451,6 +458,7 @@ class PaypalProvider(ApiPaymentProvider):
         amount: Decimal,
         currency: str,
         reason: str | None = None,
+        idempotency_key: str | None = None,
     ) -> RefundResult:
         value, charged_currency = charge_amount(
             decimal_to_minor_units(amount, currency), currency
@@ -464,7 +472,10 @@ class PaypalProvider(ApiPaymentProvider):
             "POST",
             f"/v2/payments/captures/{payment_reference}/refund",
             json_body=body,
-            request_id=str(uuid.uuid4()),
+            # The refund's own id when the caller gives one: PayPal does not
+            # run one refund row twice. A lost answer leaves the refund
+            # pending, to check at PayPal (a retry is a new row, a new key).
+            request_id=idempotency_key or str(uuid.uuid4()),
         )
         if response.status_code not in (200, 201):
             logger.error(

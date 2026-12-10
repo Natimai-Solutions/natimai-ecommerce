@@ -259,10 +259,14 @@ CurrentSuperUserEnrolling = Annotated[User, Depends(get_current_superuser_enroll
 def _require_role(user: User, *roles: str) -> User:
     """Allow-list: a superuser, or a team member with one of ``roles``."""
     if not has_role(user, *roles):
+        if not is_back_office(user):
+            return _require_superuser(user)
+        # A team member is refused for their role, not for not being an
+        # administrator: the screens tell them so.
         raise AppError(
-            code="auth.superuser.required",
+            code="auth.role.forbidden",
             status_code=403,
-            message="Administrator access required.",
+            message="Your role does not give access to this action.",
             details={"user_id": str(user.id)},
         )
     if must_enrol_second_factor(user):
@@ -406,6 +410,15 @@ async def get_current_returns_receiver(current_user: CurrentUser) -> User:
 
 
 CurrentReturnsReceiver = Annotated[User, Depends(get_current_returns_receiver)]
+
+
+async def get_current_returns_refunder(current_user: CurrentUser) -> User:
+    """Refunding a return and reading the customer's bank details for it:
+    superusers and the accountant."""
+    return _require_role(current_user, "accountant")
+
+
+CurrentReturnsRefunder = Annotated[User, Depends(get_current_returns_refunder)]
 
 
 async def get_current_journey_reader(

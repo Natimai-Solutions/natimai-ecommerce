@@ -46,6 +46,28 @@ class RefundBase(Base):
     processed_at: datetime | None = Field(
         default=None, description="When the refund became effective (completed)"
     )
+    return_id: uuid.UUID | None = Field(
+        default=None,
+        foreign_key="return_requests.id",
+        index=True,
+        description="The return this refund pays back, if any",
+    )
+    kind: str = Field(
+        default="provider",
+        max_length=20,
+        description=(
+            "provider (through the payment provider) | manual (a transfer the "
+            "team makes by hand, confirmed in the back office) | store_credit "
+            "(credited to the customer's wallet)"
+        ),
+    )
+    idempotency_key: str | None = Field(
+        default=None,
+        max_length=64,
+        unique=True,
+        index=True,
+        description="Key sent to the provider so a retried call is not re-executed",
+    )
 
 
 class Refund(RefundBase, table=True):

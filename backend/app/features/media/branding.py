@@ -28,8 +28,10 @@ from app.features.media.service import public_base_url
 
 LOGO_SETTING = "shop_logo_media_id"
 ICON_SETTING = "shop_icon_media_id"
-#: Favicon, favicon HD, Apple touch icon, manifest icons.
-ICON_SIZES: tuple[int, ...] = (16, 32, 180, 192, 512)
+#: Favicon (16, 32), the sizes search engines pick (multiples of 48: Google
+#: shows a site's favicon in its results only from one of those), Apple touch
+#: icon, manifest icons.
+ICON_SIZES: tuple[int, ...] = (16, 32, 48, 96, 180, 192, 512)
 #: Smallest logo variant served to e-mails and headers (a 2× 200 px display).
 LOGO_MIN_WIDTH = 480
 

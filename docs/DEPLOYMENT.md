@@ -1263,6 +1263,37 @@ routing.
 > setting makes `ADMIN_ALLOWED_IPS` match the visitor rather than Cloudflare.
 > Entries recorded before the fix keep the proxy address.
 
+### Cloudflare: direct access and tunnel
+
+Behind Cloudflare, traffic can come in by two paths kept ready at the same
+time: **direct access** (Cloudflare → ports 80/443, above) and a **Cloudflare
+tunnel** (`cloudflared` → Caddy on `:8080`, a port never published, through
+the Docker network `tunnel`). Every site in the Caddyfile has both addresses
+(`api.{$DOMAIN}, http://api.{$DOMAIN}:8080`); on `:8080` Caddy believes
+`CF-Connecting-IP` from the `tunnel` subnet only, so the API gets the
+visitor's address on both paths. [`scripts/deploy/edge.sh`](../scripts/deploy/edge.sh)
+`status | tunnel | direct` switches the proxied DNS records of the four names
+in one Cloudflare API transaction. Setup, switching and troubleshooting:
+**[CLOUDFLARE_TUNNEL.md](CLOUDFLARE_TUNNEL.md)**.
+
+| Variable (root `.env`) | Default | Role |
+|----------|---------|------|
+| `COMPOSE_PROFILES` | — | `tunnel` starts the `cloudflared` container with the stack (token in `secrets/cloudflared-token`); leave empty when a host `cloudflared` service carries the tunnel, or without a tunnel. |
+| `TUNNEL_SUBNET` | `172.31.254.0/29` | Subnet of the `tunnel` network (Caddy, `cloudflared`, the host through the gateway): the only source believed on `CF-Connecting-IP` on the tunnel path. Change it, with `TUNNEL_CADDY_IP`, if it overlaps an existing network. |
+| `TUNNEL_CADDY_IP` | `172.31.254.3` | Caddy's fixed address in that subnet: the tunnel's target, `http://<address>:8080`. |
+| `CLOUDFLARED_VERSION` | `2026.11.2` | Tag of the `cloudflare/cloudflared` image (container connector). |
+
+Adding the `tunnel` network touches production even without a tunnel: Caddy
+is recreated (a few seconds) by the first deploy that carries it — check
+first that the subnet is free (CLOUDFLARE_TUNNEL.md §3.1).
+
+**Rolling back or deploying a release older than the tunnel** (§8.1, a tag
+without `scripts/deploy/edge.sh`) while the DNS is on the tunnel: run
+`scripts/deploy/edge.sh direct` **first**. That release's Compose files and
+Caddyfile have no `tunnel` network, no `:8080` listener and no `cloudflared`
+service (`--remove-orphans` removes it): every name would answer Cloudflare
+1033/502, and the old checkout has no `edge.sh` to switch back.
+
 ### Content-Security-Policy (R8 / U4)
 
 Caddy sets a CSP on the storefront and on the admin (the API sets its own,
@@ -1319,12 +1350,19 @@ The `prod` + `proxy` overlay hardens exposure at two levels:
 - **No host port published except `80`/`443`** (Caddy). The app ports
   (`8000`, `3000`, `3001`) and data ports (`5432`, `6379`, `3310`, `8080`) are
   removed via the `!reset` tag — reachable only on the internal Docker networks.
+  Caddy's own `:8080` (the Cloudflare tunnel's listener) is never published
+  either. It is reachable from every Docker network Caddy is on (`default`
+  included), but `CF-Connecting-IP` is believed only from the `tunnel`
+  subnet (`trusted_proxies` limited to `TUNNEL_SUBNET`): that restriction,
+  not who can reach the port, is what protects the visitor's address. Never
+  widen it (e.g. to `private_ranges`, which covers `default`).
 - **Network partitioning** (defined in `docker-compose.prod.yml`):
 
   | Network | `internal` | Services | Role |
   |---------|-----------|----------|------|
   | `default` | no (gateway) | caddy, frontend, admin-frontend, clamav, + compute | HTTP routing + Internet egress |
   | `dbnet` | **yes** | postgres, redis (+ api, workers, migrate, health-checker, adminer bridged) | data tier, **no Internet access** |
+  | `tunnel` | no (gateway) | caddy (fixed address `TUNNEL_CADDY_IP`), cloudflared (profile `tunnel`) — nothing else | Cloudflare tunnel path to Caddy `:8080` ([CLOUDFLARE_TUNNEL.md](CLOUDFLARE_TUNNEL.md)); defined in `docker-compose.proxy.yml` |
 
   Consequences: `postgres`/`redis` are on `dbnet` **only** → neither Caddy nor the
   frontends can reach them, and they have **no egress** (`internal` network). The

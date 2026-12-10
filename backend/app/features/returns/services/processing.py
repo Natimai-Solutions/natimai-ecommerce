@@ -54,6 +54,7 @@ from app.features.returns.models import (
     ReturnRequestLine,
     ReturnStatus,
 )
+from app.features.returns.services.iban import erase_iban
 from app.features.user.models.user import User
 from app.outbox.registry import outbox_registry
 
@@ -197,6 +198,8 @@ async def reject_return(
     request.decided_at = moment
     request.decided_by_id = actor_id
     request.rejection_reason = _clean(reason)
+    # No transfer will be made: the account is forgotten.
+    erase_iban(request, moment)
     _touch(request, actor_id, moment)
     session.add(request)
     await _publish(session, EVENT_RETURN_REJECTED, request, actor)
@@ -221,6 +224,8 @@ async def close_return(
     request.closed_at = moment
     request.closed_by_id = actor_id
     request.closing_note = _clean(note)
+    # No transfer will be made: the account is forgotten.
+    erase_iban(request, moment)
     _touch(request, actor_id, moment)
     session.add(request)
     await _publish(session, EVENT_RETURN_CLOSED, request, actor)

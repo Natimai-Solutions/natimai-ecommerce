@@ -226,6 +226,13 @@ class OrderBase(Base):
     balance_paid_at: datetime | None = Field(
         default=None, description="Encaissement du solde"
     )
+    balance_cancelled_at: datetime | None = Field(
+        default=None,
+        description=(
+            "Solde abandonné : toute la commande est revenue (retour) avant "
+            "que le solde soit payé"
+        ),
+    )
 
 
 class OrderCreate(OrderBase, BaseCreate):

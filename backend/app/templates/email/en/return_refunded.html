@@ -1,0 +1,25 @@
+{% extends "_layout.html" %}
+{% block title %}Return refunded{% endblock %}
+{% block header_color %}#1a5e9e{% endblock %}
+{% block heading %}Return refunded{% endblock %}
+{% block content %}
+      <p>Hello {{ full_name }},</p>
+      <p>Your return <strong>{{ return_number }}</strong> (order <strong>{{ order_ref }}</strong>) has been refunded.</p>
+      <div class="summary">
+        <table>
+          {% for line in refunded_lines %}<tr><td>{{ line.name }} ({{ line.received_quantity }})</td><td>{{ money(line.amount, currency) }}</td></tr>
+          {% endfor %}
+          {% if has_deduction %}<tr><td>Deduction{% if deduction_reason %} ({{ deduction_reason }}){% endif %}</td><td>-{{ money(deduction_amount, currency) }}</td></tr>{% endif %}
+          {% if has_fees %}<tr><td>Shipping and payment fees</td><td>{{ money(fees_amount, currency) }}</td></tr>{% endif %}
+          {% if has_return_shipping %}<tr><td>Return shipping refunded</td><td>{{ money(return_shipping_amount, currency) }}</td></tr>{% endif %}
+          <tr><td><strong>Total refunded</strong></td><td><strong>{{ money(refund_amount, currency) }}</strong></td></tr>
+        </table>
+      </div>
+      {% if by_card %}<p>The refund goes back to your means of payment; how long it takes depends on your bank.</p>{% endif %}
+      {% if by_store_credit %}<p>Part of it is credited to your store credit, usable on your next orders.</p>{% endif %}
+      {% if by_transfer %}<p>The transfer was made to your account {{ transfer_iban }}.</p>{% endif %}
+      <p>Your credit note (the accounting document) is sent separately.</p>
+      {% if order_url %}<p>Follow your request:<br>
+        <a href="{{ order_url }}">{{ order_url }}</a></p>{% endif %}
+      <p>The {{ shop_name }} team</p>
+{% endblock %}

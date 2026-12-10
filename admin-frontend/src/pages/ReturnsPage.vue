@@ -146,7 +146,9 @@
           </q-card-section>
 
           <q-card-section>
-            <AppNotice v-if="notice" tone="success" dense class="q-mb-md">{{ notice }}</AppNotice>
+            <AppNotice v-if="notice" :tone="noticeTone" dense class="q-mb-md">{{
+              notice
+            }}</AppNotice>
             <AppNotice v-if="actionError" tone="error" dense class="q-mb-md">
               {{ actionError }}
             </AppNotice>
@@ -189,6 +191,44 @@
                 :label="$t('returns.close_return')"
                 data-testid="return-close"
                 @click="openAction('close')"
+              />
+              <q-btn
+                v-if="can('refund')"
+                color="primary"
+                unelevated
+                no-caps
+                icon="ph:arrow-counter-clockwise"
+                :label="$t('returns.refund_action')"
+                data-testid="return-refund"
+                @click="openRefund"
+              />
+              <q-btn
+                v-if="can('confirm_transfer')"
+                color="primary"
+                unelevated
+                no-caps
+                icon="ph:bank"
+                :label="$t('returns.confirm_transfer')"
+                data-testid="return-confirm-transfer"
+                @click="openFollowUp('confirm_transfer')"
+              />
+              <q-btn
+                v-if="can('confirm_refund')"
+                outline
+                no-caps
+                icon="ph:check-circle"
+                :label="$t('returns.confirm_refund')"
+                data-testid="return-confirm-refund"
+                @click="openFollowUp('confirm_refund')"
+              />
+              <q-btn
+                v-if="can('retry_refund')"
+                outline
+                no-caps
+                icon="ph:arrows-clockwise"
+                :label="$t('returns.retry_refund')"
+                data-testid="return-retry-refund"
+                @click="openFollowUp('retry_refund')"
               />
               <span v-if="!detail.actions?.length" class="text-subtle">
                 {{ noActionText }}
@@ -234,6 +274,12 @@
                   <dd data-testid="return-iban">
                     <span class="font-mono">{{ detail.iban_masked }}</span>
                     <span v-if="detail.iban_holder"> — {{ detail.iban_holder }}</span>
+                  </dd>
+                </template>
+                <template v-else-if="detail.iban_erased_at">
+                  <dt>{{ $t('returns.iban') }}</dt>
+                  <dd class="text-subtle" data-testid="return-iban-erased">
+                    {{ $t('returns.iban_erased', { date: formatDate(detail.iban_erased_at) }) }}
                   </dd>
                 </template>
               </dl>
@@ -296,6 +342,10 @@
                   <th class="text-right">{{ $t('returns.col_unit_price') }}</th>
                   <th class="text-right">{{ $t('returns.col_received') }}</th>
                   <th class="text-left">{{ $t('returns.col_condition') }}</th>
+                  <template v-if="refundAsked">
+                    <th class="text-right">{{ $t('returns.refund_col_deduction') }}</th>
+                    <th class="text-right">{{ $t('returns.refund_col_amount') }}</th>
+                  </template>
                 </tr>
               </thead>
               <tbody>
@@ -314,12 +364,156 @@
                   </td>
                   <td class="text-right font-mono">{{ line.quantity_bought }}</td>
                   <td class="text-right font-mono">{{ line.quantity }}</td>
-                  <td class="text-right font-mono">{{ formatAmount(line.unit_price) }}</td>
+                  <td class="text-right font-mono">
+                    {{ formatAmount(String(netUnitPrice(line))) }}
+                    <div
+                      v-if="netUnitPrice(line) !== Number(line.unit_price)"
+                      class="text-caption text-subtle"
+                      data-testid="return-line-gross-price"
+                    >
+                      {{
+                        $t('returns.unit_price_before_discount', {
+                          amount: formatAmount(line.unit_price),
+                        })
+                      }}
+                    </div>
+                  </td>
                   <td class="text-right font-mono">{{ line.received_quantity ?? '—' }}</td>
                   <td>{{ line.condition ? returnConditionLabel(line.condition) : '—' }}</td>
+                  <template v-if="refundAsked">
+                    <td class="text-right font-mono">
+                      {{
+                        Number(line.deduction_amount ?? 0) > 0
+                          ? formatAmount(line.deduction_amount ?? '0')
+                          : '—'
+                      }}
+                    </td>
+                    <td class="text-right font-mono">
+                      {{ line.refund_amount != null ? formatAmount(line.refund_amount) : '—' }}
+                    </td>
+                  </template>
                 </tr>
               </tbody>
             </q-markup-table>
+
+            <template v-if="refundAsked">
+              <h3 class="admin-subtitle q-mt-lg">{{ $t('returns.refund_section') }}</h3>
+              <div class="return-grid" data-testid="return-refund-summary">
+                <dl class="admin-dl">
+                  <dt>{{ $t('returns.refund_sum_lines') }}</dt>
+                  <dd class="font-mono">{{ formatAmount(detail.lines_amount ?? '0') }}</dd>
+                  <template v-if="Number(detail.deduction_amount ?? 0) > 0">
+                    <dt>{{ $t('returns.refund_sum_deduction') }}</dt>
+                    <dd class="font-mono">− {{ formatAmount(detail.deduction_amount ?? '0') }}</dd>
+                    <dt>{{ $t('returns.refund_reason') }}</dt>
+                    <dd class="pre-line" data-testid="return-deduction-reason">
+                      {{ detail.deduction_reason }}
+                    </dd>
+                  </template>
+                  <template v-if="Number(detail.fees_amount ?? 0) > 0">
+                    <dt>{{ $t('returns.refund_sum_fees') }}</dt>
+                    <dd class="font-mono">{{ formatAmount(detail.fees_amount ?? '0') }}</dd>
+                  </template>
+                  <template v-if="Number(detail.return_shipping_amount ?? 0) > 0">
+                    <dt>{{ $t('returns.refund_sum_return_shipping') }}</dt>
+                    <dd class="font-mono">
+                      {{ formatAmount(detail.return_shipping_amount ?? '0') }}
+                    </dd>
+                  </template>
+                  <template v-if="Number(detail.postage_wallet_amount ?? 0) > 0">
+                    <dt>{{ $t('returns.refund_sum_postage_wallet') }}</dt>
+                    <dd class="font-mono" data-testid="return-postage-wallet">
+                      {{ formatAmount(detail.postage_wallet_amount ?? '0') }}
+                    </dd>
+                  </template>
+                  <dt>{{ $t('returns.refund_paid') }}</dt>
+                  <dd class="font-mono text-weight-medium" data-testid="return-refund-amount">
+                    {{ formatAmount(detail.refund_amount ?? '0') }}
+                  </dd>
+                  <template v-if="Number(detail.outstanding_amount ?? 0) > 0">
+                    <dt>{{ $t('returns.refund_outstanding') }}</dt>
+                    <dd class="font-mono" data-testid="return-refund-outstanding">
+                      {{ formatAmount(detail.outstanding_amount ?? '0') }}
+                    </dd>
+                  </template>
+                </dl>
+                <div>
+                  <span class="text-caption text-subtle">{{ $t('returns.credit_note') }}</span>
+                  <div class="q-mt-xs">
+                    <q-btn
+                      v-if="detail.credit_note && canReadCreditNotes"
+                      flat
+                      dense
+                      no-caps
+                      icon="ph:file-pdf"
+                      :label="
+                        $t('returns.credit_note_download', {
+                          number: detail.credit_note.credit_note_number,
+                        })
+                      "
+                      :loading="downloadingNote"
+                      data-testid="return-credit-note"
+                      @click="downloadNote"
+                    />
+                    <span
+                      v-else-if="detail.credit_note"
+                      class="font-mono"
+                      data-testid="return-credit-note-number"
+                    >
+                      {{ detail.credit_note.credit_note_number }}
+                    </span>
+                    <span v-else class="text-subtle" data-testid="return-credit-note-waiting">
+                      {{ $t('returns.credit_note_waiting') }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <template v-if="detail.refunds?.length">
+                <h4 class="admin-subtitle q-mt-md">{{ $t('returns.refund_operations') }}</h4>
+                <q-markup-table flat bordered dense data-testid="return-refunds">
+                  <thead>
+                    <tr>
+                      <th class="text-left">{{ $t('returns.refund_col_payment') }}</th>
+                      <th class="text-left">{{ $t('returns.refund_col_kind') }}</th>
+                      <th class="text-right">{{ $t('returns.refund_col_amount') }}</th>
+                      <th class="text-left">{{ $t('returns.refund_col_status') }}</th>
+                      <th class="text-left">{{ $t('returns.refund_col_date') }}</th>
+                      <th v-if="can('mark_refund_failed')" class="text-right">
+                        {{ $t('returns.refund_col_actions') }}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="refund in detail.refunds" :key="refund.id">
+                      <td>{{ providerLabel(refund.provider_code) }}</td>
+                      <td>{{ refundKindLabel(refund.kind) }}</td>
+                      <td class="text-right font-mono">{{ formatAmount(refund.amount) }}</td>
+                      <td>
+                        <StatusTag
+                          :label="refundStatusLabel(refund.status)"
+                          :tone="refundStatusTone(refund.status)"
+                          :icon="toneIcon(refundStatusTone(refund.status))"
+                        />
+                      </td>
+                      <td>{{ formatDate(refund.processed_at ?? refund.created_at) }}</td>
+                      <td v-if="can('mark_refund_failed')" class="text-right">
+                        <q-btn
+                          v-if="refund.status === 'pending'"
+                          flat
+                          dense
+                          no-caps
+                          icon="ph:x-circle"
+                          :label="$t('returns.mark_refund_failed')"
+                          :data-testid="`return-refund-mark-failed-${refund.id}`"
+                          @click="openFollowUp('mark_refund_failed', refund)"
+                        />
+                      </td>
+                    </tr>
+                  </tbody>
+                </q-markup-table>
+              </template>
+            </template>
 
             <template v-if="detail.photos?.length">
               <h3 class="admin-subtitle q-mt-lg">{{ $t('returns.photos') }}</h3>
@@ -510,6 +704,326 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <!-- Refund a received return -->
+    <q-dialog v-model="refundDialog" persistent>
+      <q-card class="app-dialog app-dialog--xl" data-testid="return-refund-dialog">
+        <q-card-section class="app-dialog__head">
+          <h2 class="app-dialog__title">
+            {{ $t('returns.refund_title', { number: detail?.number ?? '' }) }}
+          </h2>
+          <p class="app-dialog__text">{{ $t('returns.refund_hint') }}</p>
+        </q-card-section>
+
+        <q-card-section>
+          <AppNotice v-if="refundError" tone="error" dense class="q-mb-md">
+            {{ refundError }}
+          </AppNotice>
+          <div v-if="proposalLoading" class="text-subtle" data-testid="refund-loading">
+            {{ $t('returns.refund_loading') }}
+          </div>
+          <template v-else-if="proposal && preview">
+            <AppNotice
+              v-for="code in proposal.blockers"
+              :key="code"
+              tone="warning"
+              dense
+              class="q-mb-sm"
+              :data-testid="`refund-blocker-${code}`"
+            >
+              {{ codeText(code) }}
+            </AppNotice>
+            <AppNotice v-if="proposal.balance_given_up" tone="info" dense class="q-mb-sm">
+              {{ $t('returns.refund_balance_given_up') }}
+            </AppNotice>
+            <AppNotice v-if="Number(proposal.other_refunds) > 0" tone="info" dense class="q-mb-sm">
+              {{ $t('returns.refund_other_refunds', { amount: money(proposal.other_refunds) }) }}
+            </AppNotice>
+
+            <q-markup-table flat bordered dense class="q-mb-md" data-testid="refund-lines">
+              <thead>
+                <tr>
+                  <th class="text-left">{{ $t('returns.refund_col_product') }}</th>
+                  <th class="text-right">{{ $t('returns.refund_col_received') }}</th>
+                  <th class="text-left">{{ $t('returns.refund_col_condition') }}</th>
+                  <th class="text-right">{{ $t('returns.refund_col_rate') }}</th>
+                  <th class="text-right">{{ $t('returns.refund_col_amount') }}</th>
+                  <th class="text-right">{{ $t('returns.refund_col_deduction') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="(line, index) in proposal.lines"
+                  :key="line.order_line_id"
+                  :data-testid="`refund-line-${index}`"
+                >
+                  <td>
+                    <div>{{ line.product_name }}</div>
+                    <div v-if="line.source === 'order'" class="text-caption text-subtle">
+                      {{ $t('returns.refund_source_order') }}
+                    </div>
+                  </td>
+                  <td class="text-right font-mono">
+                    {{ line.received_quantity }} / {{ line.quantity_bought }}
+                  </td>
+                  <td>{{ line.condition ? returnConditionLabel(line.condition) : '—' }}</td>
+                  <td class="text-right font-mono">{{ ratePct(line.tax_rate_pct) }}</td>
+                  <td class="text-right font-mono">{{ money(line.amount) }}</td>
+                  <td class="refund-deduction">
+                    <q-input
+                      v-if="Number(line.amount) > 0"
+                      v-model="refundForm.deductions[line.order_line_id]"
+                      type="number"
+                      :min="0"
+                      :max="Number(line.amount)"
+                      :step="decimals > 0 ? 1 / 10 ** decimals : 1"
+                      outlined
+                      dense
+                      hide-bottom-space
+                      :aria-label="$t('returns.refund_col_deduction')"
+                      :error="lineInvalid(line.order_line_id)"
+                      :error-message="codeText('return.refund.deduction_invalid')"
+                      :data-testid="`refund-deduction-${index}`"
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </q-markup-table>
+
+            <q-input
+              v-if="preview.deduction > 0"
+              v-model="refundForm.deductionReason"
+              type="textarea"
+              autogrow
+              outlined
+              dense
+              :maxlength="1000"
+              :label="$t('returns.refund_deduction_reason')"
+              class="q-mb-md"
+              data-testid="refund-deduction-reason"
+            />
+
+            <div v-if="Number(proposal.fees_available) > 0" class="q-mb-md">
+              <q-checkbox
+                v-model="refundForm.includeFees"
+                :label="$t('returns.refund_fees', { amount: money(proposal.fees_available) })"
+                data-testid="refund-include-fees"
+              />
+              <div class="text-caption text-subtle q-ml-lg">
+                {{
+                  proposal.fees_default
+                    ? $t('returns.refund_fees_default')
+                    : $t('returns.refund_fees_manual')
+                }}
+              </div>
+            </div>
+
+            <q-input
+              v-if="proposal.return_shipping_allowed"
+              v-model="refundForm.returnShipping"
+              type="number"
+              :min="0"
+              :step="decimals > 0 ? 1 / 10 ** decimals : 1"
+              outlined
+              dense
+              :label="$t('returns.refund_return_shipping')"
+              :hint="$t('returns.refund_return_shipping_hint')"
+              class="q-mb-md refund-shipping"
+              data-testid="refund-return-shipping"
+            />
+
+            <div class="return-grid">
+              <dl class="admin-dl" data-testid="refund-summary">
+                <dt>{{ $t('returns.refund_sum_lines') }}</dt>
+                <dd class="font-mono">{{ money(proposal.lines_amount) }}</dd>
+                <template v-if="preview.deduction > 0">
+                  <dt>{{ $t('returns.refund_sum_deduction') }}</dt>
+                  <dd class="font-mono">− {{ moneyMinor(preview.deduction) }}</dd>
+                </template>
+                <template v-if="preview.fees > 0">
+                  <dt>{{ $t('returns.refund_sum_fees') }}</dt>
+                  <dd class="font-mono">{{ moneyMinor(preview.fees) }}</dd>
+                </template>
+                <template v-if="!proposal.balance_given_up">
+                  <dt>{{ $t('returns.refund_sum_credited') }}</dt>
+                  <dd class="font-mono">{{ moneyMinor(preview.credited) }}</dd>
+                </template>
+                <template v-if="preview.returnShipping > 0">
+                  <dt>{{ $t('returns.refund_sum_return_shipping') }}</dt>
+                  <dd class="font-mono">{{ moneyMinor(preview.returnShipping) }}</dd>
+                </template>
+                <template v-if="preview.postageToWallet > 0">
+                  <dt>{{ $t('returns.refund_sum_postage_wallet') }}</dt>
+                  <dd class="font-mono" data-testid="refund-postage-wallet">
+                    {{ moneyMinor(preview.postageToWallet) }}
+                  </dd>
+                </template>
+                <dt>{{ $t('returns.refund_sum_total') }}</dt>
+                <dd class="font-mono text-weight-medium" data-testid="refund-total">
+                  {{ moneyMinor(preview.total) }}
+                </dd>
+              </dl>
+              <div>
+                <span class="text-caption text-subtle">{{ $t('returns.refund_allocation') }}</span>
+                <ul class="refund-allocation" data-testid="refund-allocation">
+                  <li v-for="plan in preview.allocation" :key="plan.payment_id">
+                    <span>
+                      {{ providerLabel(plan.provider_code) }}
+                      <span class="text-subtle">— {{ refundKindLabel(plan.kind) }}</span>
+                    </span>
+                    <span class="font-mono">{{ moneyMinor(plan.amount) }}</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <AppNotice
+              v-if="preview.usesManual"
+              tone="info"
+              dense
+              class="q-mt-md"
+              data-testid="refund-manual-notice"
+            >
+              {{ $t('returns.refund_manual_notice') }}
+            </AppNotice>
+            <AppNotice
+              v-if="preview.allocation.some((plan) => plan.kind === 'store_credit')"
+              tone="info"
+              dense
+              class="q-mt-sm"
+            >
+              {{ $t('returns.refund_store_credit_notice') }}
+            </AppNotice>
+            <AppNotice v-if="preview.postageToWallet > 0" tone="info" dense class="q-mt-sm">
+              {{ $t('returns.refund_postage_wallet_notice') }}
+            </AppNotice>
+            <AppNotice
+              v-for="issue in formIssues"
+              :key="issue.code"
+              tone="warning"
+              dense
+              class="q-mt-sm"
+              :data-testid="`refund-issue-${issue.code}`"
+            >
+              {{ codeText(issue.code, issue.details) }}
+            </AppNotice>
+          </template>
+        </q-card-section>
+
+        <q-card-actions align="right" class="app-dialog__actions">
+          <q-btn
+            flat
+            no-caps
+            :label="$t('common.cancel')"
+            :disable="refunding"
+            @click="refundDialog = false"
+          />
+          <q-btn
+            color="primary"
+            unelevated
+            no-caps
+            :label="
+              preview
+                ? $t('returns.refund_confirm', { amount: moneyMinor(preview.total) })
+                : $t('returns.refund_action')
+            "
+            :loading="refunding"
+            :disable="!canRefund"
+            data-testid="refund-confirm"
+            @click="submitRefund"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <!-- Retry / confirm a refund / confirm the transfer -->
+    <q-dialog v-model="followDialog" persistent>
+      <q-card class="app-dialog" data-testid="return-follow-dialog">
+        <q-card-section class="app-dialog__head">
+          <h2 class="app-dialog__title">{{ followTitle }}</h2>
+          <p class="app-dialog__text">{{ followHint }}</p>
+        </q-card-section>
+
+        <q-card-section v-if="detail">
+          <AppNotice v-if="followError" tone="error" dense class="q-mb-md">
+            {{ followError }}
+          </AppNotice>
+          <q-option-group
+            v-if="followKind === 'retry_refund'"
+            v-model="retryMethod"
+            :options="retryMethodOptions"
+            type="radio"
+            dense
+            :aria-label="$t('returns.retry_method')"
+            data-testid="retry-method"
+          />
+          <template v-if="followKind === 'confirm_transfer'">
+            <dl class="admin-dl q-mb-md">
+              <dt>{{ $t('returns.transfer_amount') }}</dt>
+              <dd class="font-mono" data-testid="transfer-amount">
+                {{ moneyMinor(pendingManual) }}
+              </dd>
+              <template v-if="iban">
+                <dt>{{ $t('returns.iban') }}</dt>
+                <dd class="font-mono" data-testid="transfer-iban">{{ iban.iban }}</dd>
+                <template v-if="iban.holder">
+                  <dt>{{ $t('returns.iban_holder') }}</dt>
+                  <dd data-testid="transfer-holder">{{ iban.holder }}</dd>
+                </template>
+              </template>
+              <template v-else-if="detail.iban_masked">
+                <dt>{{ $t('returns.iban') }}</dt>
+                <dd>
+                  <span class="font-mono">{{ detail.iban_masked }}</span>
+                  <span v-if="detail.iban_holder"> — {{ detail.iban_holder }}</span>
+                </dd>
+              </template>
+            </dl>
+            <div v-if="!iban && can('reveal_iban')" class="q-mb-md">
+              <q-btn
+                outline
+                no-caps
+                icon="ph:eye"
+                :label="$t('returns.show_iban')"
+                :loading="revealing"
+                data-testid="transfer-show-iban"
+                @click="showIban"
+              />
+              <div class="text-caption text-subtle q-mt-xs">
+                {{ $t('returns.iban_audited') }}
+              </div>
+            </div>
+            <q-input
+              v-model="transferReference"
+              outlined
+              dense
+              :maxlength="200"
+              :label="$t('returns.transfer_reference')"
+              data-testid="transfer-reference"
+            />
+          </template>
+        </q-card-section>
+
+        <q-card-actions align="right" class="app-dialog__actions">
+          <q-btn
+            flat
+            no-caps
+            :label="$t('common.cancel')"
+            :disable="following"
+            @click="followDialog = false"
+          />
+          <q-btn
+            color="primary"
+            unelevated
+            no-caps
+            :label="$t('common.confirm')"
+            :loading="following"
+            data-testid="return-follow-confirm"
+            @click="submitFollowUp"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-page>
 </template>
 
@@ -518,12 +1032,13 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n';
 import { useQuasar, type QTableColumn, type QTableProps } from 'quasar';
 import { useRoute, useRouter } from 'vue-router';
-import { formatMoney, intlLocale } from '@app/utils';
+import { apiErrorText, decimalsOf, formatMoney, intlLocale } from '@app/utils';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import { toneIcon } from '@app/ui/statusTone';
 
 import PageHeader from '@/components/PageHeader.vue';
+import { downloadCreditNotePdf } from '@/api/creditNotes';
 import { extractApiError } from '@/api/errors';
 import { orderStatusLabel } from '@/api/orders';
 import {
@@ -532,33 +1047,61 @@ import {
   RETURN_STATUSES,
   acceptReturn,
   closeReturn,
+  confirmReturnRefunds,
+  confirmReturnTransfer,
   fetchReturnPhoto,
+  markReturnRefundFailed,
+  getRefundProposal,
   getReturn,
   listReturns,
   receiveReturn,
+  refundKindLabel,
+  refundReturn,
+  refundStatusLabel,
+  refundStatusTone,
   rejectReturn,
+  retryReturnRefund,
+  revealReturnIban,
   returnConditionLabel,
   returnReasonLabel,
   returnStatusLabel,
   returnStatusTone,
   updateReturnNote,
+  type AdminRefundProposal,
   type AdminReturnDetail,
+  type AdminReturnLine,
+  type AdminReturnRefund,
   type AdminReturnListItem,
   type AdminReturnPhoto,
   type ReturnAction,
   type ReturnCondition,
+  type ReturnIban,
   type ReturnReason,
   type ReturnStatus,
+  type RetryRefundMethod,
 } from '@/api/returns';
+import { currentLocale } from '@/i18n/global';
 import { useAccessStore } from '@/stores/access';
 import { useReturnsPendingStore } from '@/stores/returnsPending';
 import { useShopConfigStore } from '@/stores/shopConfig';
+import { providerLabel } from '@/utils/payments';
+import { canOpen } from '@/utils/staffAccess';
+import {
+  pendingAmount,
+  previewRefund,
+  refundBody,
+  toMinor,
+  type RefundFormValues,
+} from '@/utils/returnRefund';
 
 const { t } = useI18n();
 const $q = useQuasar();
 const route = useRoute();
 const router = useRouter();
 const access = useAccessStore();
+// The credit note's PDF is the accountant's (the API answers 403 otherwise):
+// the others see its number only.
+const canReadCreditNotes = computed(() => !!access.me && canOpen(access.me, '/credit-notes'));
 const pending = useReturnsPendingStore();
 const shopConfig = useShopConfigStore();
 
@@ -677,6 +1220,7 @@ const dialog = ref(false);
 const detail = ref<AdminReturnDetail | null>(null);
 const openingId = ref<string | null>(null);
 const notice = ref<string | null>(null);
+const noticeTone = ref<'success' | 'warning'>('success');
 const actionError = ref<string | null>(null);
 const staffNote = ref<string | null>(null);
 const savingNote = ref(false);
@@ -691,6 +1235,7 @@ const noActionText = computed(() => {
   if (status === 'requested') return t('returns.waits_decision');
   if (status === 'accepted') return t('returns.waits_parcel');
   if (status === 'received') return t('returns.waits_refund');
+  if (status === 'refund_pending') return t('returns.waits_refund_end');
   return t('returns.no_action');
 });
 
@@ -712,18 +1257,57 @@ const timeline = computed(() => {
       by: d.received_by ?? null,
     },
     {
+      key: 'refund_requested',
+      label: t('returns.step_refund_requested'),
+      at: d.refund_requested_at ?? null,
+      by: d.refund_requested_by ?? null,
+    },
+    {
+      key: 'refunded',
+      label: t('returns.step_refunded'),
+      at: d.refunded_at ?? null,
+      by: d.refunded_by ?? null,
+    },
+    {
       key: 'closed',
       label: t('returns.step_closed'),
       at: d.closed_at ?? null,
       by: d.closed_by ?? null,
     },
   ];
-  // A refused return stops at the decision.
-  return d.status === 'rejected' ? steps.slice(0, 2) : steps;
+  // A refused return stops at the decision; a return closed without refund
+  // skips the refund steps.
+  if (d.status === 'rejected') return steps.slice(0, 2);
+  if (d.status === 'closed' && !d.refund_requested_at) {
+    return steps.filter((step) => step.key !== 'refund_requested' && step.key !== 'refunded');
+  }
+  return steps;
 });
 
 function formatAmount(amount: string): string {
-  return formatMoney(amount, detail.value?.order_currency ?? shopConfig.currency);
+  return formatMoney(amount, detailCurrency.value);
+}
+
+const detailCurrency = computed(
+  () => detail.value?.currency ?? detail.value?.order_currency ?? shopConfig.currency,
+);
+
+/** The refund was asked: its amounts are frozen on the return. */
+const refundAsked = computed(() => !!detail.value?.refund_requested_at);
+
+const downloadingNote = ref(false);
+
+async function downloadNote() {
+  const note = detail.value?.credit_note;
+  if (!note) return;
+  downloadingNote.value = true;
+  try {
+    await downloadCreditNotePdf(note);
+  } catch (err) {
+    $q.notify({ type: 'negative', message: extractApiError(err) ?? t('common.load_failed') });
+  } finally {
+    downloadingNote.value = false;
+  }
 }
 
 function clearThumbs() {
@@ -754,6 +1338,7 @@ function show(value: AdminReturnDetail) {
 async function openDetail(id: string) {
   openingId.value = id;
   notice.value = null;
+  noticeTone.value = 'success';
   actionError.value = null;
   try {
     const value = await getReturn(id);
@@ -800,7 +1385,7 @@ async function saveNote() {
 
 // --- Actions ------------------------------------------------------------------
 
-type ActionKind = ReturnAction;
+type ActionKind = Extract<ReturnAction, 'accept' | 'reject' | 'receive' | 'close'>;
 interface ReceiveLineForm {
   order_line_id: string;
   product_name: string;
@@ -918,6 +1503,7 @@ async function submitAction() {
     }
     show(updated);
     actionDialog.value = false;
+    noticeTone.value = 'success';
     notice.value = t(SUCCESS[kind]);
     void load();
     void pending.refresh();
@@ -927,6 +1513,294 @@ async function submitAction() {
     submitting.value = false;
   }
 }
+
+// --- Refund (lot 4) ---------------------------------------------------------------
+
+const refundDialog = ref(false);
+const proposal = ref<AdminRefundProposal | null>(null);
+const proposalLoading = ref(false);
+const refundError = ref<string | null>(null);
+const refunding = ref(false);
+const refundForm = reactive<RefundFormValues>({
+  deductions: {},
+  deductionReason: '',
+  includeFees: false,
+  returnShipping: null,
+});
+
+const proposalCurrency = computed(() => proposal.value?.currency ?? detailCurrency.value);
+const decimals = computed(() => decimalsOf(proposalCurrency.value));
+
+function money(amount: string | number): string {
+  return formatMoney(amount, proposalCurrency.value);
+}
+
+function moneyMinor(minor: number): string {
+  return formatMoney(minor / 10 ** decimals.value, proposalCurrency.value);
+}
+
+function ratePct(rate: string): string {
+  return `${Number(rate).toLocaleString(intlLocale())} %`;
+}
+
+/** Text of an error code of the shared catalogue (never the server's text). */
+function codeText(code: string, details?: Record<string, string>): string {
+  return apiErrorText(code, details ?? null, currentLocale()) ?? t('common.action_failed');
+}
+
+const preview = computed(() => {
+  if (!proposal.value) return null;
+  return previewRefund(proposal.value, refundForm, {
+    decimals: decimals.value,
+    hasIban: !!detail.value?.iban_masked,
+    format: moneyMinor,
+  });
+});
+
+function lineInvalid(orderLineId: string): boolean {
+  return !!preview.value?.issues.some(
+    (issue) =>
+      issue.code === 'return.refund.deduction_invalid' && issue.orderLineId === orderLineId,
+  );
+}
+
+/** What stops the refund besides the blockers already listed. */
+const formIssues = computed(() => {
+  const blockers = new Set(proposal.value?.blockers ?? []);
+  const seen = new Set<string>();
+  return (preview.value?.issues ?? []).filter((issue) => {
+    if (issue.orderLineId || blockers.has(issue.code) || seen.has(issue.code)) return false;
+    seen.add(issue.code);
+    return true;
+  });
+});
+
+const canRefund = computed(
+  () =>
+    !!proposal.value &&
+    !!preview.value &&
+    !proposalLoading.value &&
+    proposal.value.blockers.every((code) => code === 'return.refund.iban_missing') &&
+    preview.value.issues.length === 0,
+);
+
+async function openRefund() {
+  const current = detail.value;
+  if (!current) return;
+  proposal.value = null;
+  refundError.value = null;
+  refundForm.deductions = {};
+  refundForm.deductionReason = '';
+  refundForm.includeFees = false;
+  refundForm.returnShipping = null;
+  refundDialog.value = true;
+  proposalLoading.value = true;
+  try {
+    const value = await getRefundProposal(current.id);
+    proposal.value = value;
+    refundForm.includeFees = value.fees_default && Number(value.fees_available) > 0;
+  } catch (err) {
+    refundError.value = extractApiError(err) ?? t('common.load_failed');
+  } finally {
+    proposalLoading.value = false;
+  }
+}
+
+function refundNotice(value: AdminReturnDetail): { text: string; tone: 'success' | 'warning' } {
+  if (value.status === 'refunded') return { text: t('returns.refund_ok'), tone: 'success' };
+  // Something left to refund: a provider failed (the refunds waiting for a
+  // transfer or a confirmation are not outstanding).
+  if (Number(value.outstanding_amount ?? 0) > 0) {
+    return { text: t('returns.refund_failed_ok'), tone: 'warning' };
+  }
+  return { text: t('returns.refund_pending_ok'), tone: 'success' };
+}
+
+async function submitRefund() {
+  const current = detail.value;
+  if (!current || !proposal.value || !preview.value || !canRefund.value) return;
+  refunding.value = true;
+  refundError.value = null;
+  try {
+    const updated = await refundReturn(
+      current.id,
+      refundBody(proposal.value, refundForm, preview.value, decimals.value),
+    );
+    show(updated);
+    refundDialog.value = false;
+    void awaitCreditNote(updated);
+    const result = refundNotice(updated);
+    notice.value = result.text;
+    noticeTone.value = result.tone;
+    void load();
+    void pending.refresh();
+  } catch (err) {
+    refundError.value = extractApiError(err) ?? t('common.action_failed');
+  } finally {
+    refunding.value = false;
+  }
+}
+
+type FollowUpKind = 'retry_refund' | 'confirm_refund' | 'confirm_transfer' | 'mark_refund_failed';
+
+const followDialog = ref(false);
+const followKind = ref<FollowUpKind | null>(null);
+const followError = ref<string | null>(null);
+const following = ref(false);
+const transferReference = ref('');
+const iban = ref<ReturnIban | null>(null);
+const revealing = ref(false);
+const retryMethod = ref<RetryRefundMethod>('original');
+const followRefund = ref<AdminReturnRefund | null>(null);
+const retryMethodOptions = computed(() => [
+  { value: 'original', label: t('returns.retry_method_original') },
+  { value: 'store_credit', label: t('returns.retry_method_store_credit') },
+]);
+
+const detailDecimals = computed(() => decimalsOf(detailCurrency.value));
+
+/** The unit price the customer paid (the line's discount spread over its
+ *  units): what the proposal and the credit note start from. */
+function netUnitPrice(line: AdminReturnLine): number {
+  const bought = Number(line.quantity_bought) || 1;
+  const gross = Number(line.unit_price);
+  const net = (gross * bought - Number(line.discount_amount ?? 0)) / bought;
+  const factor = 10 ** detailDecimals.value;
+  return Math.round(net * factor) / factor;
+}
+
+function detailMinor(minor: number): string {
+  return formatMoney(minor / 10 ** detailDecimals.value, detailCurrency.value);
+}
+
+const pendingManual = computed(() =>
+  pendingAmount(detail.value?.refunds ?? [], 'manual', detailDecimals.value),
+);
+
+const followTitle = computed(() => {
+  const number = detail.value?.number ?? '';
+  if (followKind.value === 'retry_refund') return t('returns.retry_refund_title', { number });
+  if (followKind.value === 'confirm_refund') return t('returns.confirm_refund_title', { number });
+  if (followKind.value === 'confirm_transfer') {
+    return t('returns.confirm_transfer_title', { number });
+  }
+  if (followKind.value === 'mark_refund_failed') {
+    return t('returns.mark_refund_failed_title', { number });
+  }
+  return '';
+});
+
+const followHint = computed(() => {
+  const d = detail.value;
+  if (!d) return '';
+  if (followKind.value === 'retry_refund') {
+    return t('returns.retry_refund_hint', {
+      amount: detailMinor(toMinor(d.outstanding_amount, detailDecimals.value)),
+    });
+  }
+  if (followKind.value === 'confirm_refund') {
+    return t('returns.confirm_refund_hint', {
+      amount: detailMinor(pendingAmount(d.refunds ?? [], 'provider', detailDecimals.value)),
+    });
+  }
+  if (followKind.value === 'confirm_transfer') {
+    return t('returns.confirm_transfer_hint', { amount: detailMinor(pendingManual.value) });
+  }
+  if (followKind.value === 'mark_refund_failed' && followRefund.value) {
+    return t('returns.mark_refund_failed_hint', {
+      amount: detailMinor(toMinor(followRefund.value.amount, detailDecimals.value)),
+    });
+  }
+  return '';
+});
+
+function openFollowUp(kind: FollowUpKind, refund: AdminReturnRefund | null = null) {
+  followKind.value = kind;
+  followRefund.value = refund;
+  retryMethod.value = 'original';
+  followError.value = null;
+  transferReference.value = '';
+  iban.value = null;
+  followDialog.value = true;
+}
+
+async function showIban() {
+  const current = detail.value;
+  if (!current) return;
+  revealing.value = true;
+  followError.value = null;
+  try {
+    iban.value = await revealReturnIban(current.id);
+  } catch (err) {
+    followError.value = extractApiError(err) ?? t('common.load_failed');
+  } finally {
+    revealing.value = false;
+  }
+}
+
+const FOLLOW_SUCCESS: Record<FollowUpKind, string> = {
+  retry_refund: 'returns.retry_refund_ok',
+  confirm_refund: 'returns.confirm_refund_ok',
+  confirm_transfer: 'returns.confirm_transfer_ok',
+  mark_refund_failed: 'returns.mark_refund_failed_ok',
+};
+
+/**
+ * The credit note is issued a moment after the refund ends (outbox → worker):
+ * ask again a few times so its link appears without reopening the return.
+ */
+async function awaitCreditNote(value: AdminReturnDetail) {
+  if (value.status !== 'refunded' || value.credit_note) return;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    if (!dialog.value || detail.value?.id !== value.id) return;
+    const fresh = await getReturn(value.id).catch(() => null);
+    if (fresh?.credit_note && detail.value?.id === value.id) {
+      detail.value = { ...detail.value, credit_note: fresh.credit_note };
+      return;
+    }
+  }
+}
+
+async function submitFollowUp() {
+  const current = detail.value;
+  const kind = followKind.value;
+  if (!current || !kind) return;
+  following.value = true;
+  followError.value = null;
+  try {
+    let updated: AdminReturnDetail;
+    if (kind === 'retry_refund') {
+      updated = await retryReturnRefund(current.id, retryMethod.value);
+    } else if (kind === 'confirm_refund') updated = await confirmReturnRefunds(current.id);
+    else if (kind === 'mark_refund_failed') {
+      if (!followRefund.value) return;
+      updated = await markReturnRefundFailed(current.id, followRefund.value.id);
+    } else updated = await confirmReturnTransfer(current.id, transferReference.value);
+    show(updated);
+    followDialog.value = false;
+    void awaitCreditNote(updated);
+    if (kind === 'retry_refund') {
+      const result = refundNotice(updated);
+      notice.value = result.text;
+      noticeTone.value = result.tone;
+    } else {
+      notice.value = t(FOLLOW_SUCCESS[kind]);
+      noticeTone.value = 'success';
+    }
+    void load();
+    void pending.refresh();
+  } catch (err) {
+    followError.value = extractApiError(err) ?? t('common.action_failed');
+  } finally {
+    following.value = false;
+  }
+}
+
+// The IBAN in clear never outlives the dialog it was asked for.
+watch(followDialog, (open) => {
+  if (!open) iban.value = null;
+});
 
 // --- Address ------------------------------------------------------------------
 
@@ -943,6 +1817,8 @@ watch(
   (id) => {
     if (typeof id === 'string' && id && !(dialog.value && detail.value?.id === id))
       void openDetail(id);
+    // Back to `/returns` (the browser's Back button): the open return closes.
+    else if (!id && dialog.value) dialog.value = false;
   },
 );
 
@@ -1066,6 +1942,29 @@ onBeforeUnmount(clearThumbs);
 .receive-line__product {
   display: flex;
   flex-direction: column;
+}
+
+.refund-deduction {
+  width: 130px;
+}
+
+.refund-shipping {
+  max-width: 320px;
+}
+
+.refund-allocation {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
 }
 
 .receive-line__where {

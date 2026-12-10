@@ -10,6 +10,7 @@ import { useShopModulesStore } from '@/stores/shopModules';
 import { useSiteOpenGraph } from '@/composables/usePageMeta';
 import { useShopPlace } from '@/composables/useShopPlace';
 import { localText } from '@/utils/localSeo';
+import { siteIconPath } from '@/utils/siteIcon';
 
 // <html lang> follows the interface language, server render included.
 const { locale, t } = useI18n({ useScope: 'global' });
@@ -23,23 +24,24 @@ useMeta(() => {
   const icon = shop.config.branding?.icon;
   const link: Record<string, Record<string, string>> = {};
   if (icon) {
-    link['icon16'] = {
-      rel: 'icon',
-      type: 'image/png',
-      sizes: '16x16',
-      href: `${icon.base}/icon-16.png`,
-    };
-    link['icon32'] = {
-      rel: 'icon',
-      type: 'image/png',
-      sizes: '32x32',
-      href: `${icon.base}/icon-32.png`,
-    };
-    link['apple'] = {
-      rel: 'apple-touch-icon',
-      sizes: '180x180',
-      href: `${icon.base}/icon-180.png`,
-    };
+    // Served from this origin (the SSR server relays the API's PNGs): the
+    // home page and its icon on one host for search engines. 48, 96 and 192
+    // are the sizes Google shows in its results (multiples of 48 px).
+    for (const size of [16, 32, 48, 96, 192].filter((s) => icon.sizes.includes(s))) {
+      link[`icon${size}`] = {
+        rel: 'icon',
+        type: 'image/png',
+        sizes: `${size}x${size}`,
+        href: siteIconPath(icon.base, size),
+      };
+    }
+    if (icon.sizes.includes(180)) {
+      link['apple'] = {
+        rel: 'apple-touch-icon',
+        sizes: '180x180',
+        href: siteIconPath(icon.base, 180),
+      };
+    }
     link['manifest'] = { rel: 'manifest', href: icon.manifest };
   } else {
     // Nothing chosen yet: the bundled icons, with absolute paths so nested

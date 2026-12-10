@@ -92,9 +92,11 @@ async def grant(
     currency: str,
     order_id: uuid.UUID | None,
     admin: Any,
+    payment_id: uuid.UUID | None = None,
 ) -> StoreCreditEntry:
     """Grant (positive) or revoke (negative) credit; a revocation cannot take
-    the balance below zero. Flushes, no commit."""
+    the balance below zero. ``payment_id``: the store-credit payment a refund
+    gives back (lot 4 of the returns). Flushes, no commit."""
     amount = quantize_amount(amount, currency)
     if amount == 0:
         raise AppError(
@@ -118,6 +120,7 @@ async def grant(
         kind="grant" if amount > 0 else "revoke",
         reason=reason.strip(),
         order_id=order_id,
+        payment_id=payment_id,
         created_by_id=getattr(admin, "id", None),
     )
     session.add(entry)

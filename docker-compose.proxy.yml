@@ -11,6 +11,12 @@
 #
 # Caddy devient l'unique point d'entrée : on retire l'exposition directe des ports
 # hôte des services applicatifs (nécessite Docker Compose ≥ 2.24 pour le tag !reset).
+#
+# Entrée Cloudflare à deux voies (docs/CLOUDFLARE_TUNNEL.md) : accès direct
+# sur 80/443, ou tunnel Cloudflare vers Caddy :8080 (jamais publié) par le réseau
+# `tunnel`. Connecteur en conteneur (service `cloudflared`, profil `tunnel` :
+# `COMPOSE_PROFILES=tunnel` dans `.env`) ou service cloudflared de l'hôte ; la
+# bascule entre les deux voies ne change que le DNS (scripts/deploy/edge.sh).
 
 services:
   caddy:
@@ -36,6 +42,8 @@ services:
       - "CSP_PAYMENT_SOURCES=${CSP_PAYMENT_SOURCES:-https://static.osb.pf https://secure.osb.pf https://*.lyra.com https://*.payzen.eu}"
       - "CSP_EXTRA_SOURCES=${CSP_EXTRA_SOURCES:-}"
       - "CSP_REPORT=${CSP_REPORT:-}"
+      # Seule source crue sur CF-Connecting-IP pour la voie tunnel (:8080).
+      - "TUNNEL_SUBNET=${TUNNEL_SUBNET:-172.31.254.0/29}"
     volumes:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data # certificats Let's Encrypt — À PERSISTER (évite le rate-limit ACME)
@@ -44,6 +52,51 @@ services:
       - api
       - frontend
       - admin-frontend
+    # `default` : routage vers les services. `tunnel` : voie du tunnel, Caddy y
+    # écoute en HTTP sur :8080 (jamais publié : aucune ligne `ports:` pour lui), à
+    # une adresse fixe : la cible du tunnel (http://172.31.254.3:8080) est la même
+    # pour le connecteur en conteneur et pour celui de l'hôte, qui joint le réseau
+    # par sa passerelle.
+    networks:
+      default: {}
+      tunnel:
+        ipv4_address: ${TUNNEL_CADDY_IP:-172.31.254.3}
+
+  # Tunnel Cloudflare : connexion sortante vers Cloudflare, qui y envoie le trafic
+  # des noms publics quand leurs enregistrements DNS visent le tunnel. Tourne en
+  # permanence dès qu'il est configuré, même quand l'accès direct porte le trafic :
+  # la bascule (scripts/deploy/edge.sh) ne change que le DNS, en quelques secondes.
+  # Tunnel géré depuis Cloudflare (noms publics → http://172.31.254.3:8080) ;
+  # jeton dans un fichier, jamais dans `.env` ni l'environnement du conteneur.
+  # Inutile si le service cloudflared de l'hôte porte le tunnel (profil non activé).
+  cloudflared:
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2026.11.2}
+    profiles: [tunnel]
+    restart: unless-stopped
+    # Métriques (dont /ready : 200 dès qu'une connexion vers Cloudflare est
+    # établie) sur le seul réseau `tunnel`, lues par edge.sh depuis Caddy.
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --metrics
+      - 0.0.0.0:20241
+      - run
+      - --token-file
+      - /run/secrets/cloudflared_token
+    secrets: [cloudflared_token]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    depends_on: [caddy]
+    # `tunnel` : Caddy (et rien d'autre : ni API, ni base) et la sortie vers Cloudflare.
+    networks: [tunnel]
 
   # Le proxy fronte ces services : plus d'exposition directe sur l'hôte.
   api:
@@ -62,6 +115,23 @@ services:
     ports: !reset []
   admin-frontend:
     ports: !reset []
+
+secrets:
+  # Jeton du tunnel (tableau de bord Cloudflare, Zero Trust › Networks › Tunnels),
+  # hors dépôt (secrets/ est ignoré par git) ; lisible par l'utilisateur du
+  # conteneur : `sudo install -m 400 -o 65532 -g 65532 /dev/stdin secrets/cloudflared-token`.
+  cloudflared_token:
+    file: ./secrets/cloudflared-token
+
+networks:
+  # Caddy et `cloudflared` seuls ; l'hôte y est la passerelle (.1). Sous-réseau
+  # fixe : c'est lui que Caddy croit sur CF-Connecting-IP (TUNNEL_SUBNET). Pas
+  # `internal` : l'hôte doit y avoir une adresse, le conteneur sortir vers Cloudflare.
+  # Le sous-réseau ne doit chevaucher aucun réseau Docker du serveur.
+  tunnel:
+    ipam:
+      config:
+        - subnet: ${TUNNEL_SUBNET:-172.31.254.0/29}
 
 volumes:
   caddy_data:

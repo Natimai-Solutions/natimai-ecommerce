@@ -143,6 +143,7 @@ class PayzenProvider(ApiPaymentProvider):
         amount: Decimal,
         currency: str,
         reason: str | None = None,
+        idempotency_key: str | None = None,
     ) -> RefundResult:
         """Card refund through PayZen when ``PAYZEN_API_REFUND_ENABLED`` is on;
         otherwise recorded as pending, to finalise in the PayZen back office."""
@@ -152,6 +153,7 @@ class PayzenProvider(ApiPaymentProvider):
                 amount=amount,
                 currency=currency,
                 reason=reason,
+                idempotency_key=idempotency_key,
             )
         answer = await refund_payzen_transaction(
             payment_reference,

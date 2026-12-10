@@ -17,6 +17,7 @@ import datetime
 import urllib.parse
 import uuid
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Response, UploadFile
@@ -29,9 +30,11 @@ from app.core import runtime_settings
 from app.core.datetimes import utcnow
 from app.core.errors import AppError
 from app.core.rate_limit import hit_rate_limit
+from app.features.invoice.models.credit_note import CreditNote
 from app.features.messaging import attachments as files
 from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine
+from app.features.payment.models.refund import Refund
 from app.features.product.models.product import Product
 from app.features.returns.eligibility import ReturnReason
 from app.features.returns.models import (
@@ -123,6 +126,10 @@ class ReturnLinePublic(BaseModel):
     condition: str | None = None
     #: Units the team received (None before the parcel arrives).
     received_quantity: int | None = None
+    #: Once the refund is decided: what this line gives back, after its
+    #: deduction.
+    refund_amount: Decimal | None = None
+    deduction_amount: Decimal | None = None
 
 
 class ReturnPhotoPublic(BaseModel):
@@ -156,6 +163,16 @@ class ReturnRequestSummary(BaseModel):
     rejection_reason: str | None = None
     #: Once closed without a refund: what was done instead.
     closing_note: str | None = None
+    #: none (not decided yet) | pending (money on its way) | refunded.
+    refund_state: str = "none"
+    currency: str | None = None
+    #: What goes back to the customer, once decided.
+    refund_amount: Decimal | None = None
+    deduction_amount: Decimal | None = None
+    deduction_reason: str | None = None
+    fees_amount: Decimal | None = None
+    return_shipping_amount: Decimal | None = None
+    refunded_at: datetime.datetime | None = None
 
 
 class ReturnRequestDetail(ReturnRequestSummary):
@@ -169,6 +186,9 @@ class ReturnRequestDetail(ReturnRequestSummary):
     max_photos: int = MAX_PHOTOS
     lines: list[ReturnLinePublic] = Field(default_factory=list)
     photos: list[ReturnPhotoPublic] = Field(default_factory=list)
+    #: The credit note of the return, once issued (its PDF through
+    #: ``/invoices/me/credit-notes/{id}/pdf``).
+    credit_note_id: uuid.UUID | None = None
 
 
 # --- Helpers ------------------------------------------------------------------
@@ -253,6 +273,14 @@ def _summary(
 ) -> ReturnRequestSummary:
     # The address and the instructions matter while the parcel is expected.
     accepted = request.status == ReturnStatus.ACCEPTED.value
+    asked = request.refund_amount is not None
+    refund_state = (
+        "refunded"
+        if request.status == ReturnStatus.REFUNDED.value
+        else "pending"
+        if request.status == ReturnStatus.REFUND_PENDING.value
+        else "none"
+    )
     return ReturnRequestSummary(
         id=request.id,
         number=request.number,
@@ -271,7 +299,28 @@ def _summary(
         decision_message=request.decision_message,
         rejection_reason=request.rejection_reason,
         closing_note=request.closing_note,
+        refund_state=refund_state,
+        currency=request.currency,
+        refund_amount=request.refund_amount,
+        deduction_amount=request.deduction_amount if asked else None,
+        deduction_reason=request.deduction_reason,
+        fees_amount=request.fees_amount if asked else None,
+        return_shipping_amount=request.return_shipping_amount if asked else None,
+        refunded_at=request.refunded_at,
     )
+
+
+async def _credit_note_id(
+    session: SessionDep, request: ReturnRequest
+) -> uuid.UUID | None:
+    if request.status != ReturnStatus.REFUNDED.value:
+        return None
+    refunds = select(col(Refund.id)).where(col(Refund.return_id) == request.id)
+    return (
+        await session.exec(
+            select(col(CreditNote.id)).where(col(CreditNote.refund_id).in_(refunds))
+        )
+    ).first()
 
 
 async def _detail(session: SessionDep, request: ReturnRequest) -> ReturnRequestDetail:
@@ -302,6 +351,10 @@ async def _detail(session: SessionDep, request: ReturnRequest) -> ReturnRequestD
             quantity=line.quantity,
             condition=line.condition,
             received_quantity=line.received_quantity,
+            refund_amount=line.refund_amount,
+            deduction_amount=(
+                line.deduction_amount if line.refund_amount is not None else None
+            ),
         )
         for line, _, product in line_rows
     ]
@@ -324,6 +377,7 @@ async def _detail(session: SessionDep, request: ReturnRequest) -> ReturnRequestD
         declaration_text=request.declaration_text,
         declared_at=request.declared_at,
         can_add_photos=can_add,
+        credit_note_id=await _credit_note_id(session, request),
         lines=lines,
         photos=[
             ReturnPhotoPublic(

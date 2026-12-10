@@ -35,6 +35,7 @@
     <ReturnRows
       v-else-if="returns.length"
       :returns="returns"
+      :credit-notes="creditNotes"
       show-order
       data-testid="account-returns"
     />
@@ -47,12 +48,14 @@ import { onActivated, onMounted, ref } from 'vue';
 
 import AppNotice from '@app/ui/AppNotice.vue';
 import ReturnRows from '@/components/returns/ReturnRows.vue';
+import { listMyCreditNotes, type CreditNote } from '@/api/creditNotes';
 import { listMyReturns, type ReturnSummary } from '@/api/returns';
 import { apiErrorMessage } from '@/utils/errors';
 
 const { t } = useI18n();
 
 const returns = ref<ReturnSummary[]>([]);
+const creditNotes = ref<CreditNote[]>([]);
 const loading = ref(true);
 const error = ref<string | null>(null);
 
@@ -60,6 +63,10 @@ async function load() {
   error.value = null;
   try {
     returns.value = await listMyReturns();
+    // The credit notes of refunded returns: a failure only hides the links.
+    creditNotes.value = returns.value.some((item) => item.refund_state === 'refunded')
+      ? await listMyCreditNotes().catch(() => [])
+      : [];
   } catch (err) {
     error.value = apiErrorMessage(err) ?? t('returns.load_failed');
   } finally {

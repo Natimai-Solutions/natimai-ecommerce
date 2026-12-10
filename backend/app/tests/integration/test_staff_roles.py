@@ -123,6 +123,14 @@ async def test_allow_lists_and_second_factor(
         with pytest.raises(AppError) as refused:
             await deps.get_current_quote_staff(outsider)
         assert refused.value.status_code == 403
+    # Refused for their role, a team member is told so; a customer is not
+    # told about roles.
+    with pytest.raises(AppError) as by_role:
+        await deps.get_current_quote_staff(support)
+    assert by_role.value.code == "auth.role.forbidden"
+    with pytest.raises(AppError) as not_staff:
+        await deps.get_current_quote_staff(customer)
+    assert not_staff.value.code == "auth.superuser.required"
     assert await deps.get_current_order_reader(support) is support
     with pytest.raises(AppError):
         await deps.get_current_order_reader(customer)
@@ -374,6 +382,14 @@ async def test_departure_costs_stay_with_the_administrator(
     )
     mine = next(d for d in seen if d.id == created.id)
     assert mine.freight_cost is None and mine.customs_cost is None
+    # The orders screen filters on departures: every order reader lists them,
+    # without the costs.
+    support_id = await _user(db_session, "support", staff_role="customer_service")
+    listed = await departures.list_departures(
+        db_session, await _get(db_session, support_id)
+    )
+    theirs = next(d for d in listed if d.id == created.id)
+    assert theirs.freight_cost is None and theirs.customs_cost is None
 
     with pytest.raises(AppError) as refused:
         await departures.create_departure(

@@ -19,7 +19,15 @@ const ORDER_REFUSALS = new Set([
 ]);
 /** Line-level refusal codes the storefront knows how to explain. */
 const LINE_REFUSALS = new Set(['not_returnable', 'already_returned', 'out_of_warranty']);
-const STATUSES = new Set(['requested', 'accepted', 'rejected', 'received', 'refunded', 'closed']);
+const STATUSES = new Set([
+  'requested',
+  'accepted',
+  'rejected',
+  'received',
+  'refund_pending',
+  'refunded',
+  'closed',
+]);
 
 interface EligibilityLike {
   reasons: string[];
@@ -121,6 +129,24 @@ export function returnStatusTone(status: string): StatusTone {
     default:
       return 'neutral';
   }
+}
+
+/**
+ * Message key telling the customer where the refund of a return stands
+ * (`refund_state` of the API), or null when no refund was made.
+ */
+export function refundStateKey(refundState: string | null | undefined): string | null {
+  if (refundState === 'pending') return 'returns.refund_pending_text';
+  if (refundState === 'refunded') return 'returns.refunded_text';
+  return null;
+}
+
+/** The credit note issued for a return, found by the return's number. */
+export function creditNoteForReturn<T extends { return_number?: string | null }>(
+  notes: readonly T[],
+  returnNumber: string,
+): T | null {
+  return notes.find((note) => !!note.return_number && note.return_number === returnNumber) ?? null;
 }
 
 /** Message key of a return reason. */

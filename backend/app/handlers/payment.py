@@ -899,6 +899,10 @@ async def on_payment_refunded(session: AsyncSession, payload: dict[str, Any]) ->
         )
         if revocation.changed:
             await session.commit()
+        if message and not fully and payload.get("return_id"):
+            # A return's refund never concerns a gift card (they are not
+            # returnable): its lines are known, nothing to review by hand.
+            message = None
         if message:
             logger.error("%s", message)
             await send_alert(message, source="gift_cards")  # operator language
@@ -986,6 +990,10 @@ async def on_payment_refunded_issue_credit_note(
     Separate handler on purpose, like the invoice issuance: a failure here
     retries on its own without re-running the status sync or the stock release.
     """
+    if payload.get("return_id"):
+        # A return's refund: the return issues one note for all its refunds
+        # once it is refunded (``return.refunded``, handlers/returns.py).
+        return
     raw_refund_id = payload.get("refund_id")
     if not raw_refund_id:
         # Pre-existing events carry no refund id; nothing to key idempotency on.
@@ -1071,6 +1079,8 @@ async def _credit_refunds_made_before_the_invoice(
                 col(Refund.order_id) == order_id,
                 col(Refund.status) == "completed",
                 col(Refund.id).not_in(credited),
+                # A return's refunds are credited by the return's own note.
+                col(Refund.return_id).is_(None),
             )
             .order_by(col(Refund.created_at).asc().nulls_last())
         )
@@ -1085,6 +1095,40 @@ async def _credit_refunds_made_before_the_invoice(
             logger.error("Earlier refund %s not credited: %s", refund_id, exc)
             continue
         await _publish_credit_note_issued(session, note)
+        issued += 1
+    # The returns refunded before the invoice: one note each.
+    from app.features.invoice.services.credit_note_service import (
+        issue_credit_note_for_return,
+    )
+    from app.features.returns.models import ReturnRequest, ReturnStatus
+
+    returns = (
+        await session.exec(
+            select(ReturnRequest.id)
+            .where(
+                col(ReturnRequest.order_id) == order_id,
+                col(ReturnRequest.status) == ReturnStatus.REFUNDED.value,
+                col(ReturnRequest.id).not_in(
+                    select(Refund.return_id).where(
+                        col(Refund.id).in_(credited),
+                        col(Refund.return_id).is_not(None),
+                    )
+                ),
+            )
+            .order_by(col(ReturnRequest.refunded_at).asc().nulls_last())
+        )
+    ).all()
+    for return_id in returns:
+        try:
+            return_note = await issue_credit_note_for_return(
+                session, return_id=return_id, commit=False
+            )
+        except CreditNoteIssuanceError as exc:
+            logger.error("Earlier return %s not credited: %s", return_id, exc)
+            continue
+        if return_note is None:
+            continue
+        await _publish_credit_note_issued(session, return_note)
         issued += 1
     return issued
 
