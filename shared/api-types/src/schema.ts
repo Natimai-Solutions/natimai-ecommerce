@@ -375,7 +375,8 @@ export interface paths {
         };
         /**
          * Get Multiple Places
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["place-get_multiple_Places"];
         put?: never;
@@ -531,7 +532,8 @@ export interface paths {
         };
         /**
          * Get Multiple Payments
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["payment-get_multiple_Payments"];
         put?: never;
@@ -583,7 +585,8 @@ export interface paths {
         };
         /**
          * Get Multiple Payment Methods
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["payment-get_multiple_Payment_Methods"];
         put?: never;
@@ -5199,7 +5202,8 @@ export interface paths {
         };
         /**
          * Get Multiple Discounts
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["discount-get_multiple_Discounts"];
         put?: never;
@@ -5870,7 +5874,8 @@ export interface paths {
         };
         /**
          * Get Multiple Brands
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["brand-get_multiple_Brands"];
         put?: never;
@@ -7198,7 +7203,8 @@ export interface paths {
         };
         /**
          * Get Multiple Groups
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["group-get_multiple_Groups"];
         put?: never;
@@ -7334,7 +7340,8 @@ export interface paths {
         };
         /**
          * Get Multiple Group Securitys
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["group-security-get_multiple_Group_Securitys"];
         put?: never;
@@ -7446,7 +7453,8 @@ export interface paths {
         };
         /**
          * Get Multiple Order-Statuss
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["order-status-get_multiple_Order-statuss"];
         put?: never;
@@ -7498,7 +7506,8 @@ export interface paths {
         };
         /**
          * Get Multiple Orders
-         * @description List orders (own orders unless superuser).
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["order-get_multiple_Orders"];
         put?: never;
@@ -7954,7 +7963,8 @@ export interface paths {
         };
         /**
          * Get Multiple Order-Lines
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["order-line-get_multiple_Order-lines"];
         put?: never;
@@ -8066,7 +8076,8 @@ export interface paths {
         };
         /**
          * Get Multiple Addresss
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["address-get_multiple_Addresss"];
         put?: never;
@@ -8287,7 +8298,8 @@ export interface paths {
         };
         /**
          * Get Multiple Reviews
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["review-get_multiple_Reviews"];
         put?: never;
@@ -8659,7 +8671,8 @@ export interface paths {
         };
         /**
          * Get Multiple Wishlists
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["wishlist-get_multiple_Wishlists"];
         put?: never;
@@ -9894,7 +9907,8 @@ export interface paths {
         };
         /**
          * Get Multiple Routes
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Routes"];
         put?: never;
@@ -10050,7 +10064,8 @@ export interface paths {
         };
         /**
          * Get Multiple Status Definitions
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Status_Definitions"];
         put?: never;
@@ -10102,7 +10117,8 @@ export interface paths {
         };
         /**
          * Get Multiple Status Transitions
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Status_Transitions"];
         put?: never;
@@ -10154,7 +10170,8 @@ export interface paths {
         };
         /**
          * Get Multiple Delivery Tasks
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Delivery_Tasks"];
         put?: never;
@@ -10206,7 +10223,8 @@ export interface paths {
         };
         /**
          * Get Multiple Trackings
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Trackings"];
         put?: never;
@@ -10358,7 +10376,8 @@ export interface paths {
         };
         /**
          * Get Multiple Consolidations
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Consolidations"];
         put?: never;
@@ -10861,7 +10880,8 @@ export interface paths {
         };
         /**
          * Get Multiple Inventorys
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["inventory-get_multiple_Inventorys"];
         put?: never;
@@ -31174,11 +31194,18 @@ export interface operations {
     "place-get_multiple_Places": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "code" | "created_at" | "name" | "type";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "code" | "created_at" | "name" | "type";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -31531,11 +31558,18 @@ export interface operations {
     "payment-get_multiple_Payments": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "amount" | "created_at";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "amount" | "created_at";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -31696,11 +31730,18 @@ export interface operations {
     "payment-get_multiple_Payment_Methods": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name" | "sort_order";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name" | "sort_order";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -39514,17 +39555,25 @@ export interface operations {
     "product-get_multiple_products": {
         parameters: {
             query?: {
-                skip?: number;
-                limit?: number;
-                order_by?: string | null;
-                include_archived?: boolean;
                 status?: string | null;
                 search?: string | null;
-                sort?: string | null;
+                /** @description Admin only: a price, cost or margin order (products without the figure last) */
+                sort?: "cost_asc" | "cost_desc" | "margin_asc" | "margin_desc" | "margin_pct_asc" | "margin_pct_desc" | "price_asc" | "price_desc";
                 /** @description Admin only: direct sale or sold on quote, as the storefront applies it (a variant follows its parent) */
                 sale_mode?: components["schemas"]["SaleMode"] | null;
                 /** @description Admin only: content filters, combined — ai_draft (an AI draft waits for review), no_long_text, raw_title (supplier title as it came), no_icecat */
                 content?: string[] | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "modify_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "modify_at" | "name";
+                include_archived?: boolean;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -39685,11 +39734,18 @@ export interface operations {
     "discount-get_multiple_Discounts": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "code" | "created_at" | "current_uses" | "end_date" | "name" | "start_date";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "code" | "created_at" | "current_uses" | "end_date" | "name" | "start_date";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -40751,10 +40807,17 @@ export interface operations {
     "category-get_multiple_categorys": {
         parameters: {
             query?: {
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -40915,11 +40978,18 @@ export interface operations {
     "brand-get_multiple_Brands": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -43299,11 +43369,18 @@ export interface operations {
     "group-get_multiple_Groups": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name" | "priority";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name" | "priority";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -43627,11 +43704,18 @@ export interface operations {
     "group-security-get_multiple_Group_Securitys": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "table_name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "table_name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -43887,11 +43971,18 @@ export interface operations {
     "order-status-get_multiple_Order-statuss": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -44052,6 +44143,16 @@ export interface operations {
     "order-get_multiple_Orders": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "order_number" | "total_amount";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "order_number" | "total_amount";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
             };
@@ -44854,11 +44955,18 @@ export interface operations {
     "order-line-get_multiple_Order-lines": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "quantity" | "unit_price";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "quantity" | "unit_price";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -45117,11 +45225,18 @@ export interface operations {
     "address-get_multiple_Addresss": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "city" | "created_at" | "postal_code";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "city" | "created_at" | "postal_code";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -45708,11 +45823,18 @@ export interface operations {
     "review-get_multiple_Reviews": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "moderated_at" | "rating" | "status";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "moderated_at" | "rating" | "status";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -46561,11 +46683,18 @@ export interface operations {
     "wishlist-get_multiple_Wishlists": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -48649,11 +48778,18 @@ export interface operations {
     "shipping-get_multiple_Routes": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name" | "priority";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name" | "priority";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -49030,11 +49166,18 @@ export interface operations {
     "shipping-get_multiple_Status_Definitions": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "code" | "entity" | "name" | "sequence_order";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "code" | "entity" | "name" | "sequence_order";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -49195,11 +49338,18 @@ export interface operations {
     "shipping-get_multiple_Status_Transitions": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "entity" | "from_code" | "to_code";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "entity" | "from_code" | "to_code";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -49360,11 +49510,18 @@ export interface operations {
     "shipping-get_multiple_Delivery_Tasks": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "delivered_at" | "scheduled_at";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "delivered_at" | "scheduled_at";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -49525,11 +49682,18 @@ export interface operations {
     "shipping-get_multiple_Trackings": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "estimated_delivery" | "last_status_update";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "estimated_delivery" | "last_status_update";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -49852,11 +50016,18 @@ export interface operations {
     "shipping-get_multiple_Consolidations": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "consolidation_code" | "created_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "consolidation_code" | "created_at" | "name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -50636,11 +50807,18 @@ export interface operations {
     "inventory-get_multiple_Inventorys": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "modify_at" | "quantity";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "modify_at" | "quantity";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;

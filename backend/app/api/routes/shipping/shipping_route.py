@@ -10,6 +10,7 @@ from sqlmodel import Field, SQLModel, col, select
 
 from app.api.base_router import BaseRouter
 from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
+from app.api.policy import Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.place.models import Place, PlacePublic
@@ -544,19 +545,8 @@ class ShippingRouteRouter(
             return RoutingStatisticsResponse(**stats)
 
 
-class Auth:
-    """Authorization flags for shipping route endpoints. Writes (tariffs,
-    coverage) are superuser-only; the quote/paths endpoints stay public."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Generated routes (tariffs, coverage): superusers only; the quote/paths
+# endpoints above stay public.
 # Router pour les routes de livraison
 shipping_route_router = ShippingRouteRouter(
     name="route",
@@ -566,6 +556,11 @@ shipping_route_router = ShippingRouteRouter(
     schema_publics=ShippingRoutesPublic,
     schema_create=ShippingRouteCreate,
     schema_update=ShippingRouteUpdate,
-    auth=Auth(),
+    policy=Policy(),
+    sortable_fields={
+        "name": ShippingRoute.name,
+        "priority": ShippingRoute.priority,
+        "created_at": ShippingRoute.created_at,
+    },
     auto=True,
 )

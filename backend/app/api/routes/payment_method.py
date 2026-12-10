@@ -1,4 +1,5 @@
 from app.api.base_router import BaseRouter
+from app.api.policy import PUBLIC, Policy
 from app.features.payment.crud.payment_method import (
     PaymentMethodCrud,
     crud_payment_method,
@@ -27,19 +28,7 @@ class PaymentMethodRouter(
     pass
 
 
-class Auth:
-    """Represents auth."""
-
-    read: bool = False
-    create: bool = True
-    update: bool = True
-    delete: bool = True
-    read_superuser: bool = False  # offered at checkout
-    create_superuser: bool = True
-    update_superuser: bool = True
-    delete_superuser: bool = True
-
-
+# Offered at checkout: public reads; writes are superuser-only.
 router = PaymentMethodRouter(
     name="payment_method",
     tags=["payment"],
@@ -48,6 +37,11 @@ router = PaymentMethodRouter(
     schema_publics=PaymentMethodsPublic,
     schema_create=PaymentMethodCreate,
     schema_update=PaymentMethodUpdate,
-    auth=Auth(),
+    policy=Policy(read=PUBLIC),
+    sortable_fields={
+        "name": PaymentMethod.name,
+        "sort_order": PaymentMethod.sort_order,
+        "created_at": PaymentMethod.created_at,
+    },
     auto=True,
 )

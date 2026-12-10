@@ -356,7 +356,10 @@ class CrudBase(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         Raises:
             CrudOperationError: If the count operation fails
         """
-        count_statement = select(func.count()).select_from(statement.subquery())
+        # The order changes nothing to the count: counted without it.
+        count_statement = select(func.count()).select_from(
+            statement.order_by(None).subquery()
+        )
         result = await session.exec(count_statement)
         return result.one()
 

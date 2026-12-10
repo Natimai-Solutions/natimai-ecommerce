@@ -5,6 +5,7 @@ from fastapi import Depends, Query
 
 from app.api.base_router import BaseRouter
 from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
+from app.api.policy import AUTHENTICATED, Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.place.crud import PostalCodeConflictError, crud_place
@@ -221,20 +222,9 @@ class PlaceRouter(
             return PlacePublic.model_validate(place)
 
 
-class Auth:
-    """Writes are superuser-only (logistics configuration). Reads stay
-    authenticated; the public /geo/* endpoints bypass this on purpose."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = False  # islands and zones, public
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Reads: any signed-in user (islands and zones); writes are superuser-only
+# (logistics configuration). The public /geo/* endpoints bypass this on
+# purpose.
 router = PlaceRouter(
     name="place",
     tags=["place"],
@@ -243,6 +233,12 @@ router = PlaceRouter(
     schema_publics=PlacesPublic,
     schema_create=PlaceCreate,
     schema_update=PlaceUpdate,
-    auth=Auth(),
+    policy=Policy(read=AUTHENTICATED),
+    sortable_fields={
+        "name": Place.name,
+        "code": Place.code,
+        "type": Place.type,
+        "created_at": Place.created_at,
+    },
     auto=True,
 )

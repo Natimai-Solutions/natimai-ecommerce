@@ -6,6 +6,7 @@ from sqlmodel import Field, SQLModel, col, select
 
 from app.api.base_router import BaseRouter
 from app.api.deps import CurrentSuperUser, CurrentUser, SessionDep
+from app.api.policy import Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.place.crud import crud_place
@@ -124,21 +125,9 @@ class AddressRouter(
     pass
 
 
-class Auth:
-    """Superuser-only: the generic CRUD has no ownership check (IDOR on PII).
-    Customers use the /users/me/addresses endpoints below, admins the
-    /admin/addresses ones — both carry their own explicit guards."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = True
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Superusers only: the generic CRUD has no ownership check (IDOR on PII).
+# Customers use the /users/me/addresses endpoints below, admins the
+# /admin/addresses ones — both carry their own explicit guards.
 router = AddressRouter(
     name="address",
     tags=["address"],
@@ -147,7 +136,12 @@ router = AddressRouter(
     schema_publics=AddressesPublic,
     schema_create=AddressCreate,
     schema_update=AddressUpdate,
-    auth=Auth(),
+    policy=Policy(),
+    sortable_fields={
+        "created_at": Address.created_at,
+        "city": Address.city,
+        "postal_code": Address.postal_code,
+    },
     auto=True,
 )
 

@@ -15,6 +15,8 @@ import pytest
 from fastapi import Request
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.base_router import ListQuery
+from app.api.pagination import Pagination
 from app.api.routes.admin_categories import AdminCategoryUpdate, update_category
 from app.api.routes.admin_product import admin_create_product, admin_update_product
 from app.api.routes.content_pages import get_public_page, upsert_page
@@ -166,10 +168,11 @@ async def test_categories_pages_blocks_and_spec_labels_follow_the_language(
     assert item.title == "Ordinateurs portables"
     assert item.translation_status == {"en": "ok"}
     read_multi = category_router.generate_read_multi_endpoint()
-    visitor_view = await read_multi(db_session, current_user=None)
+    first_page = ListQuery(page=Pagination(skip=0, limit=100))
+    visitor_view = await read_multi(db_session, first_page, current_user=None)
     titles = {c.id: c.title for c in visitor_view.data}
     assert titles[category.id] == "Laptops"
-    admin_view = await read_multi(db_session, current_user=admin)
+    admin_view = await read_multi(db_session, first_page, current_user=admin)
     assert {c.id: c.title for c in admin_view.data}[
         category.id
     ] == "Ordinateurs portables"

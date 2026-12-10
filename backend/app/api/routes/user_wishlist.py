@@ -4,6 +4,7 @@ from fastapi import Query, status
 
 from app.api.base_router import BaseRouter
 from app.api.deps import CurrentUser, SessionDep
+from app.api.policy import Policy
 from app.core.errors import AppError
 from app.features.product.models.product import Product
 from app.features.user.crud.wishlist import (
@@ -48,15 +49,8 @@ class WishlistRouter(
     pass
 
 
-class Auth:
-    """Represents auth."""
-
-    read = False  # No auth required for public endpoints
-    create = True
-    update = True
-    delete = True
-
-
+# Generated routes (mounted last): superusers only. Customers use the /me
+# and /users/{user_id} endpoints below, which check the owner.
 router = WishlistRouter(
     name="wishlist",
     tags=["wishlist"],
@@ -65,7 +59,8 @@ router = WishlistRouter(
     schema_publics=WishlistsPublic,
     schema_create=WishlistCreate,
     schema_update=WishlistUpdate,
-    auth=Auth(),
+    policy=Policy(),
+    sortable_fields={"name": Wishlist.name, "created_at": Wishlist.created_at},
     auto=False,
 )
 

@@ -3,9 +3,12 @@ from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastapi import Depends, Query
+from sqlalchemy import false
+from sqlmodel import and_, col
 
 from app.api.base_router import BaseRouter
 from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
+from app.api.policy import AUTHENTICATED, Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.inventory.services.stock_release import release_order_stock
@@ -25,6 +28,14 @@ from app.features.order.services.status import (
     check_status_transition,
     set_order_status,
 )
+from app.features.user.models.user import User
+
+
+def _own_orders(user: User | None) -> Any:
+    """The orders a customer lists: their own, archived ones left out."""
+    if user is None:
+        return false()
+    return and_(col(Order.user_id) == user.id, col(Order.is_active).is_(True))
 
 
 class OrderRouter(
@@ -38,35 +49,6 @@ class OrderRouter(
     ]
 ):
     """Represents order router."""
-
-    def generate_read_multi_endpoint(self) -> Callable[..., Any]:
-        """Generate the list endpoint, scoped to the caller's own orders.
-
-        The base implementation returns every order to any authenticated
-        user; here non-superusers only ever see theirs.
-        """
-
-        async def read_multi(
-            session: SessionDep,
-            skip: Annotated[int, Query(ge=0)] = 0,
-            limit: Annotated[int, Query(ge=1, le=500)] = 100,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
-        ) -> Any:
-            """List orders (own orders unless superuser)."""
-            await self._check_auth(session, "read", current_user)
-            if current_user is not None and not current_user.is_superuser:
-                orders = await crud_order.get_by_user(
-                    session=session, user_id=current_user.id, skip=skip, limit=limit
-                )
-                data = [OrderPublic.model_validate(order) for order in orders]
-                return OrdersPublic(data=data, count=len(data))
-            result = await self.crud.read_multi(
-                session, skip=skip, limit=limit, filter=None, user=current_user
-            )
-            return result
-
-        read_multi.__name__ = f"get_multiple_{self.name}s"
-        return read_multi
 
     def generate_read_endpoint(self) -> Callable[..., Any]:
         """Generate read endpoint with order-specific error codes."""
@@ -231,20 +213,9 @@ class OrderRouter(
         return delete
 
 
-class Auth:
-    """Reads are ownership-scoped (see overrides); writes are superuser-only —
-    customer orders are created by the checkout flow, never by direct POST."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = False  # scoped to the caller by OrderRouter
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Reads: a customer lists their own active orders (the scope) and reads
+# their own ones (OrderRouter.read); writes are superuser-only — customer
+# orders are created by the checkout flow, never by direct POST.
 router = OrderRouter(
     name="order",
     tags=["order"],
@@ -253,7 +224,12 @@ router = OrderRouter(
     schema_publics=OrdersPublic,
     schema_create=OrderCreate,
     schema_update=OrderUpdate,
-    auth=Auth(),
+    policy=Policy(read=AUTHENTICATED, scope=_own_orders),
+    sortable_fields={
+        "created_at": Order.created_at,
+        "order_number": Order.order_number,
+        "total_amount": Order.total_amount,
+    },
     auto=True,
 )
 

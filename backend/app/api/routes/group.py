@@ -5,6 +5,7 @@ from fastapi import Depends
 
 from app.api.base_router import BaseRouter, Routes
 from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
+from app.api.policy import AUTHENTICATED, Policy
 from app.core.errors import AppError
 from app.features.user.crud.group import crud_group
 from app.features.user.crud.user_group import crud_user_group
@@ -267,19 +268,7 @@ routes_user_groups = [
 
 # Authentication configuration — groups drive pricing and (future) RBAC:
 # writes are superuser-only to block privilege-escalation via group edits.
-class Auth:
-    """Represents auth."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = False  # group names, any customer
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Any signed-in user reads the group names.
 # Instantiate router with auto-generated CRUD endpoints
 router = GroupRouter(
     name="group",
@@ -289,7 +278,12 @@ router = GroupRouter(
     schema_publics=GroupsPublic,
     schema_create=GroupCreate,
     schema_update=GroupUpdate,
-    auth=Auth(),
+    policy=Policy(read=AUTHENTICATED),
+    sortable_fields={
+        "name": Group.name,
+        "priority": Group.priority,
+        "created_at": Group.created_at,
+    },
     routes_before=routes_before_group,
     routes_after=routes_after_group + routes_user_groups,
     auto=True,  # Generate standard CRUD endpoints

@@ -3,6 +3,7 @@ from typing import Any
 
 from app.api.base_router import BaseRouter, Routes
 from app.api.deps import CurrentUser, SessionDep
+from app.api.policy import Policy
 from app.core.errors import AppError
 from app.features.user.crud.group_security import crud_group_security
 from app.features.user.models.group_security import (
@@ -135,19 +136,6 @@ routes_after_security = [
 # Authentication configuration — permission rules are superuser-only end to
 # end: writable rules would be a direct privilege escalation once
 # ENABLE_GROUP_PERMISSIONS is turned on.
-class Auth:
-    """Represents auth."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = True
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
 # Instantiate router
 router = GroupSecurityRouter(
     name="group_security",
@@ -157,7 +145,11 @@ router = GroupSecurityRouter(
     schema_publics=GroupSecuritiesPublic,
     schema_create=GroupSecurityCreate,
     schema_update=GroupSecurityUpdate,
-    auth=Auth(),
+    policy=Policy(),
+    sortable_fields={
+        "table_name": GroupSecurity.table_name,
+        "created_at": GroupSecurity.created_at,
+    },
     routes_after=routes_after_security,
     auto=True,
 )

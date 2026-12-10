@@ -5,6 +5,7 @@ from fastapi import Query
 
 from app.api.base_router import BaseRouter
 from app.api.deps import CurrentUser, SessionDep
+from app.api.policy import Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.order.crud.order_crud import crud_order
@@ -33,21 +34,9 @@ class OrderLineRouter(
     pass
 
 
-class Auth:
-    """Superuser-only: order lines belong to other customers' orders and the
-    generic CRUD has no ownership check. Customers read their lines through
-    /orders/me; /order/{order_id} below checks ownership explicitly."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = True
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Superusers only: order lines belong to other customers' orders and the
+# generic CRUD has no ownership check. Customers read their lines through
+# /orders/me; /order/{order_id} below checks ownership explicitly.
 router = OrderLineRouter(
     name="order-line",
     tags=["order-line"],
@@ -56,7 +45,12 @@ router = OrderLineRouter(
     schema_publics=OrderLinesPublic,
     schema_create=OrderLineCreate,
     schema_update=OrderLineUpdate,
-    auth=Auth(),
+    policy=Policy(),
+    sortable_fields={
+        "created_at": OrderLine.created_at,
+        "quantity": OrderLine.quantity,
+        "unit_price": OrderLine.unit_price,
+    },
     auto=True,
 )
 

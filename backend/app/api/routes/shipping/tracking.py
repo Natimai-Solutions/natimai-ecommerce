@@ -8,6 +8,7 @@ from sqlmodel import Field, SQLModel
 
 from app.api.base_router import BaseRouter
 from app.api.deps import CurrentSuperUser, SessionDep
+from app.api.policy import Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.shipping.crud import (
@@ -17,6 +18,7 @@ from app.features.shipping.crud import (
 )
 from app.features.shipping.models.route_tracking import (
     ShippingRouteTracking,
+    ShippingRouteTrackingConsolidation,
     ShippingRouteTrackingConsolidationCreate,
     ShippingRouteTrackingConsolidationPublic,
     ShippingRouteTrackingConsolidationsPublic,
@@ -489,19 +491,6 @@ class ShippingRouteTrackingRouter(
                 ) from exc
 
 
-class Auth:
-    """Authorization flags for tracking endpoints."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = True
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
 # Router principal pour les trackings
 shipping_route_tracking_router = ShippingRouteTrackingRouter(
     name="tracking",
@@ -511,26 +500,17 @@ shipping_route_tracking_router = ShippingRouteTrackingRouter(
     schema_publics=ShippingRouteTrackingsPublic,
     schema_create=ShippingRouteTrackingCreate,
     schema_update=ShippingRouteTrackingUpdate,
-    auth=Auth(),
+    policy=Policy(),
+    sortable_fields={
+        "created_at": ShippingRouteTracking.created_at,
+        "last_status_update": ShippingRouteTracking.last_status_update,
+        "estimated_delivery": ShippingRouteTracking.estimated_delivery,
+    },
     auto=True,
 )
 
 
-# Router simple pour les consolidations (BaseRouter standard)
-class ConsolidationAuth:
-    """Authorization flags for consolidation endpoints."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = True
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
-# Router pour les consolidations
+# Router pour les consolidations (BaseRouter standard)
 consolidation_router = BaseRouter(
     name="consolidation",
     tags=["shipping"],
@@ -539,7 +519,12 @@ consolidation_router = BaseRouter(
     schema_publics=ShippingRouteTrackingConsolidationsPublic,
     schema_create=ShippingRouteTrackingConsolidationCreate,
     schema_update=ShippingRouteTrackingConsolidationUpdate,
-    auth=ConsolidationAuth(),
+    policy=Policy(),
+    sortable_fields={
+        "name": ShippingRouteTrackingConsolidation.name,
+        "consolidation_code": ShippingRouteTrackingConsolidation.consolidation_code,
+        "created_at": ShippingRouteTrackingConsolidation.created_at,
+    },
     auto=True,
 )
 

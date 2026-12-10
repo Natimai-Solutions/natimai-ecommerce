@@ -1,12 +1,15 @@
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
-from typing import Annotated, Any, Generic, Protocol, TypeVar, cast
+from typing import Annotated, Any, Generic, TypeVar, cast
 
 from fastapi import APIRouter, Depends, Query
-from sqlmodel import SQLModel
+from pydantic import WithJsonSchema
+from sqlmodel import SQLModel, col, select
 
 from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
+from app.api.pagination import Pagination, order_by_clauses, pagination
+from app.api.policy import Action, Policy
 from app.core.errors import AppError
 from app.features.base.crud import CrudBase, RecordNotFoundError
 from app.features.base.models import Message
@@ -19,6 +22,19 @@ PublicsSchemaType = TypeVar("PublicsSchemaType", bound=SQLModel)
 CrudType = TypeVar("CrudType", bound=CrudBase[Any, Any, Any])
 
 
+@dataclass(frozen=True, slots=True)
+class ListQuery:
+    """What the generated list is asked for. The sort is checked against the
+    router's ``sortable_fields`` once the caller is let in
+    (:meth:`BaseRouter.read_list`): a closed list never tells an anonymous
+    caller which columns it sorts on."""
+
+    page: Pagination
+    sort_by: str | None = None
+    descending: bool = False
+    include_archived: bool = False
+
+
 @dataclass
 class Routes:
     """Represents routes."""
@@ -28,32 +44,6 @@ class Routes:
     methods: list[str]
     tags: list[str]
     response_model: Any = None  # Optional response model for the route
-
-
-class Auth:
-    """Who may call the generated CRUD routes. Closed by default: every
-    route needs a logged-in superuser unless the router opens it explicitly
-    (``read_superuser = False``, and ``read = False`` for anonymous reads).
-    An open route still answers with the whole table: open only reads of
-    public data, or override the endpoint to scope it to the caller."""
-
-    read: bool = True
-    create: bool = True
-    update: bool = True
-    delete: bool = True
-    read_superuser: bool = True
-    create_superuser: bool = True
-    update_superuser: bool = True
-    delete_superuser: bool = True
-
-
-class AuthConfig(Protocol):
-    """Represents auth config."""
-
-    read: bool
-    create: bool
-    update: bool
-    delete: bool
 
 
 class BaseRouter(
@@ -77,7 +67,8 @@ class BaseRouter(
         schema_publics: type[PublicsSchemaType] | None = None,
         schema_create: type[CreateSchemaType] | None = None,
         schema_update: type[UpdateSchemaType] | None = None,
-        auth: type[AuthConfig] | AuthConfig | None = None,
+        policy: Policy | None = None,
+        sortable_fields: Mapping[str, Any] | None = None,
         tags: list[str] | None = None,
         routes_before: list[Routes] | None = None,
         routes_after: list[Routes] | None = None,
@@ -95,25 +86,10 @@ class BaseRouter(
         )
         self.crud = crud
 
-        self.auth = auth() if isinstance(auth, type) else auth or Auth()
-        auth_obj = cast(Any, self.auth)
-
-        if not hasattr(auth_obj, "read"):
-            auth_obj.read = True
-        if not hasattr(auth_obj, "create"):
-            auth_obj.create = True
-        if not hasattr(auth_obj, "update"):
-            auth_obj.update = True
-        if not hasattr(auth_obj, "delete"):
-            auth_obj.delete = True
-        if not hasattr(auth_obj, "read_superuser"):
-            auth_obj.read_superuser = True
-        if not hasattr(auth_obj, "create_superuser"):
-            auth_obj.create_superuser = True
-        if not hasattr(auth_obj, "update_superuser"):
-            auth_obj.update_superuser = True
-        if not hasattr(auth_obj, "delete_superuser"):
-            auth_obj.delete_superuser = True
+        #: Who may call each generated route (superusers only by default).
+        self.policy = policy or Policy()
+        #: The columns the generated list sorts on (``sort_by``), by name.
+        self.sortable_fields: Mapping[str, Any] = dict(sortable_fields or {})
 
         self.schema_create = schema_create
         self.schema_update = schema_update
@@ -146,57 +122,112 @@ class BaseRouter(
         return None
 
     async def _check_auth(
-        self, session: SessionDep, permission: str, current_user: CurrentUser | None
+        self, session: SessionDep, permission: Action, current_user: CurrentUser | None
     ) -> None:
-        """Helper method to check authorization for an endpoint."""
-        auth_required = getattr(self.auth, permission, True)
-        superuser_required = getattr(self.auth, f"{permission}_superuser", False)
+        """Refuse the caller ``permission`` on this resource (403), as the
+        router's :class:`~app.api.policy.Policy` says."""
+        await self.policy.check(
+            permission,
+            current_user,
+            session=session,
+            crud=self.crud,
+            resource=self.resource_name,
+        )
 
-        if auth_required and current_user is None:
-            raise AppError(
-                code="resource.authentication_required",
-                status_code=403,
-                message="Sign in to continue.",
-                details={"resource": self.resource_name, "permission": permission},
+    def list_order(self, sort_by: str | None, *, descending: bool = False) -> list[Any]:
+        """The ORDER BY of the list: ``sort_by``, one of
+        :attr:`sortable_fields` (anything else is refused, 400), else the
+        CRUD's own order; the id last, so a page never shifts on ties."""
+        tiebreak = col(self.crud.model.id)
+        if sort_by is not None:
+            return order_by_clauses(
+                self.sortable_fields,
+                sort_by,
+                descending=descending,
+                tiebreak=tiebreak,
+            )
+        default = self.crud.order_by
+        if default is None:
+            return [tiebreak]
+        if isinstance(default, tuple | list):
+            return [*default, tiebreak]
+        return [default, tiebreak]
+
+    def list_query(self) -> Callable[..., ListQuery]:
+        """The query parameters of the generated list, as a dependency:
+        ``skip`` / ``limit``, ``sort_by`` (one of :attr:`sortable_fields`,
+        published in the schema) / ``descending``, ``order_by`` (the former
+        name of ``sort_by``) and ``include_archived``."""
+        sort_schema: dict[str, Any] = {"type": "string"}
+        if self.sortable_fields:
+            sort_schema["enum"] = sorted(self.sortable_fields)
+
+        def dependency(
+            page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
+            sort_by: Annotated[
+                str | None,
+                Query(description="Column to sort on."),
+                WithJsonSchema(sort_schema),
+            ] = None,
+            descending: bool = False,
+            order_by: Annotated[
+                str | None,
+                Query(deprecated=True, description="Former name of sort_by."),
+                WithJsonSchema(sort_schema),
+            ] = None,
+            include_archived: bool = False,
+        ) -> ListQuery:
+            return ListQuery(
+                page=page,
+                sort_by=sort_by if sort_by is not None else order_by,
+                descending=descending,
+                include_archived=include_archived,
             )
 
-        if superuser_required and (
-            current_user is None or not current_user.is_superuser
-        ):
-            raise AppError(
-                code="resource.superuser_required",
-                status_code=403,
-                message="Administrator access required.",
-                details={"resource": self.resource_name, "permission": permission},
-            )
+        return dependency
 
-        if current_user and not await self.crud.check_user_permission(
-            session, user=current_user, permission=permission
-        ):
-            raise AppError(
-                code="resource.permission_denied",
-                status_code=403,
-                message="You are not allowed to do this.",
-                details={
-                    "resource": self.resource_name,
-                    "permission": permission,
-                    "user_id": str(current_user.id),
-                },
-            )
+    async def read_list(
+        self, session: SessionDep, query: ListQuery, current_user: CurrentUser | None
+    ) -> dict[str, Any]:
+        """The page the generated list answers, ``{data, count}``: the rows
+        of the caller's scope, in the order asked for (checked here, once the
+        caller is let in), archived rows only for whom the policy allows."""
+        return await self.crud.read_multi(
+            session,
+            skip=query.page.skip,
+            limit=query.page.limit,
+            filter=self.policy.row_filter(current_user),
+            order_by=self.list_order(query.sort_by, descending=query.descending),
+            include_archived=query.include_archived
+            and self.policy.may_include_archived(current_user),
+            user=current_user,
+        )
+
+    async def _in_scope(
+        self, session: SessionDep, id: uuid.UUID, current_user: CurrentUser | None
+    ) -> bool:
+        """Whether row ``id`` is one the caller may read (the policy's
+        ``scope``; every row when it has none, or for a superuser)."""
+        row_filter = self.policy.row_filter(current_user)
+        if row_filter is None:
+            return True
+        model = self.crud.model
+        found = await session.exec(
+            select(col(model.id)).where(col(model.id) == id, row_filter)
+        )
+        return found.first() is not None
 
     def generate_read_multi_endpoint(self) -> Callable[..., Any]:
         """Generate read multi endpoint."""
 
         async def read_multi(
             session: SessionDep,
-            skip: Annotated[int, Query(ge=0)] = 0,
-            limit: Annotated[int, Query(ge=1, le=500)] = 100,
+            query: Annotated[ListQuery, Depends(self.list_query())],
             filter: str | None = None,
-            order_by: str | None = None,
-            include_archived: bool = False,
             current_user: CurrentUser | None = Depends(get_current_user_optional),
         ) -> Any:
-            """Read multi."""
+            """One page of the rows the caller may read, and how many there
+            are in all."""
             await self._check_auth(session, "read", current_user)
             if filter is not None:
                 raise AppError(
@@ -205,16 +236,7 @@ class BaseRouter(
                     message="This filter is not supported here.",
                     details={"resource": self.resource_name, "filter": filter},
                 )
-            result = await self.crud.read_multi(
-                session,
-                skip=skip,
-                limit=limit,
-                filter=None,
-                order_by=order_by,
-                include_archived=include_archived,
-                user=current_user,
-            )
-            return result  # Return the complete dict with 'data' and 'count'
+            return await self.read_list(session, query, current_user)
 
         read_multi.__name__ = f"get_multiple_{self.name}s"
         return read_multi
@@ -232,6 +254,8 @@ class BaseRouter(
             try:
                 record = await self.crud.read(session, id=id, user=current_user)
             except RecordNotFoundError:
+                record = None
+            if record is None or not await self._in_scope(session, id, current_user):
                 raise AppError(
                     code="resource.not_found",
                     status_code=404,

@@ -187,6 +187,17 @@ docker compose exec redis redis-cli                                  # Redis CLI
   `adapter_key` in `__init__.py`.
 - **Routes stay thin**: delegate to CRUD/services; use the shared dependencies
   `SessionDep`, `RedisDep`, `CurrentUser`, `CurrentSuperUser`.
+- **Lists**: the envelope subclasses `Page[T]` (`app/features/base/page.py`) once
+  per resource, so its OpenAPI name stays its own. A list route takes
+  `pagination(default=…, maximum=…)` (`skip` / `limit`) and
+  `sorting(fields, default=…, tiebreak=…)` (`sort_by` / `descending`, a column
+  outside `fields` → 400 `query.order_by_not_allowed`) from `app/api/pagination.py`
+  and runs its filtered statement through `fetch_page` (rows and total count).
+- **Generated CRUD routes** (`BaseRouter`): superusers only unless the router's
+  `Policy` (`app/api/policy.py`) opens an action — `PUBLIC`, `AUTHENTICATED` or
+  `roles(...)` — with who may pass `include_archived=true` and an optional row
+  `scope` for non-superusers. The list sorts on the router's `sortable_fields`,
+  the id breaking ties. `test_generated_routes_closed.py` lists the opened actions.
 
 ## Error handling
 

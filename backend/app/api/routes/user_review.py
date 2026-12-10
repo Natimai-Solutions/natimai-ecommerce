@@ -4,6 +4,7 @@ from fastapi import Query, status
 
 from app.api.base_router import BaseRouter
 from app.api.deps import CurrentUser, SessionDep
+from app.api.policy import Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.user.crud.review import ReviewCrud, crud_review
@@ -41,24 +42,12 @@ class ReviewRouter(
     pass
 
 
-class Auth:
-    """Generic CRUD routes are superuser-only (no ownership check on /{id},
-    and the generic reads list every review — pending and rejected ones
-    included, with their author — which would bypass moderation).
-    Customers create/edit their reviews via the ownership-checked
-    /users/{user_id}/reviews endpoints; published product reviews are read
-    publicly via /products/{product_id}/reviews and /reviews/product/{id}."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = True
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Generated routes: superusers only. There is no ownership check on /{id},
+# and the list holds every review (pending and rejected ones included,
+# with their author): open to customers, it would bypass moderation.
+# Customers write their reviews through the ownership-checked
+# /users/{user_id}/reviews endpoints; published product reviews are read
+# publicly via /products/{product_id}/reviews and /reviews/product/{id}.
 router = ReviewRouter(
     name="review",
     tags=["review"],
@@ -67,7 +56,13 @@ router = ReviewRouter(
     schema_publics=ReviewsPublic,
     schema_create=ReviewCreate,
     schema_update=ReviewUpdate,
-    auth=Auth(),
+    policy=Policy(),
+    sortable_fields={
+        "created_at": Review.created_at,
+        "rating": Review.rating,
+        "status": Review.status,
+        "moderated_at": Review.moderated_at,
+    },
     auto=True,
 )
 
