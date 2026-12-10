@@ -18,7 +18,9 @@ COPY shared/api-client/package.json ./shared/api-client/
 COPY shared/utils/package.json      ./shared/utils/
 COPY shared/ui/package.json         ./shared/ui/
 
-# Full source only for what we're building
+# Full source only for what we're building, and the base tsconfig the shared/*
+# packages extend (Vite reads it when it compiles them).
+COPY tsconfig.base.json ./
 COPY shared/         ./shared/
 COPY admin-frontend/ ./admin-frontend/
 
