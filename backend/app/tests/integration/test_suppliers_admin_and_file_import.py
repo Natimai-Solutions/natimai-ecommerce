@@ -349,6 +349,7 @@ async def test_file_import_creates_domestic_products_with_cost_and_stock(
     # The rejected rows are journaled with their reason, not only counted.
     assert log.statistics["rejected_rows"] == 1
     assert log.statistics["row_errors"][0]["row_number"] == 4
+    assert log.statistics["row_errors"][0]["code"] == "supplier.import.row.sku_missing"
     assert "supplier_sku" in log.statistics["row_errors"][0]["message"]
 
     # A second import of the same file updates instead of duplicating, and a
@@ -896,3 +897,55 @@ async def test_worker_closes_the_log_when_the_stored_file_is_unreadable(
     await db_session.refresh(log)
     assert log.status == SyncStatus.FAILED
     assert log.error_message
+    assert log.statistics is None  # not a coded error: its text only
+
+
+@pytest.mark.asyncio
+async def test_worker_records_the_code_of_a_refused_file(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """The admin shows why in its own language: the log keeps the code."""
+    admin = await _seed_admin(db_session)
+    origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
+    origin_id = origin.id
+    await db_session.commit()
+    row = await _seed_file_supplier(
+        db_session, admin, code="distrib_xls", origin_id=origin_id
+    )
+    storage = LocalFileStorage(str(tmp_path))
+    monkeypatch.setattr(supplier_file_import_tasks, "get_file_storage", lambda: storage)
+    key = "supplier-imports/distrib_xls/old.xls"
+    await storage.put_bytes(key=key, data=b"x", content_type="application/vnd.ms-excel")
+    log = await supplier_sync_log_crud.create_sync_log(
+        session=db_session,
+        supplier_name=row.code,
+        sync_type=SyncType.PRODUCT_CATALOG,
+    )
+    log_id = log.id
+
+    outcome = await run_queued_file_import(
+        db_session,
+        sync_log_id=log_id,
+        supplier_code="distrib_xls",
+        storage_key=key,
+        filename="old.xls",
+        mapping={"supplier_sku": "Ref", "name": "Désignation"},
+        publish_new=True,
+    )
+
+    assert outcome["status"] == "error"
+    assert await storage.head(key=key) is None  # discarded all the same
+    await db_session.refresh(row)
+    status = await get_catalog_import_status(
+        supplier=row,
+        session=db_session,
+        _current_user=await _fresh(db_session, admin),
+        sync_log_id=log_id,
+    )
+    assert status.status == SyncStatus.FAILED
+    assert status.error_code == "supplier.import.xls_unsupported"
+    assert status.error_details == {}
+    assert status.error_message == (
+        "The .xls format (Excel 97-2003) is not supported: "
+        "save the file as .xlsx or CSV."
+    )

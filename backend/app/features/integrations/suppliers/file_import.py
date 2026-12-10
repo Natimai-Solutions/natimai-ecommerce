@@ -1,15 +1,20 @@
-"""Import de catalogue fournisseur depuis un fichier CSV ou Excel.
+"""Supplier catalogue import from a CSV or Excel file.
 
-Un fournisseur de méthode ``file`` n'a pas d'API : il envoie un tableau. Ce
-module le lit (CSV, délimiteur détecté ; ``.xlsx`` via openpyxl), applique le
-**mapping de colonnes** déclaré sur le fournisseur (``Supplier.column_mapping``
-: ``{champ interne: en-tête du fichier}``) et produit les
-:class:`~app.features.integrations.suppliers.base.NormalizedProductData` que
-l'orchestrateur traite exactement comme une page de catalogue API.
+A ``file`` supplier has no API: it sends a spreadsheet. This module reads it
+(CSV with its delimiter detected; ``.xlsx`` through openpyxl), applies the
+**column mapping** declared on the supplier (``Supplier.column_mapping``:
+``{internal field: file header}``) and produces the
+:class:`~app.features.integrations.suppliers.base.NormalizedProductData` the
+orchestrator handles exactly like a page of an API catalogue.
 
-Les nombres sont lus « à la française » comme « à l'anglaise » : espaces et
-espaces insécables de milliers ignorés, virgule ou point décimal, symboles
-monétaires retirés. Une ligne illisible est rapportée, jamais silencieuse.
+Numbers are read in French as in English notation: thousands spaces and
+non-breaking spaces ignored, decimal comma or point, currency symbols
+removed. An unreadable row is reported, never dropped silently.
+
+A refused file raises :class:`FileImportError` and a rejected row is a
+:class:`RowError`: both carry a stable code, its English text and the
+details filling it (shared catalogue ``apiErrors``), for the admin to show
+them in its own language.
 """
 
 from __future__ import annotations
@@ -21,21 +26,22 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from app.core.errors import AppError
 from app.features.integrations.models.supplier import (
     FILE_MAPPING_REQUIRED,
     FILE_MAPPING_TARGETS,
 )
 from app.features.integrations.suppliers.base import NormalizedProductData
 
-#: Extensions lues par openpyxl ; tout le reste est traité comme du CSV.
+#: Extensions read by openpyxl; anything else is read as CSV.
 EXCEL_EXTENSIONS: tuple[str, ...] = (".xlsx", ".xlsm")
 
 
 async def max_rows_setting(session: Any = None) -> int:
-    """Lignes maximum acceptées par import (garde-fou mémoire du worker),
-    réglage en base ``supplier_file_import_max_rows`` (R5) ; les fichiers
-    au-delà de ``supplier_file_import_inline_max_rows`` sont importés en
-    tâche de fond, pas dans la requête."""
+    """Most rows an import accepts (the worker's memory guard), runtime
+    setting ``supplier_file_import_max_rows`` (R5); files above
+    ``supplier_file_import_inline_max_rows`` are imported in the background,
+    not in the request."""
     from app.core import runtime_settings
 
     return int(await runtime_settings.get("supplier_file_import_max_rows", session))
@@ -66,13 +72,38 @@ _AVAILABILITY_ALIASES = {
 }
 
 
+class FileImportError(AppError, ValueError):
+    """A file that cannot be imported: unreadable, refused or whose mapping
+    does not fit. A stable ``code``, its English ``message`` and the
+    ``details`` filling it; ``status_code`` is the API's answer (400)."""
+
+
+class CellError(AppError, ValueError):
+    """A cell that cannot be read: its row is rejected (:class:`RowError`)."""
+
+
 def _parse_choice(value: str | None, aliases: dict[str, str], label: str) -> str | None:
     if value is None:
         return None
     key = value.strip().lower()
     if key not in aliases:
-        raise ValueError(f"{label} : valeur inconnue « {value} »")
+        raise CellError(
+            code="supplier.import.row.unknown_value",
+            message="{field}: unknown value “{value}”.",
+            details={"field": label, "value": value},
+        )
     return aliases[key]
+
+
+def _parse_decimal(value: str | None, label: str) -> Decimal | None:
+    try:
+        return parse_number(value)
+    except ValueError as exc:
+        raise CellError(
+            code="supplier.import.row.number_unreadable",
+            message="{field}: unreadable number “{value}”.",
+            details={"field": label, "value": value},
+        ) from exc
 
 
 def _parse_int(
@@ -80,23 +111,27 @@ def _parse_int(
 ) -> int | None:
     if value is None:
         return None
-    number = parse_number(value)
+    number = _parse_decimal(value, label)
     if number is None:
         return None
     if number < 0 or number != number.to_integral_value():
-        raise ValueError(f"{label} : entier positif attendu")
+        raise CellError(
+            code="supplier.import.row.integer_expected",
+            message="{field}: a positive whole number is expected.",
+            details={"field": label},
+        )
     if maximum is not None and number > maximum:
-        raise ValueError(f"{label} : au plus {maximum}")
+        raise CellError(
+            code="supplier.import.row.above_maximum",
+            message="{field}: at most {maximum}.",
+            details={"field": label, "maximum": maximum},
+        )
     return int(number)
-
-
-class FileImportError(ValueError):
-    """Fichier illisible ou mapping inutilisable."""
 
 
 @dataclass(slots=True)
 class ParsedFile:
-    """Contenu tabulaire brut : en-têtes et lignes (valeurs texte)."""
+    """Raw tabular content: headers and rows (text values)."""
 
     headers: list[str]
     rows: list[dict[str, str]]
@@ -105,15 +140,18 @@ class ParsedFile:
 
 @dataclass(slots=True)
 class RowError:
-    """Une ligne rejetée et pourquoi (numéro 1-based, en-tête compris)."""
+    """A rejected row and why (1-based number, header row included): the
+    code of the shared catalogue, its English text and its details."""
 
     row_number: int
+    code: str
     message: str
+    details: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
 class FileImportResult:
-    """Produit de :func:`rows_to_products`."""
+    """What :func:`rows_to_products` produces."""
 
     products: list[NormalizedProductData]
     errors: list[RowError] = field(default_factory=list)
@@ -129,7 +167,10 @@ def _decode_csv(content: bytes) -> str:
             return content.decode(encoding)
         except UnicodeDecodeError:
             continue
-    raise FileImportError("Encodage du fichier non reconnu (UTF-8 ou Windows-1252)")
+    raise FileImportError(
+        code="supplier.import.encoding_unknown",
+        message="The file's encoding is not recognised (UTF-8 or Windows-1252).",
+    )
 
 
 def _read_csv(content: bytes, *, max_rows: int | None) -> ParsedFile:
@@ -164,7 +205,10 @@ def _read_csv(content: bytes, *, max_rows: int | None) -> ParsedFile:
             }
         )
     if not headers:
-        raise FileImportError("Le fichier ne contient aucune ligne d'en-tête")
+        raise FileImportError(
+            code="supplier.import.no_header_row",
+            message="The file has no header row.",
+        )
     return ParsedFile(headers=[h for h in headers if h], rows=rows, total_rows=total)
 
 
@@ -189,14 +233,27 @@ def _check_zip_bomb(content: bytes) -> None:
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
             entries = archive.infolist()
     except zipfile.BadZipFile as exc:
-        raise FileImportError(f"Fichier Excel illisible : {exc}") from exc
+        raise _unreadable_excel(exc) from exc
     if len(entries) > MAX_XLSX_ENTRIES:
-        raise FileImportError("Classeur refusé : trop de parties internes")
+        raise FileImportError(
+            code="supplier.import.excel.too_many_parts",
+            message="Workbook refused: too many internal parts.",
+            details={"max_entries": MAX_XLSX_ENTRIES},
+        )
     if sum(entry.file_size for entry in entries) > MAX_XLSX_UNCOMPRESSED_BYTES:
         raise FileImportError(
-            "Classeur refusé : plus de "
-            f"{MAX_XLSX_UNCOMPRESSED_BYTES // (1024 * 1024)} Mo une fois décompressé"
+            code="supplier.import.excel.too_large",
+            message="Workbook refused: more than {max_mb} MB once uncompressed.",
+            details={"max_mb": MAX_XLSX_UNCOMPRESSED_BYTES // (1024 * 1024)},
         )
+
+
+def _unreadable_excel(exc: Exception) -> FileImportError:
+    return FileImportError(
+        code="supplier.import.unreadable",
+        message="The file could not be read.",
+        details={"error": str(exc)},
+    )
 
 
 def _read_excel(content: bytes, *, max_rows: int | None) -> ParsedFile:
@@ -204,16 +261,22 @@ def _read_excel(content: bytes, *, max_rows: int | None) -> ParsedFile:
     try:
         from openpyxl import load_workbook
     except ImportError as exc:  # pragma: no cover - dependency declared
-        raise FileImportError("openpyxl n'est pas installé") from exc
+        raise FileImportError(
+            code="supplier.import.excel.unsupported",
+            message="Excel files cannot be read: openpyxl is not installed.",
+        ) from exc
 
     try:
         workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     except Exception as exc:  # noqa: BLE001 - openpyxl raises many types
-        raise FileImportError(f"Fichier Excel illisible : {exc}") from exc
+        raise _unreadable_excel(exc) from exc
 
     sheet = workbook.worksheets[0] if workbook.worksheets else None
     if sheet is None:
-        raise FileImportError("Le classeur ne contient aucune feuille")
+        raise FileImportError(
+            code="supplier.import.excel.no_sheet",
+            message="The workbook has no sheet.",
+        )
 
     headers: list[str] = []
     rows: list[dict[str, str]] = []
@@ -239,7 +302,10 @@ def _read_excel(content: bytes, *, max_rows: int | None) -> ParsedFile:
         )
     workbook.close()
     if not headers:
-        raise FileImportError("La feuille ne contient aucune ligne d'en-tête")
+        raise FileImportError(
+            code="supplier.import.excel.no_header_row",
+            message="The sheet has no header row.",
+        )
     return ParsedFile(headers=[h for h in headers if h], rows=rows, total_rows=total)
 
 
@@ -254,19 +320,24 @@ def _cell_text(value: Any) -> str:
 def read_tabular_file(
     content: bytes, filename: str, *, max_rows: int | None = None
 ) -> ParsedFile:
-    """Lire un CSV ou un classeur Excel en lignes texte.
+    """Read a CSV file or an Excel workbook as text rows.
 
-    ``max_rows`` borne les lignes conservées (``total_rows`` compte tout).
+    ``max_rows`` caps the rows kept (``total_rows`` counts them all).
     """
     if not content:
-        raise FileImportError("Fichier vide")
+        raise FileImportError(
+            code="supplier.import.empty_file", message="The file is empty."
+        )
     lowered = filename.lower()
     if lowered.endswith(EXCEL_EXTENSIONS):
         return _read_excel(content, max_rows=max_rows)
     if lowered.endswith(".xls"):
         raise FileImportError(
-            "Le format .xls (Excel 97-2003) n'est pas pris en charge : "
-            "enregistrez le fichier en .xlsx ou en CSV"
+            code="supplier.import.xls_unsupported",
+            message=(
+                "The .xls format (Excel 97-2003) is not supported: "
+                "save the file as .xlsx or CSV."
+            ),
         )
     return _read_csv(content, max_rows=max_rows)
 
@@ -285,11 +356,14 @@ async def read_scanned_tabular_file(
     except AntivirusError as exc:
         # Refused either way; said in words instead of a bare 500.
         raise FileImportError(
-            "Antivirus indisponible : le fichier n'a pas pu être vérifié, réessayez."
+            code="supplier.import.antivirus_unavailable",
+            message="Antivirus unavailable: the file could not be checked, try again.",
         ) from exc
     if not scan.is_clean:
         raise FileImportError(
-            f"Fichier refusé par l'antivirus ({scan.signature or 'menace détectée'})"
+            code="supplier.import.infected",
+            message="The file was rejected by the antivirus.",
+            details={"signature": scan.signature},
         )
     return read_tabular_file(content, filename, max_rows=max_rows)
 
@@ -297,25 +371,24 @@ async def read_scanned_tabular_file(
 def validate_mapping(
     mapping: dict[str, str] | None, headers: list[str] | None = None
 ) -> list[str]:
-    """Vérifier un mapping ; renvoie la liste des problèmes (vide = valide)."""
+    """Check a mapping; returns its problems, in English (empty = valid)."""
     problems: list[str] = []
     if not mapping:
-        return ["Aucun mapping de colonnes défini"]
+        return ["No column mapping defined"]
     for target in FILE_MAPPING_REQUIRED:
         if not mapping.get(target):
-            problems.append(f"Le champ obligatoire « {target} » n'est pas mappé")
+            problems.append(f"Required field “{target}” is not mapped")
     for target, column in mapping.items():
         if target not in FILE_MAPPING_TARGETS:
-            problems.append(f"Champ interne inconnu : « {target} »")
+            problems.append(f"Unknown internal field “{target}”")
         elif headers is not None and column and column not in headers:
-            problems.append(
-                f"La colonne « {column} » (pour {target}) est absente du fichier"
-            )
+            problems.append(f"Column “{column}” (for {target}) is not in the file")
     return problems
 
 
 def parse_number(value: str | None) -> Decimal | None:
-    """Lire « 1 234,50 », « 1,234.50 », « 12.5 € » ou « 12 » → Decimal."""
+    """Read “1 234,50”, “1,234.50”, “12.5 €” or “12” as a Decimal
+    (``ValueError`` when it is not a number)."""
     if value is None:
         return None
     text = value.replace(" ", "").replace(" ", "").replace(" ", "").strip()
@@ -323,15 +396,15 @@ def parse_number(value: str | None) -> Decimal | None:
     if not text:
         return None
     if "," in text and "." in text:
-        # Le dernier séparateur rencontré est la décimale, l'autre les milliers.
+        # The last separator is the decimal one, the other the thousands.
         if text.rfind(",") > text.rfind("."):
             text = text.replace(".", "").replace(",", ".")
         else:
             text = text.replace(",", "")
     elif "," in text:
-        # Une seule virgule : décimale (« 12,5 »). Un « 1,234 » anglo-saxon
-        # est lu 1.234 — le fournisseur qui écrit ainsi met aussi un point
-        # décimal, et ce cas est couvert par la branche précédente.
+        # A single comma is the decimal one (“12,5”). An English “1,234”
+        # reads 1.234: a supplier writing so also writes a decimal point,
+        # which the previous branch covers.
         if text.count(",") > 1:
             text = text.replace(",", "")
         else:
@@ -339,7 +412,7 @@ def parse_number(value: str | None) -> Decimal | None:
     try:
         return Decimal(text)
     except InvalidOperation as exc:
-        raise ValueError(f"nombre illisible : « {value} »") from exc
+        raise ValueError(f"unreadable number: {value!r}") from exc
 
 
 def rows_to_products(
@@ -348,7 +421,7 @@ def rows_to_products(
     *,
     default_currency: str | None = None,
 ) -> FileImportResult:
-    """Appliquer le mapping aux lignes ; les lignes illisibles vont dans ``errors``."""
+    """Apply the mapping to the rows; the unreadable ones go to ``errors``."""
     products: list[NormalizedProductData] = []
     errors: list[RowError] = []
 
@@ -362,29 +435,38 @@ def rows_to_products(
         value = value.strip()
         return value or None
 
-    for index, row in enumerate(rows, start=2):  # ligne 1 = en-têtes
+    for index, row in enumerate(rows, start=2):  # row 1 = headers
         try:
             sku = _get(row, "supplier_sku")
             name = _get(row, "name")
             if not sku:
-                raise ValueError("référence fournisseur (supplier_sku) vide")
+                raise CellError(
+                    code="supplier.import.row.sku_missing",
+                    message="Empty supplier reference (supplier_sku).",
+                )
             if not name:
-                raise ValueError("désignation (name) vide")
+                raise CellError(
+                    code="supplier.import.row.name_missing",
+                    message="Empty name (name).",
+                )
 
-            numeric: dict[str, Decimal | None] = {}
-            for target in _NUMERIC_TARGETS:
-                raw_value = _get(row, target)
-                try:
-                    numeric[target] = parse_number(raw_value)
-                except ValueError as exc:
-                    raise ValueError(f"{target} : {exc}") from exc
+            numeric = {
+                target: _parse_decimal(_get(row, target), target)
+                for target in _NUMERIC_TARGETS
+            }
             price = numeric["price"]
             quantity = numeric["quantity"]
             weight = numeric["weight"]
             if price is not None and price < 0:
-                raise ValueError("price : un prix ne peut pas être négatif")
+                raise CellError(
+                    code="supplier.import.row.negative_price",
+                    message="price: a price cannot be negative.",
+                )
             if quantity is not None and quantity < 0:
-                raise ValueError("quantity : une quantité ne peut pas être négative")
+                raise CellError(
+                    code="supplier.import.row.negative_quantity",
+                    message="quantity: a quantity cannot be negative.",
+                )
 
             currency = (_get(row, "currency") or default_currency or "").upper() or None
 
@@ -427,7 +509,14 @@ def rows_to_products(
                     extra={"source": "file", "row_number": index},
                 )
             )
-        except ValueError as exc:
-            errors.append(RowError(row_number=index, message=str(exc)))
+        except CellError as exc:
+            errors.append(
+                RowError(
+                    row_number=index,
+                    code=exc.code,
+                    message=exc.message,
+                    details=exc.details,
+                )
+            )
 
     return FileImportResult(products=products, errors=errors)

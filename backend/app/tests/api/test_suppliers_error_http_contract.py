@@ -322,7 +322,14 @@ def test_import_file_dry_run_reports_parsed_rows(
     assert body["sample_resolutions"][0]["action"] == "new"
     assert body["parsed_products"] == 1
     assert body["rejected_rows"] == 1
-    assert body["row_errors"][0]["row_number"] == 3
+    assert body["row_errors"] == [
+        {
+            "row_number": 3,
+            "code": "supplier.import.row.name_missing",
+            "message": "Empty name (name).",
+            "details": {},
+        }
+    ]
     assert body["sample"][0] == {
         "supplier_sku": "A1",
         "name": "Produit A",
@@ -367,7 +374,7 @@ def test_import_file_above_the_row_cap_returns_413(
     assert response.json()["error"] == {
         "code": "supplier.import.too_many_rows",
         "message": "The file has too many rows (2; at most 1).",
-        "details": {"total_rows": 2, "limit": 1},
+        "details": {"total_rows": 2, "limit": 1, "filename": "catalogue.csv"},
     }
 
 
@@ -383,9 +390,35 @@ def test_import_file_unreadable_returns_400(
     )
 
     assert response.status_code == 400
-    error = response.json()["error"]
-    assert error["code"] == "supplier.import.unreadable"
-    assert error["details"] == {"filename": "catalogue.xls"}
+    # The reader's own code and English text: the admin says why in its
+    # language, never a server text.
+    assert response.json()["error"] == {
+        "code": "supplier.import.xls_unsupported",
+        "message": (
+            "The .xls format (Excel 97-2003) is not supported: "
+            "save the file as .xlsx or CSV."
+        ),
+        "details": {"filename": "catalogue.xls"},
+    }
+
+
+def test_inspect_file_refused_says_why_with_a_code(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _file_supplier(monkeypatch)
+
+    response = client.post(
+        "/api/v1/suppliers/generic_fr/import-file/inspect",
+        files={"file": ("catalogue.csv", b"", "text/csv")},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"] == {
+        "code": "supplier.import.empty_file",
+        "message": "The file is empty.",
+        "details": {"filename": "catalogue.csv"},
+    }
 
 
 def test_import_file_above_the_inline_limit_is_queued(
@@ -465,7 +498,18 @@ def test_import_file_queue_failure_returns_503_and_closes_the_log(
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "supplier.import.queue_unavailable"
     assert complete.await_args is not None
-    assert complete.await_args.kwargs["status"] is SyncStatus.FAILED
+    closed = complete.await_args.kwargs
+    assert closed["status"] is SyncStatus.FAILED
+    # The log keeps the error's code for the admin, its English text aside.
+    assert closed["statistics"] == {
+        "error": {
+            "code": "supplier.import.queue_unavailable",
+            "details": {"supplier_name": "generic_fr", "filename": "catalogue.csv"},
+        }
+    }
+    assert closed["error_message"] == (
+        "Background import is unavailable; try again later."
+    )
     storage.delete.assert_awaited_once()
 
 
@@ -489,7 +533,16 @@ def test_import_status_maps_the_sync_log(
             "filename": "gros.csv",
             "total_rows": 6,
             "parsed_products": 4,
-            "row_errors": [{"row_number": 5, "message": "prix illisible"}],
+            "row_errors": [
+                {
+                    "row_number": 5,
+                    "code": "supplier.import.row.number_unreadable",
+                    "message": "price: unreadable number “1.2.3”.",
+                    "details": {"field": "price", "value": "1.2.3"},
+                },
+                # Recorded before the rows had a code.
+                {"row_number": 6, "message": "prix illisible"},
+            ],
             "sync_errors": [{"sku": "X", "error": "boom"}],
         },
         error_message=None,
@@ -508,11 +561,52 @@ def test_import_status_maps_the_sync_log(
     assert body["parsed_products"] == 4
     assert body["rejected_rows"] == 2
     assert body["published_new"] is True
-    assert body["row_errors"] == [{"row_number": 5, "message": "prix illisible"}]
+    assert body["row_errors"] == [
+        {
+            "row_number": 5,
+            "code": "supplier.import.row.number_unreadable",
+            "message": "price: unreadable number “1.2.3”.",
+            "details": {"field": "price", "value": "1.2.3"},
+        },
+        {"row_number": 6, "code": None, "message": "prix illisible", "details": {}},
+    ]
     assert body["sync_errors"] == [{"sku": "X", "error": "boom"}]
+    assert body["error_code"] is None
+    assert body["error_details"] == {}
     assert body["statistics"]["new_products"] == 3
     assert "row_errors" not in body["statistics"]
     assert "filename" not in body["statistics"]
+
+
+def test_import_status_of_a_failed_import_gives_its_error_code(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _file_supplier(monkeypatch)
+    log_id = uuid.uuid4()
+    log = SimpleNamespace(
+        id=log_id,
+        supplier_name="generic_fr",
+        status=SyncStatus.FAILED,
+        statistics={
+            "error": {
+                "code": "supplier.import.too_many_rows",
+                "details": {"total_rows": 9, "limit": 5},
+            }
+        },
+        error_message="The file has too many rows (9; at most 5).",
+        started_at=None,
+        completed_at=None,
+    )
+    monkeypatch.setattr(supplier_sync_log_crud, "read", AsyncMock(return_value=log))
+
+    body = client.get(f"/api/v1/suppliers/generic_fr/import-file/{log_id}").json()
+
+    assert body["status"] == "failed"
+    assert body["error_message"] == "The file has too many rows (9; at most 5)."
+    assert body["error_code"] == "supplier.import.too_many_rows"
+    assert body["error_details"] == {"total_rows": 9, "limit": 5}
+    assert body["statistics"] == {}
 
 
 def test_import_status_unknown_or_foreign_log_is_404(

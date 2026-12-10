@@ -19,6 +19,7 @@ from typing import Any
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.errors import AppError
 from app.features.integrations.crud.supplier_sync import supplier_sync_log_crud
 from app.features.integrations.models.supplier import SupplierKind
 from app.features.integrations.models.supplier_sync import SyncStatus
@@ -142,7 +143,11 @@ class CatalogMappingError(FileImportError):
     columns)."""
 
     def __init__(self, problems: list[str], headers: list[str]) -> None:
-        super().__init__("; ".join(problems))
+        super().__init__(
+            code="supplier.import.mapping_invalid",
+            message="Invalid column mapping.",
+            details={"problems": problems, "headers": headers},
+        )
         self.problems = problems
         self.headers = headers
 
@@ -152,7 +157,10 @@ class CatalogTooLargeError(FileImportError):
 
     def __init__(self, total_rows: int, limit: int) -> None:
         super().__init__(
-            f"Le fichier compte {total_rows} lignes ; la limite est {limit}"
+            code="supplier.import.too_many_rows",
+            status_code=413,
+            message="The file has too many rows ({total_rows}; at most {limit}).",
+            details={"total_rows": total_rows, "limit": limit},
         )
         self.total_rows = total_rows
         self.limit = limit
@@ -200,6 +208,29 @@ async def read_catalog_file(
     return CatalogFile(parsed=parsed, mapping=mapping)
 
 
+async def close_failed_import(
+    session: AsyncSession, sync_log_id: uuid.UUID, error: Exception
+) -> None:
+    """Close an import's sync log ``FAILED`` with what went wrong.
+
+    The English text goes to ``error_message``; a coded error
+    (:class:`~app.core.errors.AppError`: refused file, unknown supplier…)
+    also keeps its code and details under ``statistics["error"]``, for the
+    admin to show it in its own language.
+    """
+    await supplier_sync_log_crud.complete_sync(
+        session=session,
+        sync_log_id=sync_log_id,
+        status=SyncStatus.FAILED,
+        statistics=(
+            {"error": {"code": error.code, "details": error.details}}
+            if isinstance(error, AppError)
+            else None
+        ),
+        error_message=str(error),
+    )
+
+
 @dataclass(slots=True)
 class FileImportOutcome:
     """What an import run produced, for the response and the sync log."""
@@ -240,12 +271,7 @@ async def run_file_import(
             thresholds=thresholds,
         )
     except Exception as exc:
-        await supplier_sync_log_crud.complete_sync(
-            session=session,
-            sync_log_id=sync_log_id,
-            status=SyncStatus.FAILED,
-            error_message=str(exc),
-        )
+        await close_failed_import(session, sync_log_id, exc)
         raise
 
     stats["rejected_rows"] = len(row_errors)
@@ -268,7 +294,12 @@ async def run_file_import(
                 else {}
             ),
             "row_errors": [
-                {"row_number": e.row_number, "message": e.message}
+                {
+                    "row_number": e.row_number,
+                    "code": e.code,
+                    "message": e.message,
+                    "details": e.details,
+                }
                 for e in row_errors[:ERROR_SAMPLE_SIZE]
             ],
             "sync_errors": sync_errors[:ERROR_SAMPLE_SIZE],

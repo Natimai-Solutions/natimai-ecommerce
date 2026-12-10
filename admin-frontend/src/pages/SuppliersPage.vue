@@ -945,7 +945,12 @@
             </q-expansion-item>
             <ul v-if="importResult.row_errors.length" class="q-mb-none">
               <li v-for="e in importResult.row_errors.slice(0, 10)" :key="e.row_number">
-                {{ $t('suppliers.row_error', { n: e.row_number, message: e.message }) }}
+                {{
+                  $t('suppliers.row_error', {
+                    n: e.row_number,
+                    message: recordedErrorText(e.code, e.details, e.message),
+                  })
+                }}
               </li>
             </ul>
             <ul v-if="importResult.sync_errors.length" class="q-mb-none">
@@ -1038,7 +1043,7 @@ import { categoryLabel, listAdminCategories, type AdminCategory } from '@/api/ca
 import CategoryPairsTable from '@/components/CategoryPairsTable.vue';
 import { useShopConfigStore } from '@/stores/shopConfig';
 import { listPlaces, type Place } from '@/api/logistics';
-import { extractApiError } from '@/api/errors';
+import { extractApiError, recordedErrorText } from '@/api/errors';
 import { useConfirm } from '@/composables/useConfirm';
 import { useDialogGuard, useFormSnapshot } from '@/composables/useUnsavedGuard';
 import {
@@ -1718,7 +1723,11 @@ async function pollQueuedImport() {
     }
     stopPolling();
     if (status.status === 'failed') {
-      importError.value = status.error_message ?? t('suppliers.import_failed');
+      importError.value = recordedErrorText(
+        status.error_code,
+        status.error_details,
+        status.error_message ?? t('suppliers.import_failed'),
+      );
       return;
     }
     importResult.value = statusToResult(status, current.code);

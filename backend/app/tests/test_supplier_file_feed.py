@@ -196,18 +196,27 @@ async def test_form_login_then_download_with_its_cookie() -> None:
 @pytest.mark.asyncio
 async def test_errors_are_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
     denied = _adapter(lambda request: httpx.Response(401))
-    with pytest.raises(FeedError, match="HTTP 401"):
+    with pytest.raises(FeedError) as refused:
         await denied.download()
+    assert refused.value.code == "supplier.feed.http_error"
+    assert refused.value.details == {"status": 401}
+    assert str(refused.value) == "The server answered HTTP 401."
+    assert refused.value.status_code == 502
 
     monkeypatch.setattr(settings, "SUPPLIER_FEED_MAX_BYTES", 10)
     big = _adapter(lambda request: httpx.Response(200, text=CSV))
-    with pytest.raises(FeedError, match="volumineux"):
+    with pytest.raises(FeedError) as refused:
         await big.download()
+    assert refused.value.code == "supplier.feed.too_large"
+    assert refused.value.details == {"max_mb": 0}
 
     no_login = _adapter(lambda request: httpx.Response(200), auth_mode="basic")
-    assert "identifiants manquants" in no_login.configuration_problems()
-    with pytest.raises(FeedError, match="identifiants"):
+    assert "credentials missing" in no_login.configuration_problems()
+    with pytest.raises(FeedError) as refused:
         await no_login.download()
+    assert refused.value.code == "supplier.feed.misconfigured"
+    assert refused.value.details == {"problems": "credentials missing"}
+    assert str(refused.value) == "Feed misconfigured: credentials missing."
 
 
 @pytest.mark.asyncio
@@ -216,8 +225,11 @@ async def test_xls_is_refused_with_a_clear_message() -> None:
         lambda request: httpx.Response(200, content=b"\xd0\xcf\x11\xe0"),
         extra={"feed_url": "https://feed.example/stock.xls"},
     )
-    with pytest.raises(FeedError, match="xls"):
+    with pytest.raises(FeedError) as refused:
         [page async for page in adapter.fetch_catalog("feed")]
+    # The reader's own code, for the admin to say why in its language.
+    assert refused.value.code == "supplier.import.xls_unsupported"
+    assert ".xls" in str(refused.value)
 
 
 @pytest.mark.asyncio

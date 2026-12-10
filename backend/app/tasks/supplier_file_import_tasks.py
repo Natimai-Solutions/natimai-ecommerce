@@ -18,10 +18,10 @@ from typing import Any
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.db import engine
+from app.core.errors import AppError
 from app.features.attachment.storage.factory import get_file_storage
-from app.features.integrations.crud.supplier_sync import supplier_sync_log_crud
-from app.features.integrations.models.supplier_sync import SyncStatus
 from app.features.integrations.services.file_import_run import (
+    close_failed_import,
     orchestrator_for_file_import,
     read_catalog_file,
     run_file_import,
@@ -29,7 +29,6 @@ from app.features.integrations.services.file_import_run import (
     thresholds_from_payload,
 )
 from app.features.integrations.suppliers import load_supplier
-from app.features.integrations.suppliers.file_import import FileImportError
 from app.tasks.enqueue import enqueue_with_dedup
 
 logger = logging.getLogger(__name__)
@@ -106,7 +105,12 @@ async def run_queued_file_import(
     try:
         supplier = await load_supplier(session, supplier_code, include_inactive=True)
         if supplier is None:
-            raise FileImportError(f"Fournisseur inconnu : {supplier_code}")
+            raise AppError(
+                code="supplier.not_found",
+                status_code=404,
+                message="Unknown supplier.",
+                details={"supplier_name": supplier_code},
+            )
         # Attributes are read before any commit expires the instance.
         orchestrator = orchestrator_for_file_import(supplier)
         default_currency = supplier.price_currency
@@ -129,12 +133,7 @@ async def run_queued_file_import(
         logger.error(
             "Queued import %s for %s failed: %s", sync_log_id, supplier_code, exc
         )
-        await supplier_sync_log_crud.complete_sync(
-            session=session,
-            sync_log_id=sync_log_id,
-            status=SyncStatus.FAILED,
-            error_message=str(exc),
-        )
+        await close_failed_import(session, sync_log_id, exc)
         await _discard(storage, storage_key)
         return {
             "status": "error",

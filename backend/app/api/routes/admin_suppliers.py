@@ -200,7 +200,7 @@ async def _validate(session: SessionDep, supplier: Supplier) -> None:
             raise AppError(
                 code="supplier.import.mapping_invalid",
                 status_code=400,
-                message="; ".join(problems),
+                message="Invalid column mapping.",
                 details={"problems": problems},
             )
     if supplier.origin_place_id is not None:
@@ -407,10 +407,10 @@ async def inspect_supplier_feed(
         headers, rows, total = await adapter.inspect()
     except FeedError as exc:
         raise AppError(
-            code="supplier.feed.unreachable",
-            status_code=502,
-            message=str(exc),
-            details={"supplier_name": code},
+            code=exc.code,
+            status_code=exc.status_code,
+            message=exc.message,
+            details={**exc.details, "supplier_name": code},
         ) from exc
     problems = (
         validate_mapping(supplier.column_mapping, headers)

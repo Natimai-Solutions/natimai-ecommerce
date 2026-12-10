@@ -19,6 +19,7 @@ from app.api.routes.admin_suppliers import (
     SupplierCredentialsWrite,
     create_supplier,
     delete_supplier_credentials,
+    inspect_supplier_feed,
     put_supplier_credentials,
 )
 from app.core.config import settings
@@ -141,10 +142,45 @@ async def test_a_failing_feed_fails_the_sync(
     row = (
         await db_session.exec(select(Supplier).where(Supplier.code == "foxway"))
     ).one()
-    with pytest.raises(file_feed.FeedError):
+    with pytest.raises(file_feed.FeedError) as failed:
         await SupplierSyncOrchestrator(
             registry.adapter_for_supplier(row)
         ).sync_products_to_database(db_session)
+    # English, as the sync log and the operator alert record it.
+    assert failed.value.code == "supplier.feed.http_error"
+    assert str(failed.value) == "The server answered HTTP 503."
+
+
+@pytest.mark.asyncio
+async def test_feed_inspection_failure_is_a_coded_502(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _declare(db_session)
+
+    # No login stored yet: the feed cannot be downloaded.
+    with pytest.raises(AppError) as refused:
+        await inspect_supplier_feed("foxway", db_session, ADMIN)
+    assert refused.value.code == "supplier.feed.misconfigured"
+    assert refused.value.status_code == 502
+    assert refused.value.details == {
+        "problems": "credentials missing",
+        "supplier_name": "foxway",
+    }
+
+    await put_supplier_credentials(
+        "foxway",
+        SupplierCredentialsWrite(username="shop", password="pw"),
+        db_session,
+        ADMIN,
+    )
+    monkeypatch.setattr(
+        FileFeedAdapter, "transport", httpx.MockTransport(lambda r: httpx.Response(404))
+    )
+    with pytest.raises(AppError) as refused:
+        await inspect_supplier_feed("foxway", db_session, ADMIN)
+    assert refused.value.code == "supplier.feed.http_error"
+    assert refused.value.message == "The server answered HTTP 404."
+    assert refused.value.details == {"status": 404, "supplier_name": "foxway"}
 
 
 @pytest.mark.asyncio

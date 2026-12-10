@@ -41,6 +41,7 @@ import httpx
 from pydantic import Field
 
 from app.core.config import settings
+from app.core.errors import AppError
 from app.core.ssrf import is_public_address, public_only_transport
 from app.features.integrations.suppliers.base import (
     NormalizedPricing,
@@ -67,8 +68,20 @@ PAGE_SIZE = 200
 HEALTH_PROBE_BYTES = 64 * 1024
 
 
-class FeedError(RuntimeError):
-    """The feed could not be fetched or read (message shown to the admin)."""
+class FeedError(AppError, RuntimeError):
+    """The feed could not be fetched or read: a stable ``code``, its English
+    ``message`` and the ``details`` filling it, for the admin to translate.
+    The API answers 502: the supplier's side failed."""
+
+    def __init__(
+        self, *, code: str, message: str, details: dict[str, Any] | None = None
+    ) -> None:
+        super().__init__(code=code, status_code=502, message=message, details=details)
+
+    @classmethod
+    def from_file_error(cls, exc: FileImportError) -> FeedError:
+        """The feed's file was refused by the reader: same code and details."""
+        return cls(code=exc.code, message=exc.message, details=exc.details)
 
 
 def _is_public_address(address: str) -> bool:
@@ -79,16 +92,28 @@ async def check_public_https_url(url: str) -> None:
     """Refuse anything but https towards a public address (SSRF guard)."""
     parts = urlsplit(url)
     if parts.scheme != "https" or not parts.hostname:
-        raise FeedError(f"Adresse refusée (https obligatoire) : {url}")
+        raise FeedError(
+            code="supplier.feed.address_not_https",
+            message="Address refused (https required): {url}.",
+            details={"url": url},
+        )
     try:
         infos = await asyncio.get_running_loop().getaddrinfo(
             parts.hostname, parts.port or 443, type=socket.SOCK_STREAM
         )
     except socket.gaierror as exc:
-        raise FeedError(f"Hôte introuvable : {parts.hostname}") from exc
+        raise FeedError(
+            code="supplier.feed.host_not_found",
+            message="Host not found: {host}.",
+            details={"host": parts.hostname},
+        ) from exc
     addresses = {str(info[4][0]) for info in infos}
     if not addresses or not all(_is_public_address(a) for a in addresses):
-        raise FeedError(f"Adresse refusée (réseau privé) : {parts.hostname}")
+        raise FeedError(
+            code="supplier.feed.address_private",
+            message="Address refused (private network): {host}.",
+            details={"host": parts.hostname},
+        )
 
 
 class FileFeedSettings(SupplierSettings):
@@ -152,20 +177,26 @@ class FileFeedAdapter(SupplierAdapter):
         # pass of the orchestrator.
         return ["feed"]
 
-    def configuration_problems(self) -> list[str]:
+    def _download_problems(self) -> list[str]:
+        """What keeps the file from being downloaded (English)."""
         problems: list[str] = []
         if not self.feed_url:
-            problems.append("feed_url manquant")
+            problems.append("feed_url missing")
         elif not self.feed_url.lower().startswith("https://"):
-            problems.append("feed_url doit être en https")
+            problems.append("feed_url must be https")
         if self.auth_mode in ("basic", "form"):
             creds = self.config.credentials
             if not creds.get("username") or not creds.get("password"):
-                problems.append("identifiants manquants")
+                problems.append("credentials missing")
         if self.auth_mode == "form" and not self._setting("login_url"):
-            problems.append("login_url manquant (mode formulaire)")
+            problems.append("login_url missing (form mode)")
+        return problems
+
+    def configuration_problems(self) -> list[str]:
+        """What keeps the feed from being imported (English)."""
+        problems = self._download_problems()
         if not self.config.column_mapping:
-            problems.append("mapping de colonnes manquant")
+            problems.append("column mapping missing")
         else:
             problems.extend(validate_mapping(self.config.column_mapping))
         return problems
@@ -185,11 +216,18 @@ class FileFeedAdapter(SupplierAdapter):
                 if response.is_redirect:
                     location = response.headers.get("location")
                     if not location:
-                        raise FeedError("Redirection sans destination")
+                        raise FeedError(
+                            code="supplier.feed.redirect_without_location",
+                            message="Redirect without a destination.",
+                        )
                     url = urljoin(url, location)
                     continue
                 if response.status_code >= 400:
-                    raise FeedError(f"Le serveur a répondu HTTP {response.status_code}")
+                    raise FeedError(
+                        code="supplier.feed.http_error",
+                        message="The server answered HTTP {status}.",
+                        details={"status": response.status_code},
+                    )
                 chunks: list[bytes] = []
                 size = 0
                 async for chunk in response.aiter_bytes():
@@ -199,13 +237,19 @@ class FileFeedAdapter(SupplierAdapter):
                             chunks.append(chunk)
                             break
                         raise FeedError(
-                            f"Fichier trop volumineux (plus de "
-                            f"{settings.SUPPLIER_FEED_MAX_BYTES // (1024 * 1024)} Mo)"
+                            code="supplier.feed.too_large",
+                            message="File too large (more than {max_mb} MB).",
+                            details={
+                                "max_mb": settings.SUPPLIER_FEED_MAX_BYTES
+                                // (1024 * 1024)
+                            },
                         )
                     chunks.append(chunk)
                 content_type = response.headers.get("content-type", "")
                 return b"".join(chunks)[:limit], content_type
-        raise FeedError("Trop de redirections")
+        raise FeedError(
+            code="supplier.feed.too_many_redirects", message="Too many redirects."
+        )
 
     async def _login(self, client: httpx.AsyncClient) -> None:
         creds = self.config.credentials
@@ -224,14 +268,20 @@ class FileFeedAdapter(SupplierAdapter):
             hops += 1
         if response.status_code >= 400:
             raise FeedError(
-                f"Connexion refusée par le portail (HTTP {response.status_code})"
+                code="supplier.feed.login_refused",
+                message="Login refused by the portal (HTTP {status}).",
+                details={"status": response.status_code},
             )
 
     async def download(self, *, limit: int | None = None) -> tuple[bytes, str]:
         """The feed's bytes and a file name telling its format."""
-        problems = [p for p in self.configuration_problems() if "mapping" not in p]
+        problems = self._download_problems()
         if problems:
-            raise FeedError("Flux mal configuré : " + ", ".join(problems))
+            raise FeedError(
+                code="supplier.feed.misconfigured",
+                message="Feed misconfigured: {problems}.",
+                details={"problems": ", ".join(problems)},
+            )
         cap = limit or int(settings.SUPPLIER_FEED_MAX_BYTES)
         auth: httpx.BasicAuth | None = None
         if self.auth_mode == "basic":
@@ -254,7 +304,11 @@ class FileFeedAdapter(SupplierAdapter):
                     client, self.feed_url, limit=cap
                 )
             except httpx.HTTPError as exc:
-                raise FeedError(f"Téléchargement impossible : {exc}") from exc
+                raise FeedError(
+                    code="supplier.feed.unreachable",
+                    message="The supplier's file could not be fetched.",
+                    details={"error": str(exc)},
+                ) from exc
         return content, self._file_name(content_type)
 
     def _file_name(self, content_type: str) -> str:
@@ -281,11 +335,15 @@ class FileFeedAdapter(SupplierAdapter):
         try:
             parsed = await read_scanned_tabular_file(content, filename)
         except FileImportError as exc:
-            raise FeedError(str(exc)) from exc
+            raise FeedError.from_file_error(exc) from exc
         mapping = self.config.column_mapping or {}
         problems = validate_mapping(mapping, parsed.headers)
         if problems:
-            raise FeedError("; ".join(problems))
+            raise FeedError(
+                code="supplier.feed.mapping_mismatch",
+                message="The column mapping does not fit the file: {problems}.",
+                details={"problems": "; ".join(problems)},
+            )
         result = rows_to_products(
             parsed.rows, mapping, default_currency=self.config.price_currency
         )
@@ -322,7 +380,7 @@ class FileFeedAdapter(SupplierAdapter):
         return SupplierHealth(
             healthy=True,
             configured=True,
-            message="Fichier accessible",
+            message="File reachable",
             details={
                 "format": filename.rsplit(".", 1)[-1],
                 "probe_bytes": len(content),
@@ -335,7 +393,7 @@ class FileFeedAdapter(SupplierAdapter):
         try:
             parsed = await read_scanned_tabular_file(content, filename, max_rows=5)
         except FileImportError as exc:
-            raise FeedError(str(exc)) from exc
+            raise FeedError.from_file_error(exc) from exc
         return parsed.headers, parsed.rows, parsed.total_rows
 
 

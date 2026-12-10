@@ -72,8 +72,11 @@ async def test_a_file_over_the_row_cap_is_refused(
         await read_catalog_file(_NO_DB, _CONTENT, "catalogue.csv", _MAPPING)
 
     assert (refused.value.total_rows, refused.value.limit) == (2, 1)
-    # The worker records this text on the sync log.
-    assert str(refused.value) == "Le fichier compte 2 lignes ; la limite est 1"
+    # The API answers it as is; the worker records it on the sync log.
+    assert refused.value.code == "supplier.import.too_many_rows"
+    assert refused.value.status_code == 413
+    assert refused.value.details == {"total_rows": 2, "limit": 1}
+    assert str(refused.value) == "The file has too many rows (2; at most 1)."
 
 
 @pytest.mark.asyncio
@@ -90,7 +93,13 @@ async def test_the_mapping_is_checked_before_the_row_cap(
     assert refused.value.headers == ["ref", "nom", "prix"]
     assert len(refused.value.problems) == 1
     assert "Prix HT" in refused.value.problems[0]
-    assert str(refused.value) == refused.value.problems[0]
+    assert refused.value.code == "supplier.import.mapping_invalid"
+    assert refused.value.status_code == 400
+    assert refused.value.details == {
+        "problems": refused.value.problems,
+        "headers": ["ref", "nom", "prix"],
+    }
+    assert str(refused.value) == "Invalid column mapping."
 
 
 @pytest.mark.asyncio
@@ -113,3 +122,5 @@ async def test_an_unreadable_file_is_a_plain_file_import_error(
         await read_catalog_file(_NO_DB, b"", "catalogue.csv", _MAPPING)
 
     assert not isinstance(refused.value, CatalogMappingError | CatalogTooLargeError)
+    assert refused.value.code == "supplier.import.empty_file"
+    assert str(refused.value) == "The file is empty."

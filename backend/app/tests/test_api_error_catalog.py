@@ -48,21 +48,60 @@ def _text(node: ast.AST | None) -> str | None:
     return None
 
 
+def _base_name(node: ast.expr) -> str | None:
+    return getattr(node, "id", None) or getattr(node, "attr", None)
+
+
+def _coded_errors(trees: list[ast.Module]) -> set[str]:
+    """``AppError`` and the backend's classes deriving from it, raised by
+    name with a code (``FileImportError(code=…)``)."""
+    classes = [
+        (node.name, {_base_name(base) for base in node.bases})
+        for tree in trees
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef)
+    ]
+    names = {"AppError"}
+    grown = True
+    while grown:
+        grown = False
+        for name, bases in classes:
+            if name not in names and bases & names:
+                names.add(name)
+                grown = True
+    return names
+
+
+def _is_super_init(node: ast.Call) -> bool:
+    """``super().__init__(…)``: a subclass of ``AppError`` passing its code."""
+    func = node.func
+    return (
+        isinstance(func, ast.Attribute)
+        and func.attr == "__init__"
+        and isinstance(func.value, ast.Call)
+        and _base_name(func.value.func) == "super"
+    )
+
+
 def _raises() -> list[dict[str, Any]]:
-    """Every ``AppError(code=…, message=…, details={…})`` of the backend,
-    plus the codes built by the helpers (rate limits, gift card states, the
-    ``_invalid`` helpers of the homepage and the media)."""
+    """Every ``AppError(code=…, message=…, details={…})`` of the backend
+    (and of its subclasses), plus the codes built by the helpers (rate
+    limits, gift card states, the ``_invalid`` helpers of the homepage and
+    the media)."""
     found: list[dict[str, Any]] = []
-    for path in sorted(APP.rglob("*.py")):
-        if "tests" in path.parts or "alembic" in path.parts:
-            continue
-        tree = ast.parse(path.read_bytes())
+    sources = [
+        (path, ast.parse(path.read_bytes()))
+        for path in sorted(APP.rglob("*.py"))
+        if "tests" not in path.parts and "alembic" not in path.parts
+    ]
+    coded = _coded_errors([tree for _, tree in sources])
+    for path, tree in sources:
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
             name = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
             kw = {k.arg: k.value for k in node.keywords}
-            if name == "AppError":
+            if name in coded or _is_super_init(node):
                 code = kw.get("code")
                 details = kw.get("details")
                 keys = (
@@ -135,6 +174,15 @@ def test_both_catalogues_have_the_same_codes() -> None:
         assert set(PLACEHOLDER.findall(en[code])) == set(
             PLACEHOLDER.findall(fr[code])
         ), code
+
+
+def test_subclasses_of_app_error_are_scanned() -> None:
+    """The coded errors raised by their own name are checked too."""
+    codes = {r["code"] for r in _raises()}
+    assert "supplier.import.xls_unsupported" in codes  # FileImportError(…)
+    assert "supplier.import.too_many_rows" in codes  # super().__init__(…)
+    assert "supplier.feed.http_error" in codes  # FeedError(…)
+    assert "supplier.import.row.sku_missing" in codes  # CellError(…)
 
 
 def test_every_raised_code_is_in_the_catalogue() -> None:

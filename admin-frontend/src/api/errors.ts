@@ -37,6 +37,19 @@ export function extractApiError(err: unknown): string | null {
   return null;
 }
 
+/**
+ * Text of an error the API recorded instead of raising it (a rejected import
+ * row, a failed background import): its `code` translated like an API error,
+ * else the `fallback` (the recorded English text).
+ */
+export function recordedErrorText(
+  code: string | null | undefined,
+  details: Record<string, unknown> | null | undefined,
+  fallback: string,
+): string {
+  return apiErrorText(code, details, currentLocale()) ?? fallback;
+}
+
 /** The stable `code` of an API error (`ai.draft.conflict`…), if any. */
 export function apiErrorCode(err: unknown): string | null {
   if (typeof err !== 'object' || err === null || !('response' in err)) return null;

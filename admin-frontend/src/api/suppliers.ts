@@ -103,7 +103,11 @@ export interface FileInspectResponse {
 
 export interface FileImportRowError {
   row_number: number;
+  /** Code of the shared `apiErrors` catalogue (none on older imports). */
+  code: string | null;
+  /** English fallback text. */
   message: string;
+  details: Record<string, unknown>;
 }
 
 export type ImportResolutionAction = 'new' | 'updated' | 'adopted' | 'ambiguous' | 'skipped';
@@ -177,7 +181,10 @@ export interface FileImportStatus {
   statistics: Record<string, number>;
   sync_errors: { sku: string; error: string }[];
   published_new: boolean;
+  /** English text of a failed import's error: translate its code instead. */
   error_message: string | null;
+  error_code: string | null;
+  error_details: Record<string, unknown>;
   started_at: string | null;
   completed_at: string | null;
 }

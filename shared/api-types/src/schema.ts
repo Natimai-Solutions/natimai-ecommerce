@@ -17697,13 +17697,19 @@ export interface components {
         };
         /**
          * FileImportRowError
-         * @description A rejected row.
+         * @description A rejected row: why, as an API error (code, English text, details).
          */
         FileImportRowError: {
             /** Row Number */
             row_number: number;
+            /** Code */
+            code?: string | null;
             /** Message */
             message: string;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
         };
         /**
          * FileImportStatusResponse
@@ -17740,6 +17746,12 @@ export interface components {
             published_new: boolean;
             /** Error Message */
             error_message?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Details */
+            error_details?: {
+                [key: string]: unknown;
+            };
             /** Started At */
             started_at?: string | null;
             /** Completed At */
