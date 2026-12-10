@@ -33,7 +33,6 @@ Once the parcel is received and checked, the accountant refunds it:
 
 from __future__ import annotations
 
-import logging
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -82,8 +81,6 @@ from app.features.returns.services.processing import _locked, _require, _touch
 from app.features.returns.services.requests import MANUAL_REFUND_PROVIDERS
 from app.outbox.registry import outbox_registry
 from app.utils.money import quantize_amount
-
-logger = logging.getLogger(__name__)
 
 EVENT_RETURN_REFUND_REQUESTED = "return.refund_requested"
 EVENT_RETURN_REFUNDED = "return.refunded"

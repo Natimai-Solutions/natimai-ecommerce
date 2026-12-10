@@ -292,7 +292,7 @@ def _line_breakdown(
     split on its own rate, so ``excl + tax`` of the note equals its total
     exactly. Zero groups are left out."""
     rows: list[dict[str, str]] = []
-    for key in sorted(groups, key=lambda value: Decimal(value)):
+    for key in sorted(groups, key=Decimal):
         incl = quantize_amount(groups[key], currency)
         if incl == _ZERO:
             continue
@@ -514,17 +514,15 @@ async def issue_credit_note_for_return(
     )
     await seal_document(session, credit_note)
     session.add(credit_note)
-    invoice_number = invoice.invoice_number
-    return_number = request.number
+    # Identifiers only in the log: the numbers and amounts are in the note.
+    note_id, return_id, invoice_id = credit_note.id, request.id, invoice.id
     if commit:
         await session.commit()
         await session.refresh(credit_note)
     logger.info(
-        "Credit note %s issued for return %s against invoice %s (%s %s)",
-        number,
-        return_number,
-        invoice_number,
-        credited,
-        currency,
+        "Credit note %s issued for return %s against invoice %s",
+        note_id,
+        return_id,
+        invoice_id,
     )
     return credit_note
