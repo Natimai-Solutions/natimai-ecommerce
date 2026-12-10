@@ -18,12 +18,14 @@ from app.features.cart.crud.cart import crud_cart, crud_cart_item
 from app.features.cart.models.cart import Cart, CartItem
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_line_crud import crud_order_line
+from app.features.order.crud.order_status_crud import crud_order_status
 from app.features.order.models.order import Order, OrderCreate
 from app.features.order.services.fulfillment import (
     FulfillmentAllocation,
     FulfillmentSegment,
 )
 from app.features.payment.crud.payment import crud_payment
+from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.models.payment import Payment, PaymentCreate
 from app.features.product.crud.product import crud_product
 from app.features.product.models.product import Product
@@ -440,11 +442,11 @@ def test_e1_critical_journey_login_catalog_cart_checkout_payment_tracking_histor
         AsyncMock(side_effect=_cart_get_items),
     )
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_order_pending_status",
-        AsyncMock(return_value=e1_state.order_status),
+        crud_order_status, "get_by_name", AsyncMock(return_value=e1_state.order_status)
     )
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_payment_pending_status",
+        crud_payment_status,
+        "get_by_name",
         AsyncMock(return_value=e1_state.payment_status),
     )
     monkeypatch.setattr(

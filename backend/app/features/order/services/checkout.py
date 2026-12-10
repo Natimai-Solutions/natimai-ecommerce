@@ -25,6 +25,7 @@ from app.core.config import settings
 from app.core.errors import AppError
 from app.core.i18n import request_locale
 from app.core.observability import log_structured_event, observe_checkout_result
+from app.features.base.status import get_or_create_status
 from app.features.cart.crud.cart import crud_cart, crud_cart_item
 from app.features.cart.models.cart import (
     Cart,
@@ -58,7 +59,6 @@ from app.features.order.crud.order_status_crud import crud_order_status
 from app.features.order.events import EVENT_ORDER_CREATED
 from app.features.order.models.order import Order, OrderCreate
 from app.features.order.models.order_line import OrderLine, OrderLineCreate
-from app.features.order.models.order_status import OrderStatus, OrderStatusCreate
 from app.features.order.services.checkout_pricing import (
     deposit_policy_for,
     quote_checkout,
@@ -76,10 +76,6 @@ from app.features.order.services.stock_reservation import reserve_stock_for_chec
 from app.features.payment.crud.payment import crud_payment
 from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.models.payment import Payment, PaymentCreate
-from app.features.payment.models.payment_status import (
-    PaymentStatus,
-    PaymentStatusCreate,
-)
 from app.features.payment.services import store_credit
 from app.features.payment.services.deposit import KIND_DEPOSIT, KIND_FULL, PLAN_DEPOSIT
 from app.features.payment.services.payment_initiation import (
@@ -266,43 +262,6 @@ async def _unit_cost_snapshot(
     except Exception as exc:  # noqa: BLE001 - a missing figure never blocks an order
         logger.warning("Unit cost not snapshotted for product %s: %s", product.id, exc)
         return None
-
-
-async def _get_or_create_order_pending_status(session: AsyncSession) -> OrderStatus:
-    """Get or create order pending status."""
-    status_record = await crud_order_status.get_by_name(
-        session,
-        name=_PENDING_ORDER_STATUS,
-    )
-    if status_record is not None:
-        return status_record
-
-    return await crud_order_status.create_draft(
-        session=session,
-        data=OrderStatusCreate(name=_PENDING_ORDER_STATUS),
-        user=None,
-    )
-
-
-async def _get_or_create_payment_pending_status(
-    session: AsyncSession,
-) -> PaymentStatus:
-    """Get or create payment pending status."""
-    status_record = await crud_payment_status.get_by_name(
-        session,
-        name=_PENDING_PAYMENT_STATUS,
-    )
-    if status_record is not None:
-        return status_record
-
-    return await crud_payment_status.create_draft(
-        session=session,
-        data=PaymentStatusCreate(
-            name=_PENDING_PAYMENT_STATUS,
-            description="Payment created at checkout and awaiting processing",
-        ),
-        user=None,
-    )
 
 
 async def _order_for_checkout_key(
@@ -679,7 +638,9 @@ async def place_order(
             else None
         )
 
-        order_status = await _get_or_create_order_pending_status(session)
+        order_status = await get_or_create_status(
+            session, crud_order_status, _PENDING_ORDER_STATUS
+        )
         address_snapshot, recipient, recipient_phone = await _order_address_snapshot(
             session,
             user_id=user_id,
@@ -952,7 +913,9 @@ async def place_order(
         else:
             # Backward-compatible fallback: a pending placeholder payment to be
             # initiated later via POST /payments/initiate.
-            payment_status = await _get_or_create_payment_pending_status(session)
+            payment_status = await get_or_create_status(
+                session, crud_payment_status, _PENDING_PAYMENT_STATUS
+            )
             payment = await crud_payment.create_draft(
                 session=session,
                 data=PaymentCreate(

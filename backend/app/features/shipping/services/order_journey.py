@@ -15,6 +15,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
+from app.features.base.status import get_or_create_status
 from app.features.order.services.fulfillment import FulfillmentSegment
 from app.features.shipping.crud import (
     crud_shipping_route,
@@ -27,7 +28,6 @@ from app.features.shipping.models.route_tracking import (
     ShippingRouteTrackingConsolidationCreate,
     ShippingRouteTrackingCreate,
 )
-from app.features.shipping.models.status import StatusDefinition, StatusDefinitionCreate
 from app.features.shipping.services.origin import get_main_warehouse
 from app.features.user.crud.address import crud_address
 from app.features.user.models.address import Address, AddressCreate
@@ -111,39 +111,6 @@ async def _resolve_tracking_address_for_checkout(
             type="shipping",
         ),
         user=current_user,
-    )
-
-
-async def _get_or_create_tracking_status(
-    session: AsyncSession,
-    *,
-    entity: str,
-    code: str,
-    name: str,
-) -> StatusDefinition:
-    """Get or create tracking status."""
-    status_record = await crud_status_definition.get_by_code(
-        session=session,
-        entity=entity,
-        code=code,
-    )
-    if status_record is not None:
-        return status_record
-
-    return await crud_status_definition.create_draft(
-        session=session,
-        data=StatusDefinitionCreate(
-            entity=entity,
-            code=code,
-            name=name,
-            description=f"Auto-created status for {entity}",
-            sequence_order=0,
-            is_terminal=False,
-            is_error=False,
-            ui_color=None,
-            ui_icon=None,
-        ),
-        user=None,
     )
 
 
@@ -277,17 +244,11 @@ async def link_fulfillment_segments_to_tracking(
         shipping_address_id=shipping_address_id,
     )
 
-    route_tracking_status = await _get_or_create_tracking_status(
-        session=session,
-        entity="route_tracking",
-        code="pending",
-        name="Pending",
+    route_tracking_status = await get_or_create_status(
+        session, crud_status_definition, ("route_tracking", "pending")
     )
-    consolidation_status = await _get_or_create_tracking_status(
-        session=session,
-        entity="consolidation",
-        code="pending",
-        name="Pending",
+    consolidation_status = await get_or_create_status(
+        session, crud_status_definition, ("consolidation", "pending")
     )
 
     ordered_segments = sorted(
@@ -443,11 +404,8 @@ async def link_selected_routes_to_tracking(
         shipping_address_id=shipping_address_id,
     )
 
-    route_tracking_status = await _get_or_create_tracking_status(
-        session=session,
-        entity="route_tracking",
-        code="pending",
-        name="Pending",
+    route_tracking_status = await get_or_create_status(
+        session, crud_status_definition, ("route_tracking", "pending")
     )
 
     for sequence_order, route in enumerate(selected_routes, start=1):

@@ -30,13 +30,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core import runtime_settings
 from app.core.errors import AppError
 from app.core.operator_messages import alert
+from app.features.base.status import get_or_create_status
 from app.features.payment.crud.payment import crud_payment
 from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.models.payment import Payment
-from app.features.payment.models.payment_status import (
-    PaymentStatus,
-    PaymentStatusCreate,
-)
+from app.features.payment.models.payment_status import PaymentStatus
 from app.features.payment.providers import get_provider
 from app.features.payment.providers.base import PaymentProviderError
 from app.features.payment.services.capture_service import (
@@ -105,22 +103,6 @@ async def capture_on_status(
     return captured
 
 
-async def _voided_status(session: AsyncSession) -> PaymentStatus:
-    status = await crud_payment_status.get_by_name(session, name=PAYMENT_STATUS_VOIDED)
-    if status is not None:
-        return status
-    created = await crud_payment_status.create_draft(
-        session=session,
-        data=PaymentStatusCreate(
-            name=PAYMENT_STATUS_VOIDED,
-            description="Card authorisation released, never captured",
-        ),
-        user=None,
-    )
-    await session.flush()
-    return created
-
-
 async def void_on_cancel(session: AsyncSession, *, order_id: uuid.UUID) -> int:
     """Release the authorisations of a cancelled order. Returns how many."""
     if not bool(await runtime_settings.get(SETTING_VOID_ON_CANCEL, session)):
@@ -155,7 +137,9 @@ async def void_on_cancel(session: AsyncSession, *, order_id: uuid.UUID) -> int:
                 error=message,
             )
             continue
-        status = await _voided_status(session)
+        status = await get_or_create_status(
+            session, crud_payment_status, PAYMENT_STATUS_VOIDED
+        )
         payment.payment_status_id = status.id
         provider_data["voided_at"] = datetime.now(UTC).isoformat()
         payment.provider_data = provider_data

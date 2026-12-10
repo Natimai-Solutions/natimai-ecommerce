@@ -11,8 +11,10 @@ from app.features.cart.crud.cart import crud_cart, crud_cart_item
 from app.features.cart.models.cart import CartItem, CheckoutRequest
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_line_crud import crud_order_line
+from app.features.order.crud.order_status_crud import crud_order_status
 from app.features.order.services.checkout_pricing import _snapshot_checkout_amounts
 from app.features.payment.crud.payment import crud_payment
+from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.user.models.user import User
 
 
@@ -142,8 +144,7 @@ async def test_checkout_freezes_subtotal_and_fees_into_order_and_payment(
     monkeypatch.setattr(crud_cart, "get_active_cart_by_user", get_active_cart_mock)
     monkeypatch.setattr(crud_cart_item, "get_by_cart_id", get_items_mock)
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_order_pending_status",
-        AsyncMock(return_value=order_status),
+        crud_order_status, "get_by_name", AsyncMock(return_value=order_status)
     )
     monkeypatch.setattr(
         "app.features.order.services.checkout.get_active_product_or_404",
@@ -156,8 +157,7 @@ async def test_checkout_freezes_subtotal_and_fees_into_order_and_payment(
     monkeypatch.setattr(crud_order, "create_draft", create_order_mock)
     monkeypatch.setattr(crud_order_line, "create_draft", create_order_line_mock)
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_payment_pending_status",
-        AsyncMock(return_value=payment_status),
+        crud_payment_status, "get_by_name", AsyncMock(return_value=payment_status)
     )
     monkeypatch.setattr(crud_payment, "create_draft", create_payment_mock)
     # resolve_default_price_group queries through the raw session, which an
@@ -278,8 +278,7 @@ async def test_checkout_calculates_shipping_from_selected_routes(
     monkeypatch.setattr(crud_cart, "get_active_cart_by_user", get_active_cart_mock)
     monkeypatch.setattr(crud_cart_item, "get_by_cart_id", get_items_mock)
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_order_pending_status",
-        AsyncMock(return_value=order_status),
+        crud_order_status, "get_by_name", AsyncMock(return_value=order_status)
     )
     monkeypatch.setattr(
         "app.features.order.services.checkout.get_active_product_or_404",
@@ -304,8 +303,7 @@ async def test_checkout_calculates_shipping_from_selected_routes(
     monkeypatch.setattr(crud_order, "create_draft", create_order_mock)
     monkeypatch.setattr(crud_order_line, "create_draft", create_order_line_mock)
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_payment_pending_status",
-        AsyncMock(return_value=payment_status),
+        crud_payment_status, "get_by_name", AsyncMock(return_value=payment_status)
     )
     monkeypatch.setattr(crud_payment, "create_draft", create_payment_mock)
     monkeypatch.setattr(

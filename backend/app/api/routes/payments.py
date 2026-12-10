@@ -18,6 +18,7 @@ from app.features.attachment.service import (
     register_uploaded_attachment,
 )
 from app.features.base.crud import RecordNotFoundError
+from app.features.base.status import get_or_create_status
 from app.features.inventory.services.stock_release import reserve_released_order_stock
 from app.features.order.models.order import Order
 from app.features.order.models.order_status import OrderStatus
@@ -26,10 +27,7 @@ from app.features.payment.crud.payment import crud_payment
 from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.models.payment import Payment
 from app.features.payment.models.payment_method import PaymentMethod
-from app.features.payment.models.payment_status import (
-    PaymentStatus,
-    PaymentStatusCreate,
-)
+from app.features.payment.models.payment_status import PaymentStatus
 from app.features.payment.models.payment_webhook_event import PaymentWebhookEvent
 from app.features.payment.providers.base import PaymentProviderError
 from app.features.payment.services.deposit import (
@@ -288,26 +286,6 @@ def _resolve_outcome_event_for_trans_status(trans_status: str | None) -> str | N
     return None
 
 
-async def _get_or_create_payment_status(
-    session: SessionDep,
-    *,
-    name: str,
-) -> PaymentStatus:
-    """Get or create payment status."""
-    status_record = await crud_payment_status.get_by_name(session, name=name)
-    if status_record is not None:
-        return status_record
-
-    return await crud_payment_status.create_draft(
-        session=session,
-        data=PaymentStatusCreate(
-            name=name,
-            description=f"Auto-created by provider webhook: {name}",
-        ),
-        user=None,
-    )
-
-
 async def _sync_payment_status_for_provider_status(
     session: SessionDep,
     *,
@@ -321,8 +299,8 @@ async def _sync_payment_status_for_provider_status(
     if payment_status_name is None:
         return
 
-    payment_status = await _get_or_create_payment_status(
-        session=session, name=payment_status_name
+    payment_status = await get_or_create_status(
+        session, crud_payment_status, payment_status_name
     )
     payment.payment_status_id = payment_status.id
     session.add(payment)

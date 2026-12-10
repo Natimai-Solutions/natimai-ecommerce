@@ -13,7 +13,9 @@ from app.features.cart.crud.cart import crud_cart, crud_cart_item
 from app.features.cart.models.cart import CheckoutRequest
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_line_crud import crud_order_line
+from app.features.order.crud.order_status_crud import crud_order_status
 from app.features.payment.crud.payment import crud_payment
+from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.user.models.user import User
 
 
@@ -103,8 +105,7 @@ async def test_checkout_creates_order_payment_and_marks_cart_checked_out(
         AsyncMock(return_value=[item]),
     )
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_order_pending_status",
-        AsyncMock(return_value=order_status),
+        crud_order_status, "get_by_name", AsyncMock(return_value=order_status)
     )
     monkeypatch.setattr(
         "app.features.order.services.checkout.get_active_product_or_404",
@@ -126,8 +127,7 @@ async def test_checkout_creates_order_payment_and_marks_cart_checked_out(
         AsyncMock(return_value=SimpleNamespace(id=uuid4())),
     )
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_payment_pending_status",
-        AsyncMock(return_value=payment_status),
+        crud_payment_status, "get_by_name", AsyncMock(return_value=payment_status)
     )
     monkeypatch.setattr(
         crud_payment,
@@ -313,7 +313,8 @@ async def test_checkout_with_payment_method_runs_single_payment_initiation(
         crud_cart_item, "get_by_cart_id", AsyncMock(return_value=[item])
     )
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_order_pending_status",
+        crud_order_status,
+        "get_by_name",
         AsyncMock(return_value=SimpleNamespace(id=uuid4())),
     )
     monkeypatch.setattr(
@@ -334,10 +335,7 @@ async def test_checkout_with_payment_method_runs_single_payment_initiation(
     # The placeholder path must NOT be taken.
     placeholder_status = AsyncMock()
     placeholder_payment = AsyncMock()
-    monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_payment_pending_status",
-        placeholder_status,
-    )
+    monkeypatch.setattr(crud_payment_status, "get_by_name", placeholder_status)
     monkeypatch.setattr(crud_payment, "create_draft", placeholder_payment)
 
     init_mock = AsyncMock(
@@ -489,7 +487,8 @@ async def test_the_card_provider_is_called_after_the_order_commits(
         crud_cart_item, "get_by_cart_id", AsyncMock(return_value=[item])
     )
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_order_pending_status",
+        crud_order_status,
+        "get_by_name",
         AsyncMock(return_value=SimpleNamespace(id=uuid4())),
     )
     monkeypatch.setattr(
@@ -510,10 +509,7 @@ async def test_the_card_provider_is_called_after_the_order_commits(
     # The placeholder path must NOT be taken.
     placeholder_status = AsyncMock()
     placeholder_payment = AsyncMock()
-    monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_payment_pending_status",
-        placeholder_status,
-    )
+    monkeypatch.setattr(crud_payment_status, "get_by_name", placeholder_status)
     monkeypatch.setattr(crud_payment, "create_draft", placeholder_payment)
 
     init_mock = AsyncMock(
@@ -714,7 +710,8 @@ async def test_checkout_rolls_back_when_stock_reservation_fails(
         AsyncMock(return_value=[item]),
     )
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_order_pending_status",
+        crud_order_status,
+        "get_by_name",
         AsyncMock(return_value=SimpleNamespace(id=uuid4())),
     )
     monkeypatch.setattr(
@@ -817,7 +814,8 @@ async def test_checkout_applies_a_promo_code_and_consumes_it(
         crud_cart_item, "get_by_cart_id", AsyncMock(return_value=[item])
     )
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_order_pending_status",
+        crud_order_status,
+        "get_by_name",
         AsyncMock(return_value=SimpleNamespace(id=uuid4())),
     )
     monkeypatch.setattr(
@@ -833,7 +831,8 @@ async def test_checkout_applies_a_promo_code_and_consumes_it(
     create_line_mock = AsyncMock(return_value=SimpleNamespace(id=uuid4()))
     monkeypatch.setattr(crud_order_line, "create_draft", create_line_mock)
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_payment_pending_status",
+        crud_payment_status,
+        "get_by_name",
         AsyncMock(return_value=SimpleNamespace(id=uuid4())),
     )
     monkeypatch.setattr(crud_payment, "create_draft", AsyncMock(return_value=payment))

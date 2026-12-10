@@ -13,11 +13,14 @@ from app.features.cart.crud.cart import crud_cart, crud_cart_item
 from app.features.cart.models.cart import CheckoutRequest
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_line_crud import crud_order_line
+from app.features.order.crud.order_status_crud import crud_order_status
 from app.features.order.services.fulfillment import (
     FulfillmentAllocation,
     FulfillmentSegment,
 )
 from app.features.payment.crud.payment import crud_payment
+from app.features.payment.crud.payment_status import crud_payment_status
+from app.features.shipping.crud.status import crud_status_definition
 from app.features.shipping.services.order_journey import (
     link_fulfillment_segments_to_tracking,
 )
@@ -95,15 +98,14 @@ async def test_link_segments_creates_tracking_entries_with_consolidation(
         "app.features.shipping.services.order_journey._resolve_tracking_address_for_checkout",
         AsyncMock(return_value=address),
     )
-    monkeypatch.setattr(
-        "app.features.shipping.services.order_journey._get_or_create_tracking_status",
-        AsyncMock(
-            side_effect=[
-                pending_route_tracking_status,
-                pending_consolidation_status,
-            ]
-        ),
+    # Looked up in this order: the leg's status, then the lot's.
+    get_status_mock = AsyncMock(
+        side_effect=[
+            pending_route_tracking_status,
+            pending_consolidation_status,
+        ]
     )
+    monkeypatch.setattr(crud_status_definition, "get_by_code", get_status_mock)
     monkeypatch.setattr(
         "app.features.shipping.services.order_journey._resolve_tracking_route_for_segment",
         AsyncMock(side_effect=resolve_route_for_segment),
@@ -130,6 +132,10 @@ async def test_link_segments_creates_tracking_entries_with_consolidation(
 
     assert create_tracking_mock.await_count == 2
     assert create_consolidation_mock.await_count == 1
+    assert [
+        (call.kwargs["entity"], call.kwargs["code"])
+        for call in get_status_mock.await_args_list
+    ] == [("route_tracking", "pending"), ("consolidation", "pending")]
 
     local_tracking_data = create_tracking_mock.await_args_list[0].kwargs["data"]
     consolidation_tracking_data = create_tracking_mock.await_args_list[1].kwargs["data"]
@@ -215,8 +221,7 @@ async def test_checkout_calls_tracking_linker_with_segment_totals(
         AsyncMock(return_value=[item]),
     )
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_order_pending_status",
-        AsyncMock(return_value=order_status),
+        crud_order_status, "get_by_name", AsyncMock(return_value=order_status)
     )
     monkeypatch.setattr(
         "app.features.order.services.checkout.get_active_product_or_404",
@@ -241,8 +246,7 @@ async def test_checkout_calls_tracking_linker_with_segment_totals(
         tracking_linker_mock,
     )
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_payment_pending_status",
-        AsyncMock(return_value=payment_status),
+        crud_payment_status, "get_by_name", AsyncMock(return_value=payment_status)
     )
     monkeypatch.setattr(
         crud_payment,

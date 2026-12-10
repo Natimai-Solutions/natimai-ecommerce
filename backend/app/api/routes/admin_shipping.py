@@ -17,6 +17,7 @@ from sqlmodel import col, func, select
 from app.api.deps import CurrentJourneyReader, CurrentLogisticsAdmin, SessionDep
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
+from app.features.base.status import get_or_create_status
 from app.features.order.models.order import Order
 from app.features.order.models.order_status import OrderStatus
 from app.features.shipping.crud import (
@@ -31,7 +32,7 @@ from app.features.shipping.models.route_tracking import (
     ShippingRouteTrackingConsolidation,
     ShippingRouteTrackingConsolidationCreate,
 )
-from app.features.shipping.models.status import StatusDefinition, StatusDefinitionCreate
+from app.features.shipping.models.status import StatusDefinition
 from app.features.shipping.services.cancellation import (
     CODE_CANCELLED,
     ENDED_ORDER_STATUSES,
@@ -221,37 +222,6 @@ class CarrierPatchRequest(BaseModel):
 # --------------------------------------------------------------------------- #
 # Helpers
 # --------------------------------------------------------------------------- #
-async def _get_or_create_status(
-    session: SessionDep,
-    *,
-    entity: str,
-    code: str,
-    name: str,
-    is_terminal: bool = False,
-) -> StatusDefinition:
-    """Resolve a status by code, creating it on demand (statuses aren't seeded)."""
-    existing = await crud_status_definition.get_by_code(
-        session=session, entity=entity, code=code
-    )
-    if existing is not None:
-        return existing
-    return await crud_status_definition.create_draft(
-        session=session,
-        data=StatusDefinitionCreate(
-            entity=entity,
-            code=code,
-            name=name,
-            description=f"Auto-created status for {entity}",
-            sequence_order=0,
-            is_terminal=is_terminal,
-            is_error=False,
-            ui_color=None,
-            ui_icon=None,
-        ),
-        user=None,
-    )
-
-
 async def _status_map(
     session: SessionDep, *, entity: str
 ) -> dict[uuid.UUID, StatusDefinition]:
@@ -745,8 +715,8 @@ async def _new_consolidation(
     notes: str | None,
 ) -> tuple[ShippingRouteTrackingConsolidation, StatusDefinition]:
     """An empty « En attente » consolidation with a fresh code (no commit)."""
-    pending_status = await _get_or_create_status(
-        session, entity=_ENTITY_CONSOLIDATION, code="pending", name="En attente"
+    pending_status = await get_or_create_status(
+        session, crud_status_definition, (_ENTITY_CONSOLIDATION, "pending")
     )
     code = f"CONS-{uuid.uuid4().hex[:8].upper()}"
     consolidation = await crud_shipping_route_tracking_consolidation.create_draft(
@@ -821,11 +791,11 @@ async def ship_consolidation(
     lot all of whose legs were cancelled meanwhile stays cancelled."""
     await _active_consolidation_or_409(session, consolidation_id)
 
-    shipped_tracking = await _get_or_create_status(
-        session, entity=_ENTITY_TRACKING, code=_CODE_SHIPPED, name="Expédiée"
+    shipped_tracking = await get_or_create_status(
+        session, crud_status_definition, (_ENTITY_TRACKING, _CODE_SHIPPED)
     )
-    shipped_consolidation = await _get_or_create_status(
-        session, entity=_ENTITY_CONSOLIDATION, code=_CODE_SHIPPED, name="Expédiée"
+    shipped_consolidation = await get_or_create_status(
+        session, crud_status_definition, (_ENTITY_CONSOLIDATION, _CODE_SHIPPED)
     )
 
     trackings = await crud_shipping_route_tracking.get_trackings_for_consolidation(
@@ -888,8 +858,8 @@ async def ship_tracking(
     admin: CurrentLogisticsAdmin,
 ) -> OkResponse:
     """Mark a single tracking as shipped (carrier reference optional)."""
-    shipped = await _get_or_create_status(
-        session, entity=_ENTITY_TRACKING, code=_CODE_SHIPPED, name="Expédiée"
+    shipped = await get_or_create_status(
+        session, crud_status_definition, (_ENTITY_TRACKING, _CODE_SHIPPED)
     )
     await _advance_tracking(
         session,
@@ -912,12 +882,8 @@ async def deliver_tracking(
     admin: CurrentLogisticsAdmin,
 ) -> OkResponse:
     """Mark a single tracking as delivered (terminal)."""
-    delivered = await _get_or_create_status(
-        session,
-        entity=_ENTITY_TRACKING,
-        code=_CODE_DELIVERED,
-        name="Livrée",
-        is_terminal=True,
+    delivered = await get_or_create_status(
+        session, crud_status_definition, (_ENTITY_TRACKING, _CODE_DELIVERED)
     )
     await _advance_tracking(
         session,
@@ -1138,19 +1104,11 @@ async def deliver_consolidation(
     its order meanwhile is skipped.
     """
     await _active_consolidation_or_409(session, consolidation_id)
-    delivered = await _get_or_create_status(
-        session,
-        entity=_ENTITY_TRACKING,
-        code=_CODE_DELIVERED,
-        name="Livrée",
-        is_terminal=True,
+    delivered = await get_or_create_status(
+        session, crud_status_definition, (_ENTITY_TRACKING, _CODE_DELIVERED)
     )
-    delivered_consolidation = await _get_or_create_status(
-        session,
-        entity=_ENTITY_CONSOLIDATION,
-        code=_CODE_DELIVERED,
-        name="Livrée",
-        is_terminal=True,
+    delivered_consolidation = await get_or_create_status(
+        session, crud_status_definition, (_ENTITY_CONSOLIDATION, _CODE_DELIVERED)
     )
     trackings = await crud_shipping_route_tracking.get_trackings_for_consolidation(
         session=session, consolidation_id=consolidation_id

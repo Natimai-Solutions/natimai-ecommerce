@@ -12,6 +12,7 @@ from app.features.cart.models.cart import CheckoutRequest
 from app.features.inventory.crud import crud_inventory, crud_stock_movement
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_line_crud import crud_order_line
+from app.features.order.crud.order_status_crud import crud_order_status
 from app.features.order.services.fulfillment import (
     FulfillmentAllocation,
     FulfillmentSegment,
@@ -22,6 +23,7 @@ from app.features.order.services.stock_reservation import (
     reserve_stock_for_checkout,
 )
 from app.features.payment.crud.payment import crud_payment
+from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.product.models.product import Product
 from app.features.user.models.user import User
 
@@ -211,8 +213,7 @@ async def test_checkout_persists_segment_note_from_orchestration(
         AsyncMock(return_value=[item]),
     )
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_order_pending_status",
-        AsyncMock(return_value=order_status),
+        crud_order_status, "get_by_name", AsyncMock(return_value=order_status)
     )
     monkeypatch.setattr(
         "app.features.order.services.checkout.get_active_product_or_404",
@@ -233,8 +234,7 @@ async def test_checkout_persists_segment_note_from_orchestration(
     )
     monkeypatch.setattr(crud_order_line, "create_draft", create_order_line_mock)
     monkeypatch.setattr(
-        "app.features.order.services.checkout._get_or_create_payment_pending_status",
-        AsyncMock(return_value=payment_status),
+        crud_payment_status, "get_by_name", AsyncMock(return_value=payment_status)
     )
     monkeypatch.setattr(
         crud_payment,

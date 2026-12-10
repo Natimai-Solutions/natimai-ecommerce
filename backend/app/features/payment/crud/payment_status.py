@@ -1,16 +1,17 @@
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.features.base.crud import CrudBase
+from app.features.base.status import StatusCrud
 from app.features.payment.models.payment_status import (
     PaymentStatus,
     PaymentStatusCreate,
     PaymentStatusUpdate,
 )
+from app.features.payment.statuses import PAYMENT_STATUS_CATALOGUE
 
 
 class PaymentStatusCrud(
-    CrudBase[PaymentStatus, PaymentStatusCreate, PaymentStatusUpdate]
+    StatusCrud[PaymentStatus, PaymentStatusCreate, PaymentStatusUpdate, str]
 ):
     """Represents payment status crud."""
 
@@ -28,6 +29,20 @@ class PaymentStatusCrud(
         )
         exec_result = await session.exec(statement)
         return exec_result.first()
+
+    async def find_by_key(
+        self, session: AsyncSession, key: str
+    ) -> PaymentStatus | None:
+        """The active status named ``key``."""
+        return await self.get_by_name(session, name=key)
+
+    def catalogue_entry(self, key: str) -> PaymentStatusCreate:
+        """The status named ``key``, with its catalogue description."""
+        try:
+            description = PAYMENT_STATUS_CATALOGUE[key]
+        except KeyError:
+            raise ValueError(f"unknown payment status '{key}'") from None
+        return PaymentStatusCreate(name=key, description=description)
 
 
 crud_payment_status = PaymentStatusCrud(
