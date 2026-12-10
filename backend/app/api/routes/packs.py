@@ -26,7 +26,6 @@ from app.api.deps import (
     SessionDep,
 )
 from app.api.routes.brand_pages import BrandLogo, _media_image
-from app.api.routes.cart import _get_active_product_or_404
 from app.api.routes.media import request_origin
 from app.core.config import reference_currency
 from app.core.content_i18n import (
@@ -38,6 +37,7 @@ from app.core.errors import AppError
 from app.core.i18n import request_locale
 from app.core.rate_limit import rate_limited
 from app.features.cart.models.cart import CheckoutPackDiscount
+from app.features.cart.services.line_pricing import get_active_product_or_404
 from app.features.media.models import MediaAsset
 from app.features.media.service import public_base_url
 from app.features.product.models.brand import Brand
@@ -383,7 +383,7 @@ async def check_cart_packs(
     lines: list[SimpleNamespace] = []
     for index, line in enumerate(body.items):
         try:
-            product = await _get_active_product_or_404(
+            product = await get_active_product_or_404(
                 session,
                 product_id=line.product_id,
                 user=current_user,

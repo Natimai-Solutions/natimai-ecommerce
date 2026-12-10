@@ -4,7 +4,7 @@ cart, checkout).
 
 The rule follows the checkout's allocation (``_plan_checkout_fulfillment_segments``:
 local stock first, the supplier for the rest) and the journey it tracks
-(``_link_fulfillment_segments_to_tracking``: no upstream leg for goods already
+(``link_fulfillment_segments_to_tracking``: no upstream leg for goods already
 in local stock):
 
 * **local stock covers the quantity** (the ``Inventory`` row with no place:

@@ -12,7 +12,7 @@ Covers the destination-aware resolution chain:
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes.cart import _resolve_last_leg_route
+from app.features.order.services.checkout_shipping import resolve_last_leg_route
 from app.features.place.crud import crud_place
 from app.features.place.models import Place, PlacePostalCode, PlaceTreeNode
 from app.features.shipping.models.route import ShippingRoute
@@ -181,7 +181,7 @@ async def test_served_zone_filtering_and_always_available(
     assert set(candidates_nowhere) == {"pickup", "home_delivery"}
 
     # Le checkout rejette le mode non desservi via la résolution → None.
-    resolved = await _resolve_last_leg_route(
+    resolved = await resolve_last_leg_route(
         db_session, delivery_type="courier", destination_chain=moorea_chain
     )
     assert resolved is None

@@ -257,7 +257,6 @@ async def test_one_freight_from_the_product_page_to_the_invoice(
     the order line, and of the invoice line — one freight, billed once."""
     from typing import Any
 
-    from app.api.routes import cart as cart_routes
     from app.api.routes.cart import checkout_my_cart
     from app.features.cart.models.cart import CheckoutRequest
     from app.features.inventory.models.inventory import Inventory
@@ -268,7 +267,9 @@ async def test_one_freight_from_the_product_page_to_the_invoice(
     async def nothing(*_args: Any, **_kwargs: Any) -> dict[Any, Any]:
         return {}
 
-    monkeypatch.setattr(cart_routes, "refresh_supplier_availability", nothing)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.refresh_supplier_availability", nothing
+    )
     user_id, product_id = await _seed(db_session)
     db_session.add(
         Inventory(

@@ -75,7 +75,9 @@ def _quiet(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(quote_direct, "_send_quote_support_email", _deliver)
     monkeypatch.setattr(cart_routes, "_send_quote_support_email", _deliver)
-    monkeypatch.setattr(cart_routes, "refresh_supplier_availability", _nothing)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.refresh_supplier_availability", _nothing
+    )
 
 
 def _request() -> Request:

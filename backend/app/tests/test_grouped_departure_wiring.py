@@ -14,21 +14,21 @@ from decimal import Decimal
 
 import pytest
 
-from app.api.routes import cart as cart_module
 from app.features.departure.models import (
     DEPARTURE_STATUSES,
     GroupedDepartureCreate,
     check_status,
 )
+from app.features.order.services import checkout as checkout_module
 from app.utils.csv_export import csv_amount, csv_response
 
 
 def _checkout_function() -> ast.AsyncFunctionDef:
-    tree = ast.parse(inspect.getsource(cart_module))
+    tree = ast.parse(inspect.getsource(checkout_module))
     for node in ast.walk(tree):
-        if isinstance(node, ast.AsyncFunctionDef) and node.name == "checkout_my_cart":
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "place_order":
             return node
-    raise AssertionError("checkout_my_cart not found")
+    raise AssertionError("place_order not found")
 
 
 def test_checkout_attaches_the_order_to_the_next_open_departure() -> None:

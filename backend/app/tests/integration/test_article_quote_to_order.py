@@ -68,7 +68,9 @@ def mailed(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         return {}
 
     monkeypatch.setattr(quote_direct, "_send_quote_support_email", _deliver)
-    monkeypatch.setattr(cart_routes, "refresh_supplier_availability", _nothing)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.refresh_supplier_availability", _nothing
+    )
     invalidate_cache()
     return sent
 

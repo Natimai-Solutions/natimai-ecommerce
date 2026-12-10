@@ -25,7 +25,6 @@ from fastapi import Response
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes import cart as cart_routes
 from app.api.routes import packs as pack_routes
 from app.api.routes.cart import checkout_my_cart, replace_my_cart_items
 from app.api.routes.packs import CartCheckLine, CartCheckRequest
@@ -55,7 +54,9 @@ def _no_supplier_call(monkeypatch: pytest.MonkeyPatch) -> None:
     async def nothing(*_args: Any, **_kwargs: Any) -> dict[Any, Any]:
         return {}
 
-    monkeypatch.setattr(cart_routes, "refresh_supplier_availability", nothing)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.refresh_supplier_availability", nothing
+    )
 
 
 async def _with_variant(session: AsyncSession) -> SimpleNamespace:

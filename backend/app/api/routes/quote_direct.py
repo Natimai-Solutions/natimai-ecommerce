@@ -20,11 +20,7 @@ from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel, Field
 
 from app.api.deps import CurrentUserOptional, SessionDep, module_required
-from app.api.routes.cart import (
-    _render_quote_email,
-    _send_quote_support_email,
-    quote_request_line,
-)
+from app.api.routes.cart import _render_quote_email, _send_quote_support_email
 from app.core import runtime_settings
 from app.core.captcha import require_captcha
 from app.core.config import reference_currency
@@ -40,6 +36,7 @@ from app.features.cart.models.quote_request import (
     QuoteRequestResponse,
     QuoteRequestStatus,
 )
+from app.features.cart.services.line_pricing import quote_request_line
 from app.features.messaging.links import open_for_quote
 from app.features.product.models.brand import Brand
 from app.features.product.models.product import Product

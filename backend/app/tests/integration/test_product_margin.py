@@ -25,13 +25,13 @@ from app.api.routes.admin_product import (
     admin_update_product,
     preview_margin,
 )
-from app.api.routes.cart import _unit_cost_snapshot
 from app.api.routes.product import router as product_router
 from app.core.config import settings
 from app.core.field_visibility import reveal_internal_fields
 from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine, OrderLinePublic
 from app.features.order.models.order_status import OrderStatus
+from app.features.order.services.checkout import _unit_cost_snapshot
 from app.features.product.models.currency_rate import CurrencyRate, CurrencyRateSource
 from app.features.product.models.product import (
     PricingMode,

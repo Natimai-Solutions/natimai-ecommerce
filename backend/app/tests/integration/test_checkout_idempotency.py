@@ -16,7 +16,6 @@ import pytest
 from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes import cart as cart_routes
 from app.api.routes.cart import checkout_my_cart, replace_my_cart_items
 from app.features.cart.crud.cart import crud_cart
 from app.features.cart.models.cart import (
@@ -27,6 +26,7 @@ from app.features.cart.models.cart import (
 )
 from app.features.inventory.models.inventory import Inventory
 from app.features.order.models.order import Order
+from app.features.order.services.checkout import _order_for_checkout_key
 from app.features.product.models.product import PricingMode, Product
 from app.features.user.models.user import User
 
@@ -36,7 +36,9 @@ def _no_supplier_call(monkeypatch: pytest.MonkeyPatch) -> None:
     async def nothing(*_args: Any, **_kwargs: Any) -> dict[Any, Any]:
         return {}
 
-    monkeypatch.setattr(cart_routes, "refresh_supplier_availability", nothing)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.refresh_supplier_availability", nothing
+    )
 
 
 async def _seed(session: AsyncSession) -> tuple[uuid.UUID, uuid.UUID]:
@@ -183,7 +185,7 @@ async def test_an_attempt_that_raced_past_the_lookup_is_caught_by_the_index(
     await _fill_cart(db_session, user_id, product_id)
     first = await _checkout(db_session, user_id, key)
 
-    real_lookup = cart_routes._order_for_checkout_key
+    real_lookup = _order_for_checkout_key
     calls = {"n": 0}
 
     async def blind_first(*args: Any, **kwargs: Any) -> uuid.UUID | None:
@@ -192,7 +194,9 @@ async def test_an_attempt_that_raced_past_the_lookup_is_caught_by_the_index(
             return None  # the race: the first order is not visible yet
         return await real_lookup(*args, **kwargs)
 
-    monkeypatch.setattr(cart_routes, "_order_for_checkout_key", blind_first)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout._order_for_checkout_key", blind_first
+    )
     await _fill_cart(db_session, user_id, product_id)
     second = await _checkout(db_session, user_id, key)
 
@@ -234,7 +238,7 @@ async def test_a_double_click_on_the_same_cart_gets_the_order_back(
             return ordered
         return await real_active_cart(*args, **kwargs)
 
-    real_lookup = cart_routes._order_for_checkout_key
+    real_lookup = _order_for_checkout_key
     calls = {"n": 0}
 
     async def blind_first(*args: Any, **kwargs: Any) -> uuid.UUID | None:
@@ -242,7 +246,9 @@ async def test_a_double_click_on_the_same_cart_gets_the_order_back(
         return None if calls["n"] == 1 else await real_lookup(*args, **kwargs)
 
     monkeypatch.setattr(crud_cart, "get_active_cart_by_user", same_cart)
-    monkeypatch.setattr(cart_routes, "_order_for_checkout_key", blind_first)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout._order_for_checkout_key", blind_first
+    )
     second = await _checkout(db_session, user_id, key)
 
     assert second.replayed is True and second.order_id == first.order_id
@@ -477,7 +483,9 @@ async def test_two_checkouts_at_once_on_one_cart_make_one_order(
         await asyncio.sleep(0.5)
         return await real_lock(*args, **kwargs)
 
-    monkeypatch.setattr(cart_routes, "lock_stock_rows", slow_lock)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.lock_stock_rows", slow_lock
+    )
 
     async def attempt(wait: bool) -> Any:
         if wait:

@@ -31,6 +31,7 @@ from app.core.errors import AppError
 from app.features import initial_data as seed
 from app.features.order.models.order import Order
 from app.features.order.models.order_status import OrderStatus
+from app.features.order.services.checkout_pricing import deposit_policy_for
 from app.features.system.models.system_setting import SystemSetting
 from app.features.system.modules import MODULES, module_enabled, set_module
 from app.features.user.models.user import User
@@ -102,10 +103,10 @@ async def test_departures_banner_and_deposits_follow_their_switch(
     assert await next_departure(db_session) is None
 
     group = SimpleNamespace(deposit_pct=Decimal("30"), deposit_required=True)
-    assert (await cart._deposit_policy(db_session, group)).available is True
+    assert (await deposit_policy_for(db_session, group)).available is True
     await set_module(db_session, "deposits", False)
     await db_session.commit()
-    assert (await cart._deposit_policy(db_session, group)).available is False
+    assert (await deposit_policy_for(db_session, group)).available is False
 
 
 async def _async(value: object) -> object:

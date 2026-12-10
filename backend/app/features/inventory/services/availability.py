@@ -1,8 +1,9 @@
 """Sellable quantity of a product: warehouse stock plus supplier stock.
 
-One definition, shared by the checkout reservation (``api/routes/cart.py``)
-and the storefront (product reads, listings, search filter and grouping), so
-what the customer sees as « en stock » is exactly what the checkout accepts:
+One definition, shared by the checkout reservation
+(``order/services/stock_reservation.py``) and the storefront (product reads,
+listings, search filter and grouping), so what the customer sees as
+« en stock » is exactly what the checkout accepts:
 
 * **local** — units physically held at the warehouse: the ``Inventory`` row
   of the product without a place (the one the checkout reserves from and the

@@ -13,8 +13,8 @@ from sqlalchemy.dialects import postgresql
 from sqlmodel import col, select
 
 import app.features.models  # noqa: F401 — mapper registry
-from app.api.routes.cart import _get_active_product_or_404
 from app.core.errors import AppError
+from app.features.cart.services.line_pricing import get_active_product_or_404
 from app.features.inventory.services.availability import available_quantity_expression
 from app.features.product.models.product import Product
 from app.features.product.services.variants import (
@@ -67,7 +67,7 @@ async def test_a_parent_with_variants_is_not_sellable_as_such() -> None:
     session = AsyncMock()
     session.get = AsyncMock(return_value=parent)
     with pytest.raises(AppError) as raised:
-        await _get_active_product_or_404(cast(Any, session), product_id=parent.id)
+        await get_active_product_or_404(cast(Any, session), product_id=parent.id)
     assert raised.value.code == "cart.product.has_variants"
     assert raised.value.status_code == 409
 
@@ -87,12 +87,15 @@ async def test_a_parent_whose_variants_are_optional_is_sold_as_the_base_product(
     session = AsyncMock()
     session.get = AsyncMock(return_value=parent)
     with (
-        patch("app.api.routes.cart.publication_blockers", AsyncMock(return_value=[])),
-        patch("app.api.routes.cart._price_for_customer", AsyncMock()),
+        patch(
+            "app.features.cart.services.line_pricing.publication_blockers",
+            AsyncMock(return_value=[]),
+        ),
+        patch(
+            "app.features.cart.services.line_pricing._price_for_customer", AsyncMock()
+        ),
     ):
-        sold = await _get_active_product_or_404(
-            cast(Any, session), product_id=parent.id
-        )
+        sold = await get_active_product_or_404(cast(Any, session), product_id=parent.id)
     assert cast(Any, sold) is parent
 
 

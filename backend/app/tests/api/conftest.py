@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from app.api.routes import cart as cart_routes
+from app.features.order.services import checkout, checkout_pricing
 from app.features.product.services.pack_discounts import PackDiscounts
 
 
@@ -19,7 +20,8 @@ def _no_pack_discount(monkeypatch: pytest.MonkeyPatch) -> None:
     async def none(*_args: Any, **_kwargs: Any) -> PackDiscounts:
         return PackDiscounts()
 
-    monkeypatch.setattr(cart_routes, "cart_pack_discounts", none)
+    monkeypatch.setattr(checkout, "cart_pack_discounts", none)
+    monkeypatch.setattr(checkout_pricing, "cart_pack_discounts", none)
 
 
 @pytest.fixture(autouse=True)

@@ -8,10 +8,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.api.routes.cart import (
-    _link_fulfillment_segments_to_tracking,
-    checkout_my_cart,
-)
+from app.api.routes.cart import checkout_my_cart
 from app.features.cart.crud.cart import crud_cart, crud_cart_item
 from app.features.cart.models.cart import CheckoutRequest
 from app.features.order.crud.order_crud import crud_order
@@ -21,6 +18,9 @@ from app.features.order.services.fulfillment import (
     FulfillmentSegment,
 )
 from app.features.payment.crud.payment import crud_payment
+from app.features.shipping.services.order_journey import (
+    link_fulfillment_segments_to_tracking,
+)
 from app.features.user.models.user import User
 
 
@@ -28,10 +28,13 @@ from app.features.user.models.user import User
 def _no_delivery_mode_offered(monkeypatch: pytest.MonkeyPatch) -> None:
     """These mock sessions serve no shipping route: no mode to require."""
     monkeypatch.setattr(
-        "app.api.routes.cart._delivery_modes_offered", AsyncMock(return_value=False)
+        "app.features.order.services.checkout.delivery_modes_offered",
+        AsyncMock(return_value=False),
     )
     # …nor any import route: the mode recorded on the order line is none.
-    monkeypatch.setattr("app.api.routes.cart._line_level", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.line_level", AsyncMock(return_value=None)
+    )
 
 
 @contextlib.asynccontextmanager
@@ -49,7 +52,7 @@ def _stub_order_number(monkeypatch: pytest.MonkeyPatch) -> None:
     the integration suite.
     """
     monkeypatch.setattr(
-        "app.api.routes.cart.allocate_order_number",
+        "app.features.order.services.checkout.allocate_order_number",
         AsyncMock(return_value="CMD-2026-00001"),
     )
 
@@ -89,11 +92,11 @@ async def test_link_segments_creates_tracking_entries_with_consolidation(
         return consolidation_route
 
     monkeypatch.setattr(
-        "app.api.routes.cart._resolve_tracking_address_for_checkout",
+        "app.features.shipping.services.order_journey._resolve_tracking_address_for_checkout",
         AsyncMock(return_value=address),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_tracking_status",
+        "app.features.shipping.services.order_journey._get_or_create_tracking_status",
         AsyncMock(
             side_effect=[
                 pending_route_tracking_status,
@@ -102,19 +105,19 @@ async def test_link_segments_creates_tracking_entries_with_consolidation(
         ),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._resolve_tracking_route_for_segment",
+        "app.features.shipping.services.order_journey._resolve_tracking_route_for_segment",
         AsyncMock(side_effect=resolve_route_for_segment),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart.crud_shipping_route_tracking.create_draft",
+        "app.features.shipping.services.order_journey.crud_shipping_route_tracking.create_draft",
         create_tracking_mock,
     )
     monkeypatch.setattr(
-        "app.api.routes.cart.crud_shipping_route_tracking_consolidation.create_draft",
+        "app.features.shipping.services.order_journey.crud_shipping_route_tracking_consolidation.create_draft",
         create_consolidation_mock,
     )
 
-    await _link_fulfillment_segments_to_tracking(
+    await link_fulfillment_segments_to_tracking(
         session=session,
         order_id=order_id,
         current_user=current_user,
@@ -212,15 +215,15 @@ async def test_checkout_calls_tracking_linker_with_segment_totals(
         AsyncMock(return_value=[item]),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_order_pending_status",
+        "app.features.order.services.checkout._get_or_create_order_pending_status",
         AsyncMock(return_value=order_status),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_active_product_or_404",
+        "app.features.order.services.checkout.get_active_product_or_404",
         AsyncMock(return_value=product),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._reserve_stock_for_checkout",
+        "app.features.order.services.checkout.reserve_stock_for_checkout",
         reserve_mock,
     )
     monkeypatch.setattr(
@@ -234,11 +237,11 @@ async def test_checkout_calls_tracking_linker_with_segment_totals(
         AsyncMock(return_value=SimpleNamespace(id=uuid4())),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._link_fulfillment_segments_to_tracking",
+        "app.features.order.services.checkout.link_fulfillment_segments_to_tracking",
         tracking_linker_mock,
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_payment_pending_status",
+        "app.features.order.services.checkout._get_or_create_payment_pending_status",
         AsyncMock(return_value=payment_status),
     )
     monkeypatch.setattr(
@@ -249,19 +252,19 @@ async def test_checkout_calls_tracking_linker_with_segment_totals(
     # resolve_default_price_group queries through the raw session, which an
     # AsyncMock cannot serve (result.first() would be a stray coroutine).
     monkeypatch.setattr(
-        "app.api.routes.cart.resolve_default_price_group",
+        "app.features.order.services.checkout.resolve_default_price_group",
         AsyncMock(return_value=None),
     )
     # Same for the grouped-departure attachment (real queries live in
     # tests/integration/test_grouped_departures.py).
     monkeypatch.setattr(
-        "app.api.routes.cart.crud_grouped_departure.get_next_open",
+        "app.features.order.services.checkout.crud_grouped_departure.get_next_open",
         AsyncMock(return_value=None),
     )
     # Same for the per-declaration customs fees (F3) — covered on their own in
     # test_checkout_customs_declaration_fee.py.
     monkeypatch.setattr(
-        "app.api.routes.cart._customs_declaration_fees",
+        "app.features.order.services.checkout_pricing.customs_declaration_fees",
         AsyncMock(return_value=[]),
     )
 

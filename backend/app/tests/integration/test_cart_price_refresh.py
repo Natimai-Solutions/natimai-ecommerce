@@ -49,6 +49,7 @@ from app.features.cart.models.cart import (
     CheckoutRequest,
 )
 from app.features.cart.models.quote_request import QuoteContext
+from app.features.cart.services.line_pricing import resolve_product
 from app.features.cart.services.quote import QuoteIssueBody, QuoteLine
 from app.features.inventory.models.inventory import Inventory
 from app.features.place.models import Place
@@ -75,7 +76,9 @@ def _quiet(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(quote_direct, "_send_quote_support_email", _deliver)
     monkeypatch.setattr(cart_routes, "_send_quote_support_email", _deliver)
-    monkeypatch.setattr(cart_routes, "refresh_supplier_availability", _nothing)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.refresh_supplier_availability", _nothing
+    )
 
 
 def _request() -> Request:
@@ -495,14 +498,14 @@ async def test_a_line_that_cannot_be_priced_does_not_fail_the_read(
     )
     await _set_price(db_session, seed.disk, "11900")
     await _set_price(db_session, seed.screen, "44000")
-    resolve = cart_routes._resolve_product
+    resolve = resolve_product
 
     async def _no_rate(session: Any, *, product_id: uuid.UUID, **kwargs: Any) -> Any:
         if product_id == seed.screen:
             raise CurrencyRateMissing("USD")
         return await resolve(session, product_id=product_id, **kwargs)
 
-    monkeypatch.setattr(cart_routes, "_resolve_product", _no_rate)
+    monkeypatch.setattr(cart_routes, "resolve_product", _no_rate)
 
     read = await get_my_cart(db_session, await _buyer(db_session, seed))
 

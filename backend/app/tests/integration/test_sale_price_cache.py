@@ -19,8 +19,8 @@ import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.routes.admin_product import admin_create_product, admin_update_product
-from app.api.routes.cart import _customs_declaration_fees
 from app.core.config import settings
+from app.features.order.services.checkout_shipping import customs_declaration_fees
 from app.features.place.models import Place
 from app.features.product.models.category import Category
 from app.features.product.models.currency_rate import CurrencyRate, CurrencyRateSource
@@ -303,6 +303,6 @@ async def test_declaration_fee_follows_the_pricing_mode(
     db_session.add_all([fixed, domestic, imported])
     await db_session.flush()
 
-    assert await _customs_declaration_fees(db_session, [fixed, domestic]) == []
-    billed = await _customs_declaration_fees(db_session, [fixed, imported])
+    assert await customs_declaration_fees(db_session, [fixed, domestic]) == []
+    billed = await customs_declaration_fees(db_session, [fixed, imported])
     assert [fee.amount for fee in billed] == [Decimal("1500")]

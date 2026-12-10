@@ -759,8 +759,8 @@ async def _validate_order_for_initiation(
     probed.
 
     Caveat kept explicit: ``order.total_amount`` embeds the ``payment_fee_amount``
-    the client sent at checkout (``routes/cart.py``), so this guard pins the
-    payment to the order snapshot — it does not re-derive the fee itself.
+    the client sent at checkout (``order/services/checkout.py``), so this guard
+    pins the payment to the order snapshot — it does not re-derive the fee itself.
     """
     order = await session.get(Order, order_id)
     if order is None or order.user_id != current_user.id:

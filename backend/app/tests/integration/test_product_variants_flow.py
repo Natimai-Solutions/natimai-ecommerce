@@ -25,9 +25,9 @@ from app.api.routes.admin_product import (
     admin_realign_variants,
     admin_update_product,
 )
-from app.api.routes.cart import _get_active_product_or_404
 from app.api.routes.product_catalog import get_product_variants
 from app.core.errors import AppError
+from app.features.cart.services.line_pricing import get_active_product_or_404
 from app.features.inventory.models.inventory import Inventory
 from app.features.inventory.services.availability import publish_with_availability
 from app.features.product.crud.product import crud_product
@@ -205,9 +205,9 @@ async def test_variants_are_sold_and_listed_through_their_parent(
 
     # The cart refuses the parent, accepts a variant.
     with pytest.raises(AppError) as refused:
-        await _get_active_product_or_404(db_session, product_id=parent_id)
+        await get_active_product_or_404(db_session, product_id=parent_id)
     assert refused.value.code == "cart.product.has_variants"
-    sellable = await _get_active_product_or_404(db_session, product_id=medium.id)
+    sellable = await get_active_product_or_404(db_session, product_id=medium.id)
     assert sellable.base_price == Decimal("2900.00")
 
     # Retiring the cheapest variant moves the parent's price to the next one.
@@ -399,7 +399,7 @@ async def test_optional_variants_keep_the_base_product_sellable(
     assert parent_row.sale_price_cached == Decimal("18000.00")
 
     # Sold as is, with its own stock (the one the checkout reserves).
-    sold = await _get_active_product_or_404(db_session, product_id=parent_id)
+    sold = await get_active_product_or_404(db_session, product_id=parent_id)
     assert sold.base_price == Decimal("18000.00")
     (published,) = await publish_with_availability(db_session, [parent_row])
     assert published.variants_count == 1
@@ -423,7 +423,7 @@ async def test_optional_variants_keep_the_base_product_sellable(
     (published,) = await publish_with_availability(db_session, [parent_row])
     assert published.available_quantity == Decimal("3")
     with pytest.raises(AppError) as refused:
-        await _get_active_product_or_404(db_session, product_id=parent_id)
+        await get_active_product_or_404(db_session, product_id=parent_id)
     assert refused.value.code == "cart.product.has_variants"
 
 

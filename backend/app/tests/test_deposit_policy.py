@@ -8,8 +8,8 @@ from typing import Any, cast
 
 import pytest
 
-from app.api.routes.cart import _snapshot_checkout_amounts
 from app.core.errors import AppError
+from app.features.order.services.checkout_pricing import _snapshot_checkout_amounts
 from app.features.payment.services.deposit import (
     DepositPolicy,
     balance_amount,

@@ -12,11 +12,11 @@ from typing import Any
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes import cart as cart_routes
 from app.core.errors import AppError
 from app.features.inventory.crud import crud_inventory
 from app.features.inventory.models.inventory import Inventory
 from app.features.inventory.services.stock_release import lock_stock_rows
+from app.features.order.services.stock_reservation import reserve_stock_for_checkout
 from app.features.product.models.product import Product
 from app.features.user.models.user import User
 
@@ -61,7 +61,7 @@ async def test_the_last_unit_is_reserved_once(
             buyer = await session.get(User, user_id)
             item = await session.get(Product, product_id)
             assert buyer is not None and item is not None
-            reserved = await cart_routes._reserve_stock_for_checkout(
+            reserved = await reserve_stock_for_checkout(
                 session,
                 order_id=uuid.uuid4(),
                 product=item,

@@ -49,7 +49,7 @@ def _stub_order_number(monkeypatch: pytest.MonkeyPatch) -> None:
     the integration suite.
     """
     monkeypatch.setattr(
-        "app.api.routes.cart.allocate_order_number",
+        "app.features.order.services.checkout.allocate_order_number",
         AsyncMock(return_value="CMD-2026-00001"),
     )
 
@@ -409,10 +409,11 @@ def test_e1_critical_journey_login_catalog_cart_checkout_payment_tracking_histor
         "read_multi",
         AsyncMock(side_effect=_product_read_multi),
     )
-    monkeypatch.setattr(
-        "app.api.routes.cart._get_active_product_or_404",
-        AsyncMock(return_value=e1_state.product),
-    )
+    for module in ("app.api.routes.cart", "app.features.order.services.checkout"):
+        monkeypatch.setattr(
+            f"{module}.get_active_product_or_404",
+            AsyncMock(return_value=e1_state.product),
+        )
     monkeypatch.setattr(
         crud_cart,
         "get_or_create_active_cart",
@@ -439,19 +440,19 @@ def test_e1_critical_journey_login_catalog_cart_checkout_payment_tracking_histor
         AsyncMock(side_effect=_cart_get_items),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_order_pending_status",
+        "app.features.order.services.checkout._get_or_create_order_pending_status",
         AsyncMock(return_value=e1_state.order_status),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_payment_pending_status",
+        "app.features.order.services.checkout._get_or_create_payment_pending_status",
         AsyncMock(return_value=e1_state.payment_status),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._reserve_stock_for_checkout",
+        "app.features.order.services.checkout.reserve_stock_for_checkout",
         AsyncMock(side_effect=_reserve_for_checkout),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._link_fulfillment_segments_to_tracking",
+        "app.features.order.services.checkout.link_fulfillment_segments_to_tracking",
         AsyncMock(side_effect=_link_segments),
     )
     monkeypatch.setattr(

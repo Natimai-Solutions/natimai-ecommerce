@@ -18,9 +18,10 @@ from typing import Any
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes.cart import _price_last_legs, estimate_product_shipping
+from app.api.routes.cart import estimate_product_shipping
 from app.features.integrations.models.supplier import Supplier
 from app.features.inventory.models import Inventory
+from app.features.order.services.checkout_shipping import price_last_legs
 from app.features.place.models import Place
 from app.features.product.models.product import PricingMode, Product
 from app.features.product.services.lead_times import (
@@ -152,7 +153,7 @@ async def _seed(session: AsyncSession) -> dict[str, Product]:
 async def _options_eta(
     session: AsyncSession, lines: list[EstimateLine]
 ) -> dict[str, int | None]:
-    response = await _price_last_legs(
+    response = await price_last_legs(
         session,
         products=[line.product for line in lines],
         declared_value=Decimal("0"),

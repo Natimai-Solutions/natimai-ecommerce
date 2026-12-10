@@ -27,7 +27,6 @@ from app.api.deps import (
     SessionDep,
     module_required,
 )
-from app.api.routes.cart import _get_active_product_or_404
 from app.core.config import settings
 from app.core.errors import AppError
 from app.features.blog.models import BlogPost
@@ -37,6 +36,7 @@ from app.features.cart.models.quote_request import (
     QuoteRequest,
     QuoteRequestStatus,
 )
+from app.features.cart.services.line_pricing import get_active_product_or_404
 from app.features.cart.services.quote import (
     QUOTE_VALIDITY_DAYS,
     QuoteIssueBody,
@@ -430,7 +430,7 @@ async def search_quote_catalogue(
         )
         for candidate_id in candidate_ids:
             try:
-                product = await _get_active_product_or_404(
+                product = await get_active_product_or_404(
                     session,
                     product_id=candidate_id,
                     user=requester,
