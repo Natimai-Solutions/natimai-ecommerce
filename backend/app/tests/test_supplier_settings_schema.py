@@ -15,6 +15,7 @@ from app.features.integrations.services.supplier_data_normalization import (
 )
 from app.features.integrations.services.supplier_sync_orchestrator import (
     global_filter_action,
+    global_filter_effect,
 )
 from app.features.integrations.suppliers import ADAPTERS, describe_adapters
 from app.tasks.icecat_tasks import _due
@@ -63,6 +64,21 @@ def test_supplier_filters_replace_the_environment(
         )
         is None
     )
+
+
+def test_global_filter_effect_binds_the_supplier_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "SUPPLIER_SYNC_SUBCATEGORY_ALLOWLIST", [])
+    monkeypatch.setattr(settings, "SUPPLIER_PRODUCT_FILTER_RULES", [])
+    effect = global_filter_effect(
+        "s", supplier_settings={"subcategory_allowlist": ["Laptops"]}
+    )
+    # The supplier's allowlist, not the (empty) environment's, decides.
+    assert effect("Computers", "Laptops", False) is None
+    assert effect("Phones", "Smartphones", False) == "deactivate"
+    # A supplier with category rules of its own: the allowlist steps aside.
+    assert effect("Phones", "Smartphones", True) is None
 
 
 def test_supplier_thresholds_replace_the_environment(

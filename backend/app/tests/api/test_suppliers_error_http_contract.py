@@ -371,6 +371,23 @@ def test_import_file_above_the_row_cap_returns_413(
     }
 
 
+def test_import_file_unreadable_returns_400(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _file_supplier(monkeypatch)
+
+    response = client.post(
+        "/api/v1/suppliers/generic_fr/import-file",
+        files={"file": ("catalogue.xls", b"ref;nom\nA1;X\n", "text/plain")},
+    )
+
+    assert response.status_code == 400
+    error = response.json()["error"]
+    assert error["code"] == "supplier.import.unreadable"
+    assert error["details"] == {"filename": "catalogue.xls"}
+
+
 def test_import_file_above_the_inline_limit_is_queued(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
