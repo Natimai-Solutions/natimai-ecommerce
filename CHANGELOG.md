@@ -8,6 +8,451 @@ takes a tag as its `ref`.
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-10
+
+### Added
+
+- Mirror categories: a category can appear under a second parent
+  (« Composants › SSD interne ») and lead to its main category's page
+  (« Stockage › SSD interne »). Back office → Categories → New category →
+  « Mirror of… »: the mirror keeps its own title and place, nothing else.
+  - The storefront page of the mirror's parent lists the main category's
+    products, as do its search, its characteristic filters and the home
+    page « category » collections. The mirror's chip leads to the main
+    category's page; an old link to the mirror is redirected there, and the
+    sitemap lists the main category only.
+  - A mirror never holds a product, a supplier rule, a promotion, a
+    characteristic scope, a suggestion, a home page tile, a blog article, a
+    tax, customs or margin default, nor a subcategory. Discounts and
+    inherited defaults keep following the main category's own branch.
+  - The supplier sync never files products in a mirror, though it carries
+    its main category's name.
+  - Refused: a mirror of a mirror, a mirror its parent already shows, and
+    any placement, move or merge making a category list itself through a
+    mirror. A mirrored category is deleted only once its mirrors are; merging
+    it moves its mirrors to the merge target.
+- Back office, categories: a category nothing uses can be deleted (« … » menu
+  → Delete, `DELETE /admin/categories/{id}`), which frees its name. The
+  deletion is refused while products, sub-categories, categories merged into
+  it, supplier rules, discounts, scoped characteristics, other categories
+  suggesting it, blog articles or home page tiles and « category »
+  collections still point to it, and for a merged category.
+- Production entry: behind Cloudflare, traffic can now come in by two paths
+  kept ready at the same time, direct access (ports 80/443, as before) or a
+  Cloudflare tunnel (`cloudflared` → Caddy on `:8080`, a port never
+  published, through a dedicated Docker network `tunnel` with a fixed
+  subnet). Every site of the Caddyfile answers on both; on the tunnel path
+  Caddy believes `CF-Connecting-IP` from the tunnel subnet only, so the login
+  throttle, the audit trail and `ADMIN_ALLOWED_IPS` keep seeing the visitor.
+  The `cloudflared` container is optional (Compose profile `tunnel`, token in
+  `secrets/cloudflared-token`); new variables `TUNNEL_SUBNET`,
+  `TUNNEL_CADDY_IP`, `CLOUDFLARED_VERSION`, `COMPOSE_PROFILES`.
+- `scripts/deploy/edge.sh status | tunnel | direct`: checks both paths and
+  switches the proxied DNS records of the four public names in one Cloudflare
+  API transaction, refusing a path that does not answer (unless `--force`).
+  Tested offline in CI (`scripts/tests/test_edge_switch.sh`), next to a new
+  validation of the production Caddyfile. Guide: `docs/CLOUDFLARE_TUNNEL.md`.
+- Media library: AVIF images are accepted (some suppliers publish their
+  pictures in it), re-encoded in WebP like the others.
+- Media library screen (back office → Content → Media library), also shown
+  in the image picker of every form:
+  - search in the file name and the alternative texts (every language);
+  - filters by use, by upload date and « unused » (used nowhere), and sort
+    by date, weight or file name;
+  - pages of 60 images with « show more » and the total count (the picker
+    used to show only the 120 latest images);
+  - a denser grid and a detail panel: file, size, use, where the image is
+    used (« used by… »), alternative texts, delete;
+  - several images selected and deleted at once: those still in use are
+    kept and counted.
+- API: `GET /admin/media` takes `q`, `unused`, `since` and `sort` and returns
+  `{ data, count }`; `GET /admin/media/{id}/uses` lists where an image is
+  used; `POST /admin/media/delete` deletes several images. The refusal to
+  delete an image in use carries the structured `uses` beside `usages`.
+- Returns and withdrawal, the back office (module « Retours et
+  rétractation », still off by default):
+  - the returns queue `GET /admin/returns` (one page and the count; filters
+    on status and reason, search on the return number, the order number and
+    the customer's e-mail or name, sorted by request date by default),
+    `GET /admin/returns/count` (returns to decide, parcels to receive) and
+    one return `GET /admin/returns/{id}` (lines with the units bought and
+    asked for, price, serial numbers, condition and units received;
+    customer, order, comment, photos to download, masked bank details,
+    withdrawal declaration, timeline and who did what, the team's note, the
+    actions open to the signed-in user);
+  - the customer service accepts (`POST …/accept`, an optional message) or
+    refuses (`POST …/reject`, a reason) a requested return, and closes an
+    accepted or received one without a refund (`POST …/close`: an exchange,
+    a repair, a goodwill gesture); the preparer receives the parcel of an
+    accepted return (`POST …/receive`): per line the units received (a
+    partial reception is allowed) and their condition (resellable, damaged,
+    defective); the accountant reads the returns (the refund comes later);
+    administrators do everything; anyone of them keeps the team's note
+    (`PATCH /admin/returns/{id}`, never shown to the customer);
+  - on reception, resellable units go back to the sellable stock (restock
+    alerts re-armed) and damaged or defective ones to the after-sales place
+    « SAV / non vendable », created on first use and never counted as
+    sellable; the units go to the product's active stock row; each credit
+    is a stock movement with the new reference type `return`;
+  - each change locks the return and checks its status again: a wrong
+    transition, or a second reception, answers 409 `return.status_invalid`;
+    a refused return frees its units for a new request, and so do the units
+    of a received return that never came back; a refusal reason of spaces
+    alone is refused (422);
+  - e-mails to the customer, in the request's language (French and English):
+    return accepted (the return number to write on the parcel, the return
+    address and instructions of the settings, who pays the shipping: the
+    customer for a withdrawal, the shop for a defect or a delivery error),
+    refused (the reason), received, closed;
+  - « Retours à traiter » counter (`returns_requested`) on the admin
+    dashboard;
+  - admin « Retours » screen (menu « Ventes », next to the orders, shown
+    while the module is on to administrators, the customer service, the
+    preparer and the accountant; `/returns/<id>` opens one return, the link
+    of the team's e-mail): the list with its filters, search and pages, and
+    a menu counter of what waits for the signed-in person (returns to decide
+    for the customer service, parcels to receive for the preparer); the
+    detail shows the lines, customer, order, comment, photos, masked bank
+    details, declaration, timeline and the team's note, with the actions the
+    person may take (accept with an optional message, refuse with a reason,
+    record the reception line by line with where the units go, close); a
+    « Retours » tile on the dashboard and the order's returns on its page;
+  - storefront: a return's row shows, once accepted, the number to write on
+    the parcel, the return address, the instructions, the team's message and
+    who pays the shipping; once refused, the reason; once closed, the note.
+- Returns and withdrawal, the customer's request (module « Retours et
+  rétractation », still off by default):
+  - from « Mes commandes », a customer asks to return units of a delivered
+    order for a withdrawal, a defect or a delivery error; the form gets, per
+    order line, the units bought, those already in a return that was not
+    refused, what is left and the refusal for each reason, plus the
+    withdrawal deadline (`GET /orders/me/{id}/returns/eligibility`,
+    `POST /orders/me/{id}/returns`);
+  - each request gets a number `RET-YYYY-NNNNN` and is followed from the
+    account (`GET /returns/me`, `GET /returns/me/{id}`); two requests can
+    never ask for more units than were bought (the order row is locked);
+  - an order paid by transfer, cheque or cash asks for the IBAN and the
+    account holder: checked (mod-97 key), stored encrypted, only ever shown
+    masked;
+  - a withdrawal keeps the declaration as the customer made it (text,
+    version, date);
+  - a defect or a delivery error takes up to five photos or PDFs, checked
+    like the messaging files (antivirus, metadata removed, HEIC converted);
+  - e-mails « return request received » to the customer (French and
+    English) and to the customer service team;
+  - the order line id in the lines of « Mes commandes » and `can_return` on
+    the order detail;
+  - the account export includes the returns; deleting the account keeps them
+    for the books without the bank details, the comment, the photos and the
+    name signing a withdrawal declaration (the declaration, its date and
+    version stay);
+  - storefront: « Retourner un article » on the order page opens the form
+    (reason with the reason it is closed when it is, the withdrawal deadline,
+    quantities bounded per line with the line's refusal explained, comment,
+    photos for a defect or a delivery error, IBAN and holder when needed,
+    the withdrawal declaration to confirm, who pays the return shipping),
+    then shows the `RET-…` number; a refused photo can be sent again from
+    that confirmation, and a refusal on stale quantities reloads them; the order page
+    lists its returns and the
+    account has a « Retours » tab with each request's status.
+- Returns and withdrawal, foundations (module « Retours et rétractation »,
+  off by default):
+  - the order keeps its delivery date (`delivered_at`, set when it moves to
+    « Delivered », cleared if it goes back on its way), the start of the
+    withdrawal period; orders already delivered take their last change date;
+  - the order keeps whether a consumer or a professional bought it
+    (`customer_kind`, frozen at checkout: professional with a business
+    registration number on the invoice or in a validated price group);
+  - a « Returnable » switch on the product form (on by default): off, the
+    product page says the article is excluded from the right of withdrawal;
+  - settings: withdrawal period (14 days by default), return address and
+    return instructions;
+  - one eligibility rule for every screen: withdrawal for consumers within
+    the period on a returnable article, a defect while under warranty, a
+    delivery error at any time; services and gift cards are never returned.
+- Returns (lot 4): the refund of a received return, by the accountant (role
+  « Comptable ») or a superuser. `GET /admin/returns/{id}/refund-proposal`
+  computes it server side: per line the invoiced net of the order line
+  (promo-code and configuration discounts included) prorated on the units
+  received, cumulatively over the order's returns so that a line fully back
+  credits exactly its net; the outbound shipping, payment and deposit fees,
+  once per order, given back by default for a withdrawal of the whole order
+  (the accountant may include or leave them out); what the payments can still
+  give back and how the refund would be spread; the error codes that would
+  stop it. `POST /admin/returns/{id}/refund` takes a deduction per line
+  (« décote », with its reason) and, for a defect or a delivery error, the
+  customer's return postage reimbursed.
+- The refund is spread over the order's payments: card and PayPal first
+  (newest first), then the payments by transfer, cheque, cash or purchase
+  order, then the store credit (credited back to the wallet, with a refund
+  record and a credit note — a store-credit payment used to be refundable
+  only by a manual grant, without any document). A payment by transfer,
+  cheque or cash is refunded by a transfer the team makes to the IBAN the
+  customer gave: the refund waits « pending », the accountant reads the IBAN
+  (`GET /admin/returns/{id}/iban`, each reading audited) and confirms the
+  transfer (`POST …/refunds/confirm-transfer`); the bank details are erased
+  once the return is refunded.
+- New return status `refund_pending` (money on its way: a transfer to make,
+  a provider refund to confirm — `POST …/refunds/confirm` —, a failed refund
+  to retry — `POST …/refunds/retry`, which refunds only the outstanding
+  amount, to the order's payments again or, with `method: store_credit`, to
+  the customer's wallet when a card or a PayPal account can no longer be
+  refunded). A pending refund that never happened (checked at the provider
+  or the bank) is marked failed with `POST …/refunds/{refund_id}/mark-failed`
+  (`return.refund.not_pending` otherwise), then retried. A provider refund
+  confirmed from the order page moves the return on too; a return's transfer
+  is confirmed only from the return.
+- One credit note per return: its lines (units, net unit price, amount,
+  deduction, net, tax rate), the fees on their own line, the tax per line
+  rate. The credit note PDF lists the returned articles. The customer gets
+  one « Retour remboursé » e-mail with the amounts, instead of one e-mail per
+  refund.
+- The return's refund amounts on the admin detail (refunds, credit note, who
+  asked and finished the refund), on the customer's return (`refund_state`,
+  amounts, `credit_note_id`), and the `received` / `refund_pending` queues in
+  `/admin/returns/count`.
+- Back office, « Retours » page: a « Rembourser » action on a received
+  return for the accountant and the administrator. The dialog shows the
+  proposal (lines with their amount and VAT rate, a deduction per line with
+  its required reason, the fees, the return postage for a defect or a wrong
+  article), the total and its spread over the payments, recomputed as the
+  accountant types (the proposal now also gives every payment the refund can
+  draw on, `sources`, and `balance_given_up`); a notice says that a transfer
+  is made outside the site and confirmed afterwards. A refund under way
+  offers « Confirmer le virement » (the IBAN is shown in clear only after
+  « Afficher l'IBAN »), « Confirmer le remboursement » and « Relancer le
+  remboursement ». The detail shows the refund amounts, the refund
+  operations, the refund steps in the timeline and a link to the credit note
+  PDF. The « Retours » menu counter counts the returns to refund for the
+  accountant. Errors and blockers are translated from their codes.
+- Storefront: the customer's returns show the refund under way or done with
+  its amount (and the deduction with its reason), and a link to the return's
+  credit note.
+- Operator alerts `returns.refund_failed` and `returns.credit_note_failed`;
+  16 new API error codes (`return.refund.*`, `return.iban_unavailable`,
+  `order.balance_cancelled`).
+- Back office, product variants: the variant's image can be picked from the
+  media library or dropped on the field (uploaded on the spot), with a
+  thumbnail; a pasted URL still works.
+- Variant options referential: back office → Catalogue → Variant options
+  lists the options (Colour, Size…) and their allowed values, in display
+  order, with their translations and, for a colour option, a swatch per
+  value.
+  - The migration fills it from the existing variants and unifies their
+    spellings (« couleur = noir » and « Couleur = Noir » become one).
+  - Renaming an option or a value updates the variants that carry it, and
+    their name when it was made of their options. Merging folds one
+    spelling into another (« Couleurs » into « Couleur »), and the variants
+    follow. Invoices, quotes and credit notes keep the text they recorded.
+  - An option or a value still used by a variant cannot be deleted: it is
+    merged instead.
+  - Refused: a merge that would leave two variants of one product with the
+    same options, or a variant with two different values for one option.
+- A retired variant with no history can be deleted for good (back office →
+  product form → Variants, trash button on a retired variant;
+  `DELETE /admin/products/{id}/variants/{variant_id}/permanent`). Its cart,
+  wishlist, stock-alert, price, supplier-mapping and analytics rows go with
+  it. Only a retired variant can go (`product.variant.delete.active`
+  otherwise). One that was ordered, quoted, in a supplier order or a
+  receipt, has stock or any stock movement (the audited stock history
+  stays), belongs to a configuration, has reviews or is targeted by a
+  discount is refused (`product.variant.delete.blocked`, the reasons in
+  `details.reasons`) and stays retired.
+- Back office, product variants: a retired variant can be put back on sale
+  (`POST /admin/products/{id}/variants/{variant_id}/reactivate`); refused
+  when another active variant carries the same options.
+- Back office, variants of an article: a notice lists the variants left on
+  another cost currency, tax rate or category than the article (fields the
+  variant form does not show) and « Aligner sur l'article » puts them back
+  (`POST /admin/products/{id}/variants/realign`). A variant's own pricing
+  mode is shown in the list (« Mode propre : … ») and kept by the alignment.
+- Back office, variant form: « Supplément sur le prix du parent » is offered
+  only on a fixed-price variant of a fixed-price article; a supplement left
+  over is cleared when a price is typed instead.
+
+### Changed
+
+- Back office, categories: a new category is created in the full category
+  form (name, description, parent, image, VAT, customs, margin) instead of a
+  name-only dialog followed by a second, mostly empty one. Only the name is
+  required.
+- Back office, categories: the form has a single « Name » field, editable at
+  any time, in place of a frozen name and a separate « Shop title ». A rename
+  is stored as the storefront title; the original name stays what the supplier
+  sync matches on and is shown under the field once they differ.
+- Back office, categories: the parent, suggested and merge-target pickers
+  say they can be searched (« Type to search… »), the suggested categories
+  can now be filtered by typing, the list is denser and always
+  shows its scrollbar, and entries are sorted naturally
+  (« Cat 2 » before « Cat 10 ») with their full path.
+- The first deploy carrying this change recreates Caddy (a few seconds) to
+  join the `tunnel` network, even without a tunnel: check beforehand that
+  `172.31.254.0/29` overlaps no Docker network on the server, or set
+  `TUNNEL_SUBNET` and `TUNNEL_CADDY_IP`.
+- Before rolling back to, or deploying, a release older than this change
+  while the DNS is on the tunnel, switch to direct (`edge.sh direct`): that
+  release has no `tunnel` network, no `:8080` listener and no `cloudflared`
+  service.
+- `GET /admin/media` returns `{ data, count }` instead of a bare list.
+- The team's e-mail about a new return request links to the return in the
+  back office instead of the order.
+- The stock list of the back office (`GET /admin/inventory`) only reads the
+  sellable stock row of a product: units on another place (the after-sales
+  place) no longer list the product twice.
+- Deleting an account also clears the team's note on its returns; the
+  account export leaves it out.
+- A refund recorded for a return keeps its link (`refunds.return_id`), its
+  kind (`provider`, `manual`, `store_credit`) and the idempotency key sent to
+  the provider (PayPal's `PayPal-Request-Id` is now the refund's id for the
+  returns' refunds). The `payment.refunded` event carries `return_id`; for a
+  return's refund the per-refund credit note, the per-refund customer e-mail
+  and the gift-card « partial refund » alert are skipped.
+- A deposit order whose balance is unpaid can be refunded only when the whole
+  order comes back: the deposit goes back, the balance is given up
+  (`orders.balance_cancelled_at`), its waiting payments are cancelled and it
+  is never asked again (`order.balance_cancelled` on a manual request). A
+  partial return of such an order is refused (`return.refund.balance_unpaid`).
+  When the order comes back over several returns, each one gives back its
+  share of the deposit (`balance_share_ratio` on the proposal: what was
+  collected over the order total) and the last one what is left, so that
+  each return's deduction is taken on its own goods. The balance is not
+  given up while instalments were already received on it
+  (`return.refund.balance_receipts`).
+- An order with an authorised, not captured payment is refused
+  (`return.refund.payment_not_captured`): capture it first.
+- New invoices carry `order_line_id` and `product_id` on each line (older
+  invoices are matched by description, quantity and price). The return
+  postage reimbursed is refunded with the money but stays off the credit
+  note: the refunds of a return may exceed its credit note by that amount. It
+  is drawn on the order's payments while they hold enough; the part they
+  can no longer give back (an order coming back whole) is credited to the
+  customer's wallet (`return_requests.postage_wallet_amount`, no payment
+  refund).
+- A provider call that breaks without a clear refusal (a PayZen gateway
+  that does not answer, an unreadable answer, a PayPal timeout after the
+  request was sent) no longer rolls back the refunds already made in the
+  same operation: the refund stays « pending », to check at the provider,
+  then confirmed or marked failed — never retried blindly, which could
+  refund twice. A PayZen « ERROR » answer is a plain failure.
+- The credit note of a return names the articles as the invoice did (a
+  product renamed since keeps its invoiced name and reference).
+- Reading a customer's IBAN writes its audit line first, in the same
+  transaction: no audit line, no IBAN. « Afficher l'IBAN » is offered only
+  when the return holds one (not for a purchase order).
+- The refund of a return to the wallet is labelled in the customer's
+  language in the wallet history.
+- Downgrading the lot 4 migration is refused while a return has a refund
+  under way (`refund_pending`): settle it first.
+- A refused return, or one closed without a refund, forgets the customer's
+  IBAN at once (`iban_erased_at`): no transfer will be made with it.
+- Back office, return detail: the unit price shown is the net one the
+  customer paid (the line's discount spread over its units), with the price
+  before discount below it; the credit note's link appears by itself once the
+  note is issued, without reopening the return; only the accountant and the
+  administrator get the PDF link (the others see the note's number); the
+  browser's Back button closes an open return; the wallet is labelled
+  « Porte-monnaie » (no longer « Avoir », the credit note's word); the card
+  refund confirmation says to make the refund in the provider's back office
+  when it was not sent automatically.
+- Storefront: the refunded return postage is shown apart (it is not on the
+  credit note), and the order page opened directly — the « Retour
+  remboursé » e-mail's link — shows its returns once the shop configuration
+  is read.
+- The variant form picks the option and the value from lists drawn from the
+  referential; one it lacks is added to it with Enter. A variant takes the
+  referential's spelling and order, and options outside it are refused
+  (also on API product creation and update).
+- The product page's variant selector shows the option and value labels in
+  the visitor's language, in the referential's order, with colour swatches.
+- Back office, product variants: under a product whose price is computed
+  (local or import mode) the variant's sale price is shown read-only as
+  computed and the cost is marked required, instead of a free price field
+  whose value was ignored.
+- Back office, product form: a warning says that an article in a computed
+  pricing mode without a purchase cost has no price and shows « on quote ».
+- Back office: a variant has one form. Opening a variant from the products
+  list now opens its article on its variants, with that variant's form on top,
+  instead of the full product form — where a variant could be left on another
+  pricing mode than its article without anything showing it. The variant form
+  now carries the pricing mode (the article's by default, said when it
+  differs); « Fiche complète » still reaches the fields it does not carry
+  (gallery, descriptions, promotion).
+
+### Fixed
+
+- Back office: the short confirmations of the AI help (text accepted,
+  translation queued, proposal rejected, batch sent…) and of the dashboard
+  never appeared: the Quasar Notify plugin was not loaded. A test now checks
+  that every Quasar plugin the code calls is loaded.
+- Storefront catalogue: the category shown, when it has sub-categories, was
+  drawn as a « back » chip (‹ Réseau) that led to the same page. It is now
+  shown selected; only its parents keep the ‹ that goes back up.
+- Production: uploads to the media library regularly ended as a `502` (shown
+  as a CORS error by the browser). Each API container ran 4 Uvicorn workers of
+  about 230 MB in a 1 GB limit, and encoding one image added up to 460 MB, so
+  the kernel killed a worker — with every request it was serving. Now:
+  - the image is decoded once: a JPEG straight at the largest size produced
+    (1/2, 1/4 or 1/8), rotated in place, each width made from the previous
+    one — the peak for a 40-megapixel JPEG drops from 458 MB to about 30 MB
+    (80 MB when rotated), 506 MB to 350 MB for a PNG;
+  - one image is encoded at a time per worker;
+  - the production compose file runs 2 workers per replica (`API_WORKERS`,
+    2 replicas, 1 CPU each) and gives each replica 1.5 GB.
+- Proxy and API agree on idle connections: Uvicorn closed them after 5 s
+  while Caddy kept them pooled for 2 min, a window in which a request with a
+  body could be sent on a closed connection and not replayed. Uvicorn now
+  keeps them 75 s (`KEEP_ALIVE_TIMEOUT`) and Caddy 30 s.
+- Storefront: the site icon chosen in the back-office is now usable by search
+  engines. It is derived in 48 and 96 px too (Google shows a favicon only in a
+  multiple of 48 px; only 16 and 32 px were declared), the storefront links the
+  48, 96 and 192 px sizes, and it serves them from its own origin
+  (`/branding/{id}/icon-{size}.png`, relayed from the API) instead of the API's
+  host. `/favicon.ico`, the address crawlers and old browsers try first, now
+  gives the chosen icon (48 px PNG) instead of the bundled one, which stays the
+  fallback while no icon is chosen or the API cannot be reached.
+- Media library: phone photos carrying extra frames (depth map, preview —
+  Pillow format « MPO ») were refused as « format not accepted »; their first
+  frame, the photo, is now used.
+- Media library: the heights of the widths produced are computed from the
+  original size, without a pixel of drift.
+- An image used only in a product's long description, in a homepage text
+  section (any language) or as the shop's logo or icon counted as used
+  nowhere: it could be deleted and leave a broken image. These places now
+  count as uses.
+- Outbox: the one-shot poller (`--mode once`, or `--max-events`) delivered
+  only the first event of a batch and then failed on the next one; it now
+  delivers the whole batch. The continuous service, which takes one event at
+  a time, was not affected.
+- Back office: a team member refused because of their role now gets
+  `auth.role.forbidden` ("Your role does not give access to this action.")
+  instead of `auth.superuser.required` ("Administrator access required."),
+  which the superuser-only routes and anyone outside the team still get.
+- Back office: every role that reads orders may list the grouped departures
+  (the orders screen filters on them); customer service got a 403 when
+  opening the orders. The costs stay hidden from everyone but administrators.
+- Back office, margin preview: a fixed price without a purchase cost showed
+  neither the tax nor the price excluding tax; both depend on the price alone
+  and are now shown (the margin stays unknown).
+- Variants follow their article: a variant copied the article's pricing mode,
+  cost currency, tax rate, category and descriptive fields once, when it was
+  created, so an article switched to « Prix TTC fixé » afterwards left its
+  variants on « Local » — their typed price ignored, « Sur devis » without a
+  cost — and on the previous category's characteristics. Changing one of these
+  fields on the article now carries it to the variants that still had the
+  article's previous value (a variant given its own value keeps it, retired
+  variants follow too — as they do a switch to a service or a new article
+  price) and reprices them.
+- A variant brought from a computed price to a fixed one (following its
+  article, or its pricing mode changed in its form) keeps the price it was
+  sold at — its last computed price — instead of the article's price copied
+  when it was created, or 0 (« Sur devis »). With a supplement under a fixed
+  article with a price, it is article + supplement again. A price typed on a
+  variant under a computed mode before that field was locked (11/2026)
+  cannot be told from the article's copy: it gives way too.
+- Back office, product form: the « no cost, shown on quote » warning no
+  longer shows on an article sold through its variants (its price is its
+  cheapest variant's).
+
 ## [1.0.3] - 2026-12-08
 
 ### Added
@@ -2039,7 +2484,8 @@ synchronisation (Ingram Micro), Icecat enrichment, dynamic pricing with customs
 and FX, PayZen and manual payments, legal invoicing, Docker Compose deployment
 behind Caddy.
 
-[Unreleased]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.3...HEAD
+[Unreleased]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.4...HEAD
+[1.0.4]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.0...v1.0.1
