@@ -85,6 +85,21 @@ Les statuts ne sont jamais une couleur Quasar brute (`color="green"`) :
   au-dessus des champs ; les règles de saisie ne s'appliquent qu'à la langue
   source.
 
+### Écrans CRUD
+
+Une liste et son dialogue de création / modification (± suppression) :
+`useResource` (`src/composables/useResource.ts`) tient l'état (chargement
+où le dernier appel l'emporte, erreur et notice, dialogue, formulaire,
+enregistrement, suppression confirmée, actions de ligne par `run`, garde des
+modifications non enregistrées) et `CrudPage` (`src/components/CrudPage.vue`)
+l'affiche : en-tête avec Actualiser (`refresh`) et « Nouveau … »
+(`new-label`), notices, `q-table` dont `link-column` ouvre la fiche, colonne
+`actions` (crayon, `#row-actions`, corbeille), dialogue avec `#form`. Une
+liste qui n'est pas un tableau passe par `#list`. Exemples :
+`CannedRepliesPage` (liste), `CarriersPage` (actions de ligne),
+`CustomsRatesPage` (modification seule, chargement composé),
+`SpecDefinitionsPage` (suppression douce, aide IA).
+
 ### Formulaires
 
 - Champs `outlined dense`, `bottom-slots` quand ils ont une aide ou une
