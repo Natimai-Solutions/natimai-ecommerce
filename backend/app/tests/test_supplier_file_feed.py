@@ -28,12 +28,13 @@ def _adapter(
     auth_mode: str = "none",
     credentials: dict[str, str] | None = None,
     extra: dict[str, str] | None = None,
+    mapping: dict[str, str] | None = None,
 ) -> FileFeedAdapter:
     config = SupplierConfig(
         code="foxway",
         display_name="Foxway",
         adapter_key="file_feed",
-        column_mapping=MAPPING,
+        column_mapping=MAPPING if mapping is None else mapping,
         price_currency="EUR",
         settings={
             "feed_url": "https://feed.example/stock.csv",
@@ -87,25 +88,42 @@ def test_no_key_refuses_to_store(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("url", "resolved"),
+    ("url", "resolved", "code"),
     [
-        ("http://feed.example/x.csv", "93.184.216.34"),
-        ("https://localhost/x.csv", "127.0.0.1"),
-        ("https://intranet.example/x.csv", "10.0.0.5"),
-        ("https://meta.example/x.csv", "169.254.169.254"),
-        ("https://v6.example/x.csv", "::1"),
+        ("http://feed.example/x.csv", "93.184.216.34", "address_not_https"),
+        ("https://localhost/x.csv", "127.0.0.1", "address_private"),
+        ("https://intranet.example/x.csv", "10.0.0.5", "address_private"),
+        ("https://meta.example/x.csv", "169.254.169.254", "address_private"),
+        ("https://v6.example/x.csv", "::1", "address_private"),
     ],
 )
 async def test_guard_refuses_plain_http_and_private_networks(
-    monkeypatch: pytest.MonkeyPatch, url: str, resolved: str
+    monkeypatch: pytest.MonkeyPatch, url: str, resolved: str, code: str
 ) -> None:
     async def fake_resolve(*_args: Any, **_kwargs: Any) -> list[Any]:
         return [(socket.AF_INET, socket.SOCK_STREAM, 0, "", (resolved, 443))]
 
     loop = __import__("asyncio").get_running_loop()
     monkeypatch.setattr(loop, "getaddrinfo", fake_resolve)
-    with pytest.raises(FeedError):
+    with pytest.raises(FeedError) as refused:
         await _real_guard(url)
+    assert refused.value.code == f"supplier.feed.{code}"
+
+
+@pytest.mark.asyncio
+async def test_guard_refuses_a_host_that_does_not_resolve(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_resolve(*_args: Any, **_kwargs: Any) -> list[Any]:
+        raise socket.gaierror("Name or service not known")
+
+    loop = __import__("asyncio").get_running_loop()
+    monkeypatch.setattr(loop, "getaddrinfo", fake_resolve)
+    with pytest.raises(FeedError) as refused:
+        await _real_guard("https://nowhere.example/x.csv")
+    assert refused.value.code == "supplier.feed.host_not_found"
+    assert refused.value.details == {"host": "nowhere.example"}
+    assert str(refused.value) == "Host not found: nowhere.example."
 
 
 @pytest.mark.asyncio
@@ -230,6 +248,32 @@ async def test_xls_is_refused_with_a_clear_message() -> None:
     # The reader's own code, for the admin to say why in its language.
     assert refused.value.code == "supplier.import.xls_unsupported"
     assert ".xls" in str(refused.value)
+
+
+@pytest.mark.asyncio
+async def test_an_incomplete_mapping_does_not_stop_the_download() -> None:
+    """The file is still read for its headers (to fix the mapping); only the
+    import refuses it, with the mapping's problems."""
+    adapter = _adapter(
+        lambda request: httpx.Response(200, text=CSV),
+        mapping={"supplier_sku": "ref", "price": "prix"},
+    )
+    assert adapter.configuration_problems() == ["Required field “name” is not mapped"]
+    assert adapter.is_configured() is False
+
+    headers, _rows, total = await adapter.inspect()
+    assert headers == ["ref", "nom", "prix", "stock"]
+    assert total == 2
+
+    with pytest.raises(FeedError) as refused:
+        [page async for page in adapter.fetch_catalog("feed")]
+    assert refused.value.code == "supplier.feed.mapping_mismatch"
+    assert refused.value.details == {"problems": "Required field “name” is not mapped"}
+    assert refused.value.status_code == 502
+
+    health = await adapter.health_check()
+    assert health.healthy is False
+    assert health.message == "Feed misconfigured: Required field “name” is not mapped"
 
 
 @pytest.mark.asyncio

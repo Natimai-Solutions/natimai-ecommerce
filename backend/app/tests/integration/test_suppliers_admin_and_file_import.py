@@ -949,3 +949,40 @@ async def test_worker_records_the_code_of_a_refused_file(
         "The .xls format (Excel 97-2003) is not supported: "
         "save the file as .xlsx or CSV."
     )
+
+
+@pytest.mark.asyncio
+async def test_worker_records_an_unknown_supplier_with_its_code(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """A supplier deleted after its file was queued: the log says so in a
+    code the admin translates."""
+    storage = LocalFileStorage(str(tmp_path))
+    monkeypatch.setattr(supplier_file_import_tasks, "get_file_storage", lambda: storage)
+    key = "supplier-imports/ghost/catalogue.csv"
+    await storage.put_bytes(key=key, data=b"Ref;Nom\nA;B\n", content_type="text/csv")
+    log = await supplier_sync_log_crud.create_sync_log(
+        session=db_session,
+        supplier_name="ghost",
+        sync_type=SyncType.PRODUCT_CATALOG,
+    )
+
+    outcome = await run_queued_file_import(
+        db_session,
+        sync_log_id=log.id,
+        supplier_code="ghost",
+        storage_key=key,
+        filename="catalogue.csv",
+        mapping={"supplier_sku": "Ref", "name": "Nom"},
+        publish_new=True,
+    )
+
+    assert outcome["status"] == "error"
+    assert outcome["message"] == "Unknown supplier."
+    assert await storage.head(key=key) is None
+    await db_session.refresh(log)
+    assert log.status == SyncStatus.FAILED
+    assert log.error_message == "Unknown supplier."
+    assert log.statistics == {
+        "error": {"code": "supplier.not_found", "details": {"supplier_name": "ghost"}}
+    }

@@ -148,8 +148,6 @@ class CatalogMappingError(FileImportError):
             message="Invalid column mapping.",
             details={"problems": problems, "headers": headers},
         )
-        self.problems = problems
-        self.headers = headers
 
 
 class CatalogTooLargeError(FileImportError):
@@ -162,8 +160,6 @@ class CatalogTooLargeError(FileImportError):
             message="The file has too many rows ({total_rows}; at most {limit}).",
             details={"total_rows": total_rows, "limit": limit},
         )
-        self.total_rows = total_rows
-        self.limit = limit
 
 
 @dataclass(slots=True)
