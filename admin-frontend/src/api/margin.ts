@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** Price inputs of the product form, as they stand (unsaved). */
 export interface MarginPreviewRequest {
@@ -50,13 +50,12 @@ export interface MarginPreview {
 }
 
 export async function previewMargin(payload: MarginPreviewRequest): Promise<MarginPreview> {
-  const { data } = await api.post<MarginPreview>('/admin/products/margin-preview', payload);
-  return data;
+  return http.post<MarginPreview>('/admin/products/margin-preview', payload);
 }
 
 /** Prix saisis par groupe sur un article (group id → prix TTC). */
 export async function getGroupPrices(productId: string): Promise<Record<string, string>> {
-  const { data } = await api.get<{ price_group_id: string; price: string }[]>(
+  const data = await http.get<{ price_group_id: string; price: string }[]>(
     `/admin/products/${productId}/group-prices`,
   );
   return Object.fromEntries(data.map((row) => [row.price_group_id, String(Number(row.price))]));
@@ -67,5 +66,5 @@ export async function setGroupPrices(
   productId: string,
   prices: { price_group_id: string; price: string | null }[],
 ): Promise<void> {
-  await api.put(`/admin/products/${productId}/group-prices`, { prices });
+  await http.put(`/admin/products/${productId}/group-prices`, { prices });
 }

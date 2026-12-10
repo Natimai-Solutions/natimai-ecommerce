@@ -466,7 +466,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { intlLocale } from '@app/utils';
+import { apiErrorCode, intlLocale, parseApiError } from '@app/utils';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
@@ -481,7 +481,7 @@ import {
 } from '@/api/variants';
 import { adjustInventory } from '@/api/inventory';
 import { getSpecForm, setProductSpecs, type SpecFormRow } from '@/api/productSpecs';
-import { apiErrorCode, extractApiError } from '@/api/errors';
+import { extractApiError } from '@/api/errors';
 import {
   createVariantOption,
   createVariantOptionValue,
@@ -1015,9 +1015,7 @@ async function onReactivate(variant: ProductPublic) {
 
 /** Why the server kept a variant (`details.reasons` of the refusal). */
 function blockedReasons(err: unknown): string[] {
-  const details = (err as { response?: { data?: { error?: { details?: unknown } } } }).response
-    ?.data?.error?.details;
-  const reasons = (details as { reasons?: unknown } | undefined)?.reasons;
+  const reasons = parseApiError(err)?.details?.reasons;
   return Array.isArray(reasons) ? reasons.filter((r): r is string => typeof r === 'string') : [];
 }
 

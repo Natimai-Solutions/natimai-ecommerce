@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { apiErrorCode } from '@app/utils';
 import { extractApiError } from '@/api/errors';
 import { computed, ref } from 'vue';
 import { accessToken, api } from '@/boot/api';
@@ -32,7 +33,7 @@ export const useAuthStore = defineStore('auth', () => {
       needsSecondFactor.value = false;
       return true;
     } catch (err: unknown) {
-      const code = extractErrorCode(err);
+      const code = apiErrorCode(err);
       if (code === 'login.totp.required') {
         // Password accepted: the second factor is asked, not an error.
         needsSecondFactor.value = true;
@@ -89,13 +90,4 @@ export const useAuthStore = defineStore('auth', () => {
 function extractErrorMessage(err: unknown): string | null {
   // The code translated from the shared catalogue, else the server's text.
   return extractApiError(err);
-}
-
-function extractErrorCode(err: unknown): string | null {
-  if (typeof err === 'object' && err !== null && 'response' in err) {
-    const data = (err as { response?: { data?: { error?: { code?: unknown } } } }).response?.data;
-    const code = data?.error?.code;
-    if (typeof code === 'string') return code;
-  }
-  return null;
 }

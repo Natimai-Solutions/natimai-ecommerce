@@ -574,7 +574,14 @@ import { NOINDEX } from '@/utils/seo';
 import { useI18n } from 'vue-i18n';
 import { useDepartureLabels } from '@/composables/useDepartureLabels';
 import { useRoute, useRouter } from 'vue-router';
-import { apiErrorText, countryLabel, formatMoney as formatInCurrency, orderRef } from '@app/utils';
+import {
+  apiErrorCode,
+  apiErrorText,
+  countryLabel,
+  formatMoney as formatInCurrency,
+  orderRef,
+  parseApiError,
+} from '@app/utils';
 import { deliveryModeLabel } from '@/utils/deliveryMode';
 import { optionEtaDays } from '@/utils/deliveryEstimate';
 
@@ -585,7 +592,7 @@ import ChoiceList, { type ChoiceOption } from '@/components/ChoiceList.vue';
 import GuestAccountOffer from '@/components/GuestAccountOffer.vue';
 import GuestCheckoutForm from '@/components/GuestCheckoutForm.vue';
 import { useCurrencyStore } from '@/stores/currency';
-import { apiErrorCode, apiErrorMessage } from '@/utils/errors';
+import { apiErrorMessage } from '@/utils/errors';
 import { amountMinus, orderMoney } from '@/utils/money';
 import { useCartStore } from '@/stores/cart';
 import { useAuthStore } from '@/stores/auth';
@@ -1442,12 +1449,9 @@ type PriceDriftItem = { product_id: string; current_unit_price: string };
 
 /** Read the per-line new prices carried by a `cart.price.changed` refusal. */
 function extractPriceDrift(err: unknown): PriceDriftItem[] | null {
-  if (!err || typeof err !== 'object' || !('response' in err)) return null;
-  const data = (err as { response?: { data?: unknown } }).response?.data;
-  if (typeof data !== 'object' || data === null) return null;
-  const errorObj = (data as { error?: { code?: unknown; details?: unknown } }).error;
-  if (!errorObj || errorObj.code !== 'cart.price.changed') return null;
-  const items = (errorObj.details as { items?: unknown } | undefined)?.items;
+  const parsed = parseApiError(err);
+  if (parsed?.code !== 'cart.price.changed') return null;
+  const items = parsed.details?.items;
   if (!Array.isArray(items)) return null;
   return items.filter(
     (row): row is PriceDriftItem =>

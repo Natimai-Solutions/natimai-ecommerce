@@ -976,7 +976,8 @@ function isValidEmail(value: string): boolean {
 }
 
 function extractErrorMessage(err: unknown, fallback: string): string {
-  // The backend's envelope first: `{ error: { code, message } }` (U2).
+  // The backend's envelope first: `{ error: { code, message } }` (U2), and a
+  // `detail` or `message` text; then the shapes it does not read.
   const enveloped = apiErrorMessage(err);
   if (enveloped) return enveloped;
   if (typeof err === 'object' && err !== null && 'response' in err) {
@@ -990,17 +991,8 @@ function extractErrorMessage(err: unknown, fallback: string): string {
     if (typeof data === 'object' && data !== null) {
       const payload = data as {
         detail?: unknown;
-        message?: unknown;
         code?: unknown;
       };
-
-      if (typeof payload.message === 'string' && payload.message.trim().length > 0) {
-        return payload.message;
-      }
-
-      if (typeof payload.detail === 'string' && payload.detail.trim().length > 0) {
-        return payload.detail;
-      }
 
       if (typeof payload.detail === 'object' && payload.detail !== null) {
         const detailMessage = (payload.detail as { message?: unknown }).message;

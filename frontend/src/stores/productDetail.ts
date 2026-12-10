@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import type { components } from '@app/api-types';
+import { apiErrorStatus } from '@app/utils';
 
 import { getProductById, getProductVariants, type ProductVariantsResponse } from '@/api/products';
 import { apiErrorMessage } from '@/utils/errors';
@@ -65,10 +66,9 @@ export const useProductDetailStore = defineStore('productDetail', () => {
       // A failure is not cached: the next visit (or the browser after a
       // failed server render) tries again.
       loadedKey.value = null;
-      const status = (e as { response?: { status?: number } }).response?.status;
       // The API's own message, never axios' « Request failed with status
       // code 503 » (audit 2026-11, U2): « unknown » lets the page say it.
-      error.value = status === 404 ? 'not_found' : (apiErrorMessage(e) ?? 'unknown');
+      error.value = apiErrorStatus(e) === 404 ? 'not_found' : (apiErrorMessage(e) ?? 'unknown');
     } finally {
       if (call === latest) loading.value = false;
     }

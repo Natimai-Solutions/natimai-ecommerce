@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import type { StoreCreditBalance } from '@/api/storeCredit';
 
 /**
@@ -6,6 +6,5 @@ import type { StoreCreditBalance } from '@/api/storeCredit';
  * balance comes back, ready to be spent at checkout.
  */
 export async function redeemGiftCard(code: string): Promise<StoreCreditBalance> {
-  const { data } = await api.post<StoreCreditBalance>('/gift-cards/redeem', { code });
-  return data;
+  return http.post<StoreCreditBalance>('/gift-cards/redeem', { code });
 }

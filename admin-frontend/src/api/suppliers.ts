@@ -1,5 +1,5 @@
 import { labels } from '@/i18n/global';
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import type { ProductPublic } from '@/stores/products';
 
 /** Méthode d'approvisionnement d'un fournisseur (voir backend `SupplierKind`). */
@@ -226,23 +226,19 @@ export const MAPPING_TARGET_LABELS: Record<string, string> = labels({
 });
 
 export async function listSuppliers(): Promise<Supplier[]> {
-  const { data } = await api.get<{ data: Supplier[]; count: number }>('/admin/suppliers');
-  return data.data;
+  return http.list<Supplier>('/admin/suppliers');
 }
 
 export async function listAdapters(): Promise<AdapterDescriptor[]> {
-  const { data } = await api.get<AdapterDescriptor[]>('/admin/suppliers/adapters');
-  return data;
+  return http.get<AdapterDescriptor[]>('/admin/suppliers/adapters');
 }
 
 export async function createSupplier(payload: SupplierCreate): Promise<Supplier> {
-  const { data } = await api.post<Supplier>('/admin/suppliers', payload);
-  return data;
+  return http.post<Supplier>('/admin/suppliers', payload);
 }
 
 export async function updateSupplier(code: string, payload: SupplierUpdate): Promise<Supplier> {
-  const { data } = await api.patch<Supplier>(`/admin/suppliers/${code}`, payload);
-  return data;
+  return http.patch<Supplier>(`/admin/suppliers/${code}`, payload);
 }
 
 /** Sort des articles d'un fournisseur désactivé. */
@@ -252,10 +248,9 @@ export async function deactivateSupplier(
   code: string,
   products: SupplierWithdrawal = 'keep',
 ): Promise<Supplier> {
-  const { data } = await api.delete<Supplier>(`/admin/suppliers/${code}`, {
+  return http.delete<Supplier>(`/admin/suppliers/${code}`, {
     params: { products },
   });
-  return data;
 }
 
 /** Une référence de la liste blanche et l'article qu'elle désigne, s'il existe déjà. */
@@ -280,27 +275,22 @@ export interface AllowlistView {
 }
 
 export async function getSkuAllowlist(code: string): Promise<AllowlistView> {
-  const { data } = await api.get<AllowlistView>(`/admin/suppliers/${code}/sku-allowlist`);
-  return data;
+  return http.get<AllowlistView>(`/admin/suppliers/${code}/sku-allowlist`);
 }
 
 /** Remplace la liste (vide = tout le catalogue) ; les articles hors liste quittent la vitrine. */
 export async function saveSkuAllowlist(code: string, skus: string[]): Promise<AllowlistView> {
-  const { data } = await api.put<AllowlistView>(`/admin/suppliers/${code}/sku-allowlist`, {
+  return http.put<AllowlistView>(`/admin/suppliers/${code}/sku-allowlist`, {
     skus,
   });
-  return data;
 }
 
 export async function inspectCatalogFile(code: string, file: File): Promise<FileInspectResponse> {
   const form = new FormData();
   form.append('file', file);
-  const { data } = await api.post<FileInspectResponse>(
-    `/suppliers/${code}/import-file/inspect`,
-    form,
-    { headers: { 'Content-Type': 'multipart/form-data' } },
-  );
-  return data;
+  return http.post<FileInspectResponse>(`/suppliers/${code}/import-file/inspect`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
 }
 
 export async function importCatalogFile(
@@ -324,31 +314,26 @@ export async function importCatalogFile(
   if (options.minQuantity != null) form.append('min_quantity', String(options.minQuantity));
   if (options.minPrice != null) form.append('min_price', String(options.minPrice));
   if (options.defaultCategoryId) form.append('default_category_id', options.defaultCategoryId);
-  const { data } = await api.post<FileImportResponse>(`/suppliers/${code}/import-file`, form, {
+  return http.post<FileImportResponse>(`/suppliers/${code}/import-file`, form, {
     headers: { 'Content-Type': 'multipart/form-data' },
     params: { dry_run: options.dryRun ? 'true' : 'false' },
   });
-  return data;
 }
 
 export async function getImportStatus(code: string, syncLogId: string): Promise<FileImportStatus> {
-  const { data } = await api.get<FileImportStatus>(`/suppliers/${code}/import-file/${syncLogId}`);
-  return data;
+  return http.get<FileImportStatus>(`/suppliers/${code}/import-file/${syncLogId}`);
 }
 
 export async function triggerProductSync(code: string): Promise<SyncResponse> {
-  const { data } = await api.post<SyncResponse>(`/suppliers/${code}/sync/products`, {});
-  return data;
+  return http.post<SyncResponse>(`/suppliers/${code}/sync/products`, {});
 }
 
 export async function triggerInventorySync(code: string): Promise<SyncResponse> {
-  const { data } = await api.post<SyncResponse>(`/suppliers/${code}/sync/inventory`, {});
-  return data;
+  return http.post<SyncResponse>(`/suppliers/${code}/sync/inventory`, {});
 }
 
 export async function checkSupplierHealth(code: string): Promise<HealthResponse> {
-  const { data } = await api.get<HealthResponse>(`/suppliers/${code}/health`);
-  return data;
+  return http.get<HealthResponse>(`/suppliers/${code}/health`);
 }
 
 /** « Rattacher maintenant » : `adopted` = coût et stock repris ; `pending` = au prochain import. */
@@ -362,17 +347,12 @@ export async function attachProductToSupplier(
   productId: string,
   payload: { supplier_name?: string | null; supplier_sku?: string | null },
 ): Promise<SupplierAttachResponse> {
-  const { data } = await api.post<SupplierAttachResponse>(
-    `/admin/products/${productId}/attach-supplier`,
-    payload,
-  );
-  return data;
+  return http.post<SupplierAttachResponse>(`/admin/products/${productId}/attach-supplier`, payload);
 }
 
 /** « Détacher » : l'article redevient manuel (verrous conservés, stock fournisseur à 0). */
 export async function detachProductFromSupplier(productId: string): Promise<ProductPublic> {
-  const { data } = await api.post<ProductPublic>(`/admin/products/${productId}/detach-supplier`);
-  return data;
+  return http.post<ProductPublic>(`/admin/products/${productId}/detach-supplier`);
 }
 
 // --- Mappage des catégories fournisseur → boutique (R4 / S5) ---------------
@@ -431,39 +411,30 @@ export interface ObservedCategory {
 }
 
 export async function listCategoryMappings(code: string): Promise<CategoryMapping[]> {
-  const { data } = await api.get<CategoryMapping[]>(`/admin/suppliers/${code}/category-mappings`);
-  return data;
+  return http.get<CategoryMapping[]>(`/admin/suppliers/${code}/category-mappings`);
 }
 
 export async function saveCategoryMappings(
   code: string,
   rules: CategoryMappingWrite[],
 ): Promise<CategoryMapping[]> {
-  const { data } = await api.put<CategoryMapping[]>(
-    `/admin/suppliers/${code}/category-mappings`,
-    rules,
-  );
-  return data;
+  return http.put<CategoryMapping[]>(`/admin/suppliers/${code}/category-mappings`, rules);
 }
 
 export async function deleteCategoryMapping(code: string, mappingId: string): Promise<void> {
-  await api.delete(`/admin/suppliers/${code}/category-mappings/${mappingId}`);
+  await http.delete(`/admin/suppliers/${code}/category-mappings/${mappingId}`);
 }
 
 export async function reapplyCategoryMappings(
   code: string,
 ): Promise<{ moved: number; deactivated: number }> {
-  const { data } = await api.post<{ moved: number; deactivated: number }>(
+  return http.post<{ moved: number; deactivated: number }>(
     `/admin/suppliers/${code}/category-mappings/reapply`,
   );
-  return data;
 }
 
 export async function listObservedCategories(code: string): Promise<ObservedCategory[]> {
-  const { data } = await api.get<ObservedCategory[]>(
-    `/admin/suppliers/${code}/observed-categories`,
-  );
-  return data;
+  return http.get<ObservedCategory[]>(`/admin/suppliers/${code}/observed-categories`);
 }
 
 // --- Fichier en ligne (R4 / S3) ---------------------------------------------
@@ -474,17 +445,14 @@ export async function saveSupplierCredentials(
   code: string,
   credentials: { username: string; password: string },
 ): Promise<Supplier> {
-  const { data } = await api.put<Supplier>(`/admin/suppliers/${code}/credentials`, credentials);
-  return data;
+  return http.put<Supplier>(`/admin/suppliers/${code}/credentials`, credentials);
 }
 
 export async function deleteSupplierCredentials(code: string): Promise<Supplier> {
-  const { data } = await api.delete<Supplier>(`/admin/suppliers/${code}/credentials`);
-  return data;
+  return http.delete<Supplier>(`/admin/suppliers/${code}/credentials`);
 }
 
 /** Télécharge le flux du fournisseur et renvoie ses en-têtes (même forme qu'un fichier). */
 export async function inspectSupplierFeed(code: string): Promise<FileInspectResponse> {
-  const { data } = await api.post<FileInspectResponse>(`/admin/suppliers/${code}/feed/inspect`);
-  return data;
+  return http.post<FileInspectResponse>(`/admin/suppliers/${code}/feed/inspect`);
 }

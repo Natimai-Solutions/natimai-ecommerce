@@ -1,5 +1,5 @@
 import type { components } from '@app/api-types';
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 type ProductSearchRequest = components['schemas']['ProductSearchRequest'];
 type ProductSearchResponse = components['schemas']['ProductSearchResponse'];
@@ -36,49 +36,37 @@ export interface ProductShippingModesResponse {
 }
 
 export async function searchProducts(req: ProductSearchRequest): Promise<ProductSearchResponse> {
-  const { data } = await api.post<ProductSearchResponse>('/product/search', req);
-  return data;
+  return http.post<ProductSearchResponse>('/product/search', req);
 }
 
 type ProductSuggestResponse = components['schemas']['ProductSuggestResponse'];
 
 /** A few matches for the search field, as the visitor types. */
 export async function suggestProducts(q: string, limit = 6): Promise<ProductSuggestResponse> {
-  const { data } = await api.get<ProductSuggestResponse>('/product/suggest', {
+  return http.get<ProductSuggestResponse>('/product/suggest', {
     params: { q, limit },
   });
-  return data;
 }
 
 export async function getCategories(): Promise<{ data: CategoryPublic[]; count: number }> {
-  const { data } = await api.get<{ data: CategoryPublic[]; count: number }>('/category/');
-  return data;
+  return http.get<{ data: CategoryPublic[]; count: number }>('/category/');
 }
 
 /** Available spec facets (CPU, RAM…) with value counts for a category. */
 export async function getCategorySpecFacets(
   categoryId: string,
 ): Promise<CategorySpecFacetsResponse> {
-  const { data } = await api.get<CategorySpecFacetsResponse>(
-    `/product/categories/${categoryId}/spec-facets`,
-  );
-  return data;
+  return http.get<CategorySpecFacetsResponse>(`/product/categories/${categoryId}/spec-facets`);
 }
-
-type ProductsPublic = components['schemas']['ProductsPublic'];
 
 /** Products the admin put forward (« vedette »), in their display order. */
 export async function getFeaturedProducts(limit = 8): Promise<ProductPublic[]> {
-  const { data } = await api.get<ProductsPublic>('/product/featured', { params: { limit } });
-  return data.data ?? [];
+  return http.list<ProductPublic>('/product/featured', { params: { limit } });
 }
 
 /** Most viewed products over the last `days` days. */
 export async function getPopularProducts(limit = 8, days = 30): Promise<ProductPublic[]> {
-  const { data } = await api.get<ProductsPublic>('/product/popular', {
-    params: { limit, days },
-  });
-  return data.data ?? [];
+  return http.list<ProductPublic>('/product/popular', { params: { limit, days } });
 }
 
 /**
@@ -87,7 +75,7 @@ export async function getPopularProducts(limit = 8, days = 30): Promise<ProductP
  */
 export async function trackProductView(productId: string): Promise<void> {
   try {
-    await api.post(`/product/${productId}/view`);
+    await http.post(`/product/${productId}/view`);
   } catch {
     // ignored on purpose
   }
@@ -115,22 +103,17 @@ export interface VariantAxis {
 
 /** Active variants of a parent product, with price and sellable stock. */
 export async function getProductVariants(productId: string): Promise<ProductVariantsResponse> {
-  const { data } = await api.get<ProductVariantsResponse>(`/product/${productId}/variants`);
-  return data;
+  return http.get<ProductVariantsResponse>(`/product/${productId}/variants`);
 }
 
 export async function getProductById(productId: string): Promise<ProductPublic> {
-  const { data } = await api.get<ProductPublic>(`/product/${productId}`);
-  return data;
+  return http.get<ProductPublic>(`/product/${productId}`);
 }
 
 export async function getProductShippingModes(
   productId: string,
 ): Promise<ProductShippingModesResponse> {
-  const { data } = await api.get<ProductShippingModesResponse>(
-    `/product/${productId}/shipping-modes`,
-  );
-  return data;
+  return http.get<ProductShippingModesResponse>(`/product/${productId}/shipping-modes`);
 }
 
 // --- Autres offres (même produit physique chez plusieurs fournisseurs) -----
@@ -160,8 +143,7 @@ export interface ProductOffersResponse {
 
 /** Toutes les offres du même article (code-barres, sinon marque + réf fabricant). */
 export async function getProductOffers(productId: string): Promise<ProductOffersResponse> {
-  const { data } = await api.get<ProductOffersResponse>(`/product/${productId}/offers`);
-  return data;
+  return http.get<ProductOffersResponse>(`/product/${productId}/offers`);
 }
 
 // --- Caractéristiques clés (tuiles de la fiche produit) --------------------
@@ -179,8 +161,7 @@ export interface ProductKeySpecsResponse {
 
 /** Jusqu'à quatre tuiles (processeur, mémoire…), dans l'ordre choisi en admin. */
 export async function getProductKeySpecs(productId: string): Promise<ProductKeySpecsResponse> {
-  const { data } = await api.get<ProductKeySpecsResponse>(`/product/${productId}/key-specs`);
-  return data;
+  return http.get<ProductKeySpecsResponse>(`/product/${productId}/key-specs`);
 }
 
 export type ProductVariantSpecsResponse = components['schemas']['ProductVariantSpecsResponse'];
@@ -191,10 +172,7 @@ export async function getProductVariantSpecs(
   productId: string,
   variantId: string,
 ): Promise<ProductVariantSpecsResponse> {
-  const { data } = await api.get<ProductVariantSpecsResponse>(
-    `/product/${productId}/variants/${variantId}/specs`,
-  );
-  return data;
+  return http.get<ProductVariantSpecsResponse>(`/product/${productId}/variants/${variantId}/specs`);
 }
 
 /** « Complétez votre équipement » (R9 / T7): accessories and alternatives of a product. */
@@ -207,10 +185,9 @@ export async function getRelatedProducts(
   productId: string,
   limit = 8,
 ): Promise<RelatedProductsResponse> {
-  const { data } = await api.get<RelatedProductsResponse>(`/product/${productId}/related`, {
+  return http.get<RelatedProductsResponse>(`/product/${productId}/related`, {
     params: { limit },
   });
-  return data;
 }
 
 /** Accessories for the products of the cart (the cart itself excluded). */
@@ -218,11 +195,10 @@ export async function getRelatedToProducts(
   productIds: string[],
   limit = 8,
 ): Promise<RelatedProductsResponse> {
-  const { data } = await api.post<RelatedProductsResponse>('/product/related-to', {
+  return http.post<RelatedProductsResponse>('/product/related-to', {
     product_ids: productIds,
     limit,
   });
-  return data;
 }
 
 export type CompareRow = components['schemas']['CompareRow'];
@@ -230,28 +206,25 @@ export type ProductCompareResponse = components['schemas']['ProductCompareRespon
 
 /** Side-by-side specs of the shortlist (R8 / confort); stale ids are ignored. */
 export async function compareProducts(ids: string[]): Promise<ProductCompareResponse> {
-  const { data } = await api.get<ProductCompareResponse>('/product/compare', {
+  return http.get<ProductCompareResponse>('/product/compare', {
     params: { ids },
     paramsSerializer: { indexes: null },
   });
-  return data;
 }
 
 /** Les produits d'une liste tenue par le navigateur (vus récemment), dans
  *  son ordre ; un produit retiré de la vente est omis. */
 export async function getProductsByIds(ids: string[]): Promise<ProductPublic[]> {
   if (!ids.length) return [];
-  const { data } = await api.get<ProductPublic[]>('/product/by-ids', {
+  return http.get<ProductPublic[]>('/product/by-ids', {
     params: { ids },
     paramsSerializer: { indexes: null },
   });
-  return data;
 }
 
 type CategorySitemapEntry = components['schemas']['CategorySitemapEntry'];
 
 /** The category pages that list products (`GET /category/sitemap`). */
 export async function getCategoryPages(): Promise<CategorySitemapEntry[]> {
-  const { data } = await api.get<CategorySitemapEntry[]>('/category/sitemap');
-  return data;
+  return http.get<CategorySitemapEntry[]>('/category/sitemap');
 }

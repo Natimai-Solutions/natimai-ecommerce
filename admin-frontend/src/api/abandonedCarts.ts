@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export interface AbandonedCartLine {
   product_id: string;
@@ -33,6 +33,5 @@ export async function listAbandonedCarts(params?: {
   skip?: number;
   limit?: number;
 }): Promise<AbandonedCartsResponse> {
-  const { data } = await api.get<AbandonedCartsResponse>('/admin/carts/abandoned', { params });
-  return data;
+  return http.get<AbandonedCartsResponse>('/admin/carts/abandoned', { params });
 }

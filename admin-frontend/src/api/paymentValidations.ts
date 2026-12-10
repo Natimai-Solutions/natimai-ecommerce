@@ -1,5 +1,5 @@
 import { labels } from '@/i18n/global';
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** A payment awaiting manual/document validation (chèque, virement, BC). */
 export interface PendingPayment {
@@ -47,19 +47,18 @@ export function isDocumentProvider(providerCode: string): boolean {
 }
 
 export async function listPendingValidation(): Promise<PendingPayment[]> {
-  const { data } = await api.get<PendingPayment[]>('/admin/payments/pending-validation');
-  return data;
+  return http.get<PendingPayment[]>('/admin/payments/pending-validation');
 }
 
 export async function approvePayment(
   paymentId: string,
   payload: { reference?: string | null; comment?: string | null },
 ): Promise<void> {
-  await api.post(`/admin/payments/${paymentId}/approve`, payload);
+  await http.post(`/admin/payments/${paymentId}/approve`, payload);
 }
 
 export async function rejectPayment(paymentId: string, reason: string): Promise<void> {
-  await api.post(`/admin/payments/${paymentId}/reject`, { reason });
+  await http.post(`/admin/payments/${paymentId}/reject`, { reason });
 }
 
 export interface RefundResult {
@@ -73,13 +72,12 @@ export async function refundPayment(
   paymentId: string,
   payload: { amount?: number | null; reason?: string | null },
 ): Promise<RefundResult> {
-  const { data } = await api.post<RefundResult>(`/admin/payments/${paymentId}/refund`, payload);
-  return data;
+  return http.post<RefundResult>(`/admin/payments/${paymentId}/refund`, payload);
 }
 
 /** The refunds recorded « pending » were done in the provider's back office. */
 export async function confirmPendingRefunds(paymentId: string): Promise<void> {
-  await api.post(`/admin/payments/${paymentId}/refunds/confirm`);
+  await http.post(`/admin/payments/${paymentId}/refunds/confirm`);
 }
 
 export interface CaptureResult {
@@ -90,13 +88,11 @@ export interface CaptureResult {
 
 /** Capture an authorised card payment (deferred debit, e.g. at shipment). */
 export async function capturePayment(paymentId: string): Promise<CaptureResult> {
-  const { data } = await api.post<CaptureResult>(`/admin/payments/${paymentId}/capture`);
-  return data;
+  return http.post<CaptureResult>(`/admin/payments/${paymentId}/capture`);
 }
 
 export async function listPaymentAttachments(paymentId: string): Promise<PaymentAttachment[]> {
-  const { data } = await api.get<PaymentAttachment[]>(`/admin/payments/${paymentId}/attachments`);
-  return data;
+  return http.get<PaymentAttachment[]>(`/admin/payments/${paymentId}/attachments`);
 }
 
 /**
@@ -109,7 +105,7 @@ export async function getAttachmentDownloadUrl(
   paymentId: string,
   attachmentId: string,
 ): Promise<string> {
-  const { data } = await api.get<AttachmentDownload>(
+  const data = await http.get<AttachmentDownload>(
     `/admin/payments/${paymentId}/attachments/${attachmentId}/download`,
   );
   return resolveStorageUrl(data.download_url);
@@ -176,16 +172,14 @@ export async function recordReceipt(
   paymentId: string,
   input: ReceiptInput,
 ): Promise<ReceiptResult> {
-  const { data } = await api.post<ReceiptResult>(`/admin/payments/${paymentId}/receipts`, input);
-  return data;
+  return http.post<ReceiptResult>(`/admin/payments/${paymentId}/receipts`, input);
 }
 
 /** Cancel an instalment of a pending payment (bounced cheque, cash handed back). */
 export async function cancelReceipt(receiptId: string, reason: string): Promise<PaymentReceipt> {
-  const { data } = await api.post<PaymentReceipt>(`/admin/payments/receipts/${receiptId}/cancel`, {
+  return http.post<PaymentReceipt>(`/admin/payments/receipts/${receiptId}/cancel`, {
     reason,
   });
-  return data;
 }
 
 /** Money handed over at the office for the part of the order now due. */
@@ -193,6 +187,5 @@ export async function recordCounterPayment(
   orderId: string,
   input: ReceiptInput & { method: 'cash' | 'check' | 'transfer' },
 ): Promise<ReceiptResult> {
-  const { data } = await api.post<ReceiptResult>(`/admin/orders/${orderId}/payments`, input);
-  return data;
+  return http.post<ReceiptResult>(`/admin/orders/${orderId}/payments`, input);
 }

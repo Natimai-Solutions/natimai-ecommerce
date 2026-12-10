@@ -1,5 +1,5 @@
 import { labels } from '@/i18n/global';
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import type { components } from '@app/api-types';
 
 /** A gift card or voucher as the admin sees it (`GiftCardPublic`). */
@@ -31,23 +31,19 @@ export interface GiftCardFilters {
 export async function listGiftCards(
   filters: GiftCardFilters = {},
 ): Promise<{ data: GiftCard[]; count: number }> {
-  const { data } = await api.get<{ data: GiftCard[]; count: number }>('/admin/gift-cards', {
+  return http.get<{ data: GiftCard[]; count: number }>('/admin/gift-cards', {
     params: filters,
   });
-  return data;
 }
 
 export async function issueGiftCards(payload: GiftCardIssue): Promise<GiftCard[]> {
-  const { data } = await api.post<GiftCard[]>('/admin/gift-cards', payload);
-  return data;
+  return http.post<GiftCard[]>('/admin/gift-cards', payload);
 }
 
 export async function cancelGiftCard(id: string): Promise<GiftCard> {
-  const { data } = await api.post<GiftCard>(`/admin/gift-cards/${id}/cancel`);
-  return data;
+  return http.post<GiftCard>(`/admin/gift-cards/${id}/cancel`);
 }
 
 export async function restoreGiftCard(id: string): Promise<GiftCard> {
-  const { data } = await api.post<GiftCard>(`/admin/gift-cards/${id}/restore`);
-  return data;
+  return http.post<GiftCard>(`/admin/gift-cards/${id}/restore`);
 }

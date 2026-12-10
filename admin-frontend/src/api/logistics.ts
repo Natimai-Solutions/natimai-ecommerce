@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export interface Place {
   id: string;
@@ -92,37 +92,27 @@ export interface ShippingRouteCreate {
   is_active?: boolean;
 }
 
-interface Paginated<T> {
-  data: T[];
-  count: number;
-}
-
 // --- Places --------------------------------------------------------------- //
 export async function listPlaces(): Promise<Place[]> {
-  const { data } = await api.get<Paginated<Place>>('/place/', { params: { limit: 500 } });
-  return data.data;
+  return http.list<Place>('/place/', { params: { limit: 500 } });
 }
 
 export async function createPlace(payload: PlaceCreate): Promise<Place> {
-  const { data } = await api.post<Place>('/place/', payload);
-  return data;
+  return http.post<Place>('/place/', payload);
 }
 
 export async function updatePlace(id: string, payload: Partial<PlaceCreate>): Promise<Place> {
-  const { data } = await api.put<Place>(`/place/${id}`, payload);
-  return data;
+  return http.put<Place>(`/place/${id}`, payload);
 }
 
 /** Flag `id` as the single main warehouse (the previous one is unflagged). */
 export async function setMainWarehouse(id: string): Promise<Place> {
-  const { data } = await api.post<Place>(`/place/${id}/set-main-warehouse`);
-  return data;
+  return http.post<Place>(`/place/${id}/set-main-warehouse`);
 }
 
 // Codes postaux rattachés à une zone (déduction île/commune à l'adresse).
 export async function getPlacePostalCodes(id: string): Promise<string[]> {
-  const { data } = await api.get<string[]>(`/place/${id}/postal-codes`);
-  return data;
+  return http.get<string[]>(`/place/${id}/postal-codes`);
 }
 
 export async function setPlacePostalCodes(
@@ -130,33 +120,29 @@ export async function setPlacePostalCodes(
   country: string,
   postalCodes: string[],
 ): Promise<string[]> {
-  const { data } = await api.put<string[]>(`/place/${id}/postal-codes`, {
+  return http.put<string[]>(`/place/${id}/postal-codes`, {
     country,
     postal_codes: postalCodes,
   });
-  return data;
 }
 
 // --- Routes (tronçons) ---------------------------------------------------- //
 /** Active routes; `includeInactive` adds the switched-off ones (delivery modes screen). */
 export async function listRoutes(includeInactive = false): Promise<ShippingRoute[]> {
-  const { data } = await api.get<Paginated<ShippingRoute>>('/shipping/route/', {
+  return http.list<ShippingRoute>('/shipping/route/', {
     params: includeInactive ? { limit: 500, include_archived: true } : { limit: 500 },
   });
-  return data.data;
 }
 
 export async function createRoute(payload: ShippingRouteCreate): Promise<ShippingRoute> {
-  const { data } = await api.post<ShippingRoute>('/shipping/route/', payload);
-  return data;
+  return http.post<ShippingRoute>('/shipping/route/', payload);
 }
 
 export async function updateRoute(
   id: string,
   payload: Partial<ShippingRouteCreate>,
 ): Promise<ShippingRoute> {
-  const { data } = await api.put<ShippingRoute>(`/shipping/route/${id}`, payload);
-  return data;
+  return http.put<ShippingRoute>(`/shipping/route/${id}`, payload);
 }
 
 // Zones desservies par un trajet (une zone parente couvre ses enfants).
@@ -166,12 +152,12 @@ interface ServedPlacesResponse {
 }
 
 export async function getRouteServedPlaces(routeId: string): Promise<Place[]> {
-  const { data } = await api.get<ServedPlacesResponse>(`/shipping/route/${routeId}/served-places`);
+  const data = await http.get<ServedPlacesResponse>(`/shipping/route/${routeId}/served-places`);
   return data.places;
 }
 
 export async function setRouteServedPlaces(routeId: string, placeIds: string[]): Promise<Place[]> {
-  const { data } = await api.put<ServedPlacesResponse>(`/shipping/route/${routeId}/served-places`, {
+  const data = await http.put<ServedPlacesResponse>(`/shipping/route/${routeId}/served-places`, {
     place_ids: placeIds,
   });
   return data.places;

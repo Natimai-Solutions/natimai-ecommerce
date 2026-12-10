@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export interface Category {
   id: string;
@@ -15,16 +15,8 @@ export interface Category {
   mirror_of_id?: string | null;
 }
 
-interface CategoriesResponse {
-  data: Category[];
-  count: number;
-}
-
 export async function listCategories(): Promise<Category[]> {
-  const { data } = await api.get<CategoriesResponse>('/category/', {
-    params: { limit: 500 },
-  });
-  return data.data;
+  return http.list<Category>('/category/', { params: { limit: 500 } });
 }
 
 /** Libellé à afficher dans les listes déroulantes admin. */
@@ -148,23 +140,20 @@ export interface MergeResult {
 }
 
 export async function listAdminCategories(): Promise<AdminCategory[]> {
-  const { data } = await api.get<{ data: AdminCategory[]; count: number }>('/admin/categories');
-  return data.data;
+  return http.list<AdminCategory>('/admin/categories');
 }
 
 export async function updateAdminCategory(
   id: string,
   payload: AdminCategoryUpdate,
 ): Promise<AdminCategory> {
-  const { data } = await api.patch<AdminCategory>(`/admin/categories/${id}`, payload);
-  return data;
+  return http.patch<AdminCategory>(`/admin/categories/${id}`, payload);
 }
 
 export async function mergeCategory(sourceId: string, targetId: string): Promise<MergeResult> {
-  const { data } = await api.post<MergeResult>(`/admin/categories/${sourceId}/merge`, {
+  return http.post<MergeResult>(`/admin/categories/${sourceId}/merge`, {
     target_id: targetId,
   });
-  return data;
 }
 
 export async function createAdminCategory(payload: {
@@ -175,11 +164,10 @@ export async function createAdminCategory(payload: {
   /** Crée un miroir de cette catégorie, rangé sous parent_id (obligatoire). */
   mirror_of_id?: string | null;
 }): Promise<AdminCategory> {
-  const { data } = await api.post<AdminCategory>('/admin/categories', payload);
-  return data;
+  return http.post<AdminCategory>('/admin/categories', payload);
 }
 
 /** Refused (409) while anything still uses the category, or once it was merged. */
 export async function deleteAdminCategory(id: string): Promise<void> {
-  await api.delete(`/admin/categories/${id}`);
+  await http.delete(`/admin/categories/${id}`);
 }

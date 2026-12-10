@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export type SupplierOrderStatus = 'pending' | 'submitted' | 'error' | 'skipped';
 
@@ -28,13 +28,11 @@ export async function listSupplierOrders(params?: {
   skip?: number;
   limit?: number;
 }): Promise<SupplierOrdersResponse> {
-  const { data } = await api.get<SupplierOrdersResponse>('/admin/supplier-orders', {
+  return http.get<SupplierOrdersResponse>('/admin/supplier-orders', {
     params,
   });
-  return data;
 }
 
 export async function retrySupplierOrder(id: string): Promise<SupplierOrder> {
-  const { data } = await api.post<SupplierOrder>(`/admin/supplier-orders/${id}/retry`);
-  return data;
+  return http.post<SupplierOrder>(`/admin/supplier-orders/${id}/retry`);
 }

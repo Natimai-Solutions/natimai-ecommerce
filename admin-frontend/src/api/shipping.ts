@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export interface PendingTracking {
   tracking_id: string;
@@ -58,38 +58,33 @@ export interface CarrierWrite {
 }
 
 export async function listPendingGrouping(): Promise<PendingTracking[]> {
-  const { data } = await api.get<PendingTracking[]>('/admin/shipping/pending-grouping');
-  return data;
+  return http.get<PendingTracking[]>('/admin/shipping/pending-grouping');
 }
 
 export async function listCarriers(includeInactive = false): Promise<Carrier[]> {
-  const { data } = await api.get<Carrier[]>('/admin/shipping/carriers', {
+  return http.get<Carrier[]>('/admin/shipping/carriers', {
     params: includeInactive ? { include_inactive: true } : undefined,
   });
-  return data;
 }
 
 export async function createCarrier(payload: CarrierWrite): Promise<Carrier> {
-  const { data } = await api.post<Carrier>('/admin/shipping/carriers', payload);
-  return data;
+  return http.post<Carrier>('/admin/shipping/carriers', payload);
 }
 
 export async function updateCarrier(
   carrierId: string,
   payload: Partial<CarrierWrite> & { is_active?: boolean },
 ): Promise<Carrier> {
-  const { data } = await api.patch<Carrier>(`/admin/shipping/carriers/${carrierId}`, payload);
-  return data;
+  return http.patch<Carrier>(`/admin/shipping/carriers/${carrierId}`, payload);
 }
 
 /** Soft: past shipments keep their carrier and tracking link. */
 export async function retireCarrier(carrierId: string): Promise<void> {
-  await api.delete(`/admin/shipping/carriers/${carrierId}`);
+  await http.delete(`/admin/shipping/carriers/${carrierId}`);
 }
 
 export async function listConsolidations(): Promise<Consolidation[]> {
-  const { data } = await api.get<Consolidation[]>('/admin/shipping/consolidations');
-  return data;
+  return http.get<Consolidation[]>('/admin/shipping/consolidations');
 }
 
 export async function createConsolidation(payload: {
@@ -97,12 +92,11 @@ export async function createConsolidation(payload: {
   name: string;
   notes?: string | null;
 }): Promise<Consolidation> {
-  const { data } = await api.post<Consolidation>('/admin/shipping/consolidations', payload);
-  return data;
+  return http.post<Consolidation>('/admin/shipping/consolidations', payload);
 }
 
 export async function addTrackings(consolidationId: string, trackingIds: string[]): Promise<void> {
-  await api.post(`/admin/shipping/consolidations/${consolidationId}/add-trackings`, {
+  await http.post(`/admin/shipping/consolidations/${consolidationId}/add-trackings`, {
     tracking_ids: trackingIds,
   });
 }
@@ -112,7 +106,7 @@ export async function shipConsolidation(
   trackingRef: string | null,
   carrierId: string | null,
 ): Promise<void> {
-  await api.post(`/admin/shipping/consolidations/${consolidationId}/ship-all`, {
+  await http.post(`/admin/shipping/consolidations/${consolidationId}/ship-all`, {
     tracking_ref: trackingRef,
     carrier_id: carrierId,
   });
@@ -123,14 +117,14 @@ export async function shipTracking(
   trackingRef: string | null,
   carrierId: string | null,
 ): Promise<void> {
-  await api.post(`/admin/shipping/trackings/${trackingId}/ship`, {
+  await http.post(`/admin/shipping/trackings/${trackingId}/ship`, {
     tracking_ref: trackingRef,
     carrier_id: carrierId,
   });
 }
 
 export async function deliverTracking(trackingId: string): Promise<void> {
-  await api.post(`/admin/shipping/trackings/${trackingId}/deliver`);
+  await http.post(`/admin/shipping/trackings/${trackingId}/deliver`);
 }
 
 /**
@@ -139,7 +133,7 @@ export async function deliverTracking(trackingId: string): Promise<void> {
  * cancelled.
  */
 export async function cancelTracking(trackingId: string, reason: string | null): Promise<boolean> {
-  const { data } = await api.post<{ cancelled: boolean }>(
+  const data = await http.post<{ cancelled: boolean }>(
     `/admin/shipping/trackings/${trackingId}/cancel`,
     { reason: reason || null },
   );
@@ -154,8 +148,7 @@ export interface AdvanceResult {
 
 /** Complete this leg and activate the next one in the order's multi-hop journey. */
 export async function advanceTracking(trackingId: string): Promise<AdvanceResult> {
-  const { data } = await api.post<AdvanceResult>(`/admin/shipping/trackings/${trackingId}/advance`);
-  return data;
+  return http.post<AdvanceResult>(`/admin/shipping/trackings/${trackingId}/advance`);
 }
 
 /** Advance every parcel of a consolidation to its next leg. */
@@ -163,22 +156,20 @@ export async function advanceConsolidation(
   consolidationId: string,
   ungroup: boolean,
 ): Promise<{ message: string }> {
-  const { data } = await api.post<{ message: string }>(
+  return http.post<{ message: string }>(
     `/admin/shipping/consolidations/${consolidationId}/advance-all`,
     { ungroup },
   );
-  return data;
 }
 
 export async function deliverConsolidation(consolidationId: string): Promise<{ message: string }> {
-  const { data } = await api.post<{ message: string }>(
+  return http.post<{ message: string }>(
     `/admin/shipping/consolidations/${consolidationId}/deliver-all`,
   );
-  return data;
 }
 
 export async function getUngroupHint(consolidationId: string): Promise<boolean> {
-  const { data } = await api.get<{ suggest_ungroup: boolean }>(
+  const data = await http.get<{ suggest_ungroup: boolean }>(
     `/admin/shipping/consolidations/${consolidationId}/ungroup-hint`,
   );
   return data.suggest_ungroup;
@@ -207,6 +198,5 @@ export interface JourneyLeg {
 
 /** Ordered legs (tronçons 1..N) of an order's journey, names resolved. */
 export async function getOrderJourney(orderId: string): Promise<JourneyLeg[]> {
-  const { data } = await api.get<JourneyLeg[]>(`/admin/shipping/orders/${orderId}/journey`);
-  return data;
+  return http.get<JourneyLeg[]>(`/admin/shipping/orders/${orderId}/journey`);
 }

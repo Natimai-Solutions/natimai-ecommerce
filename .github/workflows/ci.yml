@@ -400,6 +400,12 @@ jobs:
         if: env.RUN_FRONTEND == 'true'
         run: pnpm --filter admin run typecheck
 
+      # The shared packages on their own, their tests included: an app's
+      # vue-tsc only sees what it imports, vitest does not type-check.
+      - name: Typecheck shared packages
+        if: env.RUN_FRONTEND == 'true'
+        run: pnpm --filter "./shared/*" run typecheck
+
       - name: Shared engine tests (coverage)
         if: env.RUN_FRONTEND == 'true'
         run: pnpm test:coverage

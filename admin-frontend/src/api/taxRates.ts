@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export interface TaxRate {
   id: string;
@@ -19,22 +19,15 @@ export interface TaxRateCreate {
   valid_until?: string | null;
 }
 
-interface TaxRatesResponse {
-  data: TaxRate[];
-  count: number;
-}
-
 export async function listTaxRates(params?: {
   territory_code?: string;
   valid?: boolean;
 }): Promise<TaxRate[]> {
-  const { data } = await api.get<TaxRatesResponse>('/admin/tax-rates', { params });
-  return data.data;
+  return http.list<TaxRate>('/admin/tax-rates', { params });
 }
 
 export async function createTaxRate(payload: TaxRateCreate): Promise<TaxRate> {
-  const { data } = await api.post<TaxRate>('/admin/tax-rates', payload);
-  return data;
+  return http.post<TaxRate>('/admin/tax-rates', payload);
 }
 
 /** Only `label` and `valid_until` are mutable on an existing rate. */
@@ -42,8 +35,7 @@ export async function updateTaxRate(
   id: string,
   payload: { label?: string; valid_until?: string | null },
 ): Promise<TaxRate> {
-  const { data } = await api.put<TaxRate>(`/admin/tax-rates/${id}`, payload);
-  return data;
+  return http.put<TaxRate>(`/admin/tax-rates/${id}`, payload);
 }
 
 // --- Shop choices: default rate and fees rate --------------------------------
@@ -58,16 +50,14 @@ export interface TaxSettings {
 }
 
 export async function getTaxSettings(): Promise<TaxSettings> {
-  const { data } = await api.get<TaxSettings>('/admin/tax-settings');
-  return data;
+  return http.get<TaxSettings>('/admin/tax-settings');
 }
 
 export async function updateTaxSettings(payload: {
   default_code: string;
   fees_code: string;
 }): Promise<TaxSettings> {
-  const { data } = await api.put<TaxSettings>('/admin/tax-settings', payload);
-  return data;
+  return http.put<TaxSettings>('/admin/tax-settings', payload);
 }
 
 /** Default tax rate of a category (`null` = the shop's default rate). */
@@ -75,7 +65,7 @@ export async function setCategoryTaxRate(
   categoryId: string,
   taxRateId: string | null,
 ): Promise<void> {
-  await api.put(`/admin/categories/${categoryId}/tax-rate`, { tax_rate_id: taxRateId });
+  await http.put(`/admin/categories/${categoryId}/tax-rate`, { tax_rate_id: taxRateId });
 }
 
 // --- Customs (CAF price input, resolved product → category) -----------------
@@ -98,8 +88,7 @@ export interface PublicationReport {
 }
 
 export async function getPublicationReport(): Promise<PublicationReport> {
-  const { data } = await api.get<PublicationReport>('/admin/catalog/publication-report');
-  return data;
+  return http.get<PublicationReport>('/admin/catalog/publication-report');
 }
 
 /** `null` clears the rate; products then resolve nothing and stay unpublished. */
@@ -107,7 +96,7 @@ export async function setCategoryCustomsRate(
   categoryId: string,
   customsRatePct: string | null,
 ): Promise<void> {
-  await api.put(`/admin/categories/${categoryId}/customs-rate`, {
+  await http.put(`/admin/categories/${categoryId}/customs-rate`, {
     customs_rate_pct: customsRatePct,
   });
 }

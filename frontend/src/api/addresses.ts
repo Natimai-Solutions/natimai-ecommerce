@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** Allowed address types (backend `validate_address_type`). */
 export type AddressType = 'billing' | 'shipping' | 'other';
@@ -47,31 +47,23 @@ export interface AddressInput {
   place_id?: string | null;
 }
 
-interface AddressesResponse {
-  data: Address[];
-  count: number;
-}
-
 export async function listMyAddresses(): Promise<Address[]> {
-  const { data } = await api.get<AddressesResponse>('/address/users/me/addresses');
-  return data.data;
+  return http.list<Address>('/address/users/me/addresses');
 }
 
 export async function createMyAddress(payload: AddressInput): Promise<Address> {
-  const { data } = await api.post<Address>('/address/users/me/addresses', payload);
-  return data;
+  return http.post<Address>('/address/users/me/addresses', payload);
 }
 
 export async function updateMyAddress(
   id: string,
   payload: Partial<AddressInput>,
 ): Promise<Address> {
-  const { data } = await api.patch<Address>(`/address/users/me/addresses/${id}`, payload);
-  return data;
+  return http.patch<Address>(`/address/users/me/addresses/${id}`, payload);
 }
 
 export async function deleteMyAddress(id: string): Promise<void> {
-  await api.delete(`/address/users/me/addresses/${id}`);
+  await http.delete(`/address/users/me/addresses/${id}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -96,10 +88,9 @@ export async function resolvePostalZone(
   country: string,
   postalCode: string,
 ): Promise<ResolvePostalResponse> {
-  const { data } = await api.get<ResolvePostalResponse>('/place/geo/resolve-postal', {
+  return http.get<ResolvePostalResponse>('/place/geo/resolve-postal', {
     params: { country, postal_code: postalCode },
   });
-  return data;
 }
 
 export interface PostalCodeEntry {
@@ -111,7 +102,7 @@ export interface PostalCodeEntry {
 
 /** Every registered postal code of a country (address-form autocomplete). */
 export async function listPostalCodes(country: string): Promise<PostalCodeEntry[]> {
-  const { data } = await api.get<{ country: string; entries: PostalCodeEntry[] }>(
+  const data = await http.get<{ country: string; entries: PostalCodeEntry[] }>(
     '/place/geo/postal-codes',
     { params: { country } },
   );
@@ -128,7 +119,7 @@ export interface PlaceTreeNode {
 
 /** Geographic zone tree of a country (empty when none is defined). */
 export async function getGeoTree(country: string): Promise<PlaceTreeNode[]> {
-  const { data } = await api.get<{ roots: PlaceTreeNode[] }>('/place/geo/tree', {
+  const data = await http.get<{ roots: PlaceTreeNode[] }>('/place/geo/tree', {
     params: { country },
   });
   return data.roots;

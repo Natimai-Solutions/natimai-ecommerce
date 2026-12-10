@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** Order summary as returned by `GET /orders/me` (`OrderPublic`). */
 export interface Order {
@@ -116,27 +116,23 @@ export interface OrderDetail extends Order {
 export async function listMyOrders(
   options: { skip?: number; limit?: number } = {},
 ): Promise<Order[]> {
-  const { data } = await api.get<Order[]>('/orders/me', {
+  return http.get<Order[]>('/orders/me', {
     params: { skip: options.skip ?? 0, limit: options.limit ?? 100 },
   });
-  return data;
 }
 
 /** A single order of the current user (`GET /orders/me/{id}`). */
 export async function getMyOrder(orderId: string): Promise<OrderDetail> {
-  const { data } = await api.get<OrderDetail>(`/orders/me/${orderId}`);
-  return data;
+  return http.get<OrderDetail>(`/orders/me/${orderId}`);
 }
 
 /** Cancel an order that received no money yet; returns it updated. */
 export async function cancelMyOrder(orderId: string): Promise<OrderDetail> {
-  const { data } = await api.post<OrderDetail>(`/orders/me/${orderId}/cancel`);
-  return data;
+  return http.post<OrderDetail>(`/orders/me/${orderId}/cancel`);
 }
 
 export async function getMyOrderTracking(orderId: string): Promise<OrderTracking> {
-  const { data } = await api.get<OrderTracking>(`/orders/me/${orderId}/tracking`);
-  return data;
+  return http.get<OrderTracking>(`/orders/me/${orderId}/tracking`);
 }
 
 /** A line of the order as the customer sees it (`MyOrderLine`). */
@@ -163,8 +159,7 @@ export interface OrderLine {
 }
 
 export async function getMyOrderLines(orderId: string): Promise<OrderLine[]> {
-  const { data } = await api.get<OrderLine[]>(`/orders/me/${orderId}/lines`);
-  return data;
+  return http.get<OrderLine[]>(`/orders/me/${orderId}/lines`);
 }
 
 /** What the signed « suivre ma commande » link opens, without an account. */
@@ -175,8 +170,7 @@ export interface TrackedOrder {
 }
 
 export async function trackOrderByLink(orderId: string, token: string): Promise<TrackedOrder> {
-  const { data } = await api.get<TrackedOrder>(`/orders/track/${orderId}`, {
+  return http.get<TrackedOrder>(`/orders/track/${orderId}`, {
     params: { t: token },
   });
-  return data;
 }

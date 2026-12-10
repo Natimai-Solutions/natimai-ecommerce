@@ -223,9 +223,11 @@ translate the code.
   Put in `details` every value a placeholder names.
 - **Frontends**: show `apiErrorMessage(err)` (storefront, `@/utils/errors`) or
   `extractApiError(err)` (admin, `@/api/errors`): the code translated in the
-  interface language, else the server's message. Never display
-  `error.message` directly, nor a success `message` of the API: success
-  texts live in the app's own i18n files.
+  interface language, else the server's message (both wrap
+  `apiErrorMessageIn` of `@app/utils`). Never display `error.message`
+  directly, nor a success `message` of the API: success texts live in the
+  app's own i18n files. To branch on an error, `apiErrorCode(err)` /
+  `apiErrorStatus(err)` (`@app/utils`), never a hand-read `err.response`.
 - **New error code**: add it to both catalogue files in the same change.
   `backend/app/tests/test_api_error_catalog.py` fails otherwise (it also checks
   that placeholders are details the raise provides, and that no message is
@@ -376,7 +378,8 @@ that produced the deployed commit.
   **under coverage** against a throwaway PostgreSQL service. Coverage config
   lives in [`backend/pyproject.toml`](../backend/pyproject.toml); `fail_under`
   gates the build.
-- **frontend**: `lint` + `typecheck` for both apps, unit tests of the shared
+- **frontend**: `lint` + `typecheck` for both apps, `typecheck` of each
+  shared package (`tsc`, tests included), unit tests of the shared
   engine (`@app/utils`) via **vitest**, under coverage; and the API types
   check: the committed `shared/api-types/src/schema.ts` is regenerated from the
   application and compared.

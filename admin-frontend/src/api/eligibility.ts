@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** A payment method as the admin manages it (GET /admin/payment-methods). */
 export interface PaymentMethod {
@@ -51,28 +51,25 @@ export interface PaymentMethodWrite {
 }
 
 export async function listPaymentMethodTypes(): Promise<PaymentMethodType[]> {
-  const { data } = await api.get<PaymentMethodType[]>('/admin/payment-methods/types');
-  return data;
+  return http.get<PaymentMethodType[]>('/admin/payment-methods/types');
 }
 
 export async function createPaymentMethod(
   payload: PaymentMethodWrite & { provider_code: string; name: string },
 ): Promise<PaymentMethod> {
-  const { data } = await api.post<PaymentMethod>('/admin/payment-methods', payload);
-  return data;
+  return http.post<PaymentMethod>('/admin/payment-methods', payload);
 }
 
 export async function updatePaymentMethod(
   methodId: string,
   payload: PaymentMethodWrite,
 ): Promise<PaymentMethod> {
-  const { data } = await api.patch<PaymentMethod>(`/admin/payment-methods/${methodId}`, payload);
-  return data;
+  return http.patch<PaymentMethod>(`/admin/payment-methods/${methodId}`, payload);
 }
 
 /** Refused (409) once a payment used the method: switch it off instead. */
 export async function deletePaymentMethod(methodId: string): Promise<void> {
-  await api.delete(`/admin/payment-methods/${methodId}`);
+  await http.delete(`/admin/payment-methods/${methodId}`);
 }
 
 export interface PriceGroup {
@@ -108,8 +105,7 @@ export async function updatePriceGroup(
     messaging_priority?: boolean;
   },
 ): Promise<PriceGroup> {
-  const { data } = await api.patch<PriceGroup>(`/admin/price-groups/${groupId}`, payload);
-  return data;
+  return http.patch<PriceGroup>(`/admin/price-groups/${groupId}`, payload);
 }
 
 /** Group reference returned by the eligibility listing. */
@@ -119,34 +115,26 @@ export interface EligibleGroup {
   label: string;
 }
 
-interface PriceGroupsResponse {
-  data: PriceGroup[];
-  count: number;
-}
-
 /** Every method, switched on or off, in checkout order. */
 export async function listPaymentMethods(): Promise<PaymentMethod[]> {
-  const { data } = await api.get<PaymentMethod[]>('/admin/payment-methods');
-  return data;
+  return http.get<PaymentMethod[]>('/admin/payment-methods');
 }
 
 export async function listPriceGroups(): Promise<PriceGroup[]> {
-  const { data } = await api.get<PriceGroupsResponse>('/admin/price-groups');
-  return data.data;
+  return http.list<PriceGroup>('/admin/price-groups');
 }
 
 /** Empty list means the method is open to every group (no restriction). */
 export async function listEligibleGroups(methodId: string): Promise<EligibleGroup[]> {
-  const { data } = await api.get<EligibleGroup[]>(`/admin/payment-methods/${methodId}/groups`);
-  return data;
+  return http.get<EligibleGroup[]>(`/admin/payment-methods/${methodId}/groups`);
 }
 
 export async function addEligibility(methodId: string, groupId: string): Promise<void> {
-  await api.post(`/admin/payment-methods/${methodId}/groups/${groupId}`);
+  await http.post(`/admin/payment-methods/${methodId}/groups/${groupId}`);
 }
 
 export async function removeEligibility(methodId: string, groupId: string): Promise<void> {
-  await api.delete(`/admin/payment-methods/${methodId}/groups/${groupId}`);
+  await http.delete(`/admin/payment-methods/${methodId}/groups/${groupId}`);
 }
 
 /** Global enable/disable of a payment method (admin). */
@@ -174,16 +162,14 @@ export interface PaymentProvider {
 }
 
 export async function listPaymentProviders(): Promise<PaymentProvider[]> {
-  const { data } = await api.get<PaymentProvider[]>('/admin/payment-providers');
-  return data;
+  return http.get<PaymentProvider[]>('/admin/payment-providers');
 }
 
 export async function setPaymentProviderEnabled(
   code: string,
   enabled: boolean,
 ): Promise<PaymentProvider[]> {
-  const { data } = await api.put<PaymentProvider[]>(`/admin/payment-providers/${code}`, {
+  return http.put<PaymentProvider[]>(`/admin/payment-providers/${code}`, {
     enabled,
   });
-  return data;
 }

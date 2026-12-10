@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import type { components } from '@app/api-types';
 
 export type StaffConversation = components['schemas']['StaffConversation'];
@@ -15,31 +15,27 @@ export async function listConversations(params: {
   skip?: number;
   limit?: number;
 }): Promise<ConversationPage> {
-  const { data } = await api.get<ConversationPage>('/admin/conversations', { params });
-  return data;
+  return http.get<ConversationPage>('/admin/conversations', { params });
 }
 
 export async function conversationsSummary(): Promise<ConversationSummaryCounts> {
-  const { data } = await api.get<ConversationSummaryCounts>('/admin/conversations/summary');
-  return data;
+  return http.get<ConversationSummaryCounts>('/admin/conversations/summary');
 }
 
 /** Who a conversation of ``channel`` can be transferred to. */
 export async function conversationTeam(channel?: string): Promise<TeamMember[]> {
-  const { data } = await api.get<TeamMember[]>('/admin/conversations/team', {
+  return http.get<TeamMember[]>('/admin/conversations/team', {
     params: channel ? { channel } : {},
   });
-  return data;
 }
 
 export async function getConversation(
   id: string,
   after?: string,
 ): Promise<StaffConversationDetail> {
-  const { data } = await api.get<StaffConversationDetail>(`/admin/conversations/${id}`, {
+  return http.get<StaffConversationDetail>(`/admin/conversations/${id}`, {
     params: after ? { after } : {},
   });
-  return data;
 }
 
 export async function postStaffMessage(
@@ -47,15 +43,14 @@ export async function postStaffMessage(
   body: string,
   kind: 'message' | 'note',
 ): Promise<StaffConversationDetail> {
-  const { data } = await api.post<StaffConversationDetail>(`/admin/conversations/${id}/messages`, {
+  return http.post<StaffConversationDetail>(`/admin/conversations/${id}/messages`, {
     body,
     kind,
   });
-  return data;
 }
 
 export async function readConversation(id: string): Promise<void> {
-  await api.post(`/admin/conversations/${id}/read`);
+  await http.post(`/admin/conversations/${id}/read`);
 }
 
 type Action = 'claim' | 'release' | 'resolve';
@@ -65,12 +60,9 @@ export async function conversationAction(
   action: Action,
   force = false,
 ): Promise<StaffConversationDetail> {
-  const { data } = await api.post<StaffConversationDetail>(
-    `/admin/conversations/${id}/${action}`,
-    null,
-    { params: force ? { force: true } : {} },
-  );
-  return data;
+  return http.post<StaffConversationDetail>(`/admin/conversations/${id}/${action}`, null, {
+    params: force ? { force: true } : {},
+  });
 }
 
 export async function transferConversation(
@@ -78,11 +70,10 @@ export async function transferConversation(
   userId: string,
   force = false,
 ): Promise<StaffConversationDetail> {
-  const { data } = await api.post<StaffConversationDetail>(`/admin/conversations/${id}/transfer`, {
+  return http.post<StaffConversationDetail>(`/admin/conversations/${id}/transfer`, {
     user_id: userId,
     force,
   });
-  return data;
 }
 
 export async function moveConversation(
@@ -90,11 +81,10 @@ export async function moveConversation(
   channel: string,
   topic: string,
 ): Promise<StaffConversationDetail> {
-  const { data } = await api.put<StaffConversationDetail>(`/admin/conversations/${id}/topic`, {
+  return http.put<StaffConversationDetail>(`/admin/conversations/${id}/topic`, {
     channel,
     topic,
   });
-  return data;
 }
 
 /** Channels and their topics, in display order (mirrors the backend). */
@@ -114,12 +104,9 @@ export async function postStaffFile(
   form.append('file', file);
   form.append('body', body);
   form.append('kind', kind);
-  const { data } = await api.post<StaffConversationDetail>(
-    `/admin/conversations/${id}/attachments`,
-    form,
-    { headers: { 'Content-Type': 'multipart/form-data' } },
-  );
-  return data;
+  return http.post<StaffConversationDetail>(`/admin/conversations/${id}/attachments`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
 }
 
 export async function downloadStaffFile(
@@ -127,38 +114,28 @@ export async function downloadStaffFile(
   attachmentId: string,
   filename: string,
 ): Promise<void> {
-  const { data } = await api.get<Blob>(
+  await http.download(
     `/admin/conversations/${conversationId}/attachments/${attachmentId}`,
-    { responseType: 'blob' },
+    filename,
   );
-  const url = URL.createObjectURL(data);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
 }
 
 export type CannedReply = components['schemas']['CannedReplyPublic'];
 export type CannedReplyWrite = components['schemas']['CannedReplyWrite'];
 
 export async function listCannedReplies(): Promise<CannedReply[]> {
-  const { data } = await api.get<CannedReply[]>('/admin/canned-replies');
-  return data;
+  return http.get<CannedReply[]>('/admin/canned-replies');
 }
 
 export async function saveCannedReply(
   payload: CannedReplyWrite,
   id?: string,
 ): Promise<CannedReply> {
-  const { data } = id
-    ? await api.put<CannedReply>(`/admin/canned-replies/${id}`, payload)
-    : await api.post<CannedReply>('/admin/canned-replies', payload);
-  return data;
+  return http.save<CannedReply>('/admin/canned-replies', payload, id);
 }
 
 export async function deleteCannedReply(id: string): Promise<void> {
-  await api.delete(`/admin/canned-replies/${id}`);
+  await http.delete(`/admin/canned-replies/${id}`);
 }
 
 /** A prepared answer in the customer's language, its variables filled. */

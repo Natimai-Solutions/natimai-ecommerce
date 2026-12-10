@@ -1,5 +1,5 @@
 import type { components } from '@app/api-types';
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export type CartDetailPublic = components['schemas']['CartDetailPublic'];
 type CartItemAddRequest = components['schemas']['CartItemAddRequest'];
@@ -74,31 +74,26 @@ export type ImportMode = components['schemas']['ImportModePublic'];
 
 /** The import modes the cart can be priced on, the default one first. */
 export async function listImportModes(): Promise<ImportMode[]> {
-  const { data } = await api.get<ImportMode[]>('/cart/import-modes');
-  return data;
+  return http.get<ImportMode[]>('/cart/import-modes');
 }
 
 export async function getMyCart(): Promise<CartDetailPublic> {
-  const { data } = await api.get<CartDetailPublic>('/cart/me');
-  return data;
+  return http.get<CartDetailPublic>('/cart/me');
 }
 
 export async function addCartItem(payload: CartItemAddRequest): Promise<CartDetailPublic> {
-  const { data } = await api.post<CartDetailPublic>('/cart/items', payload);
-  return data;
+  return http.post<CartDetailPublic>('/cart/items', payload);
 }
 
 export async function updateCartItemQuantity(
   itemId: string,
   payload: CartItemQuantityUpdateRequest,
 ): Promise<CartDetailPublic> {
-  const { data } = await api.patch<CartDetailPublic>(`/cart/items/${itemId}`, payload);
-  return data;
+  return http.patch<CartDetailPublic>(`/cart/items/${itemId}`, payload);
 }
 
 export async function removeCartItem(itemId: string): Promise<CartDetailPublic> {
-  const { data } = await api.delete<CartDetailPublic>(`/cart/items/${itemId}`);
-  return data;
+  return http.delete<CartDetailPublic>(`/cart/items/${itemId}`);
 }
 
 /**
@@ -109,13 +104,11 @@ export async function removeCartItem(itemId: string): Promise<CartDetailPublic> 
  * ordered as if it were complete.
  */
 export async function replaceMyCartItems(payload: CartReplaceRequest): Promise<CartDetailPublic> {
-  const { data } = await api.put<CartDetailPublic>('/cart/items', payload);
-  return data;
+  return http.put<CartDetailPublic>('/cart/items', payload);
 }
 
 export async function clearMyCart(): Promise<CartDetailPublic> {
-  const { data } = await api.delete<CartDetailPublic>('/cart/items');
-  return data;
+  return http.delete<CartDetailPublic>('/cart/items');
 }
 
 // --- Visitor's server cart (R8 / U9) --------------------------------------- //
@@ -128,8 +121,7 @@ function guestHeaders(token: string): Record<string, string> {
 }
 
 export async function getGuestCart(token: string): Promise<CartDetailPublic> {
-  const { data } = await api.get<CartDetailPublic>('/cart/guest', { headers: guestHeaders(token) });
-  return data;
+  return http.get<CartDetailPublic>('/cart/guest', { headers: guestHeaders(token) });
 }
 
 /** Mirror the visitor's browser cart into their server cart (whole content). */
@@ -137,22 +129,20 @@ export async function replaceGuestCartItems(
   token: string,
   payload: CartReplaceRequest,
 ): Promise<CartDetailPublic> {
-  const { data } = await api.put<CartDetailPublic>('/cart/guest/items', payload, {
+  return http.put<CartDetailPublic>('/cart/guest/items', payload, {
     headers: guestHeaders(token),
   });
-  return data;
 }
 
 export async function clearGuestCart(token: string): Promise<CartDetailPublic> {
-  const { data } = await api.delete<CartDetailPublic>('/cart/guest/items', {
+  return http.delete<CartDetailPublic>('/cart/guest/items', {
     headers: guestHeaders(token),
   });
-  return data;
 }
 
 /** Keep on the visitor's cart the e-mail they typed (stock alert, quote). */
 export async function attachGuestCartEmail(token: string, email: string): Promise<void> {
-  await api.patch('/cart/guest', { email }, { headers: guestHeaders(token) });
+  await http.patch('/cart/guest', { email }, { headers: guestHeaders(token) });
 }
 
 /** « Re-commander » : the articles of a past order go back into the cart. */
@@ -164,16 +154,14 @@ export interface ReorderResult {
 }
 
 export async function reorderIntoCart(orderId: string): Promise<ReorderResult> {
-  const { data } = await api.post<ReorderResult>(`/cart/reorder/${orderId}`);
-  return data;
+  return http.post<ReorderResult>(`/cart/reorder/${orderId}`);
 }
 
 /** Fold the visitor's cart into the account's at sign-in; returns the merged cart. */
 export async function mergeGuestCart(token: string): Promise<CartDetailPublic> {
-  const { data } = await api.post<CartDetailPublic>('/cart/merge', null, {
+  return http.post<CartDetailPublic>('/cart/merge', null, {
     headers: guestHeaders(token),
   });
-  return data;
 }
 
 /**
@@ -182,8 +170,7 @@ export async function mergeGuestCart(token: string): Promise<CartDetailPublic> {
  * cart is client-side, so its items must be synced to the backend first.
  */
 export async function checkoutMyCart(payload: CheckoutRequest): Promise<CheckoutResponse> {
-  const { data } = await api.post<CheckoutResponse>('/cart/checkout', payload);
-  return data;
+  return http.post<CheckoutResponse>('/cart/checkout', payload);
 }
 
 /** Where the customer collects a pickup delivery (the route's destination place). */
@@ -232,10 +219,9 @@ export async function getLastLegOptions(
   const params: Record<string, string> = {};
   if (addressId) params.address_id = addressId;
   else if (placeId) params.place_id = placeId;
-  const { data } = await api.get<LastLegOptionsResponse>('/cart/me/last-leg-options', {
+  return http.get<LastLegOptionsResponse>('/cart/me/last-leg-options', {
     params,
   });
-  return data;
 }
 
 /** The same priced options for a visitor's cart, to the island they picked. */
@@ -243,11 +229,10 @@ export async function getGuestLastLegOptions(
   token: string,
   placeId: string | null,
 ): Promise<LastLegOptionsResponse> {
-  const { data } = await api.get<LastLegOptionsResponse>('/cart/guest/last-leg-options', {
+  return http.get<LastLegOptionsResponse>('/cart/guest/last-leg-options', {
     params: placeId ? { place_id: placeId } : {},
     headers: guestHeaders(token),
   });
-  return data;
 }
 
 /** The delivery price of one product to an island, from its page (no cart).
@@ -259,14 +244,13 @@ export async function estimateProductShipping(
   quantity = 1,
   serviceLevel: string | null = null,
 ): Promise<LastLegOptionsResponse> {
-  const { data } = await api.get<LastLegOptionsResponse>(`/cart/estimate/product/${productId}`, {
+  return http.get<LastLegOptionsResponse>(`/cart/estimate/product/${productId}`, {
     params: {
       place_id: placeId,
       quantity,
       ...(serviceLevel ? { service_level: serviceLevel } : {}),
     },
   });
-  return data;
 }
 
 export type { LastLegOptionsResponse };
@@ -345,15 +329,13 @@ export async function getCheckoutQuote(params: {
   if (params.paymentPlan) query.payment_plan = params.paymentPlan;
   if (params.quoteRequestId) query.quote_request_id = params.quoteRequestId;
   if (params.useStoreCredit) query.use_store_credit = 'true';
-  const { data } = await api.get<CheckoutQuote>('/cart/me/checkout-quote', { params: query });
-  return data;
+  return http.get<CheckoutQuote>('/cart/me/checkout-quote', { params: query });
 }
 
 export async function createQuoteRequest(
   payload: QuoteRequestSubmit,
 ): Promise<QuoteRequestResponse> {
-  const { data } = await api.post<QuoteRequestResponse>('/cart/quote-request', payload);
-  return data;
+  return http.post<QuoteRequestResponse>('/cart/quote-request', payload);
 }
 
 /**
@@ -364,10 +346,9 @@ export async function createDirectQuoteRequest(
   payload: DirectQuoteRequestSubmit,
   headers: Record<string, string> = {},
 ): Promise<QuoteRequestResponse> {
-  const { data } = await api.post<QuoteRequestResponse>('/cart/quote-request/direct', payload, {
+  return http.post<QuoteRequestResponse>('/cart/quote-request/direct', payload, {
     headers,
   });
-  return data;
 }
 
 /** A public form: `headers` carries the captcha token when the shop has one. */
@@ -375,8 +356,7 @@ export async function createGuestQuoteRequest(
   payload: GuestQuoteRequestSubmit,
   headers: Record<string, string> = {},
 ): Promise<GuestQuoteRequestResponse> {
-  const { data } = await api.post<GuestQuoteRequestResponse>('/cart/guest-quote-request', payload, {
+  return http.post<GuestQuoteRequestResponse>('/cart/guest-quote-request', payload, {
     headers,
   });
-  return data;
 }

@@ -86,7 +86,7 @@ See [`README.md`](README.md) and [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 | Check | Command | CI job |
 |---|---|---|
 | Lint | `make lint` (ruff, eslint) | backend, frontend |
-| Types | `make typecheck` (mypy strict, vue-tsc) | backend, frontend |
+| Types | `make typecheck` (mypy strict, vue-tsc, tsc of `shared/`) | backend, frontend |
 | Unit / integration tests | `make test` | backend, frontend |
 | API types in sync | `make check-types` | frontend |
 | End-to-end | `make e2e` (stack running) | e2e |

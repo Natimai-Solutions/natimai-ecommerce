@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import type { components } from '@app/api-types';
+import { apiErrorStatus } from '@app/utils';
 
 import { getBrandPage, type BrandPageFull } from '@/api/brands';
 import { accessToken } from '@/boot/api';
@@ -78,8 +79,7 @@ export const useBrandPageStore = defineStore('brandPage', () => {
       products.value = [];
       total.value = 0;
       loadedKey.value = null;
-      const status = (e as { response?: { status?: number } }).response?.status;
-      error.value = status === 404 ? 'not_found' : (apiErrorMessage(e) ?? 'unknown');
+      error.value = apiErrorStatus(e) === 404 ? 'not_found' : (apiErrorMessage(e) ?? 'unknown');
     } finally {
       if (call === latest) loading.value = false;
     }

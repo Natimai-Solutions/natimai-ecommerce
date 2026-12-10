@@ -977,7 +977,7 @@ import { useRoute } from 'vue-router';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import { toneIcon } from '@app/ui/statusTone';
-import { formatMoney as money, intlLocale } from '@app/utils';
+import { apiErrorStatus, formatMoney as money, intlLocale } from '@app/utils';
 import { useShopConfigStore } from '@/stores/shopConfig';
 import PageHeader from '@/components/PageHeader.vue';
 import { useConfirm } from '@/composables/useConfirm';
@@ -1370,8 +1370,9 @@ async function loadJourney() {
     // status, not the message: translated, « Aucun tronçon » became
     // « Commande introuvable » and the banner showed on every such order.
     journey.value = [];
-    const status = (err as { response?: { status?: number } }).response?.status;
-    if (status !== 404) journeyError.value = extractApiError(err) ?? t('order.journey_failed');
+    if (apiErrorStatus(err) !== 404) {
+      journeyError.value = extractApiError(err) ?? t('order.journey_failed');
+    }
   } finally {
     journeyLoading.value = false;
   }

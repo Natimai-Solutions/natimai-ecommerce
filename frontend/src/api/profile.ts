@@ -1,4 +1,5 @@
-import { api } from '@/boot/api';
+import { saveBlob } from '@app/api-client';
+import { api, http } from '@/boot/api';
 
 /** Identité du client connecté (`GET /users/me`). */
 export interface MyProfile {
@@ -18,13 +19,11 @@ export interface MyProfileUpdate {
 }
 
 export async function getMyProfile(): Promise<MyProfile> {
-  const { data } = await api.get<MyProfile>('/users/me');
-  return data;
+  return http.get<MyProfile>('/users/me');
 }
 
 export async function updateMyProfile(payload: MyProfileUpdate): Promise<MyProfile> {
-  const { data } = await api.patch<MyProfile>('/users/me', payload);
-  return data;
+  return http.patch<MyProfile>('/users/me', payload);
 }
 
 /**
@@ -35,7 +34,7 @@ export async function changeMyPassword(
   currentPassword: string,
   newPassword: string,
 ): Promise<void> {
-  await api.post('/users/me/password', {
+  await http.post('/users/me/password', {
     current_password: currentPassword,
     new_password: newPassword,
   });
@@ -46,20 +45,11 @@ export async function changeMyPassword(
  * file travels as a blob so the bearer token goes with the request.
  */
 export async function downloadMyData(): Promise<void> {
+  // The raw response, not `http`: the file's name is in its Content-Disposition.
   const response = await api.get<Blob>('/users/me/export', { responseType: 'blob' });
   const disposition = String(response.headers['content-disposition'] ?? '');
   const match = /filename="([^"]+)"/.exec(disposition);
-  const url = URL.createObjectURL(response.data);
-  try {
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = match?.[1] ?? 'mes-donnees.json';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  saveBlob(response.data, match?.[1] ?? 'mes-donnees.json');
 }
 
 /**
@@ -67,7 +57,7 @@ export async function downloadMyData(): Promise<void> {
  * the account has one. Every session is closed afterwards.
  */
 export async function deleteMyAccount(confirmation: string, password: string): Promise<void> {
-  await api.post('/users/me/delete', {
+  await http.post('/users/me/delete', {
     confirmation,
     password: password || null,
   });
@@ -78,6 +68,6 @@ export async function deleteMyAccount(confirmation: string, password: string): P
  * compte »). Returns the acknowledgement naming the address.
  */
 export async function sendGuestActivationLink(): Promise<string> {
-  const { data } = await api.post<{ message: string }>('/signup/guest/activation-link');
+  const data = await http.post<{ message: string }>('/signup/guest/activation-link');
   return data.message;
 }

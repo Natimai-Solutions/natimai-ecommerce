@@ -61,7 +61,7 @@ format: ## ruff format + prettier (modifie les fichiers)
 	$(BACKEND) ruff format app
 	pnpm -r --if-present format
 
-typecheck: ## mypy strict + vue-tsc des deux fronts
+typecheck: ## mypy strict + vue-tsc des deux fronts + tsc de shared/
 	$(BACKEND) mypy app
 	pnpm -r typecheck
 

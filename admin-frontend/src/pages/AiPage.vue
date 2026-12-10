@@ -395,7 +395,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useQuasar } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
-import { apiErrorText, intlLocale } from '@app/utils';
+import { apiErrorCode, apiErrorText, intlLocale } from '@app/utils';
 
 import {
   AI_OPEN_BATCH_STATUSES,
@@ -419,7 +419,7 @@ import {
 } from '@/api/ai';
 import { listBrands } from '@/api/brands';
 import { categoryPathOptions, listCategories } from '@/api/categories';
-import { apiErrorCode, extractApiError } from '@/api/errors';
+import { extractApiError } from '@/api/errors';
 import AiBatchDialog from '@/components/AiBatchDialog.vue';
 import AiDraftCompare from '@/components/AiDraftCompare.vue';
 import AiTranslationsPanel from '@/components/AiTranslationsPanel.vue';

@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** One ledger entry of the customer's store credit (`StoreCreditEntryPublic`). */
 export interface StoreCreditEntry {
@@ -21,6 +21,5 @@ export interface StoreCreditBalance {
 }
 
 export async function getMyStoreCredit(): Promise<StoreCreditBalance> {
-  const { data } = await api.get<StoreCreditBalance>('/store-credit/me');
-  return data;
+  return http.get<StoreCreditBalance>('/store-credit/me');
 }

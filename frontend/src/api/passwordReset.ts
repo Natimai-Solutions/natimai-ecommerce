@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 interface OkMessage {
   message: string;
@@ -12,11 +12,11 @@ interface OkMessage {
  * doit donc afficher ce message tel quel, sans chercher à en déduire davantage.
  */
 export async function requestPasswordReset(email: string): Promise<string> {
-  const { data } = await api.post<OkMessage>('/login/forgot-password', { email });
+  const data = await http.post<OkMessage>('/login/forgot-password', { email });
   return data.message;
 }
 
 export async function resetPassword(token: string, password: string): Promise<string> {
-  const { data } = await api.post<OkMessage>('/login/reset-password', { token, password });
+  const data = await http.post<OkMessage>('/login/reset-password', { token, password });
   return data.message;
 }

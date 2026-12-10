@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/boot/api', () => ({ api: { get: vi.fn() } }));
+vi.mock('@/boot/api', () => ({ http: { get: vi.fn() } }));
 
 import { previewFromHash } from './homepage';
 

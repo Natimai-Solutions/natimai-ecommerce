@@ -1,5 +1,5 @@
 import { labels } from '@/i18n/global';
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import type { StatusTone } from '@app/ui/statusTone';
 
 /** Where a request was made from (lot B): the cart, or a page (an article
@@ -103,8 +103,7 @@ export interface QuoteIssueResponse extends AdminQuoteRequestDetail {
 
 /** Émettre (ou ré-émettre) le devis : numéro DEV, PDF, e-mail au client. */
 export async function issueQuote(id: string, body: QuoteIssueBody): Promise<QuoteIssueResponse> {
-  const { data } = await api.post<QuoteIssueResponse>(`/admin/quote-requests/${id}/issue`, body);
-  return data;
+  return http.post<QuoteIssueResponse>(`/admin/quote-requests/${id}/issue`, body);
 }
 
 /** An orderable article for a quote line, at the requester's price. */
@@ -122,22 +121,13 @@ export async function searchQuoteCatalogue(
   id: string,
   search: string,
 ): Promise<QuoteCatalogueItem[]> {
-  const { data } = await api.get<QuoteCatalogueItem[]>(`/admin/quote-requests/${id}/catalogue`, {
+  return http.get<QuoteCatalogueItem[]>(`/admin/quote-requests/${id}/catalogue`, {
     params: { search },
   });
-  return data;
 }
 
 export async function downloadQuotePdf(id: string, quoteNumber: string | null): Promise<void> {
-  const { data } = await api.get<Blob>(`/admin/quote-requests/${id}/pdf`, {
-    responseType: 'blob',
-  });
-  const url = URL.createObjectURL(data);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${quoteNumber ?? 'devis'}.pdf`;
-  link.click();
-  URL.revokeObjectURL(url);
+  await http.download(`/admin/quote-requests/${id}/pdf`, `${quoteNumber ?? 'devis'}.pdf`);
 }
 
 export interface QuoteRequestFilters {
@@ -158,23 +148,20 @@ export async function listQuoteRequests(
   if (filters.openOnly) params.open_only = true;
   if (filters.contextType) params.context_type = filters.contextType;
 
-  const { data } = await api.get<AdminQuoteRequestListItem[]>('/admin/quote-requests', {
+  return http.get<AdminQuoteRequestListItem[]>('/admin/quote-requests', {
     params,
   });
-  return data;
 }
 
 export async function getQuoteRequest(id: string): Promise<AdminQuoteRequestDetail> {
-  const { data } = await api.get<AdminQuoteRequestDetail>(`/admin/quote-requests/${id}`);
-  return data;
+  return http.get<AdminQuoteRequestDetail>(`/admin/quote-requests/${id}`);
 }
 
 export async function updateQuoteRequest(
   id: string,
   body: { status?: QuoteRequestStatus; admin_comment?: string },
 ): Promise<AdminQuoteRequestDetail> {
-  const { data } = await api.patch<AdminQuoteRequestDetail>(`/admin/quote-requests/${id}`, body);
-  return data;
+  return http.patch<AdminQuoteRequestDetail>(`/admin/quote-requests/${id}`, body);
 }
 
 const STATUS_LABELS: Record<QuoteRequestStatus, string> = labels({

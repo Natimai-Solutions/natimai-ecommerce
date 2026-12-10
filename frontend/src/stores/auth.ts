@@ -1,10 +1,10 @@
 import { defineStore } from 'pinia';
 import { apiErrorMessage } from '@/utils/errors';
 import { computed, ref, watch } from 'vue';
+import { apiErrorCode, parseApiError } from '@app/utils';
 import { accessToken, api } from '@/boot/api';
 import { getMyProfile, type MyProfile } from '@/api/profile';
 import { gt } from '@/i18n/global';
-import { apiErrorCode } from '@/utils/errors';
 import { useCartStore } from '@/stores/cart';
 import { accountKey } from '@/utils/accountKey';
 
@@ -229,9 +229,7 @@ export const useAuthStore = defineStore('auth', () => {
 });
 
 function extractErrorReason(err: unknown): string | null {
-  const data = (err as { response?: { data?: { error?: { details?: { reason?: unknown } } } } })
-    ?.response?.data;
-  const reason = data?.error?.details?.reason;
+  const reason = parseApiError(err)?.details?.reason;
   return typeof reason === 'string' ? reason : null;
 }
 

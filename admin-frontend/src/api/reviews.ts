@@ -1,5 +1,5 @@
 import type { components } from '@app/api-types';
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export type ReviewToModerate = components['schemas']['ReviewToModerate'];
 export type ReviewStatus = 'pending' | 'approved' | 'rejected';
@@ -9,7 +9,7 @@ export async function listReviews(
   status: ReviewStatus,
   options: { skip?: number; limit?: number } = {},
 ): Promise<{ data: ReviewToModerate[]; count: number }> {
-  const { data } = await api.get<{ data?: ReviewToModerate[]; count?: number }>('/reviews/admin', {
+  const data = await http.get<{ data?: ReviewToModerate[]; count?: number }>('/reviews/admin', {
     params: { status, skip: options.skip ?? 0, limit: options.limit ?? 50 },
   });
   return { data: data.data ?? [], count: data.count ?? 0 };
@@ -21,9 +21,8 @@ export async function moderateReview(
   decision: 'approve' | 'reject',
   note?: string | null,
 ): Promise<ReviewToModerate> {
-  const { data } = await api.post<ReviewToModerate>(`/reviews/admin/${id}/moderate`, {
+  return http.post<ReviewToModerate>(`/reviews/admin/${id}/moderate`, {
     decision,
     note: note ?? null,
   });
-  return data;
 }

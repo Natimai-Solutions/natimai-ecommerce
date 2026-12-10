@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
+import { apiErrorStatus } from '@app/utils';
 
 import { listBlogPosts, type BlogPostCard, type BlogPostKind } from '@/api/blog';
 import { BLOG_PAGE_SIZE } from '@/utils/blog';
@@ -49,8 +50,7 @@ export const useBlogIndexStore = defineStore('blogIndex', () => {
       posts.value = [];
       total.value = 0;
       loadedKey.value = null;
-      const status = (e as { response?: { status?: number } }).response?.status;
-      error.value = status === 404 ? 'not_found' : (apiErrorMessage(e) ?? 'unknown');
+      error.value = apiErrorStatus(e) === 404 ? 'not_found' : (apiErrorMessage(e) ?? 'unknown');
     } finally {
       if (call === latest) loading.value = false;
     }

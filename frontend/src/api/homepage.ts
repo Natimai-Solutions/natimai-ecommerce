@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import type { components } from '@app/api-types';
 
 export type HomepageContent = components['schemas']['HomepagePublic'];
@@ -6,19 +6,17 @@ export type HomepageSection = components['schemas']['HomepageSectionPublic'];
 
 /** Sections de l'accueil vues par un visiteur (`GET /homepage`, rendu serveur). */
 export async function getHomepage(): Promise<HomepageContent> {
-  const { data } = await api.get<HomepageContent>('/homepage');
-  return data;
+  return http.get<HomepageContent>('/homepage');
 }
 
 /** Sections de l'accueil du client connecté : son public, ses prix. */
 export async function getPersonalHomepage(): Promise<HomepageContent> {
-  const { data } = await api.get<HomepageContent>('/homepage/personal');
-  return data;
+  return http.get<HomepageContent>('/homepage/personal');
 }
 
 /** L'annonce au-dessus de l'en-tête, dans la langue du visiteur (lot A3). */
 export async function getAnnouncement(): Promise<HomepageSection | null> {
-  const { data } = await api.get<HomepageSection | null>('/homepage/announcement');
+  const data = await http.get<HomepageSection | null>('/homepage/announcement');
   return data ?? null;
 }
 
@@ -35,7 +33,7 @@ export interface PreviewParams {
 /** L'accueil tel qu'il sera (brouillons compris), avec un jeton d'aperçu
  *  de l'administration. Jamais rendu côté serveur ni mis en cache. */
 export async function getHomepagePreview(params: PreviewParams): Promise<HomepageContent> {
-  const { data } = await api.get<HomepageContent>('/homepage/preview', {
+  return http.get<HomepageContent>('/homepage/preview', {
     headers: { 'X-Homepage-Preview': params.token },
     params: {
       ...(params.at ? { at: params.at } : {}),
@@ -43,7 +41,6 @@ export async function getHomepagePreview(params: PreviewParams): Promise<Homepag
       ...(params.priceGroupId ? { price_group_id: params.priceGroupId } : {}),
     },
   });
-  return data;
 }
 
 /** Lit `#apercu=…&date=…&public=…&groupe=…` : le fragment n'est jamais

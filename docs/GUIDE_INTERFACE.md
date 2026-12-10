@@ -69,8 +69,10 @@
   de `@app/utils`, toujours dans le fuseau de la boutique, jamais celui du
   navigateur ni UTC.
 - Erreurs d'API : `extractApiError(err) ?? t('…')` dans l'admin,
-  `apiErrorMessage(err, …)` sur la vitrine : le message du serveur, sinon une
-  phrase qui dit ce qui a échoué. Jamais un code brut.
+  `apiErrorMessage(err, …)` sur la vitrine : le texte du code dans la langue
+  de l'interface (catalogue partagé), sinon une phrase qui dit ce qui a
+  échoué. Jamais un code brut. Pour décider selon l'erreur : `apiErrorCode` /
+  `apiErrorStatus` de `@app/utils`, jamais `err.response` lu à la main.
 
 ## États
 

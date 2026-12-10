@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** `GET /admin/modules` — un module activable, son interrupteur et son état réel. */
 export interface ModuleState {
@@ -17,11 +17,9 @@ export interface ModuleState {
 }
 
 export async function listModules(): Promise<ModuleState[]> {
-  const { data } = await api.get<ModuleState[]>('/admin/modules');
-  return data;
+  return http.get<ModuleState[]>('/admin/modules');
 }
 
 export async function setModuleEnabled(key: string, enabled: boolean): Promise<ModuleState> {
-  const { data } = await api.put<ModuleState>(`/admin/modules/${key}`, { enabled });
-  return data;
+  return http.put<ModuleState>(`/admin/modules/${key}`, { enabled });
 }

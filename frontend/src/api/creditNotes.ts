@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** Credit note metadata as returned by `GET /invoices/me/credit-notes` (`CreditNotePublic`). */
 export interface CreditNote {
@@ -21,34 +21,15 @@ export interface CreditNote {
 
 /** Credit notes issued for the authenticated customer, most recent first. */
 export async function listMyCreditNotes(): Promise<CreditNote[]> {
-  const response = await api.get<CreditNote[]>('/invoices/me/credit-notes');
-  return response.data;
+  return http.get<CreditNote[]>('/invoices/me/credit-notes');
 }
 
 /** Credit notes of one of my orders. */
 export async function listMyCreditNotesForOrder(orderId: string): Promise<CreditNote[]> {
-  const response = await api.get<CreditNote[]>(`/invoices/me/credit-notes/by-order/${orderId}`);
-  return response.data;
+  return http.get<CreditNote[]>(`/invoices/me/credit-notes/by-order/${orderId}`);
 }
 
-/**
- * Download a credit note PDF and hand it to the browser as a file (blob +
- * temporary object URL, so the bearer token travels with the request).
- */
+/** Download a credit note PDF and hand it to the browser as a file. */
 export async function downloadCreditNotePdf(note: CreditNote): Promise<void> {
-  const response = await api.get<Blob>(`/invoices/me/credit-notes/${note.id}/pdf`, {
-    responseType: 'blob',
-  });
-
-  const url = URL.createObjectURL(response.data);
-  try {
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${note.credit_note_number}.pdf`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  await http.download(`/invoices/me/credit-notes/${note.id}/pdf`, `${note.credit_note_number}.pdf`);
 }

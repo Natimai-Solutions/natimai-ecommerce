@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import type { components } from '@app/api-types';
 
 export type MessagingInfo = components['schemas']['MessagingInfo'];
@@ -8,66 +8,52 @@ export type ConversationCreate = components['schemas']['ConversationCreate'];
 
 /** Canaux, motifs, horaires et délai de réponse affiché (public). */
 export async function getMessagingInfo(): Promise<MessagingInfo> {
-  const { data } = await api.get<MessagingInfo>('/messaging/info');
-  return data;
+  return http.get<MessagingInfo>('/messaging/info');
 }
 
 export async function listMyConversations(): Promise<ConversationSummary[]> {
-  const { data } = await api.get<ConversationSummary[]>('/me/conversations');
-  return data;
+  return http.get<ConversationSummary[]>('/me/conversations');
 }
 
 export async function getMyUnreadCount(): Promise<number> {
-  const { data } = await api.get<{ count: number }>('/me/conversations/unread');
+  const data = await http.get<{ count: number }>('/me/conversations/unread');
   return data.count;
 }
 
 export async function openConversation(payload: ConversationCreate): Promise<ConversationDetail> {
-  const { data } = await api.post<ConversationDetail>('/me/conversations', payload);
-  return data;
+  return http.post<ConversationDetail>('/me/conversations', payload);
 }
 
 /** La conversation, ou seulement les messages arrivés après `after`. */
 export async function getMyConversation(id: string, after?: string): Promise<ConversationDetail> {
-  const { data } = await api.get<ConversationDetail>(`/me/conversations/${id}`, {
+  return http.get<ConversationDetail>(`/me/conversations/${id}`, {
     params: after ? { after } : {},
   });
-  return data;
 }
 
 export async function postMyMessage(id: string, body: string): Promise<ConversationDetail> {
-  const { data } = await api.post<ConversationDetail>(`/me/conversations/${id}/messages`, {
+  return http.post<ConversationDetail>(`/me/conversations/${id}/messages`, {
     body,
   });
-  return data;
 }
 
 export async function markConversationRead(id: string): Promise<void> {
-  await api.post(`/me/conversations/${id}/read`);
+  await http.post(`/me/conversations/${id}/read`);
 }
 
 export async function resolveMyConversation(id: string): Promise<ConversationSummary> {
-  const { data } = await api.post<ConversationSummary>(`/me/conversations/${id}/resolve`);
-  return data;
+  return http.post<ConversationSummary>(`/me/conversations/${id}/resolve`);
 }
 
 /** « Garder un an de plus » : repousse la suppression d'un an. */
 export async function keepMyConversation(id: string): Promise<string> {
-  const { data } = await api.post<{ retain_until: string }>(`/me/conversations/${id}/keep`);
+  const data = await http.post<{ retain_until: string }>(`/me/conversations/${id}/keep`);
   return data.retain_until;
 }
 
 /** La conversation en texte (messages seulement), téléchargée par le navigateur. */
 export async function downloadMyConversation(id: string, number: string): Promise<void> {
-  const { data } = await api.get<Blob>(`/me/conversations/${id}/export`, {
-    responseType: 'blob',
-  });
-  const url = URL.createObjectURL(data);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${number}.txt`;
-  link.click();
-  URL.revokeObjectURL(url);
+  await http.download(`/me/conversations/${id}/export`, `${number}.txt`);
 }
 
 /** Envoie un fichier (photo, PDF) avec un texte facultatif. */
@@ -75,10 +61,9 @@ export async function postMyFile(id: string, file: File, body = ''): Promise<Con
   const form = new FormData();
   form.append('file', file);
   form.append('body', body);
-  const { data } = await api.post<ConversationDetail>(`/me/conversations/${id}/attachments`, form, {
+  return http.post<ConversationDetail>(`/me/conversations/${id}/attachments`, form, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
-  return data;
 }
 
 /** Télécharge un fichier de la conversation. */
@@ -87,16 +72,7 @@ export async function downloadMyFile(
   attachmentId: string,
   filename: string,
 ): Promise<void> {
-  const { data } = await api.get<Blob>(
-    `/me/conversations/${conversationId}/attachments/${attachmentId}`,
-    { responseType: 'blob' },
-  );
-  const url = URL.createObjectURL(data);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
+  await http.download(`/me/conversations/${conversationId}/attachments/${attachmentId}`, filename);
 }
 
 export type ContactRequest = components['schemas']['ContactRequest'];
@@ -107,13 +83,12 @@ export async function sendContact(
   payload: ContactRequest,
   headers: Record<string, string>,
 ): Promise<void> {
-  await api.post('/contact', payload, { headers });
+  await http.post('/contact', payload, { headers });
 }
 
 /** Ce qu'ouvre le lien d'une réponse de l'équipe. */
 export async function getContinueInfo(token: string): Promise<ContinueInfo> {
-  const { data } = await api.get<ContinueInfo>(`/contact/continue/${token}`);
-  return data;
+  return http.get<ContinueInfo>(`/contact/continue/${token}`);
 }
 
 /** Crée le compte de l'adresse du lien et ouvre la session (jeton d'accès). */
@@ -122,7 +97,7 @@ export async function continueWithSignup(
   password: string,
   fullName: string | null,
 ): Promise<string> {
-  const { data } = await api.post<{ access_token: string }>(`/contact/continue/${token}/signup`, {
+  const data = await http.post<{ access_token: string }>(`/contact/continue/${token}/signup`, {
     password,
     full_name: fullName,
   });
@@ -131,6 +106,6 @@ export async function continueWithSignup(
 
 /** Connecté avec le compte de cette adresse : rattache les conversations. */
 export async function continueSignedIn(token: string): Promise<string> {
-  const { data } = await api.post<{ conversation_id: string }>(`/contact/continue/${token}/claim`);
+  const data = await http.post<{ conversation_id: string }>(`/contact/continue/${token}/claim`);
   return data.conversation_id;
 }
