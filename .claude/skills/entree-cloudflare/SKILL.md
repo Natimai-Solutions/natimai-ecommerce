@@ -232,6 +232,11 @@ Le reste est générique. Réglages dans `/etc/<projet>/edge.env` (ici
 - `TUNNEL_CADDY_IP` déplacé (sous-réseau changé) : `edge.sh` doit lire la même valeur
   que Compose (`edge.env`, sinon le `.env` racine), faute de quoi `status` dit le tunnel
   en panne et `tunnel` refuse de basculer.
+- Serveur sous Alpine (`date` de BusyBox) : `date -d` ne lit pas la date de
+  `openssl x509 -enddate` (« Feb 28 21:12:12 2027 GMT ») ; l'échéance du certificat
+  sortait en jours négatifs et la voie directe était dite en panne. Le seuil se teste
+  avec `openssl x509 -checkend`, et les jours se calculent depuis la forme ISO
+  (`-dateopt iso_8601`) quand `date` refuse l'autre.
 - Réponse de blocage sans en-têtes CORS (WAF, allowlist) : vue comme une « erreur CORS »
   dans le navigateur, sur les deux voies.
 

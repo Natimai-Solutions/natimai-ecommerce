@@ -122,12 +122,31 @@ desired() {
     else [rec("A"; $v4)] + (if $v6 == "" then [] else [rec("AAAA"; $v6)] end) end'
 }
 
+CERT_MIN_DAYS=21
+
+# Jours avant l'expiration du certificat PEM donné ; rien si le `date` de
+# l'hôte ne sait pas lire la date. Celui de GNU lit « Feb 28 21:12:12 2027
+# GMT » ; celui de BusyBox (Alpine) non : il lit la forme ISO, que donne
+# OpenSSL 3 (`-dateopt iso_8601`).
+cert_days_left() {
+  local end epoch=""
+  end="$(openssl x509 -noout -enddate <<<"$1" | cut -d= -f2)"
+  epoch="$(date -u -d "$end" +%s 2>/dev/null)" || epoch=""
+  if [ -z "$epoch" ]; then
+    end="$(openssl x509 -noout -enddate -dateopt iso_8601 <<<"$1" 2>/dev/null | cut -d= -f2)"
+    end="${end%Z}"
+    [ -n "$end" ] && { epoch="$(date -u -d "$end" +%s 2>/dev/null)" || epoch=""; }
+  fi
+  [ -n "$epoch" ] && echo $(( (epoch - $(date -u +%s)) / 86400 ))
+  return 0
+}
+
 # Voie directe : Caddy répond en HTTPS sur le 443 publié, certificat valide pour
 # chaque nom (curl le vérifie ; toute réponse HTTP convient : la racine de l'API
 # répond 404, www redirige, l'admin peut filtrer par adresse), API prête. Depuis le
 # serveur, sans Cloudflare : le pare-feu en amont (Cloud Firewall) n'est pas vu.
 check_direct() {
-  local ok=0 name end days
+  local ok=0 name end days pem
   for name in "${NAMES[@]}"; do
     if ! curl -sS -o /dev/null --max-time 10 --resolve "${name}:443:127.0.0.1" "https://${name}/"; then
       echo "  ✗ direct : https://${name}/ (Caddy sur le 443, certificat)" >&2; ok=1
@@ -140,12 +159,15 @@ check_direct() {
   # Certificat renouvelé par le défi HTTP, qui passe aussi par le tunnel : un
   # échec ne se voit qu'à l'expiration. Alerte sous 21 jours.
   if command -v openssl >/dev/null; then
-    end="$(openssl s_client -connect 127.0.0.1:443 -servername "api.${DOMAIN}" </dev/null 2>/dev/null \
-      | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)" || true
-    if [ -n "$end" ]; then
-      days=$(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
-      echo "  certificat de api.${DOMAIN} : expire dans ${days} jours"
-      [ "$days" -ge 21 ] || { echo "  ✗ direct : certificat à moins de 21 jours, voir le journal de Caddy" >&2; ok=1; }
+    pem="$(openssl s_client -connect 127.0.0.1:443 -servername "api.${DOMAIN}" </dev/null 2>/dev/null \
+      | openssl x509 2>/dev/null)" || true
+    if [ -n "$pem" ]; then
+      end="$(openssl x509 -noout -enddate <<<"$pem" | cut -d= -f2)"
+      days="$(cert_days_left "$pem")"
+      echo "  certificat de api.${DOMAIN} : expire le ${end}${days:+ (dans ${days} jours)}"
+      # Le seuil par openssl lui-même : juste quel que soit le `date` de l'hôte.
+      openssl x509 -noout -checkend $((CERT_MIN_DAYS * 86400)) <<<"$pem" >/dev/null \
+        || { echo "  ✗ direct : certificat à moins de ${CERT_MIN_DAYS} jours, voir le journal de Caddy" >&2; ok=1; }
     fi
   fi
   return "$ok"

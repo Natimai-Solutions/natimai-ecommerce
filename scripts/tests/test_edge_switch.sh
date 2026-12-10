@@ -226,4 +226,53 @@ edge status >/dev/null 2>&1 || true
 grep -q "http://172.31.254.3:8080/api/v1/healthz/ready" "$WORK/argv.log" \
   || fail "TUNNEL_CADDY_IP d'edge.env non prioritaire"
 
-echo "✓ edge.sh : état, bascules, refus et --force, relance, mode host, DOMAIN et TUNNEL_CADDY_IP du .env, racine de l'API, jeton protégé"
+# -- 11. certificate expiry, with GNU's date and with BusyBox's (Alpine) -----
+# The real openssl reads a certificate made here; `s_client` gives it back as
+# if Caddy had served it. BusyBox's date cannot read « Feb 28 21:12:12 2027
+# GMT » (the form of `-enddate`): emulated by a date that refuses a month name.
+if command -v openssl >/dev/null; then
+  # The real tools, never the links of $WORK/bin: a fake is written over a
+  # link's target otherwise (the system's own date).
+  real_openssl="$(readlink -f "$(command -v openssl)")"
+  cert() {  # cert DAYS: a self-signed certificate valid DAYS days
+    "$real_openssl" req -x509 -newkey rsa:2048 -nodes -subj "/CN=api.boutique.example.pf" \
+      -days "$1" -keyout /dev/null -out "$WORK/served.pem" 2>/dev/null
+  }
+  rm -f "$WORK/bin/openssl"
+  cat >"$WORK/bin/openssl" <<FAKE
+#!/usr/bin/env bash
+if [ "\$1" = s_client ]; then cat "$WORK/served.pem"; exit 0; fi
+exec "$real_openssl" "\$@"
+FAKE
+  chmod +x "$WORK/bin/openssl"
+  gnu_date="$(readlink -f "$(command -v date)")"
+  busybox_date() {
+    rm -f "$WORK/bin/date"
+    cat >"$WORK/bin/date" <<FAKE
+#!/usr/bin/env bash
+for arg in "\$@"; do
+  if [[ "\$arg" =~ [A-Za-z]{3}\ +[0-9]+\ [0-9:]+\ [0-9]{4} ]]; then
+    echo "date: invalid date '\$arg'" >&2; exit 1
+  fi
+done
+exec "$gnu_date" "\$@"
+FAKE
+    chmod +x "$WORK/bin/date"
+  }
+  for flavour in gnu busybox; do
+    [ "$flavour" = busybox ] && busybox_date
+    cert 400
+    out="$(edge status 2>&1)" || true
+    grep -qE "expire le .*\(dans (399|400) jours\)" <<<"$out" || fail "$flavour : durée du certificat : $out"
+    grep -q "invalid date" <<<"$out" && fail "$flavour : erreur de date : $out"
+    grep -q "certificat à moins" <<<"$out" && fail "$flavour : certificat valide signalé : $out"
+    cert 10
+    out="$(edge status 2>&1)" || true
+    grep -q "✗ direct : certificat à moins de 21 jours" <<<"$out" \
+      || fail "$flavour : certificat proche de l'expiration non signalé : $out"
+  done
+  rm -f "$WORK/bin/openssl" "$WORK/bin/date"
+  ln -s "$gnu_date" "$WORK/bin/date"
+fi
+
+echo "✓ edge.sh : état, bascules, refus et --force, relance, mode host, DOMAIN et TUNNEL_CADDY_IP du .env, racine de l'API, jeton protégé, échéance du certificat (date GNU et BusyBox)"
