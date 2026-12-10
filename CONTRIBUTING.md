@@ -49,7 +49,7 @@ Node, say so in the PR and a maintainer will regenerate it.
 
 ### I only want to work on the storefront or the admin
 
-You need Node 22+ with pnpm 10+ and Docker. **No Python**: the API runs from
+You need Node 26 with pnpm 10+ and Docker. **No Python**: the API runs from
 the image published from `main` on every push
 (`ghcr.io/natimai-solutions/natimai-ecommerce/api:main`).
 

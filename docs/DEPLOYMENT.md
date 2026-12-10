@@ -1181,8 +1181,8 @@ below in one command, with a database dump first and the health check last
 COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.proxy.yml"
 
 # 1. Get the code and build the images on the server.
-#    --pull is not optional: base images are floating tags (node:22-alpine,
-#    python:3.12-slim), and without it Docker keeps reusing whatever it pulled
+#    --pull is not optional: base images are floating tags (node:26-alpine,
+#    python:3.14-slim), and without it Docker keeps reusing whatever it pulled
 #    months ago — which is how a "floating" tag ends up carrying known CVEs.
 git pull
 $COMPOSE build --pull

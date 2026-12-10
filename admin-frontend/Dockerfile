@@ -1,9 +1,11 @@
 # ── Build stage ────────────────────────────────────────────────────────────────
-FROM node:24-alpine AS builder
+FROM node:26-alpine AS builder
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+# Node 26 no longer ships corepack: pnpm comes from npm, at the version of
+# `packageManager` in the root package.json (keep the two in step).
+RUN npm install -g pnpm@10.0.0
 
 WORKDIR /workspace
 
