@@ -77,11 +77,14 @@ export const useShopModulesStore = defineStore('shopModules', () => {
     return modules.value[key] ?? fallback;
   }
 
-  /** The shop's zone for dates — in the browser too (audit 2026-11): the
-   *  state hydrated from the server render made `load()` return early, and
-   *  the client kept formatting in the default zone. */
+  /** The shop's zone for dates and its reference currency for amounts —
+   *  in the browser too (audit 2026-11): the state hydrated from the server
+   *  render made `load()` return early, and the client kept formatting in
+   *  the default zone. */
   function applyFormatting(): void {
-    if (config.value.timezone) configureFormatting({ timeZone: config.value.timezone });
+    const { timezone, reference_currency } = config.value;
+    if (timezone) configureFormatting({ timeZone: timezone });
+    if (reference_currency) configureFormatting({ currency: reference_currency });
   }
 
   async function load(): Promise<void> {

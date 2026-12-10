@@ -21,7 +21,7 @@
           v-if="blogShowsDate(post.kind) && post.published_at"
           :datetime="post.published_at"
           class="blog-card__date"
-          >{{ formatArticleDate(post.published_at) }}</time
+          >{{ formatLongDate(post.published_at) }}</time
         >
       </span>
       <component :is="headingTag" class="blog-card__title">{{ post.title }}</component>
@@ -31,8 +31,10 @@
 </template>
 
 <script setup lang="ts">
+import { formatLongDate } from '@app/utils';
+
 import type { BlogPostCard } from '@/api/blog';
-import { blogPostPath, blogShowsDate, formatArticleDate } from '@/utils/blog';
+import { blogPostPath, blogShowsDate } from '@/utils/blog';
 
 withDefaults(
   defineProps<{

@@ -42,8 +42,14 @@ describe('one scope per server render', () => {
       render('fr', 'Pacific/Tahiti'),
       render('en', 'Europe/Paris'),
     ]);
-    expect(fr).toEqual({ locale: 'fr', format: { locale: 'fr', timeZone: 'Pacific/Tahiti' } });
-    expect(en).toEqual({ locale: 'en', format: { locale: 'en', timeZone: 'Europe/Paris' } });
+    expect(fr).toEqual({
+      locale: 'fr',
+      format: { locale: 'fr', timeZone: 'Pacific/Tahiti', currency: 'XPF' },
+    });
+    expect(en).toEqual({
+      locale: 'en',
+      format: { locale: 'en', timeZone: 'Europe/Paris', currency: 'XPF' },
+    });
   });
 
   it('leaves the module context alone outside a render', async () => {

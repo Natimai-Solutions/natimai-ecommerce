@@ -141,7 +141,7 @@
             </div>
             <p class="app-dialog__text">
               {{ returnReasonLabel(detail.reason) }} —
-              {{ $t('returns.requested_on', { date: formatDate(detail.requested_at) }) }}
+              {{ $t('returns.requested_on', { date: formatDateTime(detail.requested_at) }) }}
             </p>
           </q-card-section>
 
@@ -279,7 +279,7 @@
                 <template v-else-if="detail.iban_erased_at">
                   <dt>{{ $t('returns.iban') }}</dt>
                   <dd class="text-subtle" data-testid="return-iban-erased">
-                    {{ $t('returns.iban_erased', { date: formatDate(detail.iban_erased_at) }) }}
+                    {{ $t('returns.iban_erased', { date: formatDateTime(detail.iban_erased_at) }) }}
                   </dd>
                 </template>
               </dl>
@@ -290,7 +290,7 @@
                   <li v-for="step in timeline" :key="step.key" :class="{ 'is-done': step.at }">
                     <strong>{{ step.label }}</strong>
                     <span v-if="step.at" class="text-subtle">
-                      {{ formatDate(step.at) }}
+                      {{ formatDateTime(step.at) }}
                       <template v-if="step.by"> — {{ step.by }}</template>
                     </span>
                     <span v-else class="text-subtle">—</span>
@@ -496,7 +496,7 @@
                           :icon="toneIcon(refundStatusTone(refund.status))"
                         />
                       </td>
-                      <td>{{ formatDate(refund.processed_at ?? refund.created_at) }}</td>
+                      <td>{{ formatDateTime(refund.processed_at ?? refund.created_at) }}</td>
                       <td v-if="can('mark_refund_failed')" class="text-right">
                         <q-btn
                           v-if="refund.status === 'pending'"
@@ -543,7 +543,7 @@
               :caption="
                 detail.declared_at
                   ? $t('returns.declared_on', {
-                      date: formatDate(detail.declared_at),
+                      date: formatDateTime(detail.declared_at),
                       version: detail.declaration_version ?? '',
                     })
                   : undefined
@@ -767,7 +767,7 @@
                     {{ line.received_quantity }} / {{ line.quantity_bought }}
                   </td>
                   <td>{{ line.condition ? returnConditionLabel(line.condition) : '—' }}</td>
-                  <td class="text-right font-mono">{{ ratePct(line.tax_rate_pct) }}</td>
+                  <td class="text-right font-mono">{{ formatPercent(line.tax_rate_pct) }}</td>
                   <td class="text-right font-mono">{{ money(line.amount) }}</td>
                   <td class="refund-deduction">
                     <q-input
@@ -1032,7 +1032,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n';
 import { useQuasar, type QTableColumn, type QTableProps } from 'quasar';
 import { useRoute, useRouter } from 'vue-router';
-import { apiErrorText, decimalsOf, formatMoney, intlLocale } from '@app/utils';
+import { apiErrorText, decimalsOf, formatDateTime, formatMoney, formatPercent } from '@app/utils';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import { toneIcon } from '@app/ui/statusTone';
@@ -1137,10 +1137,6 @@ const conditionOptions = computed(() =>
   RETURN_CONDITIONS.map((value) => ({ value, label: returnConditionLabel(value) })),
 );
 
-function formatDate(value: string | null | undefined): string {
-  return value ? new Date(value).toLocaleString(intlLocale()) : '—';
-}
-
 const columns = computed<QTableColumn<AdminReturnListItem>[]>(() => [
   { name: 'number', label: t('returns.col_number'), field: 'number', align: 'left' },
   { name: 'order', label: t('returns.col_order'), field: 'order_number', align: 'left' },
@@ -1159,14 +1155,14 @@ const columns = computed<QTableColumn<AdminReturnListItem>[]>(() => [
     label: t('returns.col_requested_at'),
     field: 'requested_at',
     align: 'left',
-    format: (v: string) => formatDate(v),
+    format: (v: string) => formatDateTime(v),
   },
   {
     name: 'decided_at',
     label: t('returns.col_decided_at'),
     field: 'decided_at',
     align: 'left',
-    format: (v: string | null) => formatDate(v),
+    format: (v: string | null) => formatDateTime(v),
     // Only on wide screens: the timeline of the detail carries it.
     classes: 'gt-md',
     headerClasses: 'gt-md',
@@ -1176,7 +1172,7 @@ const columns = computed<QTableColumn<AdminReturnListItem>[]>(() => [
     label: t('returns.col_received_at'),
     field: 'received_at',
     align: 'left',
-    format: (v: string | null) => formatDate(v),
+    format: (v: string | null) => formatDateTime(v),
     // Only on wide screens: the timeline of the detail carries it.
     classes: 'gt-md',
     headerClasses: 'gt-md',
@@ -1532,10 +1528,6 @@ function money(amount: string | number): string {
 
 function moneyMinor(minor: number): string {
   return formatMoney(minor / 10 ** decimals.value, proposalCurrency.value);
-}
-
-function ratePct(rate: string): string {
-  return `${Number(rate).toLocaleString(intlLocale())} %`;
 }
 
 /** Text of an error code of the shared catalogue (never the server's text). */

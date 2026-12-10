@@ -119,10 +119,10 @@
         </q-td>
       </template>
       <template #body-cell-last_login="props">
-        <q-td :props="props">{{ formatDate(props.row.last_login) }}</q-td>
+        <q-td :props="props">{{ formatDateTime(props.row.last_login) }}</q-td>
       </template>
       <template #body-cell-created_at="props">
-        <q-td :props="props">{{ formatDate(props.row.created_at) }}</q-td>
+        <q-td :props="props">{{ formatDateTime(props.row.created_at) }}</q-td>
       </template>
       <template #body-cell-actions="props">
         <q-td :props="props" class="table-actions-cell">
@@ -308,7 +308,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { intlLocale } from '@app/utils';
+import { formatDateTime } from '@app/utils';
 import { computed, onMounted, reactive, ref } from 'vue';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
@@ -379,11 +379,6 @@ const columns = computed<QTableColumn[]>(() => [
 const columnView = useColumnChooser('users', columns, { hidden: ['created_at'] });
 /** The whole row opens the edit form; the « … » menu keeps the other actions. */
 const onRowClick = useRowOpen<AdminUser>((row) => openEdit(row));
-
-function formatDate(value: string | null): string {
-  if (!value) return '—';
-  return new Date(value).toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' });
-}
 
 function statusOf(user: AdminUser): { label: string; tone: StatusTone; icon: string } {
   if (!user.is_active)

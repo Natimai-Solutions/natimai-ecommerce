@@ -1257,7 +1257,7 @@ import {
   useContentTranslations,
   type Translations,
 } from '@/composables/useContentTranslations';
-import { intlLocale } from '@app/utils';
+import { formatPercent } from '@app/utils';
 import { getGroupPrices, setGroupPrices, type MarginPreviewRequest } from '@/api/margin';
 import { getSpecForm, setProductSpecs, type SpecFormRow } from '@/api/productSpecs';
 import { listManufacturers } from '@/api/manufacturers';
@@ -1510,7 +1510,7 @@ const marginHint = computed(() => {
   if (rate != null) {
     const category = categories.value.find((c) => c.id === form.category_id);
     return t('product_form.margin_inherit_category', {
-      pct: Number(rate).toLocaleString(intlLocale()),
+      pct: formatPercent(rate),
       category: category ? categoryLabel(category) : '',
     });
   }
@@ -2274,7 +2274,7 @@ async function loadLookups() {
       })
       .catch(() => undefined);
     taxRateOptions.value = taxRates.value.map((t) => ({
-      label: `${t.label} (${t.rate_pct}%)`,
+      label: `${t.label} (${formatPercent(t.rate_pct)})`,
       value: t.id,
     }));
     placeOptions.value = places.value.map((p) => ({

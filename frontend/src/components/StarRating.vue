@@ -8,13 +8,14 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { formatNumber } from '@app/utils';
 
 /** Five stars filled to `value` (0–5, halves and tenths included). */
 const props = defineProps<{ value: number }>();
 
 const clamped = computed(() => Math.min(5, Math.max(0, props.value || 0)));
 const percent = computed(() => (clamped.value / 5) * 100);
-const label = computed(() => clamped.value.toLocaleString(undefined, { maximumFractionDigits: 1 }));
+const label = computed(() => formatNumber(clamped.value, 1));
 </script>
 
 <style scoped lang="scss">

@@ -23,7 +23,7 @@
             }}
           </div>
         </dd>
-        <dt>{{ $t('margin.vat', { pct: pct(preview.tax_rate_pct) }) }}</dt>
+        <dt>{{ $t('margin.vat', { pct: formatPercent(preview.tax_rate_pct) }) }}</dt>
         <dd class="font-mono">− {{ money(preview.tax_amount) }}</dd>
         <dt>{{ $t('margin.price_ht') }}</dt>
         <dd class="font-mono">{{ money(preview.price_excl_tax) }}</dd>
@@ -47,10 +47,10 @@
         }}</strong>
         <span class="margin-panel__rates">
           <span data-testid="margin-pct">{{
-            $t('margin.margin_rate', { pct: pct(preview.margin_pct) })
+            $t('margin.margin_rate', { pct: formatPercent(preview.margin_pct) })
           }}</span>
           ·
-          <span>{{ $t('margin.markup_rate', { pct: pct(preview.markup_pct) }) }}</span>
+          <span>{{ $t('margin.markup_rate', { pct: formatPercent(preview.markup_pct) }) }}</span>
         </span>
       </div>
       <p v-if="preview.note" class="margin-panel__note">
@@ -79,7 +79,7 @@
                 <div class="text-caption text-subtle">
                   <template v-if="line.is_default">{{ $t('margin.reference') }}</template>
                   <template v-else-if="Number(line.discount_pct) > 0">
-                    {{ $t('margin.discount', { pct: pct(line.discount_pct) }) }}
+                    {{ $t('margin.discount', { pct: formatPercent(line.discount_pct) }) }}
                   </template>
                   <template v-else>{{ $t('margin.no_discount') }}</template>
                 </div>
@@ -109,9 +109,9 @@
                 class="font-mono"
                 :class="{ 'text-negative': Number(line.margin_amount ?? 0) < 0 }"
               >
-                {{ line.margin_amount === null ? '—' : money(line.margin_amount) }}
+                {{ money(line.margin_amount) }}
                 <span v-if="line.margin_pct !== null" class="text-caption text-subtle">
-                  {{ pct(line.margin_pct) }}
+                  {{ formatPercent(line.margin_pct) }}
                 </span>
               </td>
             </tr>
@@ -129,7 +129,7 @@
 import { useI18n } from 'vue-i18n';
 import { onBeforeUnmount, ref, watch } from 'vue';
 
-import { formatMoney, intlLocale } from '@app/utils';
+import { formatMoney, formatPercent } from '@app/utils';
 import { extractApiError } from '@/api/errors';
 import { previewMargin, type MarginPreview, type MarginPreviewRequest } from '@/api/margin';
 
@@ -160,13 +160,9 @@ const error = ref<string | null>(null);
 let timer: ReturnType<typeof setTimeout> | null = null;
 let sequence = 0;
 
+/** Amounts of the preview, in its currency. */
 function money(value: string | null): string {
-  return value === null ? '—' : formatMoney(value, preview.value?.currency ?? 'XPF');
-}
-
-function pct(value: string | null): string {
-  if (value === null) return '—';
-  return `${Number(value).toLocaleString(intlLocale(), { maximumFractionDigits: 2 })} %`;
+  return formatMoney(value, preview.value?.currency);
 }
 
 async function refresh() {

@@ -260,7 +260,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { formatDate, intlLocale } from '@app/utils';
+import { formatDate, formatMoney, formatPercent } from '@app/utils';
 import { computed, onMounted, reactive, ref } from 'vue';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
@@ -308,14 +308,14 @@ const categoryOptions = ref<{ label: string; value: string }[]>([]);
 
 function valueLabel(d: Discount): string {
   const base = d.percentage
-    ? `-${Number(d.percentage)} %`
+    ? `-${formatPercent(d.percentage)}`
     : d.amount
-      ? `-${Number(d.amount).toLocaleString(intlLocale())} ${currency.value}`
+      ? `-${formatMoney(d.amount)}`
       : '—';
   const scope = DISCOUNT_TARGET_LABELS[d.target] ?? d.target;
   const min = d.min_order_amount
     ? t('discounts.from_amount', {
-        amount: `${Number(d.min_order_amount).toLocaleString(intlLocale())} ${currency.value}`,
+        amount: formatMoney(d.min_order_amount),
       })
     : '';
   const stack = d.applies_to_promoted === false ? t('discounts.not_promoted') : '';
@@ -341,16 +341,13 @@ const columns = computed<QTableColumn<Discount>[]>(() => [
   {
     name: 'validity',
     label: t('discounts.col_validity'),
-    field: (row) => `${fmtDate(row.start_date)} → ${fmtDate(row.end_date)}`,
+    field: (row) =>
+      `${formatDate(row.start_date, { empty: '∞' })} → ${formatDate(row.end_date, { empty: '∞' })}`,
     align: 'left',
   },
   { name: 'state', label: t('discounts.col_state'), field: 'is_active', align: 'center' },
   { name: 'actions', label: '', field: 'id', align: 'right' },
 ]);
-
-function fmtDate(value: string | null): string {
-  return value ? formatDate(value) : '∞';
-}
 
 async function load() {
   loading.value = true;

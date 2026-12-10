@@ -3,7 +3,7 @@
     <PageHeader
       :title="order?.order_number ?? $t('order.order_n', { id: orderId.slice(0, 8) })"
       :back="{ to: '/orders', label: $t('order.orders') }"
-      :hint="order ? $t('order.placed_on', { date: formatDate(order.created_at) }) : undefined"
+      :hint="order ? $t('order.placed_on', { date: formatDateTime(order.created_at) }) : undefined"
     >
       <template v-if="order" #tags>
         <StatusTag
@@ -83,23 +83,21 @@
                     </div>
                   </td>
                   <td class="text-right font-mono">{{ line.quantity }}</td>
-                  <td class="text-right font-mono">{{ formatMoney(line.unit_price) }}</td>
-                  <td class="text-right font-mono">{{ formatMoney(line.line_total) }}</td>
+                  <td class="text-right font-mono">{{ money(line.unit_price) }}</td>
+                  <td class="text-right font-mono">{{ money(line.line_total) }}</td>
                   <td class="text-right font-mono text-muted">
-                    {{
-                      line.line_total_excl_tax == null ? '—' : formatMoney(line.line_total_excl_tax)
-                    }}
+                    {{ money(line.line_total_excl_tax) }}
                   </td>
                   <td v-if="canManage" class="text-right font-mono text-muted">
-                    {{ line.line_cost == null ? '—' : formatMoney(line.line_cost) }}
+                    {{ money(line.line_cost) }}
                   </td>
                   <td v-if="canManage" class="text-right" data-testid="order-line-margin">
                     <template v-if="line.line_margin != null">
                       <span class="font-mono" :class="{ 'text-negative': line.line_margin < 0 }">{{
-                        formatMoney(line.line_margin)
+                        money(line.line_margin)
                       }}</span>
                       <span v-if="line.margin_pct != null" class="text-caption text-subtle">
-                        {{ formatPct(line.margin_pct) }}
+                        {{ formatPercent(line.margin_pct, 1) }}
                       </span>
                     </template>
                     <span v-else class="text-subtle">
@@ -121,14 +119,14 @@
                 class="font-mono"
                 :class="{ 'text-negative': order.margin.margin < 0 }"
                 data-testid="order-margin-amount"
-                >{{ formatMoney(order.margin.margin) }}</strong
+                >{{ money(order.margin.margin) }}</strong
               >
               <span v-if="order.margin.margin_pct != null" class="text-muted">
                 {{
                   $t('order.margin_pct', {
-                    pct: formatPct(order.margin.margin_pct),
-                    revenue: formatMoney(order.margin.goods_excl_tax),
-                    cost: formatMoney(order.margin.goods_cost),
+                    pct: formatPercent(order.margin.margin_pct, 1),
+                    revenue: money(order.margin.goods_excl_tax),
+                    cost: money(order.margin.goods_cost),
                   })
                 }}
               </span>
@@ -164,7 +162,7 @@
                   <q-item-label caption>
                     {{ returnReasonLabel(ret.reason) }} —
                     {{ $t('returns.n_units', { n: ret.units }) }} —
-                    {{ new Date(ret.requested_at).toLocaleDateString(intlLocale()) }}
+                    {{ formatDate(ret.requested_at) }}
                   </q-item-label>
                 </q-item-section>
                 <q-item-section side>
@@ -214,16 +212,16 @@
                   <td class="text-left font-mono">{{ p.provider_reference || '—' }}</td>
                   <td class="text-left">{{ p.status || '—' }}</td>
                   <td class="text-right">
-                    <div class="font-mono">{{ formatMoney(p.amount) }}</div>
+                    <div class="font-mono">{{ money(p.amount) }}</div>
                     <div
                       v-if="p.accepts_receipts && (p.received_amount ?? 0) > 0"
                       class="text-caption text-warning"
                     >
                       {{ $t('order.received') }}
-                      <span class="font-mono">{{ formatMoney(p.received_amount ?? 0) }}</span>
+                      <span class="font-mono">{{ money(p.received_amount ?? 0) }}</span>
                     </div>
                   </td>
-                  <td class="text-left">{{ formatDate(p.created_at) }}</td>
+                  <td class="text-left">{{ formatDateTime(p.created_at) }}</td>
                   <td v-if="canCollect" class="text-right">
                     <PaymentDecisionActions
                       v-if="p.awaiting_validation"
@@ -259,7 +257,7 @@
                       data-testid="order-refund-confirm"
                       :label="
                         $t('order.refund_confirm', {
-                          amount: formatMoney(p.pending_refund_amount ?? 0),
+                          amount: money(p.pending_refund_amount ?? 0),
                         })
                       "
                       :loading="confirmingRefundId === p.payment_id"
@@ -296,8 +294,8 @@
                     :key="r.id"
                     :class="{ 'receipt--cancelled': !r.is_active }"
                   >
-                    <td class="text-left">{{ formatDate(r.received_at) }}</td>
-                    <td class="text-right font-mono">{{ formatMoney(Number(r.amount)) }}</td>
+                    <td class="text-left">{{ formatDateTime(r.received_at) }}</td>
+                    <td class="text-right font-mono">{{ money(Number(r.amount)) }}</td>
                     <td class="text-left">{{ RECEIPT_METHOD_LABELS[r.method] ?? r.method }}</td>
                     <td class="text-left font-mono">{{ r.reference || '—' }}</td>
                     <td class="text-left">{{ r.note || '' }}</td>
@@ -510,19 +508,19 @@
               class="q-mb-md"
             >
               {{ $t('order.credit_available') }}
-              <span class="font-mono">{{ formatMoney(Number(storeCredit.balance)) }}</span>
+              <span class="font-mono">{{ money(Number(storeCredit.balance)) }}</span>
             </AppNotice>
             <div class="app-kv">
               <span>{{ $t('order.subtotal') }}</span>
-              <span class="font-mono">{{ formatMoney(order.subtotal_amount) }}</span>
+              <span class="font-mono">{{ money(order.subtotal_amount) }}</span>
             </div>
             <div class="app-kv">
               <span>{{ $t('order.shipping') }}</span>
-              <span class="font-mono">{{ formatMoney(order.shipping_fee_amount) }}</span>
+              <span class="font-mono">{{ money(order.shipping_fee_amount) }}</span>
             </div>
             <div class="app-kv">
               <span>{{ $t('order.payment_fee') }}</span>
-              <span class="font-mono">{{ formatMoney(order.payment_fee_amount) }}</span>
+              <span class="font-mono">{{ money(order.payment_fee_amount) }}</span>
             </div>
             <!-- Two rows: the promo code's part, the configurations' part. -->
             <div v-if="order.discount_code" class="app-kv app-kv--credit">
@@ -532,7 +530,7 @@
               >
               <span class="font-mono"
                 >-{{
-                  formatMoney(
+                  money(
                     Math.max((order.discount_amount ?? 0) - (order.pack_discount_amount ?? 0), 0),
                   )
                 }}</span
@@ -547,35 +545,35 @@
                     .join(', ')
                 }}</small></span
               >
-              <span class="font-mono">-{{ formatMoney(order.pack_discount_amount ?? 0) }}</span>
+              <span class="font-mono">-{{ money(order.pack_discount_amount ?? 0) }}</span>
             </div>
             <div v-if="order.deposit_fee_amount > 0" class="app-kv">
               <span>{{ $t('order.deposit_fee') }}</span>
-              <span class="font-mono">{{ formatMoney(order.deposit_fee_amount) }}</span>
+              <span class="font-mono">{{ money(order.deposit_fee_amount) }}</span>
             </div>
             <div class="app-kv app-kv--total">
               <span>{{ $t('order.total') }}</span>
-              <span class="font-mono">{{ formatMoney(order.total_amount) }}</span>
+              <span class="font-mono">{{ money(order.total_amount) }}</span>
             </div>
             <div v-if="order.payment_plan === 'deposit'" class="order-deposit">
               <div class="app-kv">
                 <span>{{ $t('order.deposit_at_order') }}</span>
-                <span class="font-mono">{{ formatMoney(order.deposit_amount) }}</span>
+                <span class="font-mono">{{ money(order.deposit_amount) }}</span>
               </div>
               <div class="app-kv">
                 <span>
                   {{ $t('order.balance') }}
                   <span class="order-deposit__caption">
                     <template v-if="order.balance_paid_at">{{
-                      $t('order.paid_on', { date: formatDate(order.balance_paid_at) })
+                      $t('order.paid_on', { date: formatDateTime(order.balance_paid_at) })
                     }}</template>
                     <template v-else-if="order.balance_requested_at">{{
-                      $t('order.requested_on', { date: formatDate(order.balance_requested_at) })
+                      $t('order.requested_on', { date: formatDateTime(order.balance_requested_at) })
                     }}</template>
                     <template v-else>{{ $t('order.auto_requested') }}</template>
                   </span>
                 </span>
-                <span class="font-mono">{{ formatMoney(order.balance_amount) }}</span>
+                <span class="font-mono">{{ money(order.balance_amount) }}</span>
               </div>
               <q-btn
                 v-if="canCollect && !order.balance_paid_at"
@@ -600,13 +598,13 @@
             <div class="app-kv">
               <span>{{ $t('order.collected') }}</span>
               <span class="font-mono" data-testid="order-amount-paid">{{
-                formatMoney(order.amount_paid ?? 0)
+                money(order.amount_paid ?? 0)
               }}</span>
             </div>
             <div class="app-kv app-kv--total">
               <span>{{ $t('order.due') }}</span>
               <span class="font-mono" data-testid="order-amount-due">{{
-                formatMoney(order.amount_due ?? 0)
+                money(order.amount_due ?? 0)
               }}</span>
             </div>
             <q-btn
@@ -627,7 +625,7 @@
               {{
                 $t('order.part_due', {
                   kind: PAYMENT_KIND_LABELS[order.next_part_kind ?? 'full']?.toLowerCase(),
-                  amount: formatMoney(order.next_part_due ?? 0),
+                  amount: money(order.next_part_due ?? 0),
                 })
               }}
             </p>
@@ -757,7 +755,7 @@
             <p class="app-dialog__text">
               {{ $t('order.loyalty_balance') }}
               <span class="font-mono">{{ loyalty ? loyalty.points : '—' }}</span>
-              <span v-if="loyalty"> ({{ formatMoney(Number(loyalty.credit_value)) }})</span>
+              <span v-if="loyalty"> ({{ money(Number(loyalty.credit_value)) }})</span>
             </p>
           </q-card-section>
           <q-form @submit.prevent="submitLoyalty">
@@ -787,7 +785,7 @@
                     <q-item-label
                       >{{ LOYALTY_KIND_LABELS[e.kind] ?? e.kind }} · {{ e.reason }}</q-item-label
                     >
-                    <q-item-label caption>{{ formatDate(e.created_at ?? null) }}</q-item-label>
+                    <q-item-label caption>{{ formatDateTime(e.created_at) }}</q-item-label>
                   </q-item-section>
                   <q-item-section side class="font-mono">{{ e.points }}</q-item-section>
                 </q-item>
@@ -816,7 +814,7 @@
             <p class="app-dialog__text">
               {{ $t('order.current_balance') }}
               <span class="font-mono">{{
-                storeCredit ? formatMoney(Number(storeCredit.balance)) : '—'
+                storeCredit ? money(Number(storeCredit.balance)) : '—'
               }}</span>{{ $t('order.negative') }}
             </p>
           </q-card-section>
@@ -846,10 +844,10 @@
                       >{{ STORE_CREDIT_KIND_LABELS[e.kind] ?? e.kind }} ·
                       {{ e.reason }}</q-item-label
                     >
-                    <q-item-label caption>{{ formatDate(e.created_at) }}</q-item-label>
+                    <q-item-label caption>{{ formatDateTime(e.created_at) }}</q-item-label>
                   </q-item-section>
                   <q-item-section side class="font-mono">{{
-                    formatMoney(Number(e.amount))
+                    money(Number(e.amount))
                   }}</q-item-section>
                 </q-item>
               </q-list>
@@ -885,7 +883,7 @@
             <h2 class="app-dialog__title">{{ $t('order.cancel_receipt_title') }}</h2>
             <p class="app-dialog__text">
               <span class="font-mono">{{
-                cancelTarget ? formatMoney(Number(cancelTarget.amount)) : ''
+                cancelTarget ? money(Number(cancelTarget.amount)) : ''
               }}</span>
               {{ $t('order.cancel_receipt_hint') }}
             </p>
@@ -924,9 +922,9 @@
             <h2 class="app-dialog__title">{{ $t('order.refund_title') }}</h2>
             <p class="app-dialog__text">
               {{ $t('order.payment_amount') }}
-              <span class="font-mono">{{
-                refundTarget ? formatMoney(refundTarget.amount) : ''
-              }}</span>{{ $t('order.refund_hint') }}
+              <span class="font-mono">{{ refundTarget ? money(refundTarget.amount) : '' }}</span>{{
+                $t('order.refund_hint')
+              }}
             </p>
           </q-card-section>
           <q-form @submit.prevent="submitRefund">
@@ -977,7 +975,7 @@ import { useRoute } from 'vue-router';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import { toneIcon } from '@app/ui/statusTone';
-import { apiErrorStatus, formatMoney as money, intlLocale } from '@app/utils';
+import { apiErrorStatus, formatDate, formatDateTime, formatMoney, formatPercent } from '@app/utils';
 import { useShopConfigStore } from '@/stores/shopConfig';
 import PageHeader from '@/components/PageHeader.vue';
 import { useConfirm } from '@/composables/useConfirm';
@@ -1028,7 +1026,7 @@ async function submitCredit() {
     });
     creditDialog.value = false;
     refundNotice.value = t('order.credit_saved', {
-      amount: formatMoney(Number(storeCredit.value.balance)),
+      amount: money(Number(storeCredit.value.balance)),
     });
   } catch (err) {
     creditError.value = extractApiError(err) ?? t('common.save_failed');
@@ -1083,7 +1081,7 @@ async function sendBalanceRequest() {
     const result = await requestBalance(order.value.order_id);
     order.value.balance_requested_at = new Date().toISOString();
     refundNotice.value = result.sent
-      ? t('order.balance_sent', { amount: formatMoney(result.balance_amount) })
+      ? t('order.balance_sent', { amount: money(result.balance_amount) })
       : t('order.balance_no_mail');
   } catch (err) {
     error.value = extractApiError(err) ?? t('order.balance_failed');
@@ -1208,7 +1206,7 @@ const departureSaving = ref(false);
 const departureOptions = computed(() => [
   { label: t('order.no_departure'), value: null },
   ...departures.value.map((d) => ({
-    label: `${d.name} (${formatDate(d.order_cutoff_at)})`,
+    label: `${d.name} (${formatDateTime(d.order_cutoff_at)})`,
     value: d.id,
   })),
 ]);
@@ -1229,31 +1227,11 @@ async function setDeparture(departureId: string | null) {
 const loading = ref(false);
 const error = ref<string | null>(null);
 
-function formatPct(value: number): string {
-  return `${value.toLocaleString(intlLocale(), { maximumFractionDigits: 1 })} %`;
-}
-
 const shopConfig = useShopConfigStore();
 
-/** Amount in its own currency (the order's), else the reference currency. */
-function formatMoney(amount: number, currency?: string | null): string {
-  return Number.isFinite(amount)
-    ? money(amount, currency || order.value?.currency || shopConfig.currency)
-    : String(amount);
-}
-
-function formatDate(raw: string | null): string {
-  if (!raw) return '—';
-  const d = new Date(raw);
-  return Number.isNaN(d.getTime())
-    ? raw
-    : d.toLocaleString(intlLocale(), {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
+/** Amount in the order's own currency, else the reference currency. */
+function money(amount: number | string | null | undefined): string {
+  return formatMoney(amount, order.value?.currency);
 }
 
 // --- Encaissements : versements, comptoir, annulation (R3-P2) ---
@@ -1288,7 +1266,7 @@ function openCounterPayment() {
 async function onReceiptDone(result: ReceiptResult) {
   refundNotice.value = result.payment_settled
     ? t('order.validated')
-    : t('order.partial', { amount: formatMoney(Number(result.remaining_amount)) });
+    : t('order.partial', { amount: money(Number(result.remaining_amount)) });
   await load();
 }
 

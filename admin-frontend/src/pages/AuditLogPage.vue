@@ -76,7 +76,7 @@
 </template>
 
 <script setup lang="ts">
-import { intlLocale } from '@app/utils';
+import { formatDateTime } from '@app/utils';
 import { useI18n } from 'vue-i18n';
 import { computed, onMounted, ref } from 'vue';
 import type { QTableColumn, QTableProps } from 'quasar';
@@ -118,7 +118,7 @@ const columns = computed<QTableColumn[]>(() => [
     label: t('audit.col_date'),
     field: 'created_at',
     align: 'left',
-    format: (v: string) => new Date(v).toLocaleString(intlLocale()),
+    format: (v: string) => formatDateTime(v),
   },
   { name: 'actor', label: t('audit.col_admin'), field: 'actor_email', align: 'left' },
   { name: 'event', label: t('audit.col_type'), field: 'event', align: 'left' },

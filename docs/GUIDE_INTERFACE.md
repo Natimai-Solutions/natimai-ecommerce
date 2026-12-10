@@ -64,10 +64,16 @@
 ## Formats
 
 - Montants : `formatMoney(montant, devise)` de `@app/utils` (décimales de la
-  devise, espace insécable, suffixe) ; jamais de formateur local.
-- Dates : `formatDate`, `formatDateTime`, `todayLocal`, `toShopDateTimeInput`
-  de `@app/utils`, toujours dans le fuseau de la boutique, jamais celui du
-  navigateur ni UTC.
+  devise, espace insécable, suffixe ; sans devise, celle de référence de la
+  boutique ; sans montant, « — ») ; jamais de formateur local.
+- Nombres et pourcentages : `formatNumber`, `formatPercent` (une valeur en
+  pour cent : 40 → « 40 % » en français, « 40% » en anglais).
+- Dates : `formatDate` (option `{ empty: '∞' }` pour une fin ouverte),
+  `formatDateTime`, `formatLongDate` (« 1 décembre 2026 »), `todayLocal`,
+  `toShopDateTimeInput` de `@app/utils`, toujours dans le fuseau de la
+  boutique, jamais celui du navigateur ni UTC. Le lint refuse, dans le script
+  comme dans le gabarit, `toLocaleDateString`, `toLocaleTimeString`,
+  `new Date(…).toLocaleString` et `toLocaleString` sans langue.
 - Erreurs d'API : `extractApiError(err) ?? t('…')` dans l'admin,
   `apiErrorMessage(err, …)` sur la vitrine : le texte du code dans la langue
   de l'interface (catalogue partagé), sinon une phrase qui dit ce qui a

@@ -275,7 +275,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { intlLocale, todayLocal } from '@app/utils';
+import { formatNumber, todayLocal } from '@app/utils';
 import { computed, onMounted, reactive, ref } from 'vue';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
@@ -316,9 +316,11 @@ const codeOptions = computed(() => {
       seen.set(rate.code, rate);
     }
   }
+  // « 16 % » with a plain space, not formatPercent's no-break one: the e2e
+  // test tax-rates.spec.ts compares this label (the select's value) as typed.
   return [...seen.values()].map((rate) => ({
     value: rate.code,
-    label: `${rate.label} — ${Number(rate.rate_pct).toLocaleString(intlLocale())} %`,
+    label: `${rate.label} — ${formatNumber(rate.rate_pct)} %`,
   }));
 });
 const settingsChanged = computed(

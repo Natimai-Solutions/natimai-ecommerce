@@ -966,7 +966,8 @@ import {
   departureCutoffLabel,
   formatDate,
   formatDateTime,
-  formatMoney as formatMoneyIn,
+  formatMoney,
+  formatPercent,
   nextDepartureStatus,
   fromShopDateTimeInput,
   toShopDateTimeInput,
@@ -1045,8 +1046,6 @@ const error = ref<string | null>(null);
 const notice = ref<string | null>(null);
 
 const shopConfig = useShopConfigStore();
-const formatMoney = (n: number) =>
-  Number.isFinite(n) ? formatMoneyIn(n, shopConfig.currency) : String(n);
 const cutoffLabel = (d: Departure) => departureCutoffLabel(d);
 const departureTone = (status: string): StatusTone => (status === 'open' ? 'ok' : 'neutral');
 
@@ -1385,7 +1384,10 @@ const tiles = computed(() => {
       label: t('departures.t_margin'),
       value: formatMoney(margin),
       cls: margin < 0 ? 'text-negative' : 'text-positive',
-      hint: b.margin_rate_pct === null ? '' : t('departures.t_pct', { pct: b.margin_rate_pct }),
+      hint:
+        b.margin_rate_pct === null
+          ? ''
+          : t('departures.t_pct', { pct: formatPercent(b.margin_rate_pct, 1) }),
     },
   ];
 });

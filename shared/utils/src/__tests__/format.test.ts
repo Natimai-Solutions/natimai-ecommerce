@@ -2,11 +2,18 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { formatMoney } from '../currency'
 import { formatDate } from '../date'
-import { configureFormatting, decimalsOf, setCurrencyDecimals } from '../format'
+import {
+  configureFormatting,
+  decimalsOf,
+  defaultFormatContext,
+  formatContext,
+  intlLocale,
+  setCurrencyDecimals,
+} from '../format'
 
 const norm = (s: string) => s.replace(/\s/g, ' ')
 
-afterEach(() => configureFormatting({ locale: 'fr', timeZone: 'Pacific/Tahiti' }))
+afterEach(() => configureFormatting(defaultFormatContext()))
 
 describe('formatting context', () => {
   it('formats money in the language of the interface', () => {
@@ -31,5 +38,27 @@ describe('formatting context', () => {
     expect(formatDate('2026-06-23T05:00:00Z')).toBe('23/06/2026')
     configureFormatting({ locale: 'en' })
     expect(formatDate('2026-06-23T05:00:00Z')).toBe('23/06/2026')
+  })
+
+  it('starts from the historical values and keeps the shop reference currency', () => {
+    expect(formatContext()).toEqual({ locale: 'fr', timeZone: 'Pacific/Tahiti', currency: 'XPF' })
+    configureFormatting({ currency: 'eur' })
+    expect(formatContext().currency).toBe('EUR')
+    configureFormatting({ locale: 'en' })
+    expect(formatContext()).toEqual({ locale: 'en', timeZone: 'Pacific/Tahiti', currency: 'EUR' })
+  })
+
+  it('gives a fresh default context each time', () => {
+    const first = defaultFormatContext()
+    first.currency = 'USD'
+    expect(defaultFormatContext().currency).toBe('XPF')
+  })
+
+  it('keeps the territory conventions of French', () => {
+    expect(intlLocale()).toBe('fr-PF')
+    configureFormatting({ timeZone: 'Europe/Paris' })
+    expect(intlLocale()).toBe('fr-FR')
+    expect(intlLocale('en')).toBe('en-GB')
+    expect(intlLocale('de')).toBe('de')
   })
 })

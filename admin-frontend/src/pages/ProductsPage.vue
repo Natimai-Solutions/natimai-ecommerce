@@ -301,13 +301,13 @@
 
       <template #body-cell-price="props">
         <q-td :props="props" class="font-mono text-right">
-          {{ money(props.row.sale_price_cached) }}
+          {{ formatMoney(props.row.sale_price_cached) }}
         </q-td>
       </template>
 
       <template #body-cell-cost="props">
         <q-td :props="props" class="font-mono text-right">
-          {{ money(props.row.unit_cost_cached) }}
+          {{ formatMoney(props.row.unit_cost_cached) }}
         </q-td>
       </template>
 
@@ -318,9 +318,11 @@
               class="font-mono"
               :class="{ 'text-negative': Number(props.row.margin_cached) < 0 }"
             >
-              {{ money(props.row.margin_cached) }}
+              {{ formatMoney(props.row.margin_cached) }}
             </div>
-            <div class="text-caption text-subtle">{{ pct(props.row.margin_pct_cached) }}</div>
+            <div class="text-caption text-subtle">
+              {{ formatPercent(props.row.margin_pct_cached, 1) }}
+            </div>
           </template>
           <span v-else class="text-subtle">
             —
@@ -502,7 +504,7 @@ import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import PageHeader from '@/components/PageHeader.vue';
-import { formatMoney, intlLocale } from '@app/utils';
+import { formatDateTime, formatMoney, formatPercent } from '@app/utils';
 import { useShopConfigStore } from '@/stores/shopConfig';
 import {
   useProductsStore,
@@ -713,16 +715,6 @@ async function openFromQuery() {
   }
 }
 
-function money(value: string | null | undefined): string {
-  return value == null ? '—' : formatMoney(value, shopConfig.currency);
-}
-
-function pct(value: string | null | undefined): string {
-  return value == null
-    ? '—'
-    : `${Number(value).toLocaleString(intlLocale(), { maximumFractionDigits: 1 })} %`;
-}
-
 const filterOptions = [
   { label: t('products.f_all'), value: 'all' as const },
   { label: t('products.f_active'), value: 'active' as const },
@@ -829,11 +821,6 @@ function reasonLabel(reason: string): string {
   if (kind?.startsWith('category'))
     return t('products.r_category', { kind: kind.replace('category_', '') });
   return REASON_LABELS[reason] ?? reason;
-}
-
-function formatDateTime(raw: string): string {
-  const d = new Date(raw);
-  return Number.isNaN(d.getTime()) ? raw : d.toLocaleString(intlLocale());
 }
 
 async function openHistory(product: ProductPublic) {

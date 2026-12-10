@@ -801,7 +801,7 @@ const en: MessageSchema = {
     t_fees: 'Freight + customs + other (actual)',
     t_goods_est: 'Goods cost (estimated at checkout)',
     t_margin: 'Gross margin',
-    t_pct: '{pct}% of revenue',
+    t_pct: '{pct} of revenue',
     t_record_po: 'record the POs for actuals',
     t_revenue: 'Revenue ({orders} orders, {units} units)',
     t_supplier_paid: 'Paid to supplier (PO)',
@@ -2623,7 +2623,7 @@ const en: MessageSchema = {
     gift_card_hint:
       'Each unit sold issues, once the order is paid, a code of this value e-mailed to the buyer. “On demand” availability advised: nothing ships.',
     margin_hint: 'Empty = the category margin, else the price group margin',
-    margin_inherit_category: 'Empty: {pct}%, margin of category {category}',
+    margin_inherit_category: 'Empty: {pct}, margin of category {category}',
     margin_inherit_group: 'Empty: margin of the customer’s price group (the category sets none)',
     media: 'Media library',
     mpn: 'Manufacturer part number (model)',

@@ -3,14 +3,17 @@ export {
   dayBounds,
   formatDate,
   formatDateTime,
+  formatLongDate,
   formatRelative,
   fromShopDateTimeInput,
   todayLocal,
   toShopDateTimeInput,
 } from "./date";
+export { formatNumber, formatPercent } from "./number";
 export {
   configureFormatting,
   decimalsOf,
+  defaultFormatContext,
   formatContext,
   intlLocale,
   setCurrencyDecimals,

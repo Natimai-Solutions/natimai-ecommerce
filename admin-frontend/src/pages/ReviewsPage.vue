@@ -143,7 +143,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { QTableColumn } from 'quasar';
-import { intlLocale } from '@app/utils';
+import { formatDateTime } from '@app/utils';
 
 import AppNotice from '@app/ui/AppNotice.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -170,17 +170,11 @@ const statusOptions = computed(() => [
   { value: 'rejected', label: t('reviews.st_rejected') },
 ]);
 
-function formatDate(value: string | null | undefined): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(intlLocale());
-}
-
 const columns = computed<QTableColumn<ReviewToModerate>[]>(() => [
   {
     name: 'created_at',
     label: t('reviews.col_date'),
-    field: (row) => formatDate(row.modify_at ?? row.created_at),
+    field: (row) => formatDateTime(row.modify_at ?? row.created_at),
     align: 'left',
   },
   {

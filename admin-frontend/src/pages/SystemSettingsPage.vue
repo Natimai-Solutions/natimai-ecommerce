@@ -92,7 +92,7 @@
                     {{ $t('settings.fallback', { value: setting.fallback || '—' }) }}</template
                   >
                   <template v-if="setting.updated_at && setting.source === 'db'">
-                    {{ $t('settings.modified', { date: formatDate(setting.updated_at) }) }}
+                    {{ $t('settings.modified', { date: formatDateTime(setting.updated_at) }) }}
                     <template v-if="setting.updated_by_email">
                       {{ $t('settings.by', { email: setting.updated_by_email }) }}</template
                     >
@@ -188,7 +188,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { intlLocale } from '@app/utils';
+import { formatDateTime } from '@app/utils';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import AppNotice from '@app/ui/AppNotice.vue';
@@ -290,10 +290,6 @@ function isDirty(setting: RuntimeSetting): boolean {
 
 // A value typed and not saved is lost on navigation: ask first (R9 / T5).
 useUnsavedGuard(() => rows.value.some((setting) => isDirty(setting)));
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' });
-}
 
 function apply(updated: RuntimeSetting) {
   const index = rows.value.findIndex((r) => r.key === updated.key);

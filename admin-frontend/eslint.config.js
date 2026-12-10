@@ -5,6 +5,44 @@ import pluginQuasar from '@quasar/app-vite/eslint';
 import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript';
 import prettierSkipFormatting from '@vue/eslint-config-prettier/skip-formatting';
 
+/**
+ * Dates and numbers shown to people go through the @app/utils formatters:
+ * business dates are days of the shop (Pacific/Tahiti), not of UTC or of the
+ * browser, and numbers follow the interface language, not the browser's.
+ * Applied to scripts (`no-restricted-syntax`) and templates
+ * (`vue/no-restricted-syntax`).
+ */
+const formattingBans = [
+  {
+    selector:
+      "CallExpression[callee.property.name='slice'][callee.object.callee.property.name='toISOString']",
+    message:
+      'toISOString().slice() is the UTC day (the next day in Tahiti from 14:00): use todayLocal() or dayBounds() from @app/utils.',
+  },
+  {
+    selector: "CallExpression[callee.property.name='toLocaleDateString']",
+    message:
+      "toLocaleDateString() shows the browser's day, not the shop's: use formatDate() or formatLongDate() from @app/utils.",
+  },
+  {
+    selector: "CallExpression[callee.property.name='toLocaleTimeString']",
+    message:
+      "toLocaleTimeString() shows the browser's time, not the shop's: use formatDateTime() from @app/utils.",
+  },
+  {
+    selector:
+      "CallExpression[callee.property.name='toLocaleString'][callee.object.type='NewExpression'][callee.object.callee.name='Date']",
+    message:
+      "Date#toLocaleString() shows the browser's time, not the shop's: use formatDateTime() from @app/utils.",
+  },
+  {
+    selector:
+      "CallExpression[callee.property.name='toLocaleString']:matches([arguments.length=0], [arguments.0.type='Identifier'][arguments.0.name='undefined'])",
+    message:
+      'toLocaleString() without a locale follows the browser, not the interface: use formatNumber(), formatPercent() or formatMoney() from @app/utils.',
+  },
+];
+
 export default defineConfigWithVueTs(
   {
     /**
@@ -68,23 +106,8 @@ export default defineConfigWithVueTs(
       // allow debugger during development only
       'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off',
 
-      // Business dates are days of the shop (Pacific/Tahiti), not of UTC or
-      // of the browser: `todayLocal()`, `dayBounds()` and `formatDate()`
-      // from @app/utils.
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            "CallExpression[callee.property.name='slice'][callee.object.callee.property.name='toISOString']",
-          message:
-            'toISOString().slice() is the UTC day (the next day in Tahiti from 14:00): use todayLocal() or dayBounds() from @app/utils.',
-        },
-        {
-          selector: "CallExpression[callee.property.name='toLocaleDateString']",
-          message:
-            "toLocaleDateString() shows the browser's day, not the shop's: use formatDate() from @app/utils.",
-        },
-      ],
+      'no-restricted-syntax': ['error', ...formattingBans],
+      'vue/no-restricted-syntax': ['error', ...formattingBans],
     },
   },
 

@@ -34,7 +34,10 @@ export const useShopConfigStore = defineStore('shopConfig', () => {
     if (loaded.value) return;
     try {
       config.value = await getShopConfig();
-      if (config.value.timezone) configureFormatting({ timeZone: config.value.timezone });
+      // Dates in the shop's zone, amounts without a currency in its reference one.
+      const { timezone, reference_currency } = config.value;
+      if (timezone) configureFormatting({ timeZone: timezone });
+      if (reference_currency) configureFormatting({ currency: reference_currency });
     } catch {
       config.value = null;
     } finally {

@@ -57,7 +57,7 @@
           <h2 class="app-dialog__title">{{ $t('payments.approve_title') }}</h2>
           <p class="app-dialog__text">
             {{ providerLabel(payment.provider_code) }} —
-            <strong class="font-mono">{{ money(payment.amount) }}</strong>
+            <strong class="font-mono">{{ formatMoney(payment.amount, currency) }}</strong>
           </p>
         </q-card-section>
         <q-card-section class="q-gutter-sm">
@@ -94,7 +94,7 @@
           <h2 class="app-dialog__title">{{ $t('payments.reject_title') }}</h2>
           <p class="app-dialog__text">
             {{ providerLabel(payment.provider_code) }} —
-            <strong class="font-mono">{{ money(payment.amount) }}</strong>
+            <strong class="font-mono">{{ formatMoney(payment.amount, currency) }}</strong>
           </p>
         </q-card-section>
         <q-form @submit.prevent="submitReject">
@@ -229,10 +229,6 @@ const shopConfig = useShopConfigStore();
 /** The payment's own currency (the order's), else the reference currency. */
 const currency = computed(() => props.payment.currency || shopConfig.currency);
 
-function money(amount: number): string {
-  return Number.isFinite(amount) ? formatMoney(amount, currency.value) : String(amount);
-}
-
 function defaultReceiptMethod(code: string | null): ReceiptMethod {
   if (code === 'manual_check') return 'check';
   if (code === 'manual_transfer') return 'transfer';
@@ -255,7 +251,7 @@ function onReceipt(result: ReceiptResult) {
     'done',
     result.payment_settled
       ? t('payments.collected')
-      : t('payments.partial', { amount: money(Number(result.remaining_amount)) }),
+      : t('payments.partial', { amount: formatMoney(result.remaining_amount, currency.value) }),
   );
 }
 

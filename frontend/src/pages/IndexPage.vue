@@ -45,7 +45,7 @@
           home.previewFailed
             ? $t('home.preview_failed')
             : $t('home.preview_notice', {
-                date: home.preview.at ? previewDate(home.preview.at) : $t('home.preview_now'),
+                date: home.preview.at ? formatDateTime(home.preview.at) : $t('home.preview_now'),
                 audience:
                   home.preview.scope === 'customer'
                     ? $t('home.preview_customers')
@@ -291,6 +291,7 @@ import { useShopPlace } from '@/composables/useShopPlace';
 import { localText } from '@/utils/localSeo';
 import { shopJsonLd } from '@/utils/structuredData';
 import type { components } from '@app/api-types';
+import { formatDateTime } from '@app/utils';
 
 import AppNotice from '@app/ui/AppNotice.vue';
 import ProductCard from '@/components/ProductCard.vue';
@@ -401,17 +402,6 @@ const parts = computed<Part[]>(() => {
   }
   return result;
 });
-
-function previewDate(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? iso
-    : date.toLocaleString(locale.value, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-        timeZone: 'Pacific/Tahiti',
-      });
-}
 
 function defaultTitle(kind: string): string {
   if (kind === 'popular') return t('home.popular');

@@ -123,7 +123,7 @@
                 <q-item-label lines="1">{{ item.entity_label ?? item.entity_id }}</q-item-label>
                 <q-item-label caption>
                   {{ taskLabel(item.task) }} ·
-                  {{ new Date(item.created_at).toLocaleDateString(intlLocale()) }}
+                  {{ formatDate(item.created_at) }}
                 </q-item-label>
               </q-item-section>
               <q-item-section v-if="blockingCount(item) > 0" side>
@@ -395,7 +395,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useQuasar } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
-import { apiErrorCode, apiErrorText, intlLocale } from '@app/utils';
+import { apiErrorCode, apiErrorText, formatDate, formatDateTime } from '@app/utils';
 
 import {
   AI_OPEN_BATCH_STATUSES,
@@ -783,7 +783,7 @@ const batchColumns = computed(() => [
   {
     name: 'created_at',
     label: t('ai_page.col_created'),
-    field: (row: AiBatch) => new Date(row.created_at).toLocaleString(intlLocale()),
+    field: (row: AiBatch) => formatDateTime(row.created_at),
     align: 'left' as const,
   },
   { name: 'status', label: t('ai_page.col_status'), field: 'status', align: 'left' as const },

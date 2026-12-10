@@ -807,7 +807,7 @@ const fr = {
     t_fees: 'Fret + douane + autres (réels)',
     t_goods_est: 'Coût marchandises (estimé au checkout)',
     t_margin: 'Marge brute',
-    t_pct: '{pct} % du CA',
+    t_pct: '{pct} du CA',
     t_record_po: 'enregistrez les BC pour le réel',
     t_revenue: "Chiffre d'affaires ({orders} cmdes, {units} pièces)",
     t_supplier_paid: 'Payé fournisseur (BC)',
@@ -2645,7 +2645,7 @@ const fr = {
     gift_card_hint:
       "Chaque unité vendue émet, une fois la commande payée, un code de cette valeur envoyé par e-mail à l'acheteur. Disponibilité « sur commande » conseillée : rien n'est expédié.",
     margin_hint: 'Vide = marge de la catégorie, sinon du groupe tarifaire',
-    margin_inherit_category: 'Vide : {pct} %, marge de la catégorie {category}',
+    margin_inherit_category: 'Vide : {pct}, marge de la catégorie {category}',
     margin_inherit_group: 'Vide : marge du groupe tarifaire du client (la catégorie n’en fixe pas)',
     media: 'Médiathèque',
     mpn: 'Référence fabricant (n° de modèle)',

@@ -208,7 +208,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppNotice from '@app/ui/AppNotice.vue';
-import { intlLocale } from '@app/utils';
+import { formatDateTime } from '@app/utils';
 
 import type { AiDraft, AiDraftWarning } from '@/api/ai';
 import {
@@ -296,7 +296,7 @@ const meta = computed(() =>
   t('ai.meta', {
     model: props.draft.model_served ?? '—',
     cost: props.draft.cost_usd ?? '—',
-    date: new Date(props.draft.created_at).toLocaleString(intlLocale()),
+    date: formatDateTime(props.draft.created_at),
   }),
 );
 

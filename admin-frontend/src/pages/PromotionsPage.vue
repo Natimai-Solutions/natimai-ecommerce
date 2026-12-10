@@ -214,7 +214,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { formatDate, intlLocale } from '@app/utils';
+import { formatDate, formatMoney, formatPercent } from '@app/utils';
 import { computed, onMounted, reactive, ref } from 'vue';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
@@ -268,20 +268,17 @@ const columns = computed<QTableColumn<Discount>[]>(() => [
   {
     name: 'validity',
     label: t('promotions.col_period'),
-    field: (row) => `${fmtDate(row.start_date)} → ${fmtDate(row.end_date)}`,
+    field: (row) =>
+      `${formatDate(row.start_date, { empty: '∞' })} → ${formatDate(row.end_date, { empty: '∞' })}`,
     align: 'left',
   },
   { name: 'state', label: t('promotions.col_state'), field: 'is_active', align: 'center' },
   { name: 'actions', label: '', field: 'id', align: 'right' },
 ]);
 
-function fmtDate(value: string | null): string {
-  return value ? formatDate(value) : '∞';
-}
-
 function valueLabel(d: Discount): string {
-  if (d.percentage) return `−${Number(d.percentage).toLocaleString(intlLocale())} %`;
-  if (d.amount) return `−${Number(d.amount).toLocaleString(intlLocale())} ${currency.value}`;
+  if (d.percentage) return `−${formatPercent(d.percentage)}`;
+  if (d.amount) return `−${formatMoney(d.amount)}`;
   return '—';
 }
 
