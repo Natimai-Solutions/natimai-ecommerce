@@ -1,7 +1,8 @@
 """The list dependencies of ``app.api.pagination``: the page (``skip`` /
 ``limit`` within each list's bounds), the sort (``sort_by`` /
 ``descending`` against an allow-list, ``query.order_by_not_allowed``
-otherwise) and :func:`fetch_page` (a count without the ORDER BY)."""
+otherwise) and :func:`fetch_page` (a count without the ORDER BY, like
+``CrudBase.count``)."""
 
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ from app.api.pagination import (
     sorting,
 )
 from app.core.errors import AppError, register_error_handlers
+from app.features.product.crud.brand import crud_brand
 from app.features.product.models.brand import Brand
 
 PG = postgresql.dialect()  # type: ignore[no-untyped-call]
@@ -179,3 +181,23 @@ async def test_fetch_page_counts_without_the_order() -> None:
     assert rows_sql.split("ORDER BY ", 1)[1].startswith("brands.name DESC, brands.id")
     assert "created_at" not in rows_sql.split("ORDER BY ", 1)[1]
     assert "LIMIT" in rows_sql and "OFFSET" in rows_sql
+
+
+@pytest.mark.asyncio
+async def test_the_crud_count_drops_the_order() -> None:
+    """``CrudBase.count`` (the generated lists' total) counts without the
+    ORDER BY of the statement it is given."""
+    result = MagicMock()
+    result.one.return_value = 3
+    session = AsyncMock()
+    session.exec.return_value = result
+    statement = (
+        select(Brand).where(col(Brand.name) != "Z").order_by(col(Brand.name).desc())
+    )
+
+    assert await crud_brand.count(session, statement) == 3
+
+    count_sql = str(session.exec.await_args.args[0].compile(dialect=PG))
+    assert "count(*)" in count_sql
+    assert "!=" in count_sql
+    assert "ORDER BY" not in count_sql

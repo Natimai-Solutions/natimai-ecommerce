@@ -176,6 +176,8 @@ class ProductRouter(
             sort_expression = ADMIN_SORTS.get(sort) if sort else None
             if sort and sort_expression is None:
                 raise order_by_not_allowed(sort, ADMIN_SORTS)
+            # Checked for every caller, even when an admin sort replaces it.
+            order = self.list_order(query.sort_by, descending=query.descending)
             # The admin sorts (price, cost, margin) are the back office's: a
             # visitor never orders the catalogue by cost or margin.
             is_admin = current_user is not None and current_user.is_superuser
@@ -185,8 +187,6 @@ class ProductRouter(
                     col(Product.created_at),
                     col(Product.id),
                 ]
-            else:
-                order = self.list_order(query.sort_by, descending=query.descending)
 
             if not is_admin:
                 statement = select(Product).where(

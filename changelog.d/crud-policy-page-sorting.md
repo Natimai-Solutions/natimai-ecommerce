@@ -9,7 +9,10 @@
   row scope for non-superusers. Every router keeps the access it had; the
   error codes and statuses are unchanged (403
   `resource.authentication_required` / `resource.superuser_required` /
-  `resource.permission_denied`).
+  `resource.permission_denied`), except for an anonymous read of the
+  generated `GET /wishlist/` routes: it is now asked to sign in
+  (`resource.authentication_required`, like every other closed route)
+  instead of `resource.superuser_required`.
 - `include_archived=true` from someone the policy does not allow is ignored:
   a signed-in customer no longer lists the switched-off places of
   `GET /place/` (only the back office's superuser screens send the flag).

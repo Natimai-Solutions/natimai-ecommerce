@@ -112,6 +112,24 @@ def test_an_unknown_product_sort_is_refused(client: TestClient) -> None:
     _refused_sort(response, "cheapest", sorted(ADMIN_SORTS))
 
 
+@pytest.mark.parametrize("user", [None, SUPERUSER], ids=["visitor", "superuser"])
+def test_an_admin_product_sort_does_not_let_an_unknown_order_by_through(
+    client: TestClient,
+    caller: list[SimpleNamespace | None],
+    user: SimpleNamespace | None,
+) -> None:
+    """The admin sort replaces the generic one, which is still checked: the
+    same request is refused to a visitor and to a superuser alike."""
+    caller[0] = user
+
+    response = client.get(
+        "/api/v1/product/",
+        params={"sort": "price_asc", "order_by": "hashed_password"},
+    )
+
+    _refused_sort(response, "hashed_password", ["created_at", "modify_at", "name"])
+
+
 def test_the_list_sorts_on_an_allowed_column_then_the_id(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
