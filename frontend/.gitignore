@@ -6,6 +6,10 @@ node_modules
 .quasar
 /dist
 /quasar.config.*.temporary.compiled*
+# src-ssr is a package of the root pnpm workspace, locked by the root
+# pnpm-lock.yaml. A lockfile here only comes from an install run inside
+# src-ssr (Quasar runs one when src-ssr/node_modules is missing).
+/src-ssr/pnpm-lock.yaml
 
 # Cordova related directories and files
 /src-cordova/node_modules

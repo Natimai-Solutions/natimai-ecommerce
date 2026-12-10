@@ -38,15 +38,25 @@ updates:
     multi-ecosystem-group: "applicatif"
     patterns: ["*"]
     ignore:
-      # Majeures qui ne peuvent pas passer seules (plan de travail interne, §9) :
-      # - typescript 7 : vue-tsc et typescript-eslint ne le prennent pas encore ;
-      # - express 5 : Quasar recopie sa propre dépendance express 4 dans le
-      #   serveur SSR, la montée de version n'aurait aucun effet ;
-      # - @types/node : suit la ligne LTS des images (node:24-alpine), pas la
-      #   dernière majeure.
+      # Majors that cannot go through on their own (internal work plan, §9):
+      # - typescript 7: vue-tsc and typescript-eslint do not support it yet;
+      # - express 5: a migration, not a bump. Quasar builds
+      #   dist/ssr/package.json from frontend/src-ssr/package.json, so the
+      #   version there is the one the SSR server runs. Express 5 refuses the
+      #   bare `*` route: the catch-all of src-ssr/middlewares/render.ts
+      #   becomes `resolve.urlPath('{*path}')` (as in Quasar's own express
+      #   template), and @types/express moves to ^5 in the same change
+      #   (src-ssr/package.json and the root pnpm.overrides entry);
+      # - @types/express: follows the major of express (4), not the latest.
+      #   The root pnpm.overrides entry holds it there for @types/compression,
+      #   which asks for any version (`*`);
+      # - @types/node: follows the LTS line of the images (node:24-alpine), not
+      #   the latest major.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
       - dependency-name: "express"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/express"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
