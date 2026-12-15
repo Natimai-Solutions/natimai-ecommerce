@@ -54,6 +54,9 @@ updates:
   # ── Python (backend) ───────────────────────────────────────────────────────
   # Écosystème `uv` et non `pip` : le projet est verrouillé par uv.lock, que
   # seul cet écosystème sait régénérer de façon cohérente avec pyproject.toml.
+  # pyproject.toml caps every direct dependency at its next major: when one
+  # comes out, Dependabot raises the cap in its own pull request, which is
+  # where that major gets checked (see the comment above `dependencies`).
   - package-ecosystem: "uv"
     directory: "/backend"
     multi-ecosystem-group: "applicatif"

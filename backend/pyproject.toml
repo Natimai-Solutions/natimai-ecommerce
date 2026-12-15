@@ -6,6 +6,11 @@ description = ""
 # que la CI et l'image (python:3.14-slim) exercent, +1 mineure.
 requires-python = ">=3.11,<3.15"
 dependencies = [
+    # Bounds policy: every direct dependency is capped at its next major (next
+    # minor for a 0.x version), the version nobody has tested here yet; uv.lock
+    # pins the exact versions. Dependabot (uv ecosystem) widens the cap when a
+    # major comes out: that pull request is where the major gets checked.
+    # Exceptions are explained next to the dependency.
     # `standard` embarque depuis la 0.13x un CLI de déploiement FastAPI Cloud
     # (fastapi-cloud-cli, fastar, rignore). Ce projet se déploie par docker
     # compose : autant ne pas l'embarquer dans l'image de production.
@@ -13,44 +18,51 @@ dependencies = [
     "python-multipart>=0.0.33,<1.0.0",
     "email-validator<3.0.0.0,>=2.1.0.post1",
     "tenacity>=9.2.1,<10.0.0",
-    "pydantic>=2.14.3",
+    "pydantic>=2.14.3,<3",
     "jinja2<4.0.0,>=3.1.4",
     "alembic>=1.20.1,<2.0.0",
     "httpx>=0.25.1,<1.0.0",
     "psycopg[binary]>=3.3.8,<4.0.0",
     "sqlmodel>=0.0.49,<1.0.0",
+    # Declared although sqlmodel and alembic bring it: from 2.1, greenlet (the
+    # bridge every AsyncSession call goes through) only comes with the
+    # `asyncio` extra, and a lock refresh would have dropped it. Capped below
+    # 2.1 until that version is tried on the whole suite.
+    "sqlalchemy[asyncio]>=2.0.52,<2.1",
     # Plus de pin figé : le pin existait parce que passlib lisait
     # bcrypt.__about__, disparu en 4.1. passlib est retiré, la contrainte
     # tombe avec lui.
     "bcrypt>=4.0.1,<6.0.0",
     "pydantic-settings>=2.16.3,<3.0.0",
-    "sentry-sdk[fastapi]>=2.75.0",
+    # 3.x drops the `fastapi` extra (the integration is enabled on its own):
+    # moving to it is a change of its own, not a lock refresh.
+    "sentry-sdk[fastapi]>=2.75.0,<3",
     "pyjwt>=2.15.1,<3.0.0",
-    "arq>=0.28.0",
+    "arq>=0.28.0,<0.29",
     # Borne haute alignée sur ce qu'arq autorise réellement : toutes ses
     # versions, 0.28.0 comprise, exigent `redis[hiredis]>=4.2.0,<6`. Sans cette
     # borne, la déclaration laisse croire que redis 6/7/8 est possible et
     # Dependabot échoue en boucle à résoudre le fichier. Ne la retirer que le
     # jour où arq élargira sa propre contrainte.
     "redis>=5.0.0,<6.0.0",
-    "aiohttp>=3.14.5", # Pour les appels API REST Ingram Micro
-    "boto3>=1.44.2", # S3 file storage for payment attachments
-    "clamd>=1.0.2", # ClamAV antivirus scanner for uploaded documents
-    "pyyaml>=6.0.3", # Lecture de spec_definitions.yaml pour les specs filtrables
+    "aiohttp>=3.14.5,<4", # Pour les appels API REST Ingram Micro
+    "boto3>=1.44.2,<2", # S3 file storage for payment attachments
+    "clamd>=1.0.2,<2", # ClamAV antivirus scanner for uploaded documents
+    "pyyaml>=6.0.3,<7", # Lecture de spec_definitions.yaml pour les specs filtrables
     # Rendu PDF des factures (M3). Nécessite des libs système (pango, cairo,
     # gdk-pixbuf) présentes dans l'image backend ; l'import est paresseux dans
     # app/features/invoice/services/pdf.py pour qu'un poste dev sans GTK
     # (Windows) ne casse que le rendu PDF.
-    "weasyprint>=70.0",
-    "openpyxl>=3.1.5",
-    "pillow>=13.0.0",
+    "weasyprint>=70.0,<71",
+    "openpyxl>=3.1.5,<4",
+    "pillow>=13.0.0,<14",
     # Chiffrement (Fernet) des identifiants des fournisseurs par flux fichier
     # (app/core/secrets_box.py).
-    "cryptography>=44.0.0",
+    "cryptography>=50.0.2,<51",
     # QR code (SVG) of the administrators' two-factor enrolment; pure Python.
-    "segno>=1.6.0",
-    "pillow-heif>=0.18",
-    "nh3>=0.3.8",
+    "segno>=1.6.0,<2",
+    "pillow-heif>=1.8.1,<2",
+    "nh3>=0.3.8,<0.4",
     # Claude (AI writing drafts, app/features/ai_writing). Version pinned in
     # uv.lock; see docs/internal/ecommerce/chantiers/CHANTIER_IA_REDACTION.md (decision 17).
     "anthropic>=2.16,<3",
@@ -58,15 +70,15 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "pytest>=9.2.0",
+    "pytest>=9.2.0,<10",
     # Tests only: kept out of the production image (uv sync --no-dev).
-    "pytest-asyncio>=1.5.0",
-    "pytest-mock>=3.17.0",
-    "mypy>=2.4.1",
+    "pytest-asyncio>=1.5.0,<2",
+    "pytest-mock>=3.17.0,<4",
+    "mypy>=2.4.1,<3",
     "ruff>=0.17.5,<1.0.0",
     "coverage>=7.17.3,<8.0.0",
-    "httpx2>=2.16.0",
-    "pytest-xdist>=3.8.0",
+    "httpx2>=2.16.0,<3",
+    "pytest-xdist>=3.8.0,<4",
 ]
 
 [build-system]
@@ -95,9 +107,7 @@ module = ["openpyxl.*"]
 ignore_missing_imports = true
 
 [tool.ruff]
-# Reste « py310 » : « py311 » active UP042 (StrEnum) sur 23 énumérations
-# `(str, Enum)` dont `str()` sert dans des libellés et des journaux ; la
-# migration vers StrEnum change ce rendu et se fera à part, pas en lint.
+# The lowest Python of requires-python.
 target-version = "py311"
 exclude = ["alembic"]
 
