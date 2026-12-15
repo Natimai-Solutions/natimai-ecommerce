@@ -251,7 +251,7 @@ async def purge(session: AsyncSession, fixture: dict[str, Any]) -> None:
     )
     removable = [pid for pid in ids if pid not in ordered]
     if ordered:
-        await session.execute(
+        await session.exec(
             sa_update(Product)
             .where(col(Product.id).in_(list(ordered)))
             .values(is_active=False, is_admin_active=False)
@@ -275,24 +275,24 @@ async def purge(session: AsyncSession, fixture: dict[str, Any]) -> None:
             (ProductLink, ProductLink.product_id),
             (ProductLink, ProductLink.linked_product_id),
         ):
-            await session.execute(sa_delete(model).where(col(column).in_(removable)))
+            await session.exec(sa_delete(model).where(col(column).in_(removable)))
         # Variants before their parent.
-        await session.execute(
+        await session.exec(
             sa_delete(Product).where(
                 col(Product.id).in_(removable),
                 col(Product.parent_product_id).is_not(None),
             )
         )
-        await session.execute(sa_delete(Product).where(col(Product.id).in_(removable)))
+        await session.exec(sa_delete(Product).where(col(Product.id).in_(removable)))
     for spec in fixture.get("homepage", []):
-        await session.execute(
+        await session.exec(
             sa_delete(HomepageBlock).where(
                 col(HomepageBlock.kind) == spec["kind"],
                 col(HomepageBlock.title) == spec["title"],
             )
         )
     for spec in fixture.get("pages", []):
-        await session.execute(
+        await session.exec(
             sa_delete(ContentPage).where(col(ContentPage.slug) == spec["slug"])
         )
     for spec in fixture["categories"]:

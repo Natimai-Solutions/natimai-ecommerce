@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import Update
 
 import app.tasks.icecat_tasks as icecat_tasks
 from app.features.integrations.services.icecat_service import icecat_service
@@ -132,9 +133,6 @@ async def test_batch_enrich_products_task_skips_admin_inactive(
         async def exec(self, _query: object) -> _ExecResult:
             return _ExecResult([admin_inactive_product, admin_active_product])
 
-        async def execute(self, _stmt: object) -> None:
-            return None
-
         async def refresh(self, _product: object) -> None:
             return None
 
@@ -198,18 +196,18 @@ async def test_batch_enrich_stamps_not_found_and_requeues_when_full(
         for i in range(2)
     ]
 
-    execute_calls: list[object] = []
+    update_calls: list[Update] = []
 
     class _ExecResult:
         def all(self) -> list[SimpleNamespace]:
             return products
 
     class _FakeSession:
-        async def exec(self, _query: object) -> _ExecResult:
+        async def exec(self, statement: object) -> _ExecResult | None:
+            if isinstance(statement, Update):
+                update_calls.append(statement)
+                return None
             return _ExecResult()
-
-        async def execute(self, stmt: object) -> None:
-            execute_calls.append(stmt)
 
         async def refresh(self, _product: object) -> None:
             return None
@@ -243,7 +241,7 @@ async def test_batch_enrich_stamps_not_found_and_requeues_when_full(
 
     assert result["not_found"] == 2
     # Each not_found product was stamped via a direct UPDATE.
-    assert len(execute_calls) == 2
+    assert len(update_calls) == 2
     # Full batch (2 >= 2) → re-enqueued exactly once.
     assert result["requeued"] == 1
     requeue_mock.assert_awaited_once_with(limit=2)

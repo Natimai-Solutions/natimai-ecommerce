@@ -150,7 +150,7 @@ async def release_cancelled_order_holds(
 
     released = await release_order_stock(session, order_id=order.id)
     if order.discount_id is not None:
-        await session.execute(
+        await session.exec(
             update(Discount)
             .where(
                 col(Discount.id) == order.discount_id, col(Discount.current_uses) > 0

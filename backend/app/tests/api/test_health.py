@@ -51,7 +51,7 @@ async def test_healthz_ready_returns_ready_when_dependencies_are_up(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     session = AsyncMock()
-    session.execute = AsyncMock(return_value=1)
+    session.scalar = AsyncMock(return_value=1)
 
     monkeypatch.setattr("app.api.routes.health.RedisCache", _RedisOk)
 
@@ -69,7 +69,7 @@ async def test_healthz_ready_returns_503_when_dependency_fails(
 ) -> None:
     """A degraded readiness must be a 503 so LB/orchestrator probes see it."""
     session = AsyncMock()
-    session.execute = AsyncMock(side_effect=RuntimeError("db down"))
+    session.scalar = AsyncMock(side_effect=RuntimeError("db down"))
 
     monkeypatch.setattr("app.api.routes.health.RedisCache", _RedisFail)
 

@@ -66,8 +66,10 @@ def display_name(user: User | None) -> str:
 
 
 async def allocate_number(session: AsyncSession, *, now: datetime.datetime) -> str:
-    result = await session.execute(conversation_number_seq.next_value().select())
-    return f"{NUMBER_PREFIX}-{now.year}-{int(result.scalar_one()):05d}"
+    counter = int(
+        (await session.exec(select(conversation_number_seq.next_value()))).one()
+    )
+    return f"{NUMBER_PREFIX}-{now.year}-{counter:05d}"
 
 
 def channel_of(topic: str) -> str:
@@ -264,7 +266,7 @@ async def claim(
     conditions: list[Any] = [col(Conversation.id) == conversation.id]
     if implicit or not force:
         conditions.append(col(Conversation.assigned_to_id).is_(None))
-    result = await session.execute(
+    result = await session.exec(
         update(Conversation)
         .where(*conditions)
         .values(assigned_to_id=staff.id, assigned_at=now)
@@ -507,14 +509,14 @@ def staff_unread_condition() -> Any:
 
 
 async def customer_unread_count(session: AsyncSession, customer_id: uuid.UUID) -> int:
-    result = await session.execute(
+    result = await session.exec(
         select(func.count())
         .select_from(Conversation)
         .where(
             col(Conversation.customer_id) == customer_id, customer_unread_condition()
         )
     )
-    return int(result.scalar_one())
+    return int(result.one())
 
 
 async def thread(
@@ -556,12 +558,12 @@ async def staff_summary(
     channels: tuple[str, ...] = CHANNELS,
 ) -> StaffSummary:
     async def count(*conditions: Any) -> int:
-        result = await session.execute(
+        result = await session.exec(
             select(func.count())
             .select_from(Conversation)
             .where(col(Conversation.channel).in_(channels), *conditions)
         )
-        return int(result.scalar_one())
+        return int(result.one())
 
     open_ = col(Conversation.status) == ConversationStatus.OPEN.value
     return StaffSummary(

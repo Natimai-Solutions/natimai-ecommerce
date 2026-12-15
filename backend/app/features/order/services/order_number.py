@@ -16,6 +16,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.features.notification.email_renderer import short_ref
@@ -39,8 +40,7 @@ async def allocate_order_number(
     Safe under concurrency (``nextval`` never hands the same value twice) and
     non-blocking (no row lock), at the cost of gaps on rollback.
     """
-    result = await session.execute(order_number_seq.next_value().select())
-    counter = int(result.scalar_one())
+    counter = int((await session.exec(select(order_number_seq.next_value()))).one())
     reference_date = now or datetime.now(UTC)
     return format_order_number(counter, year=reference_date.year)
 

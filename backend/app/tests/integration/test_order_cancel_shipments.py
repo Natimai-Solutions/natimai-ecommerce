@@ -613,7 +613,8 @@ async def test_advancing_reads_the_leg_fresh(db_session: AsyncSession) -> None:
     cached = await db_session.get(ShippingRouteTracking, seed_leg_id)
     assert cached is not None  # in the identity map, still « pending »
     # Another transaction cancels it (no ORM synchronisation).
-    await db_session.execute(
+    connection = await db_session.connection()
+    await connection.execute(
         text("UPDATE shipping_route_trackings SET status_id = :s WHERE id = :i"),
         {"s": cancelled_id, "i": seed_leg_id},
     )

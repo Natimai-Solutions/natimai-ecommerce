@@ -63,10 +63,14 @@ async def test_allocate_invoice_number_increments_and_locks() -> None:
     """The counter row is read FOR UPDATE, then written back incremented."""
     statements: list[str] = []
 
-    class _Session:
+    class _Connection:
         async def execute(self, statement: Any, params: Any = None) -> Any:
             statements.append(" ".join(str(statement).split()))
             return SimpleNamespace(scalar_one=lambda: 41)
+
+    class _Session:
+        async def connection(self) -> _Connection:
+            return _Connection()
 
     number, sequence_number = await allocate_invoice_number(
         cast(Any, _Session()), fiscal_year=2026

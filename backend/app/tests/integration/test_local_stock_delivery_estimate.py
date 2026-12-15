@@ -33,8 +33,6 @@ from app.features.product.services.lead_times import (
 )
 from app.features.shipping.models.route import ShippingRoute
 
-pytestmark = pytest.mark.asyncio
-
 LEAD = 5  # days at the supplier
 RAPIDE = 3  # import transit, default mode
 ECO = 30  # import transit, the slow mode
@@ -165,6 +163,7 @@ async def _options_eta(
     return {option.delivery_type: option.order_eta_days for option in response.options}
 
 
+@pytest.mark.asyncio
 async def test_local_stock_covers_the_order_last_leg_only(
     db_session: AsyncSession,
 ) -> None:
@@ -175,6 +174,7 @@ async def test_local_stock_covers_the_order_last_leg_only(
     assert await _options_eta(db_session, lines) == {"home_delivery": HOME}
 
 
+@pytest.mark.asyncio
 async def test_supplier_line_adds_lead_and_its_mode_transit(
     db_session: AsyncSession,
 ) -> None:
@@ -191,6 +191,7 @@ async def test_supplier_line_adds_lead_and_its_mode_transit(
     }
 
 
+@pytest.mark.asyncio
 async def test_partial_split_waits_for_the_supplier_part(
     db_session: AsyncSession,
 ) -> None:
@@ -199,6 +200,7 @@ async def test_partial_split_waits_for_the_supplier_part(
     assert await order_upstream_days(db_session, lines) == LEAD + RAPIDE
 
 
+@pytest.mark.asyncio
 async def test_lines_of_one_product_share_its_local_stock(
     db_session: AsyncSession,
 ) -> None:
@@ -211,6 +213,7 @@ async def test_lines_of_one_product_share_its_local_stock(
     assert await order_upstream_days(db_session, [first, second]) == LEAD + ECO
 
 
+@pytest.mark.asyncio
 async def test_the_slowest_line_decides(db_session: AsyncSession) -> None:
     products = await _seed(db_session)
     lines = [
@@ -223,6 +226,7 @@ async def test_the_slowest_line_decides(db_session: AsyncSession) -> None:
     }
 
 
+@pytest.mark.asyncio
 async def test_services_only_have_no_estimate(db_session: AsyncSession) -> None:
     products = await _seed(db_session)
     lines = [EstimateLine(products["service"], 1, None)]
@@ -230,6 +234,7 @@ async def test_services_only_have_no_estimate(db_session: AsyncSession) -> None:
     assert await _options_eta(db_session, lines) == {"home_delivery": None}
 
 
+@pytest.mark.asyncio
 async def test_configuration_delay_counts_local_stock(
     db_session: AsyncSession,
 ) -> None:
@@ -242,6 +247,7 @@ async def test_configuration_delay_counts_local_stock(
     assert await delivery_days(db_session, [products["service"]]) is None
 
 
+@pytest.mark.asyncio
 async def test_product_estimate_endpoint_carries_the_order_estimate(
     db_session: AsyncSession,
 ) -> None:
@@ -257,6 +263,7 @@ async def test_product_estimate_endpoint_carries_the_order_estimate(
     assert [o.eta_days for o in ordered.options] == [HOME]
 
 
+@pytest.mark.asyncio
 async def test_product_estimate_counts_the_mode_picked_on_the_page(
     db_session: AsyncSession,
 ) -> None:
@@ -278,6 +285,7 @@ async def test_product_estimate_counts_the_mode_picked_on_the_page(
     assert [o.order_eta_days for o in covered.options] == [HOME]
 
 
+@pytest.mark.asyncio
 async def test_domestic_article_has_no_import_transit(
     db_session: AsyncSession,
 ) -> None:

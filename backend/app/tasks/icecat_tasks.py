@@ -168,7 +168,7 @@ async def _stamp_enrichment_attempt(session: AsyncSession, product_id: UUID) -> 
     from app.features.product.models.product import Product
 
     now = datetime.datetime.now(tz=datetime.UTC)
-    await session.execute(
+    await session.exec(
         sa_update(Product)
         .where(col(Product.id) == product_id)
         .values(last_enrichment_sync=now)

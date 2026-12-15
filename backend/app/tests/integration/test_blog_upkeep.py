@@ -39,8 +39,6 @@ from app.tests.integration.test_blog import (
 )
 from app.tests.integration.test_media_and_homepage import _admin, _fresh
 
-pytestmark = pytest.mark.asyncio
-
 
 async def _published(
     session: AsyncSession,
@@ -66,6 +64,7 @@ async def _views(session: AsyncSession, post_id: uuid.UUID) -> int:
     return sum(r.views for r in rows.all())
 
 
+@pytest.mark.asyncio
 async def test_views_are_counted_for_visible_articles_only(
     db_session: AsyncSession,
 ) -> None:
@@ -102,6 +101,7 @@ async def test_views_are_counted_for_visible_articles_only(
     assert (detail.views_30d, detail.views_total) == (3, 13)
 
 
+@pytest.mark.asyncio
 async def test_articles_of_a_brand_and_of_a_product(
     db_session: AsyncSession,
 ) -> None:
@@ -153,6 +153,7 @@ async def _latest_section(
     return sections[0].articles if sections else None
 
 
+@pytest.mark.asyncio
 async def test_homepage_latest_articles(db_session: AsyncSession) -> None:
     editor = await _user(db_session, "editor", staff_role="editor")
     old = await _published(db_session, editor, title="Ancien guide", days_ago=90)
@@ -185,6 +186,7 @@ async def test_homepage_latest_articles(db_session: AsyncSession) -> None:
     assert [s for s in page.sections if s.kind == "latest_articles"] == []
 
 
+@pytest.mark.asyncio
 async def test_homepage_latest_articles_of_a_section(
     db_session: AsyncSession,
 ) -> None:
@@ -197,6 +199,7 @@ async def test_homepage_latest_articles_of_a_section(
     assert cards is not None and [c.slug for c in cards] == [news.slug]
 
 
+@pytest.mark.asyncio
 async def test_homepage_latest_articles_settings_are_checked(
     db_session: AsyncSession,
 ) -> None:
@@ -219,6 +222,7 @@ async def test_homepage_latest_articles_settings_are_checked(
         assert invalid.value.code == "homepage.config"
 
 
+@pytest.mark.asyncio
 async def test_daily_check_and_weekly_alert(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:

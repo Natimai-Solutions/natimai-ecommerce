@@ -92,10 +92,16 @@ build-backend = "hatchling.build"
 markers = [
     "shipped_price_rounding: keep the shipped default of pricing_rounding_step (100) instead of the suite's \"0\" (see app/tests/conftest.py)",
 ]
+asyncio_default_fixture_loop_scope = "function"
+# A DeprecationWarning raised from the application's code fails the test
+# (third-party warnings are left as they are).
+filterwarnings = ["error::DeprecationWarning:app\\."]
 
 [tool.mypy]
 strict = true
 exclude = ["venv", ".venv", "alembic"]
+# A call to an API marked @deprecated (e.g. SQLModel's session.execute) fails.
+enable_error_code = ["deprecated"]
 
 [[tool.mypy.overrides]]
 # WeasyPrint ships no type stubs; it is imported lazily in one place

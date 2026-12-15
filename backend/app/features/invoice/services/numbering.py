@@ -82,9 +82,12 @@ async def _allocate_from_counter(
     ``table`` is never caller-supplied — the two module constants above are the
     only values it ever takes.
     """
+    # Raw SQL runs on the session's connection: same transaction, so the row
+    # lock below is held until the caller commits.
+    connection = await session.connection()
     # Create the year's counter on first use; concurrent callers converge on
     # the same row (the loser of the race simply finds it already there).
-    await session.execute(
+    await connection.execute(
         text(
             f"INSERT INTO {table} (fiscal_year, last_value) "  # noqa: S608
             "VALUES (:year, 0) ON CONFLICT (fiscal_year) DO NOTHING"
@@ -92,7 +95,7 @@ async def _allocate_from_counter(
         {"year": fiscal_year},
     )
 
-    result = await session.execute(
+    result = await connection.execute(
         text(
             f"SELECT last_value FROM {table} "  # noqa: S608
             "WHERE fiscal_year = :year FOR UPDATE"
@@ -101,7 +104,7 @@ async def _allocate_from_counter(
     )
     sequence_number = int(result.scalar_one()) + 1
 
-    await session.execute(
+    await connection.execute(
         text(
             f"UPDATE {table} SET last_value = :value "  # noqa: S608
             "WHERE fiscal_year = :year"

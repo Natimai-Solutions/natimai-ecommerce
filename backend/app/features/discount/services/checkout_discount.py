@@ -275,7 +275,7 @@ async def consume_coupon(session: AsyncSession, *, discount_id: uuid.UUID) -> No
 
     No commit: part of the checkout transaction, rolled back with it.
     """
-    result = await session.execute(
+    result = await session.exec(
         update(Discount)
         .where(
             col(Discount.id) == discount_id,

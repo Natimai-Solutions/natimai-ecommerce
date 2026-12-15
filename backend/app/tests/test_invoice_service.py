@@ -55,8 +55,11 @@ class _FakeSession:
         rows = self._exec_results.pop(0) if self._exec_results else []
         return _FakeResult(rows)
 
-    async def execute(self, _statement: Any, _params: Any = None) -> Any:
-        return SimpleNamespace(scalar_one=lambda: 0)
+    async def connection(self) -> Any:
+        async def execute(_statement: Any, _params: Any = None) -> Any:
+            return SimpleNamespace(scalar_one=lambda: 0)
+
+        return SimpleNamespace(execute=execute)
 
     async def get(self, _model: Any, key: Any) -> Any:
         return self.objects.get(key)

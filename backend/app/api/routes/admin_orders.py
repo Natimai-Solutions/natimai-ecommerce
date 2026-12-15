@@ -506,7 +506,8 @@ async def _sku_summary_rows(
     """
     statement = (
         _order_filters(
-            # sqlalchemy.select: sqlmodel's typed select stops at four columns.
+            # sqlalchemy.select: sqlmodel's typed select stops at four columns,
+            # so it runs on the session's connection (same transaction).
             sa_select(
                 col(Product.id),
                 col(Product.supplier_name),
@@ -536,7 +537,8 @@ async def _sku_summary_rows(
         # Products in purchase-order order; first appearance fixes the row order.
         .order_by(Product.supplier_name, Product.supplier_sku, Product.name, Product.id)
     )
-    rows = (await session.execute(statement)).all()
+    connection = await session.connection()
+    rows = (await connection.execute(statement)).all()
     groups: dict[uuid.UUID, _SkuAccumulator] = {}
     for (
         pid,

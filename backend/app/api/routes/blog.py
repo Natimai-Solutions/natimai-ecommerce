@@ -564,7 +564,7 @@ async def track_post_view(post_id: uuid.UUID, session: SessionDep) -> Response:
         statement = pg_insert(BlogPostViewDaily).values(
             id=uuid.uuid4(), post_id=post_id, day=utcnow().date(), views=1
         )
-        await session.execute(
+        await session.exec(
             statement.on_conflict_do_update(
                 index_elements=["post_id", "day"],
                 set_={"views": BlogPostViewDaily.views + 1},

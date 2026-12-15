@@ -147,12 +147,12 @@ async def erase_conversations(session: AsyncSession, user_id: uuid.UUID) -> None
     (no commit)."""
     ids = select(Conversation.id).where(col(Conversation.customer_id) == user_id)
     await delete_objects(session, list((await session.exec(ids)).all()))
-    await session.execute(
+    await session.exec(
         sa_delete(ConversationMessage).where(
             col(ConversationMessage.conversation_id).in_(ids)
         )
     )
-    await session.execute(
+    await session.exec(
         sa_delete(Conversation).where(col(Conversation.customer_id) == user_id)
     )
 
@@ -161,12 +161,12 @@ async def _delete(session: AsyncSession, conversation_ids: list[uuid.UUID]) -> N
     if not conversation_ids:
         return
     await delete_objects(session, conversation_ids)
-    await session.execute(
+    await session.exec(
         sa_delete(ConversationMessage).where(
             col(ConversationMessage.conversation_id).in_(conversation_ids)
         )
     )
-    await session.execute(
+    await session.exec(
         sa_delete(Conversation).where(col(Conversation.id).in_(conversation_ids))
     )
 
