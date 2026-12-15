@@ -1,6 +1,6 @@
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 
 from app.core.config import settings
@@ -19,13 +19,13 @@ class _FakeResponse:
 
     def raise_for_status(self) -> None:
         if self.status_code >= 400:
-            request = httpx.Request("POST", "https://payzen.test")
-            response = httpx.Response(
+            request = httpx2.Request("POST", "https://payzen.test")
+            response = httpx2.Response(
                 status_code=self.status_code,
                 request=request,
                 text=self.text,
             )
-            raise httpx.HTTPStatusError(
+            raise httpx2.HTTPStatusError(
                 "status error",
                 request=request,
                 response=response,
@@ -57,7 +57,7 @@ async def test_create_payzen_form_token_maps_gateway_error_to_app_error(
             )
 
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient",
+        "app.features.payment.utils.payzen.httpx2.AsyncClient",
         _FakeClient,
     )
 
@@ -92,7 +92,7 @@ async def test_create_payzen_form_token_maps_missing_form_token_to_app_error(
             return _FakeResponse(200, {"status": "SUCCESS", "answer": {}})
 
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient",
+        "app.features.payment.utils.payzen.httpx2.AsyncClient",
         _FakeClient,
     )
 
@@ -126,11 +126,11 @@ async def test_create_payzen_form_token_maps_request_error_to_service_unavailabl
 
         async def post(self, *args: Any, **kwargs: Any) -> _FakeResponse:
             _ = (args, kwargs)
-            request = httpx.Request("POST", "https://payzen.test")
-            raise httpx.RequestError("network down", request=request)
+            request = httpx2.Request("POST", "https://payzen.test")
+            raise httpx2.RequestError("network down", request=request)
 
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient",
+        "app.features.payment.utils.payzen.httpx2.AsyncClient",
         _FakeClient,
     )
 
@@ -186,7 +186,7 @@ async def test_create_payzen_form_token_returns_the_token_and_test_keys(
     monkeypatch.setattr(settings, "PAYZEN_PUBLIC_KEY_PROD", "pub_prod")
     sent: dict[str, Any] = {}
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient",
+        "app.features.payment.utils.payzen.httpx2.AsyncClient",
         _capturing_client(sent, _FakeResponse(200, _SUCCESS)),
     )
 
@@ -218,7 +218,7 @@ async def test_production_mode_returns_the_production_public_key(
     monkeypatch.setattr(settings, "PAYZEN_PUBLIC_KEY_TEST", "pub_test")
     monkeypatch.setattr(settings, "PAYZEN_PUBLIC_KEY_PROD", "pub_prod")
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient",
+        "app.features.payment.utils.payzen.httpx2.AsyncClient",
         _capturing_client({}, _FakeResponse(200, _SUCCESS)),
     )
 
@@ -240,7 +240,7 @@ async def test_manual_validation_asks_payzen_to_authorise_without_debiting(
     """Capture différée (débit à l'expédition) : le flag part bien à la passerelle."""
     sent: dict[str, Any] = {}
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient",
+        "app.features.payment.utils.payzen.httpx2.AsyncClient",
         _capturing_client(sent, _FakeResponse(200, _SUCCESS)),
     )
 
@@ -262,7 +262,7 @@ async def test_metadata_and_explicit_return_url_are_forwarded(
 ) -> None:
     sent: dict[str, Any] = {}
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient",
+        "app.features.payment.utils.payzen.httpx2.AsyncClient",
         _capturing_client(sent, _FakeResponse(200, _SUCCESS)),
     )
 
@@ -287,7 +287,7 @@ async def test_configured_return_url_is_used_when_the_caller_gives_none(
     monkeypatch.setattr(settings, "PAYZEN_RETURN_URL", "https://shop.test/defaut")
     sent: dict[str, Any] = {}
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient",
+        "app.features.payment.utils.payzen.httpx2.AsyncClient",
         _capturing_client(sent, _FakeResponse(200, _SUCCESS)),
     )
 
@@ -318,7 +318,7 @@ async def test_non_json_response_is_reported_as_an_invalid_response(
             raise ValueError("not json")
 
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient",
+        "app.features.payment.utils.payzen.httpx2.AsyncClient",
         _capturing_client({}, _HtmlResponse(200, {})),
     )
 
@@ -342,7 +342,7 @@ async def test_missing_acceptance_contract_names_the_currency(
 ) -> None:
     """PSP_610 : contrat d'acceptation absent pour cette devise, pas une panne."""
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient",
+        "app.features.payment.utils.payzen.httpx2.AsyncClient",
         _capturing_client(
             {},
             _FakeResponse(
@@ -374,7 +374,7 @@ async def test_unknown_error_code_falls_back_to_the_detailed_message(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient",
+        "app.features.payment.utils.payzen.httpx2.AsyncClient",
         _capturing_client(
             {},
             _FakeResponse(
@@ -408,7 +408,7 @@ async def test_http_error_status_is_mapped_to_service_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient",
+        "app.features.payment.utils.payzen.httpx2.AsyncClient",
         _capturing_client({}, _FakeResponse(503, {"status": "SUCCESS", "answer": {}})),
     )
 
@@ -444,7 +444,7 @@ async def test_unexpected_error_keeps_its_type_in_the_details(
             raise RuntimeError("boom")
 
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient", _BoomClient
+        "app.features.payment.utils.payzen.httpx2.AsyncClient", _BoomClient
     )
 
     with pytest.raises(AppError) as exc_info:

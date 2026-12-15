@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import httpx
+import httpx2
 
 from app.core.ssrf import public_only_transport
 from app.core.webhook import allowed_webhook_url
@@ -52,7 +52,7 @@ class SlackWebhookNotificationProvider(NotificationProvider):
                 ),
             )
         try:
-            async with httpx.AsyncClient(
+            async with httpx2.AsyncClient(
                 timeout=10.0, transport=public_only_transport()
             ) as client:
                 response = await client.post(target, json=body)

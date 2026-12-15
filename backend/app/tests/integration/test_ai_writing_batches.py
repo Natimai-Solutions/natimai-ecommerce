@@ -517,13 +517,13 @@ async def test_an_upload_that_timed_out_is_not_retried_and_counted_as_spent(
     """Anthropic may have accepted the batch: no retry (a second, billed
     batch), its estimate stays counted and the operator is told."""
     import anthropic
-    import httpx2 as httpx
+    import httpx2
 
     admin = await _setup(db_session)
     products = [(await _product(db_session, f"NB TIMEOUT {i}")).id for i in range(2)]
     fake.batch_errors.append(
         anthropic.APITimeoutError(
-            request=httpx.Request("POST", "https://api.anthropic.invalid/v1/x")
+            request=httpx2.Request("POST", "https://api.anthropic.invalid/v1/x")
         )
     )
     before = (await budget.state(db_session)).spent

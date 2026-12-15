@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import httpx
+import httpx2
 from fastapi import Request
 
 from app.core.errors import AppError
@@ -49,7 +49,7 @@ async def verify_token(secret: str, token: str, remote_ip: str | None) -> bool |
     if remote_ip and remote_ip != "unknown":
         data["remoteip"] = remote_ip
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with httpx2.AsyncClient(timeout=5.0) as client:
             response = await client.post(VERIFY_URL, data=data)
             response.raise_for_status()
             payload = response.json()

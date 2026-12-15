@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 
 from app.core.config import settings
@@ -35,18 +35,18 @@ class _Response:
 
     def raise_for_status(self) -> None:
         if self.status_code >= 400:
-            request = httpx.Request("POST", "https://payzen.test")
-            raise httpx.HTTPStatusError(
+            request = httpx2.Request("POST", "https://payzen.test")
+            raise httpx2.HTTPStatusError(
                 "status error",
                 request=request,
-                response=httpx.Response(
+                response=httpx2.Response(
                     self.status_code, request=request, text=self.text
                 ),
             )
 
 
 def _client(monkeypatch: pytest.MonkeyPatch, handler: Any) -> list[dict[str, Any]]:
-    """Remplace httpx.AsyncClient par un faux dont ``post`` appelle ``handler``
+    """Remplace httpx2.AsyncClient par un faux dont ``post`` appelle ``handler``
     et journalise les appels (url, json, headers)."""
     calls: list[dict[str, Any]] = []
 
@@ -65,7 +65,7 @@ def _client(monkeypatch: pytest.MonkeyPatch, handler: Any) -> list[dict[str, Any
             return handler()
 
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient", _FakeClient
+        "app.features.payment.utils.payzen.httpx2.AsyncClient", _FakeClient
     )
     return calls
 
@@ -258,8 +258,8 @@ async def test_capture_transport_errors_are_a_503(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def down() -> Any:
-        raise httpx.RequestError(
-            "network down", request=httpx.Request("POST", "https://payzen.test")
+        raise httpx2.RequestError(
+            "network down", request=httpx2.Request("POST", "https://payzen.test")
         )
 
     _client(monkeypatch, down)

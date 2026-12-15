@@ -18,8 +18,8 @@ import socket
 from typing import Any
 
 import aiohttp
-import httpcore
-import httpx
+import httpcore2
+import httpx2
 from aiohttp.abc import AbstractResolver, ResolveResult
 
 
@@ -58,12 +58,12 @@ async def public_addresses(host: str, port: int) -> list[str]:
     return addresses
 
 
-class _PublicOnlyBackend(httpcore.AsyncNetworkBackend):
-    """httpcore backend that dials only the validated public addresses (TLS
-    still verifies the original host name: httpcore passes it as SNI)."""
+class _PublicOnlyBackend(httpcore2.AsyncNetworkBackend):
+    """httpcore2 backend that dials only the validated public addresses (TLS
+    still verifies the original host name: httpcore2 passes it as SNI)."""
 
     def __init__(self) -> None:
-        self._inner = httpcore.AnyIOBackend()
+        self._inner = httpcore2.AnyIOBackend()
 
     async def connect_tcp(
         self,
@@ -72,11 +72,11 @@ class _PublicOnlyBackend(httpcore.AsyncNetworkBackend):
         timeout: float | None = None,
         local_address: str | None = None,
         socket_options: Any = None,
-    ) -> httpcore.AsyncNetworkStream:
+    ) -> httpcore2.AsyncNetworkStream:
         try:
             addresses = await public_addresses(host, port)
         except (OSError, socket.gaierror) as exc:
-            raise httpcore.ConnectError(str(exc)) from exc
+            raise httpcore2.ConnectError(str(exc)) from exc
         return await self._inner.connect_tcp(
             addresses[0],
             port,
@@ -87,18 +87,18 @@ class _PublicOnlyBackend(httpcore.AsyncNetworkBackend):
 
     async def connect_unix_socket(
         self, path: str, timeout: float | None = None, socket_options: Any = None
-    ) -> httpcore.AsyncNetworkStream:
-        raise httpcore.ConnectError("Unix sockets are not allowed")
+    ) -> httpcore2.AsyncNetworkStream:
+        raise httpcore2.ConnectError("Unix sockets are not allowed")
 
     async def sleep(self, seconds: float) -> None:
         await self._inner.sleep(seconds)
 
 
-def public_only_transport() -> httpx.AsyncHTTPTransport:
-    """An httpx transport whose connections reach public addresses only."""
-    transport = httpx.AsyncHTTPTransport(trust_env=False)
-    transport._pool = httpcore.AsyncConnectionPool(  # noqa: SLF001
-        ssl_context=httpx.create_ssl_context(),
+def public_only_transport() -> httpx2.AsyncHTTPTransport:
+    """An httpx2 transport whose connections reach public addresses only."""
+    transport = httpx2.AsyncHTTPTransport(trust_env=False)
+    transport._pool = httpcore2.AsyncConnectionPool(  # noqa: SLF001
+        ssl_context=httpx2.create_ssl_context(),
         network_backend=_PublicOnlyBackend(),
     )
     return transport

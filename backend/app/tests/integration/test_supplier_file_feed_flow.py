@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock
 
-import httpx
+import httpx2
 import pytest
 from cryptography.fernet import Fernet
 from sqlmodel import select
@@ -52,11 +52,11 @@ def _env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(file_feed, "check_public_https_url", AsyncMock())
     seen: list[str] = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         seen.append(request.headers.get("authorization", ""))
-        return httpx.Response(200, text=CSV)
+        return httpx2.Response(200, text=CSV)
 
-    monkeypatch.setattr(FileFeedAdapter, "transport", httpx.MockTransport(handler))
+    monkeypatch.setattr(FileFeedAdapter, "transport", httpx2.MockTransport(handler))
     registry._INSTANCES.clear()
 
 
@@ -137,7 +137,9 @@ async def test_a_failing_feed_fails_the_sync(
         ADMIN,
     )
     monkeypatch.setattr(
-        FileFeedAdapter, "transport", httpx.MockTransport(lambda r: httpx.Response(503))
+        FileFeedAdapter,
+        "transport",
+        httpx2.MockTransport(lambda r: httpx2.Response(503)),
     )
     row = (
         await db_session.exec(select(Supplier).where(Supplier.code == "foxway"))
@@ -174,7 +176,9 @@ async def test_feed_inspection_failure_is_a_coded_502(
         ADMIN,
     )
     monkeypatch.setattr(
-        FileFeedAdapter, "transport", httpx.MockTransport(lambda r: httpx.Response(404))
+        FileFeedAdapter,
+        "transport",
+        httpx2.MockTransport(lambda r: httpx2.Response(404)),
     )
     with pytest.raises(AppError) as refused:
         await inspect_supplier_feed("foxway", db_session, ADMIN)

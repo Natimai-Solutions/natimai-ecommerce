@@ -57,7 +57,8 @@ ENV PYTHONUNBUFFERED=1 \
     UV_CACHE_DIR=/tmp/.uv-cache
 
 # Bibliothèques d'exécution de WeasyPrint (PDF des factures), curl pour les
-# healthchecks. Ni compilateur ni en-têtes de développement.
+# healthchecks, ca-certificates pour httpx2 (TLS vérifié par le magasin du
+# système, via truststore). Ni compilateur ni en-têtes de développement.
 # `apt-get upgrade` : l'image de base suit les versions ponctuelles de Debian,
 # pas ses correctifs de sécurité ; Trivy (security.yml) bloque sur ceux qui
 # manquent.
@@ -75,6 +76,7 @@ RUN echo "security updates: ${SECURITY_UPDATES_DATE:-local}" \
     libffi8 \
     shared-mime-info \
     curl \
+    ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 # pip n'a aucun rôle à l'exécution (le venv construit est copié tel quel et

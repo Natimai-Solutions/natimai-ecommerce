@@ -12,7 +12,7 @@ import json
 import logging
 from typing import Any
 
-import httpx
+import httpx2
 
 from app.core.config import settings
 from app.core.errors import AppError
@@ -143,7 +143,7 @@ async def capture_payzen_transaction(trans_uuid: str) -> dict[str, Any]:
         "Content-Type": "application/json",
     }
     try:
-        async with httpx.AsyncClient() as client:
+        async with httpx2.AsyncClient() as client:
             response = await client.post(
                 api_url, json={"uuid": trans_uuid}, headers=headers, timeout=30.0
             )
@@ -167,7 +167,7 @@ async def capture_payzen_transaction(trans_uuid: str) -> dict[str, Any]:
             response.raise_for_status()
             answer: dict[str, Any] = result.get("answer", {})
             return answer
-    except (httpx.RequestError, httpx.HTTPStatusError) as e:
+    except (httpx2.RequestError, httpx2.HTTPStatusError) as e:
         logger.error("PayZen capture transport error: %s", e)
         raise AppError(
             code="internal.unavailable",
@@ -195,7 +195,7 @@ async def refund_payzen_transaction(
     }
     body = {"uuid": trans_uuid, "amount": amount_minor, "currency": currency}
     try:
-        async with httpx.AsyncClient() as client:
+        async with httpx2.AsyncClient() as client:
             response = await client.post(
                 api_url, json=body, headers=headers, timeout=30.0
             )
@@ -219,7 +219,7 @@ async def refund_payzen_transaction(
             response.raise_for_status()
             answer: dict[str, Any] = result.get("answer", {})
             return answer
-    except (httpx.RequestError, httpx.HTTPStatusError) as e:
+    except (httpx2.RequestError, httpx2.HTTPStatusError) as e:
         logger.error("PayZen refund transport error: %s", e)
         raise AppError(
             code="internal.unavailable",
@@ -313,7 +313,7 @@ async def create_payzen_form_token(
     }
 
     try:
-        async with httpx.AsyncClient() as client:
+        async with httpx2.AsyncClient() as client:
             response = await client.post(
                 api_url, json=payload, headers=headers, timeout=30.0
             )
@@ -382,7 +382,7 @@ async def create_payzen_form_token(
                     },
                 )
 
-    except httpx.RequestError as e:
+    except httpx2.RequestError as e:
         logger.error(f"Error during PayZen request: {e}")
         raise AppError(
             code="internal.unavailable",
@@ -390,7 +390,7 @@ async def create_payzen_form_token(
             message="A service did not answer. Try again in a moment.",
             details={"service": "payzen"},
         ) from e
-    except httpx.HTTPStatusError as e:
+    except httpx2.HTTPStatusError as e:
         logger.error(f"PayZen HTTP error: {e.response.status_code} - {e.response.text}")
         raise AppError(
             code="internal.unavailable",

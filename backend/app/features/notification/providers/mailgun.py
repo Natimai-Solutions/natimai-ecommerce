@@ -3,7 +3,7 @@ from __future__ import annotations
 from email.utils import parseaddr
 from typing import Any
 
-import httpx
+import httpx2
 
 from app.core.config import settings
 from app.features.notification.providers.base import (
@@ -125,7 +125,7 @@ class MailgunNotificationProvider(NotificationProvider):
             for filename, content, mimetype in (message.attachments or [])
         ]
         try:
-            async with httpx.AsyncClient(
+            async with httpx2.AsyncClient(
                 timeout=settings.MAILGUN_TIMEOUT_SECONDS
             ) as client:
                 response = await client.post(
@@ -147,7 +147,7 @@ class MailgunNotificationProvider(NotificationProvider):
                 delivered=True,
                 external_id=external_id,
             )
-        except httpx.HTTPStatusError as exc:
+        except httpx2.HTTPStatusError as exc:
             hint = ""
             if exc.response.status_code == 401:
                 hint = (

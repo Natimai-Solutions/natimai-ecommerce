@@ -37,7 +37,7 @@ from collections.abc import AsyncIterator
 from typing import Any, Literal
 from urllib.parse import urljoin, urlsplit
 
-import httpx
+import httpx2
 from pydantic import Field
 
 from app.core.config import settings
@@ -153,8 +153,8 @@ class FileFeedAdapter(SupplierAdapter):
     supports_live_availability = False
     single_source = True
     applies_file_thresholds = True
-    #: Tests swap the network for an ``httpx.MockTransport``.
-    transport: httpx.AsyncBaseTransport | None = None
+    #: Tests swap the network for an ``httpx2.MockTransport``.
+    transport: httpx2.AsyncBaseTransport | None = None
 
     # -- configuration ----------------------------------------------------
 
@@ -207,7 +207,7 @@ class FileFeedAdapter(SupplierAdapter):
     # -- download ---------------------------------------------------------
 
     async def _get(
-        self, client: httpx.AsyncClient, url: str, *, limit: int
+        self, client: httpx2.AsyncClient, url: str, *, limit: int
     ) -> tuple[bytes, str]:
         """GET ``url`` following redirects by hand (each hop checked)."""
         for _ in range(MAX_REDIRECTS + 1):
@@ -251,7 +251,7 @@ class FileFeedAdapter(SupplierAdapter):
             code="supplier.feed.too_many_redirects", message="Too many redirects."
         )
 
-    async def _login(self, client: httpx.AsyncClient) -> None:
+    async def _login(self, client: httpx2.AsyncClient) -> None:
         creds = self.config.credentials
         login_url = self._setting("login_url")
         await check_public_https_url(login_url)
@@ -283,18 +283,20 @@ class FileFeedAdapter(SupplierAdapter):
                 details={"problems": ", ".join(problems)},
             )
         cap = limit or int(settings.SUPPLIER_FEED_MAX_BYTES)
-        auth: httpx.BasicAuth | None = None
+        auth: httpx2.BasicAuth | None = None
         if self.auth_mode == "basic":
             creds = self.config.credentials
-            auth = httpx.BasicAuth(creds.get("username", ""), creds.get("password", ""))
-        async with httpx.AsyncClient(
+            auth = httpx2.BasicAuth(
+                creds.get("username", ""), creds.get("password", "")
+            )
+        async with httpx2.AsyncClient(
             auth=auth,
             # The default transport dials only validated public addresses:
             # the check and the connection are one resolution (no DNS
             # rebinding window, audit 2026-11).
             transport=self.transport or public_only_transport(),
             follow_redirects=False,
-            timeout=httpx.Timeout(float(settings.SUPPLIER_FEED_TIMEOUT_SECONDS)),
+            timeout=httpx2.Timeout(float(settings.SUPPLIER_FEED_TIMEOUT_SECONDS)),
             headers={"User-Agent": "catalogue-sync"},
         ) as client:
             try:
@@ -303,7 +305,7 @@ class FileFeedAdapter(SupplierAdapter):
                 content, content_type = await self._get(
                     client, self.feed_url, limit=cap
                 )
-            except httpx.HTTPError as exc:
+            except httpx2.HTTPError as exc:
                 raise FeedError(
                     code="supplier.feed.unreachable",
                     message="The supplier's file could not be fetched.",

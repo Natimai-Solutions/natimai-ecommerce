@@ -16,7 +16,7 @@ from decimal import Decimal
 from typing import Any
 from unittest.mock import AsyncMock
 
-import httpx
+import httpx2
 import pytest
 from cryptography.fernet import Fernet
 from fastapi import Response
@@ -1511,14 +1511,14 @@ async def test_paypal_tells_a_lost_answer_from_a_call_never_sent(
 ) -> None:
     errors: list[Exception] = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         if request.url.path == "/v1/oauth2/token":
-            return httpx.Response(
+            return httpx2.Response(
                 200, json={"access_token": "token", "expires_in": 3600}
             )
         raise errors[0]
 
-    monkeypatch.setattr(paypal_module, "transport", httpx.MockTransport(handler))
+    monkeypatch.setattr(paypal_module, "transport", httpx2.MockTransport(handler))
     monkeypatch.setattr(paypal_module, "_token_cache", {})
     monkeypatch.setattr(settings, "PAYPAL_CLIENT_ID", "client")
     monkeypatch.setattr(settings, "PAYPAL_CLIENT_SECRET", "secret")
@@ -1529,10 +1529,10 @@ async def test_paypal_tells_a_lost_answer_from_a_call_never_sent(
             payment_reference="CAP1", amount=Decimal("10.00"), currency="EUR"
         )
 
-    errors[:] = [httpx.ReadTimeout("late")]
+    errors[:] = [httpx2.ReadTimeout("late")]
     with pytest.raises(PaymentProviderOutcomeUnknown):
         await refund()
-    errors[:] = [httpx.ConnectError("down")]
+    errors[:] = [httpx2.ConnectError("down")]
     with pytest.raises(PaymentProviderError) as never_sent:
         await refund()
     assert not isinstance(never_sent.value, PaymentProviderOutcomeUnknown)

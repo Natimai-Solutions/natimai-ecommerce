@@ -17,7 +17,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
-import httpx
+import httpx2
 import pytest
 from cryptography.fernet import Fernet
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -574,7 +574,7 @@ async def test_supplier_sync_does_not_overwrite_an_accepted_title(
     monkeypatch.setattr(
         FileFeedAdapter,
         "transport",
-        httpx.MockTransport(lambda _request: httpx.Response(200, text=csv)),
+        httpx2.MockTransport(lambda _request: httpx2.Response(200, text=csv)),
     )
     registry._INSTANCES.clear()
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any, cast
 
-import httpx
+import httpx2
 import pytest
 from fastapi import Request
 
@@ -81,7 +81,7 @@ async def test_verify_token_survives_a_network_error(
         async def post(self, *_a: Any, **_kw: Any) -> Any:
             raise OSError("down")
 
-    monkeypatch.setattr(httpx, "AsyncClient", _Client)
+    monkeypatch.setattr(httpx2, "AsyncClient", _Client)
     assert await captcha.verify_token("s", "t", "1.2.3.4") is None
 
 
