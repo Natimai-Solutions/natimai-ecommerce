@@ -34,6 +34,12 @@ export interface ResourceOptions<T, F extends object> {
   emptyForm: () => F;
   /** The form of an existing record. */
   toForm: (row: T) => F;
+  /**
+   * Checks the form before `save`: the reason it cannot be saved (a text,
+   * shown in the dialog), null when it can. For what a field rule cannot
+   * tell (one of two fields, dates in order…).
+   */
+  validate?: (form: F, row: T | null) => string | null;
   /** Stores the form: `row` is null for a new record. */
   save?: (form: F, row: T | null) => Promise<unknown>;
   /** Deletes a record, once confirmed. */
@@ -86,7 +92,10 @@ export interface ResourceState<T, F extends object> {
   openCreate: (preset?: Partial<F>) => void;
   openEdit: (row: T) => void;
   close: () => void;
-  /** Resolves true when the form was saved (the dialog closes, the rows reload). */
+  /**
+   * Resolves true when the form was saved (the dialog closes, the rows
+   * reload); false when `validate` refused it or the save failed.
+   */
   submit: () => Promise<boolean>;
   /** The resource deletes records (`options.remove` given). */
   removable: boolean;
@@ -184,8 +193,9 @@ export function createResource<T, F extends object>(
 
   async function submit(): Promise<boolean> {
     if (!options.save) return false;
+    dialogError.value = options.validate?.(form, editing.value) ?? null;
+    if (dialogError.value) return false;
     saving.value = true;
-    dialogError.value = null;
     try {
       await options.save(form, editing.value);
       dialog.value = false;

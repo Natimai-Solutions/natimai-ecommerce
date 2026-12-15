@@ -20,7 +20,7 @@
           no-caps
           icon="ph:plus"
           :label="newLabel"
-          :data-testid="testId('new')"
+          :data-testid="newTestid ?? testId('new')"
           @click="resource.openCreate()"
         />
       </template>
@@ -97,7 +97,7 @@
       :persistent="resource.guard.persistent.value"
       @update:model-value="resource.guard.onToggle"
     >
-      <q-card class="app-dialog" :class="dialogClass">
+      <q-card class="app-dialog" :class="dialogClass" :data-testid="testId('dialog')">
         <q-card-section
           class="app-dialog__head"
           :class="{ 'row items-center no-wrap q-gutter-x-sm': slots['dialog-tools'] }"
@@ -153,8 +153,9 @@
  * the resource deletes, the trash. Any `#body-cell-<name>` slot of the page
  * goes to the table as is (it overrides those two).
  *
- * `testid`: prefix of the « New » and save buttons (`<testid>-new`,
- * `<testid>-save`) for the end-to-end tests.
+ * `testid`: prefix of the « New » button, the dialog and its save button
+ * (`<testid>-new`, `<testid>-dialog`, `<testid>-save`) for the end-to-end
+ * tests; `new-testid` names the « New » button otherwise.
  */
 import { computed } from 'vue';
 import type { QTableColumn, QTableSlots } from 'quasar';
@@ -183,6 +184,8 @@ const props = defineProps<{
   newLabel?: string | undefined;
   refresh?: boolean;
   testid?: string | undefined;
+  /** The « New » button's test id, when it is not `<testid>-new`. */
+  newTestid?: string | undefined;
   dialogTitle: string;
   dialogClass?: string | undefined;
   saveLabel?: string | undefined;

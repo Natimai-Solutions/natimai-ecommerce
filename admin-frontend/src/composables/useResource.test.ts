@@ -233,6 +233,28 @@ describe('createResource: submit', () => {
     expect(await resource.submit()).toBe(false);
     expect(resource.dialog.value).toBe(true);
   });
+
+  it('shows the reason validate gives, without saving', async () => {
+    const save = vi.fn(() => Promise.resolve());
+    const validate = vi.fn((form: Form) => (form.name.trim() ? null : 'Name required'));
+    const { resource, list } = setup({ save, validate });
+    const row = { id: 'a', name: 'Alpha' };
+    resource.openEdit(row);
+    resource.form.name = ' ';
+
+    expect(await resource.submit()).toBe(false);
+    expect(validate).toHaveBeenCalledWith(expect.objectContaining({ name: ' ' }), row);
+    expect(resource.dialogError.value).toBe('Name required');
+    expect(resource.dialog.value).toBe(true);
+    expect(resource.saving.value).toBe(false);
+    expect(save).not.toHaveBeenCalled();
+    expect(list).not.toHaveBeenCalled();
+
+    resource.form.name = 'Beta';
+    expect(await resource.submit()).toBe(true);
+    expect(resource.dialogError.value).toBeNull();
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: 'Beta' }), row);
+  });
 });
 
 describe('createResource: remove', () => {

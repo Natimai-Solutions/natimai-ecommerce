@@ -95,9 +95,14 @@ modifications non enregistrées) et `CrudPage` (`src/components/CrudPage.vue`)
 l'affiche : en-tête avec Actualiser (`refresh`) et « Nouveau … »
 (`new-label`), notices, `q-table` dont `link-column` ouvre la fiche, colonne
 `actions` (crayon, `#row-actions`, corbeille), dialogue avec `#form`. Une
-liste qui n'est pas un tableau passe par `#list`. Exemples :
+liste qui n'est pas un tableau passe par `#list`. `validate` refuse un
+formulaire que les règles des champs ne voient pas (l'un de deux champs,
+dates dans l'ordre) ; `testid` préfixe les sélecteurs (`-new`, `-dialog`,
+`-save`), `new-testid` nomme autrement le bouton « Nouveau ». Exemples :
 `CannedRepliesPage` (liste), `CarriersPage` (actions de ligne),
 `CustomsRatesPage` (modification seule, chargement composé),
+`CurrencyRatesPage` (chargement composé, colonne d'actions propre),
+`PromotionsPage` et `DiscountsPage` (`validate`, interrupteur de ligne),
 `SpecDefinitionsPage` (suppression douce, aide IA).
 
 ### Formulaires
