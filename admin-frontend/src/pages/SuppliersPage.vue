@@ -923,7 +923,7 @@
                     <td>{{ r.name }}</td>
                     <td>{{ actionLabel(r.action) }}</td>
                     <td>{{ r.match_key ? matchKeyLabel(r.match_key) : '—' }}</td>
-                    <td>{{ r.product_name ?? r.message ?? '—' }}</td>
+                    <td>{{ r.product_name ?? resolutionNote(r, t, te) ?? '—' }}</td>
                   </tr>
                 </tbody>
               </q-markup-table>
@@ -955,7 +955,12 @@
             </ul>
             <ul v-if="importResult.sync_errors.length" class="q-mb-none">
               <li v-for="e in importResult.sync_errors.slice(0, 10)" :key="e.sku">
-                {{ e.sku }} : {{ e.error }}
+                {{
+                  $t('suppliers.sync_error', {
+                    sku: e.sku,
+                    message: recordedErrorText(e.code, e.details, e.message),
+                  })
+                }}
               </li>
             </ul>
           </AppNotice>
@@ -1047,13 +1052,17 @@ import { extractApiError, recordedErrorText } from '@/api/errors';
 import { useConfirm } from '@/composables/useConfirm';
 import { useDialogGuard, useFormSnapshot } from '@/composables/useUnsavedGuard';
 import {
+  InvalidJsonFieldError,
   fieldsFromSchema,
   fromFormValue,
   toFormValue,
   type SchemaField,
 } from '@/utils/settingsSchema';
+import { resolutionNote } from '@/utils/supplierTexts';
 
-const { t } = useI18n();
+const i18n = useI18n();
+const { t } = i18n;
+const te = (key: string) => i18n.te(key);
 // Aide : les trois méthodes d'approvisionnement.
 const helpItems = computed<HelpItem[]>(() => [
   { title: t('help.suppliers_manual_title'), text: t('help.suppliers_manual'), icon: 'ph:hand' },
@@ -1102,9 +1111,16 @@ const kindOptions = computed(() =>
   })),
 );
 const currencyOptions = ['XPF', 'EUR', 'USD'].map((c) => ({ label: c, value: c }));
+/** An integration's name in the interface language (its English name else). */
+function adapterName(adapter: AdapterDescriptor): string {
+  const key = `suppliers.adapter_names.${adapter.key}`;
+  return te(key) ? t(key) : adapter.display_name;
+}
 const adapterOptions = computed(() =>
   adapters.value.map((a) => ({
-    label: a.configured ? a.display_name : `${a.display_name} (identifiants manquants)`,
+    label: a.configured
+      ? adapterName(a)
+      : t('suppliers.adapter_no_creds', { name: adapterName(a) }),
     value: a.key,
   })),
 );
@@ -1231,7 +1247,7 @@ function openEdit(supplier: Supplier) {
   credentials.username = '';
   credentials.password = '';
   const adapter = adapters.value.find((a) => a.key === supplier.adapter_key);
-  const fields = fieldsFromSchema(adapter?.settings_schema, SETTING_LABELS);
+  const fields = fieldsFromSchema(adapter?.settings_schema, SETTING_LABELS, SETTING_HINTS);
   const settings: Record<string, string> = {};
   for (const [k, v] of Object.entries(supplier.settings ?? {})) {
     settings[k] = toFormValue(
@@ -1329,7 +1345,10 @@ async function submitForm() {
     formDialog.value = false;
     await load();
   } catch (err) {
-    dialogError.value = extractApiError(err) ?? t('common.save_failed');
+    dialogError.value =
+      err instanceof InvalidJsonFieldError
+        ? t('suppliers.invalid_json', { field: err.field.label })
+        : (extractApiError(err) ?? t('common.save_failed'));
   } finally {
     saving.value = false;
   }
@@ -1453,7 +1472,7 @@ async function onSync(supplier: Supplier) {
   error.value = null;
   try {
     const res = await triggerProductSync(supplier.code);
-    notice.value = `${supplier.name} : ${res.message} (job ${res.job_id}).`;
+    notice.value = t('suppliers.sync_queued', { name: supplier.name, job: res.job_id });
   } catch (err) {
     error.value = extractApiError(err) ?? t('suppliers.sync_failed');
   } finally {
@@ -1465,7 +1484,17 @@ async function onHealth(supplier: Supplier) {
   error.value = null;
   try {
     const res = await checkSupplierHealth(supplier.code);
-    notice.value = `${supplier.name} : ${res.status} — ${res.message}`;
+    const status = te(`suppliers.health.${res.status}`)
+      ? t(`suppliers.health.${res.status}`)
+      : res.status;
+    // A failed probe says why with a code of the shared error catalogue.
+    notice.value = res.code
+      ? t('suppliers.health_result_reason', {
+          name: supplier.name,
+          status,
+          reason: recordedErrorText(res.code, res.details, res.message),
+        })
+      : t('suppliers.health_result', { name: supplier.name, status });
   } catch (err) {
     error.value = extractApiError(err) ?? t('suppliers.test_failed');
   }
@@ -1580,8 +1609,19 @@ async function saveImportRules(rules: CategoryMappingWrite[]) {
   }
 }
 
-// --- Fichier en ligne (R4 / S3) ---
+// --- Integration settings (R5 / C4): labels and hints by key; the schema's
+// English title and description are the fallback of an unknown key. ---
 const SETTING_LABELS: Record<string, string> = labels({
+  origin_place_code: 'suppliers.s_origin_place_code',
+  subcategory_allowlist: 'suppliers.s_subcategory_allowlist',
+  filter_rules: 'suppliers.s_filter_rules',
+  sync_min_quantity: 'suppliers.s_sync_min_quantity',
+  sync_min_price: 'suppliers.s_sync_min_price',
+  environment: 'suppliers.s_environment',
+  country_code: 'suppliers.s_country_code',
+  ship_to_company_name: 'suppliers.s_ship_to_company_name',
+  ship_to_contact: 'suppliers.s_ship_to_contact',
+  ship_to_phone: 'suppliers.s_ship_to_phone',
   feed_url: 'suppliers.s_feed_url',
   auth_mode: 'suppliers.s_auth_mode',
   login_url: 'suppliers.s_login_url',
@@ -1589,6 +1629,17 @@ const SETTING_LABELS: Record<string, string> = labels({
   password_field: 'suppliers.s_password_field',
   file_format: 'suppliers.s_file_format',
   sheet_name: 'suppliers.s_sheet_name',
+});
+const SETTING_HINTS: Record<string, string> = labels({
+  origin_place_code: 'suppliers.setting_hint.origin_place_code',
+  subcategory_allowlist: 'suppliers.setting_hint.subcategory_allowlist',
+  filter_rules: 'suppliers.setting_hint.filter_rules',
+  sync_min_quantity: 'suppliers.setting_hint.sync_min_quantity',
+  sync_min_price: 'suppliers.setting_hint.sync_min_price',
+  environment: 'suppliers.setting_hint.environment',
+  country_code: 'suppliers.setting_hint.country_code',
+  ship_to_company_name: 'suppliers.setting_hint.ship_to_company_name',
+  feed_url: 'suppliers.setting_hint.feed_url',
 });
 const SETTING_CHOICES = computed<Record<string, { label: string; value: string }[]>>(() => ({
   auth_mode: [
@@ -1607,7 +1658,7 @@ const SETTING_CHOICES = computed<Record<string, { label: string; value: string }
   ],
 }));
 const adapterFields = computed<SchemaField[]>(() =>
-  fieldsFromSchema(selectedAdapter.value?.settings_schema, SETTING_LABELS),
+  fieldsFromSchema(selectedAdapter.value?.settings_schema, SETTING_LABELS, SETTING_HINTS),
 );
 
 function choiceOptions(field: SchemaField): { label: string; value: string }[] {
@@ -1625,6 +1676,7 @@ function fieldHint(field: SchemaField): string | undefined {
   return field.hint || undefined;
 }
 
+// --- Online file (R4 / S3): the portal's credentials ---
 const isFeedForm = computed(() => form.kind === 'api' && form.adapter_key === FEED_ADAPTER_KEY);
 const credentials = reactive({ username: '', password: '' });
 const credentialsBusy = ref(false);
@@ -1754,7 +1806,7 @@ const matchedByLine = computed(() => {
   return (Object.keys(MATCH_KEY_LABELS) as ImportMatchKey[])
     .map((key) => ({ key, n: res[`matched_by_${key}`] ?? 0 }))
     .filter((e) => e.n > 0)
-    .map((e) => `${e.n} par ${MATCH_KEY_LABELS[e.key]}`)
+    .map((e) => t('suppliers.matched_by_key', { n: e.n, key: MATCH_KEY_LABELS[e.key] }))
     .join(', ');
 });
 

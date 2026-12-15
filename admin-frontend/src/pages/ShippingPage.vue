@@ -643,7 +643,7 @@ async function advanceTrackingRow(row: PendingTracking) {
   error.value = null;
   try {
     const res = await advanceTracking(row.tracking_id);
-    notice.value = res.message;
+    notice.value = res.has_next ? t('shipping.next_leg_started') : t('shipping.journey_complete');
     await load();
   } catch (err) {
     error.value = extractApiError(err) ?? t('common.op_failed');
@@ -717,7 +717,12 @@ async function submitAdvanceConsolidation() {
       ungroupTarget.value.id,
       ungroupChoice.value === 'ungroup',
     );
-    notice.value = res.message;
+    const counts = { advanced: res.advanced, total: res.total };
+    notice.value = res.regrouped_into
+      ? t('shipping.lot_advanced_regrouped', { ...counts, code: res.regrouped_into })
+      : res.not_grouped
+        ? t('shipping.lot_advanced_not_grouped', counts)
+        : t('shipping.lot_advanced', counts);
     ungroupDialog.value = false;
     await load();
   } catch (err) {
@@ -738,7 +743,7 @@ function deliverConsolidationRow(c: Consolidation) {
       error.value = null;
       try {
         const res = await deliverConsolidation(c.id);
-        notice.value = res.message;
+        notice.value = t('shipping.lot_delivered', { n: res.delivered });
         await load();
       } catch (err) {
         error.value = extractApiError(err) ?? t('common.op_failed');

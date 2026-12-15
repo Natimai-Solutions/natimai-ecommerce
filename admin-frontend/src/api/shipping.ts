@@ -143,6 +143,7 @@ export async function cancelTracking(trackingId: string, reason: string | null):
 export interface AdvanceResult {
   has_next: boolean;
   next_tracking_id: string | null;
+  /** English text: the interface words `has_next` itself. */
   message: string;
 }
 
@@ -151,19 +152,38 @@ export async function advanceTracking(trackingId: string): Promise<AdvanceResult
   return http.post<AdvanceResult>(`/admin/shipping/trackings/${trackingId}/advance`);
 }
 
+/** What advancing a consolidation did (`message`: its English text). */
+export interface AdvanceConsolidationResult {
+  message: string;
+  advanced: number;
+  total: number;
+  /** Code of the new consolidation the parcels continue in, if any. */
+  regrouped_into: string | null;
+  /** The grouping was kept but the next legs differ: parcels not grouped. */
+  not_grouped: boolean;
+}
+
 /** Advance every parcel of a consolidation to its next leg. */
 export async function advanceConsolidation(
   consolidationId: string,
   ungroup: boolean,
-): Promise<{ message: string }> {
-  return http.post<{ message: string }>(
+): Promise<AdvanceConsolidationResult> {
+  return http.post<AdvanceConsolidationResult>(
     `/admin/shipping/consolidations/${consolidationId}/advance-all`,
     { ungroup },
   );
 }
 
-export async function deliverConsolidation(consolidationId: string): Promise<{ message: string }> {
-  return http.post<{ message: string }>(
+/** What delivering a consolidation did (`message`: its English text). */
+export interface DeliverConsolidationResult {
+  message: string;
+  delivered: number;
+}
+
+export async function deliverConsolidation(
+  consolidationId: string,
+): Promise<DeliverConsolidationResult> {
+  return http.post<DeliverConsolidationResult>(
     `/admin/shipping/consolidations/${consolidationId}/deliver-all`,
   );
 }

@@ -10,6 +10,7 @@ from app.api.deps import get_current_active_superuser
 from app.api.routes import suppliers as suppliers_routes
 from app.core.config import settings
 from app.core.db import get_db
+from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.integrations.crud.supplier_sync import supplier_sync_log_crud
 from app.features.integrations.models.supplier import SupplierKind
@@ -17,6 +18,7 @@ from app.features.integrations.models.supplier_sync import SyncStatus
 from app.features.integrations.services.supplier_sync_orchestrator import (
     SupplierSyncOrchestrator,
 )
+from app.features.integrations.suppliers.base import SupplierHealth
 from app.main import app
 
 
@@ -29,18 +31,24 @@ class DummySupplierAdapter:
         sync_enabled: bool,
         configured: bool,
         default_categories: list[str] | None = None,
+        health: SupplierHealth | None = None,
     ) -> None:
         self.name = name
         self.supplier_display_name = display_name
         self._sync_enabled = sync_enabled
         self._configured = configured
         self.default_categories = default_categories or []
+        self._health = health
 
     def is_sync_enabled(self) -> bool:
         return self._sync_enabled
 
     def is_configured(self) -> bool:
         return self._configured
+
+    async def health_check(self) -> SupplierHealth:
+        assert self._health is not None
+        return self._health
 
 
 def _supplier_row(code: str = "demo_supplier", **overrides: object) -> SimpleNamespace:
@@ -238,6 +246,40 @@ def test_trigger_inventory_sync_queue_failure_returns_error_payload(
     }
 
 
+def test_health_failure_says_why_with_a_code(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter = DummySupplierAdapter(
+        name="demo_supplier",
+        display_name="Demo Supplier",
+        sync_enabled=True,
+        configured=True,
+        health=SupplierHealth.failed(
+            AppError(
+                code="supplier.health.api_failed",
+                message="API connectivity test failed: {error}.",
+                details={"supplier_name": "demo_supplier", "error": "timeout"},
+            )
+        ),
+    )
+    _install_api_supplier(monkeypatch, adapter)
+    monkeypatch.setattr(
+        supplier_sync_log_crud,
+        "get_last_successful_sync",
+        AsyncMock(return_value=None),
+    )
+
+    response = client.get("/api/v1/suppliers/demo/health")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "unhealthy"
+    assert body["code"] == "supplier.health.api_failed"
+    assert body["details"] == {"supplier_name": "demo_supplier", "error": "timeout"}
+    assert body["message"] == "API connectivity test failed: timeout."
+
+
 def test_import_file_rejects_missing_mapping(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -294,11 +336,13 @@ def test_import_file_dry_run_reports_parsed_rows(
                 {
                     "supplier_sku": "A1",
                     "name": "Produit A",
-                    "action": "new",
+                    "action": "below_threshold",
                     "match_key": None,
                     "product_id": None,
                     "product_name": None,
-                    "message": None,
+                    "reason": "below_threshold",
+                    "reason_details": {"min_quantity": "5"},
+                    "message": "Below the minimum (quantity < 5): not created.",
                 }
             ],
         )
@@ -319,7 +363,10 @@ def test_import_file_dry_run_reports_parsed_rows(
     body = response.json()
     assert body["dry_run"] is True
     assert body["resolution"]["new"] == 1
-    assert body["sample_resolutions"][0]["action"] == "new"
+    assert body["sample_resolutions"][0]["action"] == "below_threshold"
+    # The reason is a key with its values, for the admin to word it.
+    assert body["sample_resolutions"][0]["reason"] == "below_threshold"
+    assert body["sample_resolutions"][0]["reason_details"] == {"min_quantity": "5"}
     assert body["parsed_products"] == 1
     assert body["rejected_rows"] == 1
     assert body["row_errors"] == [
@@ -543,7 +590,16 @@ def test_import_status_maps_the_sync_log(
                 # Recorded before the rows had a code.
                 {"row_number": 6, "message": "prix illisible"},
             ],
-            "sync_errors": [{"sku": "X", "error": "boom"}],
+            "sync_errors": [
+                {
+                    "sku": "A",
+                    "code": "supplier.sync.ambiguous_match",
+                    "message": "Several products … (gtin): A (1), A (2).",
+                    "details": {"match_key": "gtin", "candidates": "A (1), A (2)"},
+                },
+                # Recorded before the sync errors had a code.
+                {"sku": "X", "error": "boom"},
+            ],
         },
         error_message=None,
         started_at=None,
@@ -570,7 +626,15 @@ def test_import_status_maps_the_sync_log(
         },
         {"row_number": 6, "code": None, "message": "prix illisible", "details": {}},
     ]
-    assert body["sync_errors"] == [{"sku": "X", "error": "boom"}]
+    assert body["sync_errors"] == [
+        {
+            "sku": "A",
+            "code": "supplier.sync.ambiguous_match",
+            "message": "Several products … (gtin): A (1), A (2).",
+            "details": {"match_key": "gtin", "candidates": "A (1), A (2)"},
+        },
+        {"sku": "X", "code": None, "message": "boom", "details": {}},
+    ]
     assert body["error_code"] is None
     assert body["error_details"] == {}
     assert body["statistics"]["new_products"] == 3

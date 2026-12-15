@@ -189,11 +189,16 @@ class HealthResponse(BaseModel):
     """Represents health response."""
 
     supplier_name: str
+    #: healthy | unhealthy | misconfigured | disabled
     status: str
     api_responsive: bool
     configuration_valid: bool
     last_sync: datetime | None = None
+    #: English text of the probe's outcome.
     message: str
+    #: Why the probe failed, a code of the shared catalogue ``apiErrors``
+    #: filled from ``details`` (none when it succeeded).
+    code: str | None = None
     details: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -229,13 +234,42 @@ class FileImportResolutionRow(BaseModel):
 
     supplier_sku: str
     name: str
-    #: new | updated | adopted | ambiguous | skipped
+    #: new | updated | adopted | ambiguous | skipped | filtered | below_threshold
     action: str
     #: mapping | supplier_sku | gtin | manufacturer_part | null
     match_key: str | None = None
     product_id: str | None = None
     product_name: str | None = None
+    #: Why the row resolves as it does, a stable key (``RESOLUTION_REASONS``:
+    #: empty_identity, filtered, category_skipped, ambiguous, below_threshold,
+    #: below_threshold_hidden, hidden_by_mapping, disabled_by_filter,
+    #: draft_by_mapping); none when there is nothing to say.
+    reason: str | None = None
+    #: Its values: ``candidates`` (ambiguous), ``min_quantity`` /
+    #: ``min_price`` (the active minimums of a below_threshold* row).
+    reason_details: dict[str, str] = Field(default_factory=dict)
+    #: English text of the reason.
     message: str | None = None
+
+
+class FileImportSyncError(BaseModel):
+    """A product the import could not write: why, as an API error."""
+
+    sku: str
+    #: Code of the shared catalogue ``apiErrors`` (none for an unexpected
+    #: failure, and on imports recorded before the codes).
+    code: str | None = None
+    #: English text.
+    message: str
+    details: dict[str, Any] = Field(default_factory=dict)
+
+    @classmethod
+    def from_log(cls, entry: dict[str, Any]) -> "FileImportSyncError":
+        """An entry of a sync log; those recorded before the codes were
+        ``{sku, error}`` (the text only)."""
+        if "message" not in entry and "error" in entry:
+            return cls(sku=entry["sku"], message=entry["error"])
+        return cls.model_validate(entry)
 
 
 class FileImportResponse(BaseModel):
@@ -249,7 +283,7 @@ class FileImportResponse(BaseModel):
     rejected_rows: int
     row_errors: list[FileImportRowError] = Field(default_factory=list)
     statistics: dict[str, int] = Field(default_factory=dict)
-    sync_errors: list[dict[str, str]] = Field(default_factory=list)
+    sync_errors: list[FileImportSyncError] = Field(default_factory=list)
     sync_log_id: str | None = None
     #: Created / adopted rows were published as the file describes them.
     published_new: bool = False
@@ -282,7 +316,7 @@ class FileImportStatusResponse(BaseModel):
     rejected_rows: int | None = None
     row_errors: list[FileImportRowError] = Field(default_factory=list)
     statistics: dict[str, int] = Field(default_factory=dict)
-    sync_errors: list[dict[str, str]] = Field(default_factory=list)
+    sync_errors: list[FileImportSyncError] = Field(default_factory=list)
     published_new: bool = False
     #: English text of a failed import's error.
     error_message: str | None = None
@@ -453,6 +487,7 @@ async def check_supplier_health(
         configuration_valid=health.configured,
         last_sync=last_sync,
         message=health.message,
+        code=health.code,
         details=health.details,
     )
 
@@ -812,7 +847,10 @@ async def import_catalog_file(
         rejected_rows=len(result.errors),
         row_errors=row_errors,
         statistics=outcome.statistics,
-        sync_errors=outcome.sync_errors[:ERROR_SAMPLE_SIZE],
+        sync_errors=[
+            FileImportSyncError.model_validate(e)
+            for e in outcome.sync_errors[:ERROR_SAMPLE_SIZE]
+        ],
         sync_log_id=str(sync_log_id),
         published_new=publish_new,
         sample=sample,
@@ -959,7 +997,7 @@ async def get_catalog_import_status(
         statistics={
             k: v for k, v in stats.items() if isinstance(v, int) and k != "source"
         },
-        sync_errors=[dict(e) for e in sync_errors],
+        sync_errors=[FileImportSyncError.from_log(e) for e in sync_errors],
         published_new=bool(stats.get("published_without_enrichment")),
         error_message=log.error_message,
         error_code=error.get("code"),

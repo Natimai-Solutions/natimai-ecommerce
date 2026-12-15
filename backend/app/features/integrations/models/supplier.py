@@ -85,8 +85,8 @@ def validate_supplier_code(value: str) -> str:
     code = value.strip().lower()
     if not _CODE_RE.fullmatch(code):
         raise ValueError(
-            "Le code doit faire 2 à 50 caractères : lettres minuscules, "
-            "chiffres et « _ », et commencer par une lettre ou un chiffre"
+            "The code is 2 to 50 characters: lowercase letters, digits and "
+            "“_”, starting with a letter or a digit"
         )
     return code
 

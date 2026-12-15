@@ -26,6 +26,7 @@ from app.features.integrations.models.supplier_sync import SyncStatus
 from app.features.integrations.services.supplier_sync_orchestrator import (
     ImportThresholds,
     SupplierSyncOrchestrator,
+    SyncError,
 )
 from app.features.integrations.suppliers import (
     SupplierAdapter,
@@ -60,7 +61,7 @@ class FileSupplierAdapter(SupplierAdapter):
     """
 
     adapter_key = "file"
-    display_name = "Fichier"
+    display_name = "File"
 
     async def fetch_catalog(self, category: str, **filters: Any) -> Any:
         del category, filters
@@ -233,7 +234,7 @@ class FileImportOutcome:
 
     status: SyncStatus
     statistics: dict[str, int]
-    sync_errors: list[dict[str, str]] = field(default_factory=list)
+    sync_errors: list[SyncError] = field(default_factory=list)
 
 
 async def run_file_import(
@@ -257,7 +258,7 @@ async def run_file_import(
     """
     await supplier_sync_log_crud.start_sync(session=session, sync_log_id=sync_log_id)
 
-    sync_errors: list[dict[str, str]] = []
+    sync_errors: list[SyncError] = []
     try:
         stats = await orchestrator.import_items(
             session,

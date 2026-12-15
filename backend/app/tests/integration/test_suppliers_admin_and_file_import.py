@@ -715,11 +715,23 @@ async def test_ambiguous_identity_is_reported_and_leaves_both_untouched(
     preview = await _run_import(db_session, admin, row, renumbered, dry_run=True)
     assert preview.resolution["ambiguous"] == 1
     assert preview.sample_resolutions[0].action == "ambiguous"
+    # Why, as a key with its values (the admin words it).
+    assert preview.sample_resolutions[0].reason == "ambiguous"
+    candidates = preview.sample_resolutions[0].reason_details["candidates"]
+    assert "A-1 (" in candidates and "A-2 (" in candidates
 
     result = await _run_import(db_session, admin, row, renumbered, dry_run=False)
     assert result.statistics["ambiguous_products"] == 1
     assert result.statistics["new_products"] == 0
-    assert result.sync_errors and result.sync_errors[0]["sku"] == "A-3"
+    [error] = result.sync_errors
+    assert error.sku == "A-3"
+    assert error.code == "supplier.sync.ambiguous_match"
+    assert error.details["match_key"] == "gtin"
+    assert error.details["candidates"] == candidates
+    # The sync log keeps the same coded entry, for the status endpoint.
+    log = await db_session.get(SupplierSyncLog, uuid.UUID(result.sync_log_id))
+    assert log is not None and log.statistics is not None
+    assert log.statistics["sync_errors"] == [error.model_dump()]
     assert {p.supplier_sku for p in await _products_of(db_session, "distrib_a")} == {
         "A-1",
         "A-2",

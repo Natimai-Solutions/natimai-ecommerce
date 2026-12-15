@@ -229,7 +229,7 @@ async def test_no_delivery_address_is_an_error(
 
     rows = await _rows(db_session)
     assert rows["alpha"].status == SupplierOrderStatus.ERROR
-    assert "entrepôt principal" in (rows["alpha"].error_message or "")
+    assert "main warehouse" in (rows["alpha"].error_message or "")
     assert OrderingAdapter.placed == []
 
 

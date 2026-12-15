@@ -110,7 +110,14 @@ export interface FileImportRowError {
   details: Record<string, unknown>;
 }
 
-export type ImportResolutionAction = 'new' | 'updated' | 'adopted' | 'ambiguous' | 'skipped';
+export type ImportResolutionAction =
+  | 'new'
+  | 'updated'
+  | 'adopted'
+  | 'ambiguous'
+  | 'skipped'
+  | 'filtered'
+  | 'below_threshold';
 export type ImportMatchKey = 'mapping' | 'supplier_sku' | 'gtin' | 'manufacturer_part';
 
 /** Comment une ligne lisible a été (ou serait) rapprochée du catalogue. */
@@ -121,7 +128,22 @@ export interface FileImportResolutionRow {
   match_key: ImportMatchKey | null;
   product_id: string | null;
   product_name: string | null;
+  /** Why the row resolves as it does (`suppliers.reason.<key>`), none when nothing to say. */
+  reason: string | null;
+  /** Its values: `candidates`, `min_quantity` / `min_price`. */
+  reason_details: Record<string, string>;
+  /** English fallback text of the reason. */
   message: string | null;
+}
+
+/** A product the import could not write: why, as an API error. */
+export interface FileImportSyncError {
+  sku: string;
+  /** Code of the shared `apiErrors` catalogue (none for an unexpected failure). */
+  code: string | null;
+  /** English fallback text. */
+  message: string;
+  details: Record<string, unknown>;
 }
 
 export const MATCH_KEY_LABELS: Record<ImportMatchKey, string> = labels({
@@ -137,6 +159,8 @@ export const RESOLUTION_ACTION_LABELS: Record<ImportResolutionAction, string> = 
   adopted: 'api.resolution_action.adopted',
   ambiguous: 'api.resolution_action.ambiguous',
   skipped: 'api.resolution_action.skipped',
+  filtered: 'api.resolution_action.filtered',
+  below_threshold: 'api.resolution_action.below_threshold',
 });
 
 export interface FileImportResponse {
@@ -148,7 +172,7 @@ export interface FileImportResponse {
   rejected_rows: number;
   row_errors: FileImportRowError[];
   statistics: Record<string, number>;
-  sync_errors: { sku: string; error: string }[];
+  sync_errors: FileImportSyncError[];
   sync_log_id: string | null;
   /** Les articles créés / adoptés ont été publiés tels que le fichier les décrit. */
   published_new: boolean;
@@ -179,7 +203,7 @@ export interface FileImportStatus {
   rejected_rows: number | null;
   row_errors: FileImportRowError[];
   statistics: Record<string, number>;
-  sync_errors: { sku: string; error: string }[];
+  sync_errors: FileImportSyncError[];
   published_new: boolean;
   /** English text of a failed import's error: translate its code instead. */
   error_message: string | null;
@@ -197,13 +221,19 @@ export interface SyncResponse {
   timestamp: string;
 }
 
+export type SupplierHealthStatus = 'healthy' | 'unhealthy' | 'misconfigured' | 'disabled';
+
 export interface HealthResponse {
   supplier_name: string;
-  status: string;
+  status: SupplierHealthStatus;
   api_responsive: boolean;
   configuration_valid: boolean;
   last_sync: string | null;
+  /** English text of the outcome. */
   message: string;
+  /** Why the probe failed (shared `apiErrors` code, filled from `details`). */
+  code: string | null;
+  details: Record<string, unknown>;
 }
 
 /** Libellés des champs internes qu'un mapping de colonnes peut viser. */

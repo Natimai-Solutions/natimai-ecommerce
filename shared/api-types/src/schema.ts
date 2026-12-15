@@ -13288,6 +13288,25 @@ export interface components {
             ungroup: boolean;
         };
         /**
+         * AdvanceConsolidationResponse
+         * @description Outcome of advancing a consolidation: what the admin is told.
+         */
+        AdvanceConsolidationResponse: {
+            /** Message */
+            message: string;
+            /** Advanced */
+            advanced: number;
+            /** Total */
+            total: number;
+            /** Regrouped Into */
+            regrouped_into?: string | null;
+            /**
+             * Not Grouped
+             * @default false
+             */
+            not_grouped: boolean;
+        };
+        /**
          * AdvanceResponse
          * @description Result of advancing a parcel to the next leg of its journey.
          */
@@ -16703,6 +16722,16 @@ export interface components {
             returns_requested: number;
         };
         /**
+         * DeliverConsolidationResponse
+         * @description Outcome of delivering a consolidation.
+         */
+        DeliverConsolidationResponse: {
+            /** Message */
+            message: string;
+            /** Delivered */
+            delivered: number;
+        };
+        /**
          * DeliveryTaskCreate
          * @description Represents delivery task create.
          */
@@ -17657,6 +17686,12 @@ export interface components {
             product_id?: string | null;
             /** Product Name */
             product_name?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Reason Details */
+            reason_details?: {
+                [key: string]: string;
+            };
             /** Message */
             message?: string | null;
         };
@@ -17684,9 +17719,7 @@ export interface components {
                 [key: string]: number;
             };
             /** Sync Errors */
-            sync_errors?: {
-                [key: string]: string;
-            }[];
+            sync_errors?: components["schemas"]["FileImportSyncError"][];
             /** Sync Log Id */
             sync_log_id?: string | null;
             /**
@@ -17759,9 +17792,7 @@ export interface components {
                 [key: string]: number;
             };
             /** Sync Errors */
-            sync_errors?: {
-                [key: string]: string;
-            }[];
+            sync_errors?: components["schemas"]["FileImportSyncError"][];
             /**
              * Published New
              * @default false
@@ -17779,6 +17810,22 @@ export interface components {
             started_at?: string | null;
             /** Completed At */
             completed_at?: string | null;
+        };
+        /**
+         * FileImportSyncError
+         * @description A product the import could not write: why, as an API error.
+         */
+        FileImportSyncError: {
+            /** Sku */
+            sku: string;
+            /** Code */
+            code?: string | null;
+            /** Message */
+            message: string;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
         };
         /**
          * FileInspectResponse
@@ -18842,6 +18889,8 @@ export interface components {
             last_sync?: string | null;
             /** Message */
             message: string;
+            /** Code */
+            code?: string | null;
             /** Details */
             details?: {
                 [key: string]: unknown;
@@ -35247,7 +35296,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkResponse"];
+                    "application/json": components["schemas"]["AdvanceConsolidationResponse"];
                 };
             };
             /** @description Validation Error */
@@ -35278,7 +35327,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkResponse"];
+                    "application/json": components["schemas"]["DeliverConsolidationResponse"];
                 };
             };
             /** @description Validation Error */

@@ -63,7 +63,10 @@ export async function rejectPayment(paymentId: string, reason: string): Promise<
 
 export interface RefundResult {
   payment_id: string;
+  /** The refund recorded: `pending` until the provider confirms it. */
+  refund: { id: string; status: 'completed' | 'pending' | 'failed' };
   fully_refunded: boolean;
+  /** The provider's text (English or not): the interface words the status itself. */
   message: string | null;
 }
 
@@ -83,6 +86,7 @@ export async function confirmPendingRefunds(paymentId: string): Promise<void> {
 export interface CaptureResult {
   payment_id: string;
   payment_status_id: string | null;
+  /** The provider's text (English or not): not shown. */
   message: string | null;
 }
 

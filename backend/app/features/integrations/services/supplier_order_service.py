@@ -310,8 +310,8 @@ async def process_supplier_purchase_order(
             status=SupplierOrderStatus.ERROR,
             lines_snapshot=snapshot,
             error_message=(
-                "Adresse de livraison absente : renseignez l'adresse de "
-                "l'entrepôt principal (ou INGRAM_SHIP_TO_*)"
+                "No delivery address: fill in the main warehouse's address "
+                "(or INGRAM_SHIP_TO_*)"
             ),
         )
 

@@ -1407,7 +1407,9 @@ async function advanceLeg(leg: JourneyLeg) {
   journeyError.value = null;
   try {
     const result = await advanceTracking(leg.tracking_id);
-    journeyNotice.value = result.message;
+    journeyNotice.value = result.has_next
+      ? t('shipping.next_leg_started')
+      : t('shipping.journey_complete');
     await loadJourney();
   } catch (err) {
     journeyError.value = extractApiError(err) ?? t('order.progress_failed');
@@ -1486,7 +1488,11 @@ async function submitRefund() {
     });
     refundDialog.value = false;
     refundNotice.value =
-      result.message ?? (result.fully_refunded ? t('order.refunded_full') : t('order.refunded'));
+      result.refund.status === 'pending'
+        ? t('order.refund_pending')
+        : result.fully_refunded
+          ? t('order.refunded_full')
+          : t('order.refunded');
     await load();
   } catch (err) {
     refundError.value = extractApiError(err) ?? t('order.refund_failed');
@@ -1507,8 +1513,8 @@ async function captureRow(p: AdminOrderPaymentItem) {
   capturingId.value = p.payment_id;
   error.value = null;
   try {
-    const result = await capturePayment(p.payment_id);
-    refundNotice.value = result.message ?? t('order.captured');
+    await capturePayment(p.payment_id);
+    refundNotice.value = t('order.captured');
     await load();
   } catch (err) {
     error.value = extractApiError(err) ?? t('order.capture_failed');

@@ -197,6 +197,9 @@ async def test_advance_consolidation_admin_endpoint(db_session: AsyncSession) ->
         admin=seed.admin,
     )
     assert "parcel" in resp.message
+    # The counts the admin words itself.
+    assert (resp.advanced, resp.total) == (1, 2)  # leg 2 is the last one
+    assert resp.not_grouped is False
 
     completed_id = await _status_id(
         db_session, entity="route_tracking", code="completed"
@@ -241,6 +244,7 @@ async def test_deliver_consolidation_detaches_and_delivers(
         consolidation_id=seed.consolidation_id, session=db_session, admin=seed.admin
     )
     assert "delivered" in resp.message
+    assert resp.delivered == 2
 
     delivered_id = await _status_id(
         db_session, entity="route_tracking", code="delivered"

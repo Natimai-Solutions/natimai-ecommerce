@@ -273,7 +273,11 @@ async def test_an_incomplete_mapping_does_not_stop_the_download() -> None:
 
     health = await adapter.health_check()
     assert health.healthy is False
-    assert health.message == "Feed misconfigured: Required field “name” is not mapped"
+    assert health.configured is False
+    # Coded, for the admin to say it in its own language.
+    assert health.code == "supplier.feed.misconfigured"
+    assert health.details == {"problems": "Required field “name” is not mapped"}
+    assert health.message == "Feed misconfigured: Required field “name” is not mapped."
 
 
 @pytest.mark.asyncio
@@ -281,4 +285,16 @@ async def test_health_probe_reads_only_the_start() -> None:
     adapter = _adapter(lambda request: httpx2.Response(200, text=CSV * 5000))
     health = await adapter.health_check()
     assert health.healthy is True
+    assert health.code is None
     assert health.details["probe_bytes"] <= file_feed.HEALTH_PROBE_BYTES
+
+
+@pytest.mark.asyncio
+async def test_failed_health_probe_keeps_the_feed_error_code() -> None:
+    adapter = _adapter(lambda request: httpx2.Response(503))
+    health = await adapter.health_check()
+    assert health.healthy is False
+    assert health.configured is True
+    assert health.code == "supplier.feed.http_error"
+    assert health.details == {"status": 503}
+    assert health.message == "The server answered HTTP 503."

@@ -123,32 +123,32 @@ class FileFeedSettings(SupplierSettings):
         default=None,
         max_length=1000,
         pattern=r"^[Hh][Tt][Tt][Pp][Ss]://",
-        title="Adresse du fichier",
-        description="Lien https du fichier catalogue.",
+        title="File address",
+        description="https link of the catalogue file.",
     )
     auth_mode: Literal["none", "basic", "form"] | None = Field(
-        default=None, title="Authentification"
+        default=None, title="Authentication"
     )
     login_url: str | None = Field(
-        default=None, max_length=1000, title="Page de connexion (mode formulaire)"
+        default=None, max_length=1000, title="Login page (form mode)"
     )
     username_field: str | None = Field(
-        default=None, max_length=100, title="Champ identifiant du formulaire"
+        default=None, max_length=100, title="Username field of the form"
     )
     password_field: str | None = Field(
-        default=None, max_length=100, title="Champ mot de passe du formulaire"
+        default=None, max_length=100, title="Password field of the form"
     )
     file_format: Literal["auto", "csv", "xlsx"] | None = Field(
-        default=None, title="Format du fichier"
+        default=None, title="File format"
     )
-    sheet_name: str | None = Field(default=None, max_length=100, title="Feuille")
+    sheet_name: str | None = Field(default=None, max_length=100, title="Sheet")
 
 
 class FileFeedAdapter(SupplierAdapter):
     """Catalogue file fetched from a URL, optionally behind a login."""
 
     adapter_key = "file_feed"
-    display_name = "Fichier en ligne (lien)"
+    display_name = "Online file (link)"
     settings_schema = FileFeedSettings
     supports_live_availability = False
     single_source = True
@@ -370,15 +370,18 @@ class FileFeedAdapter(SupplierAdapter):
     async def health_check(self) -> SupplierHealth:
         problems = self.configuration_problems()
         if problems:
-            return SupplierHealth(
-                healthy=False,
+            return SupplierHealth.failed(
+                FeedError(
+                    code="supplier.feed.misconfigured",
+                    message="Feed misconfigured: {problems}.",
+                    details={"problems": ", ".join(problems)},
+                ),
                 configured=False,
-                message="Feed misconfigured: " + ", ".join(problems),
             )
         try:
             content, filename = await self.download(limit=HEALTH_PROBE_BYTES)
         except FeedError as exc:
-            return SupplierHealth(healthy=False, configured=True, message=str(exc))
+            return SupplierHealth.failed(exc)
         return SupplierHealth(
             healthy=True,
             configured=True,

@@ -11,9 +11,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from app.core.errors import AppError
 from app.features.integrations.crud.supplier_sync import supplier_product_mapping_crud
 from app.features.integrations.services.supplier_sync_orchestrator import (
+    ImportThresholds,
     SupplierSyncOrchestrator,
+    SyncError,
 )
 from app.features.integrations.suppliers.base import NormalizedProductData
 from app.features.place.crud import crud_place
@@ -228,7 +231,7 @@ async def test_sync_items_counts_and_isolates_failures(
 
     monkeypatch.setattr(orchestrator, "upsert_product", _upsert)
     session = AsyncMock()
-    errors: list[dict[str, str]] = []
+    errors: list[SyncError] = []
 
     stats = await orchestrator.sync_items(
         session,
@@ -248,9 +251,43 @@ async def test_sync_items_counts_and_isolates_failures(
     assert stats["skipped_products"] == 1
     assert stats["filtered_products"] == 1
     assert stats["errors"] == 1
-    assert errors == [{"sku": "B", "error": "boom"}]
+    # An unexpected failure has no code: its text is all there is.
+    assert errors == [{"sku": "B", "code": None, "message": "boom", "details": {}}]
     assert session.commit.await_count == 2
     assert session.rollback.await_count == 1
+
+
+@pytest.mark.anyio
+async def test_sync_items_records_a_coded_failure_with_its_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An ``AppError`` keeps its code and details, for the admin to translate."""
+    orchestrator = SupplierSyncOrchestrator(_adapter())
+
+    async def _upsert(_session: Any, _item: Any) -> dict[str, str]:
+        raise AppError(
+            code="category.not_found",
+            status_code=404,
+            message="Unknown category.",
+            details={"category_id": "c-1"},
+        )
+
+    monkeypatch.setattr(orchestrator, "upsert_product", _upsert)
+    errors: list[SyncError] = []
+
+    stats = await orchestrator.sync_items(
+        AsyncMock(), [_item(supplier_sku="A")], errors=errors
+    )
+
+    assert stats["errors"] == 1
+    assert errors == [
+        {
+            "sku": "A",
+            "code": "category.not_found",
+            "message": "Unknown category.",
+            "details": {"category_id": "c-1"},
+        }
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -369,7 +406,7 @@ async def test_ambiguous_identity_is_reported_and_never_written(
 
     assert result["action"] == "ambiguous"
     assert result["match_key"] == "manufacturer_part"
-    assert "manufacturer_part" in result["error"]
+    assert result["candidates"].count("OLD-REF") == 2
     create.assert_not_awaited()
     update.assert_not_awaited()
 
@@ -423,7 +460,7 @@ async def test_sync_items_counts_ambiguous_and_adopted_rows(
                 "action": "ambiguous",
                 "product_id": "",
                 "match_key": "gtin",
-                "error": "x",
+                "candidates": "X-1 (id-1), X-2 (id-2)",
             },
             {"action": "updated", "product_id": "3", "match_key": "gtin"},
         ]
@@ -434,7 +471,7 @@ async def test_sync_items_counts_ambiguous_and_adopted_rows(
 
     monkeypatch.setattr(orchestrator, "upsert_product", _upsert)
     session = AsyncMock()
-    errors: list[dict[str, str]] = []
+    errors: list[SyncError] = []
 
     stats = await orchestrator.sync_items(
         session, [_item(supplier_sku=s) for s in "ABCD"], errors=errors
@@ -446,7 +483,18 @@ async def test_sync_items_counts_ambiguous_and_adopted_rows(
     assert stats["updated_products"] == 1
     assert stats["matched_by_supplier_sku"] == 1
     assert stats["matched_by_gtin"] == 1
-    assert errors == [{"sku": "C", "error": "x"}]
+    # Recorded as a coded error: the admin says it in its own language.
+    assert errors == [
+        {
+            "sku": "C",
+            "code": "supplier.sync.ambiguous_match",
+            "message": (
+                "Several products of this supplier share the same identity "
+                "(gtin): X-1 (id-1), X-2 (id-2)."
+            ),
+            "details": {"match_key": "gtin", "candidates": "X-1 (id-1), X-2 (id-2)"},
+        }
+    ]
     assert session.commit.await_count == 3
 
 
@@ -496,8 +544,58 @@ async def test_preview_items_resolves_without_writing(
     assert counts["matched_by_gtin"] == 1
     assert [r["action"] for r in rows] == ["adopted", "updated", "new", "skipped"]
     assert rows[1]["product_name"] == "Déjà là"
+    # Why a row resolves as it does: a key the admin translates, English text.
+    assert rows[3]["reason"] == "empty_identity"
+    assert rows[3]["message"] == "Empty reference or name."
     create.assert_not_awaited()
     session.commit.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_preview_items_explains_rows_below_the_minimums(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The minimums travel as values, the admin words them."""
+    existing = _existing(name="Déjà là", supplier_sku="OLD")
+    monkeypatch.setattr(
+        supplier_product_mapping_crud,
+        "get_by_supplier_sku",
+        AsyncMock(return_value=None),
+    )
+
+    async def _by_sku(
+        session: Any, *, supplier_name: str, supplier_sku: str
+    ) -> list[Any]:
+        del session, supplier_name
+        return [existing] if supplier_sku == "OLD" else []
+
+    monkeypatch.setattr(crud_product, "list_by_supplier_sku", _by_sku)
+    monkeypatch.setattr(
+        crud_product, "find_by_identity", AsyncMock(return_value=([], None))
+    )
+    orchestrator = SupplierSyncOrchestrator(_adapter())
+    orchestrator.thresholds = ImportThresholds(
+        min_quantity=Decimal("5.00"), min_price=Decimal("10")
+    )
+
+    counts, rows = await orchestrator.preview_items(
+        AsyncMock(),
+        [
+            _item(supplier_sku="NEW", quantity=1, price=50),
+            _item(supplier_sku="OLD", quantity=1, price=50),
+        ],
+    )
+
+    assert counts["below_threshold"] == 2
+    assert [r["reason"] for r in rows] == ["below_threshold", "below_threshold_hidden"]
+    assert rows[0]["reason_details"] == {"min_quantity": "5", "min_price": "10"}
+    assert rows[0]["message"] == (
+        "Below the minimum (quantity < 5 or price < 10): not created."
+    )
+    assert rows[1]["message"] == (
+        "Below the minimum (quantity < 5 or price < 10): updated, then taken "
+        "off the storefront."
+    )
 
 
 @pytest.mark.anyio

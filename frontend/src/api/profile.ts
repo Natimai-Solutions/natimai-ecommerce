@@ -65,9 +65,8 @@ export async function deleteMyAccount(confirmation: string, password: string): P
 
 /**
  * Guest account: e-mail the link that sets its password (« créer mon
- * compte »). Returns the acknowledgement naming the address.
+ * compte »). The page words the acknowledgement itself.
  */
-export async function sendGuestActivationLink(): Promise<string> {
-  const data = await http.post<{ message: string }>('/signup/guest/activation-link');
-  return data.message;
+export async function sendGuestActivationLink(): Promise<void> {
+  await http.post('/signup/guest/activation-link');
 }
