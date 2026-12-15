@@ -11,20 +11,25 @@ dependencies = [
     # pins the exact versions. Dependabot (uv ecosystem) widens the cap when a
     # major comes out: that pull request is where the major gets checked.
     # Exceptions are explained next to the dependency.
-    # `standard` embarque depuis la 0.13x un CLI de déploiement FastAPI Cloud
-    # (fastapi-cloud-cli, fastar, rignore). Ce projet se déploie par docker
-    # compose : autant ne pas l'embarquer dans l'image de production.
-    "fastapi[standard-no-fastapi-cloud-cli]>=0.162.7,<1.0.0",
+    # FastAPI without its `standard` extra, which also brought fastapi-cli,
+    # httpx 0.x, pydantic-extra-types and the OpenTelemetry SDK and exporter,
+    # none of them used here. What the app does use of that extra is declared
+    # on its own: uvicorn, python-multipart (Form, File), email-validator
+    # (EmailStr), jinja2, pydantic-settings.
+    "fastapi>=0.162.7,<1.0.0",
+    # The API server: app/scripts/entrypoint.sh runs uvicorn with uvloop and
+    # httptools (watchfiles for --reload), which the `standard` extra brings.
+    "uvicorn[standard]>=0.35.0,<0.36",
     "python-multipart>=0.0.33,<1.0.0",
     "email-validator<3.0.0.0,>=2.1.0.post1",
     "tenacity>=9.2.1,<10.0.0",
     "pydantic>=2.14.3,<3",
     "jinja2<4.0.0,>=3.1.4",
     "alembic>=1.20.1,<2.0.0",
-    # HTTP client of the app (and of anthropic). httpcore2, which ssrf.py
-    # builds on, comes with it at the same version. `httpx` itself stays
-    # installed through FastAPI's `standard` extra, but no app code imports it.
-    # TLS goes through truststore: the system CA store (ca-certificates).
+    # HTTP client of the app, of anthropic and of Starlette's TestClient
+    # (httpx 0.x is no longer installed). httpcore2, which ssrf.py builds on,
+    # comes with it at the same version. TLS goes through truststore: the
+    # system CA store (ca-certificates).
     "httpx2>=2.16.0,<3",
     "psycopg[binary]>=3.3.8,<4.0.0",
     "sqlmodel>=0.0.49,<1.0.0",
