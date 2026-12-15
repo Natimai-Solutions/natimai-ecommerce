@@ -19,16 +19,18 @@ from __future__ import annotations
 import datetime
 import logging
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import func
 from sqlmodel import col, or_, select
 
 from app.api.deps import CurrentSuperUser, SessionDep
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.core.errors import AppError
 from app.core.logging_config import mask_email
 from app.core.security import new_security_stamp
+from app.features.base.page import Page
 from app.features.messaging import service as messaging_service
 from app.features.product.models.price_group import PriceGroup
 from app.features.user.crud.refresh_token import crud_user_refresh_token
@@ -81,11 +83,8 @@ class AdminUserItem(BaseModel):
     invitation_expires_at: datetime.datetime | None
 
 
-class AdminUsersPublic(BaseModel):
+class AdminUsersPublic(Page[AdminUserItem]):
     """Page de résultats."""
-
-    data: list[AdminUserItem]
-    count: int
 
 
 class AdminUserCreate(BaseModel):
@@ -199,6 +198,7 @@ async def _group_of(session: SessionDep, user: User) -> PriceGroup | None:
 async def list_users(
     session: SessionDep,
     _current_user: CurrentSuperUser,
+    page: Annotated[Pagination, Depends(pagination(default=50, maximum=200))],
     q: str | None = Query(
         default=None,
         max_length=255,
@@ -211,8 +211,6 @@ async def list_users(
         alias="invitation_pending",
         description="True : invitations en attente ; False : comptes ouverts",
     ),
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=50, ge=1, le=200),
 ) -> AdminUsersPublic:
     """Lister les comptes, les plus récents d'abord."""
     stmt = select(User)
@@ -231,16 +229,13 @@ async def list_users(
     elif pending is False:
         stmt = stmt.where(~pending_clause)
 
-    total = (
-        await session.exec(select(func.count()).select_from(stmt.subquery()))
-    ).one()
-
-    page_stmt = (
-        stmt.order_by(col(User.created_at).desc().nulls_last(), col(User.email))
-        .offset(skip)
-        .limit(limit)
+    # The e-mail is unique: it settles equal dates.
+    users, total = await fetch_page(
+        session,
+        stmt,
+        page,
+        (col(User.created_at).desc().nulls_last(), col(User.email)),
     )
-    users = list((await session.exec(page_stmt)).all())
 
     groups: dict[uuid.UUID, PriceGroup] = {}
     group_ids = {u.price_group_id for u in users if u.price_group_id is not None}
@@ -255,7 +250,7 @@ async def list_users(
             _to_item(u, groups.get(u.price_group_id) if u.price_group_id else None)
             for u in users
         ],
-        count=int(total),
+        count=total,
     )
 
 

@@ -19,13 +19,16 @@ import uuid
 from dataclasses import asdict
 from datetime import datetime
 from decimal import Decimal
+from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlmodel import and_, col, func, or_, select
+from sqlmodel import and_, col, or_, select
 
 from app.api.deps import CurrentLogisticsAdmin, SessionDep
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.core.errors import AppError
+from app.features.base.page import Page
 from app.features.inventory.crud import crud_inventory, crud_stock_movement
 from app.features.inventory.models.inventory import Inventory, InventoryCreate
 from app.features.inventory.models.stock_movement import (
@@ -35,10 +38,12 @@ from app.features.inventory.models.stock_movement import (
     ReferenceType,
 )
 from app.features.inventory.services.restock import (
+    RESTOCK_ORDER,
     SALES_WINDOW_DAYS,
     count_restock,
-    list_restock,
     rearm_if_restocked,
+    restock_lines,
+    restock_statement,
 )
 from app.features.product.models.product import Product
 
@@ -58,11 +63,8 @@ class AdminInventoryItem(BaseModel):
     place_id: uuid.UUID | None = None
 
 
-class AdminInventoryList(BaseModel):
+class AdminInventoryList(Page[AdminInventoryItem]):
     """Paginated inventory listing."""
-
-    data: list[AdminInventoryItem]
-    count: int
 
 
 class InventoryAdjustRequest(BaseModel):
@@ -105,11 +107,9 @@ class AdminRestockItem(BaseModel):
     alerted_at: datetime | None = None
 
 
-class AdminRestockList(BaseModel):
+class AdminRestockList(Page[AdminRestockItem]):
     """Paginated list of the products to restock."""
 
-    data: list[AdminRestockItem]
-    count: int
     sales_window_days: int = SALES_WINDOW_DAYS
 
 
@@ -121,14 +121,21 @@ class AdminRestockCount(BaseModel):
 async def list_restock_items(
     session: SessionDep,
     _admin: CurrentLogisticsAdmin,
+    page: Annotated[Pagination, Depends(pagination(default=50, maximum=200))],
     search: str | None = Query(default=None, max_length=200),
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=50, ge=1, le=200),
 ) -> AdminRestockList:
     """Products whose local stock is at or below their restock threshold."""
-    lines, total = await list_restock(session, search=search, skip=skip, limit=limit)
+    rows, total = await fetch_page(
+        session,
+        await restock_statement(session, search=search),
+        page,
+        RESTOCK_ORDER,
+    )
     return AdminRestockList(
-        data=[AdminRestockItem.model_validate(asdict(line)) for line in lines],
+        data=[
+            AdminRestockItem.model_validate(asdict(line))
+            for line in await restock_lines(session, rows)
+        ],
         count=total,
     )
 
@@ -145,12 +152,11 @@ async def count_restock_items(
 async def list_inventory(
     session: SessionDep,
     _admin: CurrentLogisticsAdmin,
+    page: Annotated[Pagination, Depends(pagination(default=50, maximum=200))],
     search: str | None = Query(default=None, max_length=200),
     only_local: bool = Query(
         default=False, description="Only products holding local stock"
     ),
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=50, ge=1, le=200),
 ) -> AdminInventoryList:
     """Product-centric stock view (local stock + supplier availability)."""
     # Only the row without a place is sellable local stock: a row on another
@@ -164,30 +170,20 @@ async def list_inventory(
         .join(Inventory, sellable_row, isouter=True)
         .where(col(Product.is_active).is_(True))
     )
-    count_statement = (
-        select(func.count(col(Product.id)))
-        .select_from(Product)
-        .join(Inventory, sellable_row, isouter=True)
-        .where(col(Product.is_active).is_(True))
-    )
-
     if search:
         needle = f"%{search.strip()}%"
-        condition = or_(
-            col(Product.name).ilike(needle),
-            col(Product.supplier_name).ilike(needle),
+        statement = statement.where(
+            or_(
+                col(Product.name).ilike(needle),
+                col(Product.supplier_name).ilike(needle),
+            )
         )
-        statement = statement.where(condition)
-        count_statement = count_statement.where(condition)
     if only_local:
-        condition = col(Inventory.quantity) > 0
-        statement = statement.where(condition)
-        count_statement = count_statement.where(condition)
+        statement = statement.where(col(Inventory.quantity) > 0)
 
-    statement = statement.order_by(col(Product.name).asc()).offset(skip).limit(limit)
-
-    rows = await session.exec(statement)
-    total = (await session.exec(count_statement)).one()
+    rows, total = await fetch_page(
+        session, statement, page, (col(Product.name).asc(), col(Product.id))
+    )
 
     items = [
         AdminInventoryItem(
@@ -202,9 +198,9 @@ async def list_inventory(
             inventory_id=inventory.id if inventory is not None else None,
             place_id=inventory.place_id if inventory is not None else None,
         )
-        for product, inventory in rows.all()
+        for product, inventory in rows
     ]
-    return AdminInventoryList(data=items, count=int(total))
+    return AdminInventoryList(data=items, count=total)
 
 
 @router.post("/adjust", response_model=AdminInventoryItem)

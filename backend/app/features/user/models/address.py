@@ -6,6 +6,7 @@ from pydantic import field_validator
 from sqlmodel import Field, SQLModel
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 def validate_address_type(v: str, field_name: str = "Address type") -> str:
@@ -122,8 +123,5 @@ class AdminAddressPublic(AddressPublic):
     user_email: str | None = None
 
 
-class AdminAddressesPublic(SQLModel):
+class AdminAddressesPublic(Page[AdminAddressPublic]):
     """Paginated admin address listing."""
-
-    data: list[AdminAddressPublic] = Field(default_factory=list)
-    count: int = Field(default=0, description="Total number of addresses")

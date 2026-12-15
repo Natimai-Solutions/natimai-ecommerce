@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
 from app.api.routes import admin_messaging as staff_routes
 from app.api.routes import messaging as customer_routes
 from app.features.messaging import notify
@@ -95,7 +96,10 @@ async def test_priority_groups_come_first_and_the_digest(
         ids.append(created.id)
 
     page = await staff_routes.list_conversations(
-        db_session, await _get(db_session, agent), tab="todo"
+        db_session,
+        await _get(db_session, agent),
+        page=Pagination(skip=0, limit=50),
+        tab="todo",
     )
     # The pro customer wrote second but comes first, marked.
     assert [c.id for c in page.data] == [ids[1], ids[0]]

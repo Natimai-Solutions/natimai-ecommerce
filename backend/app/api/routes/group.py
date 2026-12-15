@@ -1,10 +1,12 @@
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import Depends
+from sqlmodel import col
 
 from app.api.base_router import BaseRouter, Routes
 from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.api.policy import AUTHENTICATED, Policy
 from app.core.errors import AppError
 from app.features.user.crud.group import crud_group
@@ -42,8 +44,7 @@ class GroupRouter(
 async def get_groups_by_type(
     session: SessionDep,
     group_type: str,
-    skip: int = 0,
-    limit: int = 100,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
     current_user: CurrentUser | None = Depends(get_current_user_optional),
 ) -> GroupsPublic:
     """Get all groups of a specific type"""
@@ -55,21 +56,20 @@ async def get_groups_by_type(
             details={"resource": "group.by_type"},
         )
 
-    groups = await crud_group.get_by_type(
+    groups, count = await fetch_page(
         session,
-        group_type=group_type,
-        skip=skip,
-        limit=limit,
+        crud_group.by_type_statement(group_type=group_type),
+        page,
+        (col(Group.priority).desc(), col(Group.name), col(Group.id)),
     )
     return GroupsPublic(
-        data=[GroupPublic.model_validate(g) for g in groups], count=len(groups)
+        data=[GroupPublic.model_validate(g) for g in groups], count=count
     )
 
 
 async def get_pricing_groups(
     session: SessionDep,
-    skip: int = 0,
-    limit: int = 100,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
     current_user: CurrentUser | None = Depends(get_current_user_optional),
 ) -> GroupsPublic:
     """Get all pricing/discount groups"""
@@ -81,13 +81,18 @@ async def get_pricing_groups(
             details={"resource": "group.pricing"},
         )
 
-    groups = await crud_group.get_pricing_groups(
+    groups, count = await fetch_page(
         session,
-        skip=skip,
-        limit=limit,
+        crud_group.pricing_statement(),
+        page,
+        (
+            col(Group.priority).desc(),
+            col(Group.discount_percentage).desc(),
+            col(Group.id),
+        ),
     )
     return GroupsPublic(
-        data=[GroupPublic.model_validate(g) for g in groups], count=len(groups)
+        data=[GroupPublic.model_validate(g) for g in groups], count=count
     )
 
 

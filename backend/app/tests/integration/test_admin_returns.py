@@ -19,6 +19,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import deps
 from app.api.deps import module_required
+from app.api.pagination import Pagination
 from app.api.routes import admin_returns as admin
 from app.api.routes import returns_me
 from app.core.errors import AppError
@@ -207,7 +208,11 @@ async def test_accept_receive_and_stock(
 
     # The list and the count.
     page = await admin.list_returns(
-        db_session, await _fresh(db_session, support), search="Client Test"
+        db_session,
+        await _fresh(db_session, support),
+        page=Pagination(skip=0, limit=50),
+        order=admin.return_sorting(),
+        search="Client Test",
     )
     assert page.count == 1 and page.data[0].units == 2
     assert page.data[0].status == ReturnStatus.REQUESTED.value
@@ -794,10 +799,9 @@ async def test_the_inventory_list_ignores_the_after_sales_place(
     listed = await list_inventory(
         db_session,
         await _fresh(db_session, superuser),
+        page=Pagination(skip=0, limit=50),
         search="Ecran",
         only_local=False,
-        skip=0,
-        limit=50,
     )
     assert listed.count == 1
     assert [item.local_quantity for item in listed.data] == [Decimal(4)]

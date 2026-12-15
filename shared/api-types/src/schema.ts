@@ -8258,7 +8258,8 @@ export interface paths {
         };
         /**
          * Admin List Addresses
-         * @description List addresses across all users for the admin validation screen.
+         * @description List addresses across all users for the admin validation screen,
+         *     newest first.
          */
         get: operations["address-admin_list_addresses"];
         put?: never;
@@ -11399,12 +11400,8 @@ export interface components {
          */
         AdminAddressesPublic: {
             /** Data */
-            data?: components["schemas"]["AdminAddressPublic"][];
-            /**
-             * Count
-             * @description Total number of addresses
-             * @default 0
-             */
+            data: components["schemas"]["AdminAddressPublic"][];
+            /** Count */
             count: number;
         };
         /** AdminAuditEntryPublic */
@@ -11440,7 +11437,10 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
-        /** AdminAuditPage */
+        /**
+         * AdminAuditPage
+         * @description One page of the audit trail and how many entries the filters match.
+         */
         AdminAuditPage: {
             /** Data */
             data: components["schemas"]["AdminAuditEntryPublic"][];
@@ -16259,7 +16259,10 @@ export interface components {
              */
             messages: components["schemas"]["MessagePublic"][];
         };
-        /** ConversationPage */
+        /**
+         * ConversationPage
+         * @description One page of a tab of the queue and how many conversations it holds.
+         */
         ConversationPage: {
             /** Data */
             data: components["schemas"]["StaffConversation"][];
@@ -19441,11 +19444,8 @@ export interface components {
          */
         InvoicesPublic: {
             /** Data */
-            data?: components["schemas"]["InvoicePublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["InvoicePublic"][];
+            /** Count */
             count: number;
         };
         /** KeptUntil */
@@ -22073,11 +22073,8 @@ export interface components {
          */
         PaymentListResponse: {
             /** Data */
-            data?: components["schemas"]["PaymentListItem"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["PaymentListItem"][];
+            /** Count */
             count: number;
             /** Statuses */
             statuses?: string[];
@@ -26299,14 +26296,14 @@ export interface components {
              */
             count: number;
         };
-        /** ReviewsToModerate */
+        /**
+         * ReviewsToModerate
+         * @description One page of the reviews to moderate and how many the status matches.
+         */
         ReviewsToModerate: {
             /** Data */
-            data?: components["schemas"]["ReviewToModerate"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["ReviewToModerate"][];
+            /** Count */
             count: number;
         };
         /**
@@ -29151,14 +29148,14 @@ export interface components {
          * @enum {string}
          */
         SupplierOrderStatus: "pending" | "submitted" | "error" | "skipped";
-        /** SupplierOrdersPublic */
+        /**
+         * SupplierOrdersPublic
+         * @description One page of the supplier orders and how many the filters match.
+         */
         SupplierOrdersPublic: {
             /** Data */
-            data?: components["schemas"]["SupplierOrderPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["SupplierOrderPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -33162,13 +33159,13 @@ export interface operations {
     "admin-returns-list_returns": {
         parameters: {
             query?: {
-                skip?: number;
-                limit?: number;
                 status?: components["schemas"]["ReturnStatus"] | null;
                 reason?: components["schemas"]["ReturnReason"] | null;
                 order_id?: string | null;
                 search?: string | null;
-                sort_by?: string;
+                skip?: number;
+                limit?: number;
+                sort_by?: "decided_at" | "number" | "received_at" | "requested_at";
                 descending?: boolean;
             };
             header?: never;
@@ -33688,8 +33685,6 @@ export interface operations {
     "admin-order-list_orders": {
         parameters: {
             query?: {
-                skip?: number;
-                limit?: number;
                 /** @description Commandes rattachées à ce départ groupé */
                 departure_id?: string | null;
                 /** @description Commandes sans départ groupé */
@@ -33702,7 +33697,9 @@ export interface operations {
                 date_to?: string | null;
                 /** @description Numéro de commande, nom ou e-mail du client (contient) */
                 q?: string | null;
-                sort_by?: string;
+                skip?: number;
+                limit?: number;
+                sort_by?: "created_at" | "order_number" | "total_amount";
                 descending?: boolean;
             };
             header?: never;

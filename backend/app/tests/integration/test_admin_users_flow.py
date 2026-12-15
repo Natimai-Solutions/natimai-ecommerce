@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
 from app.api.routes import admin_users as module
 from app.api.routes.admin_users import (
     AdminUserCreate,
@@ -71,8 +72,7 @@ async def _listed(session: AsyncSession, admin: Any, **params: Any) -> list[Any]
         price_group_id=params.get("price_group_id"),
         is_active=params.get("is_active"),
         pending=params.get("pending"),
-        skip=0,
-        limit=50,
+        page=Pagination(skip=0, limit=50),
     )
     return page.data
 
@@ -216,8 +216,7 @@ async def test_list_filters_by_group_and_activity(db_session: AsyncSession) -> N
         price_group_id=None,
         is_active=None,
         pending=None,
-        skip=1,
-        limit=1,
+        page=Pagination(skip=1, limit=1),
     )
     assert page.count == 2
     assert len(page.data) == 1

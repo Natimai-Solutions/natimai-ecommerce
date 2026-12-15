@@ -157,6 +157,10 @@ def _rule_conditions(default: int) -> list[Any]:
     return conditions
 
 
+#: The order of the restock list: by name, the id settling equal names.
+RESTOCK_ORDER = (col(Product.name).asc(), col(Product.id))
+
+
 def _due_statement(default: int, *, search: str | None = None) -> Any:
     """``(Product, local stock, threshold)`` of the products to restock."""
     local = local_quantity_expression()
@@ -200,11 +204,20 @@ async def sales_by_product(
     return {product_id: int(sold or 0) for product_id, sold in rows.all()}
 
 
-async def _lines(
+async def restock_statement(session: AsyncSession, *, search: str | None = None) -> Any:
+    """``(Product, local stock, threshold)`` of the products to restock under
+    the shop's current default threshold, unordered; ``search`` narrows them
+    (name or supplier)."""
+    return _due_statement(await default_threshold(session), search=search)
+
+
+async def restock_lines(
     session: AsyncSession,
     rows: list[Any],
-    now: datetime.datetime | None,
+    now: datetime.datetime | None = None,
 ) -> list[RestockLine]:
+    """The restock lines of ``rows`` (of :func:`restock_statement`), with
+    the units each product sold over the sales window."""
     sold = await sales_by_product(session, [row[0].id for row in rows], now=now)
     lines: list[RestockLine] = []
     for product, local_raw, threshold_raw in rows:
@@ -235,23 +248,13 @@ async def list_restock(
     session: AsyncSession,
     *,
     search: str | None = None,
-    skip: int = 0,
-    limit: int | None = None,
     now: datetime.datetime | None = None,
-) -> tuple[list[RestockLine], int]:
-    """The products to restock (a page of them) and how many there are."""
-    default = await default_threshold(session)
-    statement = _due_statement(default, search=search)
-    total = (
-        await session.exec(select(func.count()).select_from(statement.subquery()))
-    ).one()
-    statement = statement.order_by(col(Product.name).asc(), col(Product.id)).offset(
-        skip
-    )
-    if limit is not None:
-        statement = statement.limit(limit)
-    rows = list((await session.exec(statement)).all())
-    return await _lines(session, rows, now), int(total)
+) -> list[RestockLine]:
+    """Every product to restock, by name (the back office pages them
+    itself)."""
+    statement = await restock_statement(session, search=search)
+    rows = list((await session.exec(statement.order_by(*RESTOCK_ORDER))).all())
+    return await restock_lines(session, rows, now)
 
 
 async def count_restock(session: AsyncSession) -> int:
@@ -297,7 +300,8 @@ async def send_restock_digest(
     from app.features.notification.mailer import queue_email
 
     now = now or utcnow()
-    lines, total = await list_restock(session, now=now)
+    lines = await list_restock(session, now=now)
+    total = len(lines)
     due_ids = [line.product_id for line in lines]
     rearm = (
         update(Product)
@@ -367,6 +371,7 @@ async def send_restock_digest(
 
 __all__ = [
     "DEFAULT_TARGET_FACTOR",
+    "RESTOCK_ORDER",
     "SALES_WINDOW_DAYS",
     "SOLD_ORDER_STATUSES",
     "RestockLine",
@@ -377,6 +382,8 @@ __all__ = [
     "list_restock",
     "rearm_if_restocked",
     "rearm_restocked",
+    "restock_lines",
+    "restock_statement",
     "sales_by_product",
     "send_restock_digest",
     "suggested_quantity",

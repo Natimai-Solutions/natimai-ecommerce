@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
 from app.api.routes import admin_messaging as staff_routes
 from app.api.routes import messaging as routes
 from app.core.config import settings
@@ -224,7 +225,9 @@ async def test_taking_answering_resolving_and_reopening(
     )
     assert reopened.status == "open"
     await _fresh(db_session, first)
-    todo = await staff_routes.list_conversations(db_session, first, tab="todo")
+    todo = await staff_routes.list_conversations(
+        db_session, first, page=Pagination(skip=0, limit=50), tab="todo"
+    )
     assert [c.id for c in todo.data] == [conversation_id]
     assert todo.data[0].assigned_to_id is None
 

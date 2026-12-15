@@ -12,6 +12,7 @@ import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import deps
+from app.api.pagination import Pagination
 from app.api.routes import admin_messaging as staff_routes
 from app.api.routes import admin_users
 from app.api.routes import messaging as customer_routes
@@ -71,7 +72,10 @@ async def test_each_role_works_on_its_channels_only(db_session: AsyncSession) ->
 
     async def queue(user_id: uuid.UUID) -> set[uuid.UUID]:
         page = await staff_routes.list_conversations(
-            db_session, await _get(db_session, user_id), tab="all"
+            db_session,
+            await _get(db_session, user_id),
+            page=Pagination(skip=0, limit=50),
+            tab="all",
         )
         return {c.id for c in page.data}
 
@@ -262,7 +266,10 @@ async def test_moving_out_of_the_holder_channels_releases_it(
     # Back in the queue of its new channel, no longer held by the seller.
     assert moved.assigned_to_id is None
     page = await staff_routes.list_conversations(
-        db_session, await _get(db_session, support), tab="todo"
+        db_session,
+        await _get(db_session, support),
+        page=Pagination(skip=0, limit=50),
+        tab="todo",
     )
     assert quote in {c.id for c in page.data}
 

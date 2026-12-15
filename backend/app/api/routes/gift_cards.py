@@ -13,6 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import CurrentSuperUser, CurrentUser, SessionDep
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.api.routes.store_credit import _balance_of
 from app.core.rate_limit import rate_limited
 from app.features.payment.models.gift_card import (
@@ -48,17 +49,21 @@ async def redeem_gift_card(
 async def list_gift_cards(
     session: SessionDep,
     _admin: CurrentSuperUser,
+    page: Annotated[Pagination, Depends(pagination(default=50, maximum=200))],
     q: Annotated[str | None, Query(max_length=120)] = None,
     kind: Annotated[str | None, Query(max_length=20)] = None,
     state: Annotated[str | None, Query(max_length=20)] = None,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> GiftCardsPublic:
     """Every card, newest first; filters on text, kind and computed state."""
-    data, count = await gift_cards.list_cards(
-        session, q=q, kind=kind, state=state, skip=skip, limit=limit
+    cards, count = await fetch_page(
+        session,
+        gift_cards.listed_cards(q=q, kind=kind, state=state),
+        page,
+        gift_cards.LIST_ORDER,
     )
-    return GiftCardsPublic(data=data, count=count)
+    return GiftCardsPublic(
+        data=await gift_cards.to_public_listed(session, cards), count=count
+    )
 
 
 @router.post("/admin/gift-cards", response_model=list[GiftCardPublic])

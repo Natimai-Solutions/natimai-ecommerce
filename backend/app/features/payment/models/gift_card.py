@@ -25,6 +25,7 @@ from sqlmodel import Field, SQLModel
 
 from app.core.config import reference_currency
 from app.features.base.models import Base, BasePublic
+from app.features.base.page import Page
 
 GIFT_CARD_KINDS: tuple[str, ...] = ("gift_card", "voucher")
 KIND_GIFT_CARD = "gift_card"
@@ -95,11 +96,8 @@ class GiftCardPublic(GiftCardBase, BasePublic):
     state: str = Field(description="active | redeemed | expired | cancelled (computed)")
 
 
-class GiftCardsPublic(SQLModel):
+class GiftCardsPublic(Page[GiftCardPublic]):
     """A page of cards."""
-
-    data: list[GiftCardPublic]
-    count: int
 
 
 class GiftCardIssue(SQLModel):

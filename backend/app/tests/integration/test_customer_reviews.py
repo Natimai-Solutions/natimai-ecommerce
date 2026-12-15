@@ -11,6 +11,7 @@ import pytest
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
 from app.api.routes.reviews import (
     ModerationDecision,
     ReviewWrite,
@@ -122,7 +123,9 @@ async def test_a_buyer_reviews_and_the_shop_publishes(db_session: AsyncSession) 
     assert page.summary.count == 0 and page.data == []
 
     await db_session.refresh(admin)
-    pending = await list_reviews_to_moderate(db_session)
+    pending = await list_reviews_to_moderate(
+        db_session, page=Pagination(skip=0, limit=50)
+    )
     assert pending.count == 2
     by_author = {r.author_name: r for r in pending.data}
     assert set(by_author) == {"Hina T.", "Marc D."}

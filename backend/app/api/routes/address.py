@@ -1,11 +1,13 @@
 import uuid
+from typing import Annotated
 
-from fastapi import Query, status
+from fastapi import Depends, Query, status
 from pydantic import field_validator
 from sqlmodel import Field, SQLModel, col, select
 
 from app.api.base_router import BaseRouter
 from app.api.deps import CurrentSuperUser, CurrentUser, SessionDep
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.api.policy import Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
@@ -540,18 +542,20 @@ async def admin_validate_address(
 async def admin_list_addresses(
     session: SessionDep,
     _current_user: CurrentSuperUser,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
     validated: bool | None = Query(
         default=None,
         description="Filter on the admin-validation flag (omit for all addresses)",
     ),
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=100, ge=1, le=500),
 ) -> AdminAddressesPublic:
-    """List addresses across all users for the admin validation screen."""
-    addresses = await crud_address.list_all(
-        session=session, validated=validated, skip=skip, limit=limit
+    """List addresses across all users for the admin validation screen,
+    newest first."""
+    addresses, total = await fetch_page(
+        session,
+        crud_address.admin_list_statement(validated=validated),
+        page,
+        (col(Address.created_at).desc(), col(Address.id)),
     )
-    total = await crud_address.count_all(session=session, validated=validated)
 
     emails: dict[uuid.UUID, str] = {}
     user_ids = {address.user_id for address in addresses}

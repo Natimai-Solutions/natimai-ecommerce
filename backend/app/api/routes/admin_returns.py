@@ -47,7 +47,9 @@ from app.api.deps import (
     SessionDep,
     module_required,
 )
+from app.api.pagination import Pagination, fetch_page, pagination, sorting
 from app.core.errors import AppError
+from app.features.base.page import Page
 from app.features.invoice.models.credit_note import CreditNote
 from app.features.messaging import attachments as files
 from app.features.order.models.order import Order
@@ -110,11 +112,8 @@ class AdminReturnListItem(BaseModel):
     closed_at: datetime.datetime | None = None
 
 
-class AdminReturnsPage(BaseModel):
+class AdminReturnsPage(Page[AdminReturnListItem]):
     """One page of the returns and how many the filters match."""
-
-    data: list[AdminReturnListItem]
-    count: int
 
 
 class AdminReturnCounts(BaseModel):
@@ -368,6 +367,11 @@ RETURN_SORTS: dict[str, Any] = {
     "received_at": ReturnRequest.received_at,
     "number": ReturnRequest.number,
 }
+
+#: The list's ``sort_by`` / ``descending``: most recent request first by default.
+return_sorting = sorting(
+    RETURN_SORTS, default="requested_at", tiebreak=col(ReturnRequest.id)
+)
 
 
 def _not_found(return_id: uuid.UUID) -> AppError:
@@ -670,52 +674,27 @@ async def _detail(
 async def list_returns(
     session: SessionDep,
     _staff: CurrentReturnsReader,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    page: Annotated[Pagination, Depends(pagination(default=50, maximum=200))],
+    order: Annotated[list[Any], Depends(return_sorting)],
     status: ReturnStatus | None = None,
     reason: ReturnReason | None = None,
     order_id: uuid.UUID | None = None,
     search: Annotated[str | None, Query(max_length=120)] = None,
-    sort_by: str = "requested_at",
-    descending: bool = True,
 ) -> AdminReturnsPage:
     """One page of the returns, most recent request first by default.
     ``search``: return number, order number, customer e-mail or name."""
-    if sort_by not in RETURN_SORTS:
-        raise AppError(
-            code="query.order_by_not_allowed",
-            status_code=400,
-            message="Sorting not allowed on this field.",
-            details={"sort_by": sort_by, "allowed": sorted(RETURN_SORTS)},
-        )
-    filters: dict[str, Any] = {
-        "status": status,
-        "reason": reason,
-        "search": search,
-        "order_id": order_id,
-    }
-
-    def joined(statement: Any) -> Any:
-        return statement.join(Order, col(Order.id) == col(ReturnRequest.order_id)).join(
-            User, col(User.id) == col(ReturnRequest.user_id)
-        )
-
-    count = (
-        await session.exec(
-            _filters(joined(select(func.count()).select_from(ReturnRequest)), **filters)
-        )
-    ).one()
-    sort_column = col(RETURN_SORTS[sort_by])
     statement = _filters(
-        joined(select(ReturnRequest, Order, User, _units_subquery())), **filters
-    ).order_by(
-        sort_column.desc().nulls_last() if descending else sort_column.asc(),
-        col(ReturnRequest.id),
+        select(ReturnRequest, Order, User, _units_subquery())
+        .join(Order, col(Order.id) == col(ReturnRequest.order_id))
+        .join(User, col(User.id) == col(ReturnRequest.user_id)),
+        status=status,
+        reason=reason,
+        search=search,
+        order_id=order_id,
     )
-    rows = (await session.exec(statement.offset(skip).limit(limit))).all()
+    rows, count = await fetch_page(session, statement, page, order)
     return AdminReturnsPage(
-        data=[_list_item(r, o, u, units) for r, o, u, units in rows],
-        count=int(count),
+        data=[_list_item(r, o, u, units) for r, o, u, units in rows], count=count
     )
 
 

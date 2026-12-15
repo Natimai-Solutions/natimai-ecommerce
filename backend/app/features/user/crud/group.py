@@ -1,5 +1,6 @@
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import SelectOfScalar
 
 from app.features.base.crud import CrudBase, track_crud_operation
 from app.features.user.models.group import Group, GroupCreate, GroupUpdate
@@ -33,71 +34,20 @@ class GroupCrud(CrudBase[Group, GroupCreate, GroupUpdate]):
         result = await session.exec(statement)
         return result.first()
 
-    @track_crud_operation
-    async def get_by_type(
-        self,
-        session: AsyncSession,
-        *,
-        group_type: str,
-        skip: int = 0,
-        limit: int = 100,
-    ) -> list[Group]:
-        """
-        Get all groups of a specific type.
-
-        Args:
-            session: Database session
-            group_type: Type of group ('security', 'pricing', 'discount', 'general')
-            skip: Number of records to skip
-            limit: Maximum number of records to return
-
-        Returns:
-            List of groups matching the type
-        """
-        statement = (
-            select(Group)
-            .where(
-                Group.group_type == group_type,
-                col(Group.is_active).is_(True),
-            )
-            .order_by(col(Group.priority).desc(), col(Group.name))
-            .offset(skip)
-            .limit(limit)
+    def by_type_statement(self, *, group_type: str) -> SelectOfScalar[Group]:
+        """The active groups of a type ('security', 'pricing', 'discount',
+        'general')."""
+        return select(Group).where(
+            Group.group_type == group_type,
+            col(Group.is_active).is_(True),
         )
-        result = await session.exec(statement)
-        return list(result.all())
 
-    @track_crud_operation
-    async def get_pricing_groups(
-        self,
-        session: AsyncSession,
-        *,
-        skip: int = 0,
-        limit: int = 100,
-    ) -> list[Group]:
-        """
-        Get all pricing/discount groups ordered by priority.
-
-        Args:
-            session: Database session
-            skip: Number of records to skip
-            limit: Maximum number of records to return
-
-        Returns:
-            List of pricing groups with discount_percentage set
-        """
-        statement = (
-            select(Group)
-            .where(
-                col(Group.discount_percentage).is_not(None),
-                col(Group.is_active).is_(True),
-            )
-            .order_by(col(Group.priority).desc(), col(Group.discount_percentage).desc())
-            .offset(skip)
-            .limit(limit)
+    def pricing_statement(self) -> SelectOfScalar[Group]:
+        """The active pricing/discount groups (a discount percentage set)."""
+        return select(Group).where(
+            col(Group.discount_percentage).is_not(None),
+            col(Group.is_active).is_(True),
         )
-        result = await session.exec(statement)
-        return list(result.all())
 
     @track_crud_operation
     async def before_create(

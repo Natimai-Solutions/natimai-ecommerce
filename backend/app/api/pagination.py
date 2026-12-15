@@ -28,17 +28,18 @@ before the list tells them which columns it sorts on.
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Annotated, Any, TypeVar
+from typing import Annotated, Any, TypeVar, TypeVarTuple, overload
 
 from fastapi import Query
 from sqlalchemy.sql.expression import GenerativeSelect
 from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
-from sqlmodel.sql.expression import SelectOfScalar
+from sqlmodel.sql.expression import Select, SelectOfScalar
 
 from app.core.errors import AppError
 
 RowType = TypeVar("RowType")
+Columns = TypeVarTuple("Columns")
 StatementType = TypeVar("StatementType", bound=GenerativeSelect)
 
 
@@ -117,15 +118,34 @@ def sorting(
     return dependency
 
 
+@overload
 async def fetch_page(
     session: AsyncSession,
     statement: SelectOfScalar[RowType],
     page: Pagination,
     order_by: Sequence[Any],
-) -> tuple[list[RowType], int]:
+) -> tuple[list[RowType], int]: ...
+
+
+@overload
+async def fetch_page(
+    session: AsyncSession,
+    statement: Select[*Columns],
+    page: Pagination,
+    order_by: Sequence[Any],
+) -> tuple[list[tuple[*Columns]], int]: ...
+
+
+async def fetch_page(
+    session: AsyncSession,
+    statement: Any,
+    page: Pagination,
+    order_by: Sequence[Any],
+) -> tuple[list[Any], int]:
     """The rows of ``page`` of ``statement`` in ``order_by`` order, and the
     number of rows ``statement`` matches in all (counted without its ORDER
-    BY: the order changes nothing to the count)."""
+    BY: the order changes nothing to the count). A statement of several
+    columns gives one tuple per row."""
     count = (
         await session.exec(
             select(func.count()).select_from(statement.order_by(None).subquery())

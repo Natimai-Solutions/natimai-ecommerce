@@ -7,6 +7,8 @@ from uuid import UUID, uuid4
 
 from sqlmodel import JSON, Column, Field, SQLModel
 
+from app.features.base.page import Page
+
 
 class SupplierOrderStatus(StrEnum):
     PENDING = "pending"
@@ -88,6 +90,5 @@ class SupplierOrderPublic(SQLModel):
     updated_at: datetime
 
 
-class SupplierOrdersPublic(SQLModel):
-    data: list[SupplierOrderPublic] = Field(default_factory=list)
-    count: int = 0
+class SupplierOrdersPublic(Page[SupplierOrderPublic]):
+    """One page of the supplier orders and how many the filters match."""
