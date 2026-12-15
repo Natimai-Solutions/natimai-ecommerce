@@ -57,7 +57,7 @@ def mailed(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         sent.append(kwargs)
         return True
 
-    monkeypatch.setattr(quote_direct, "_send_quote_support_email", _deliver)
+    monkeypatch.setattr(quote_direct, "send_quote_support_email", _deliver)
 
     async def _no_limit(_request: Any) -> None:
         return None

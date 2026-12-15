@@ -20,7 +20,6 @@ from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel, Field
 
 from app.api.deps import CurrentUserOptional, SessionDep, module_required
-from app.api.routes.cart import _render_quote_email, _send_quote_support_email
 from app.core import runtime_settings
 from app.core.captcha import require_captcha
 from app.core.config import reference_currency
@@ -37,6 +36,10 @@ from app.features.cart.models.quote_request import (
     QuoteRequestStatus,
 )
 from app.features.cart.services.line_pricing import quote_request_line
+from app.features.cart.services.quote_email import (
+    render_quote_email,
+    send_quote_support_email,
+)
 from app.features.messaging.links import open_for_quote
 from app.features.product.models.brand import Brand
 from app.features.product.models.product import Product
@@ -216,7 +219,7 @@ async def create_direct_quote_request(
     ]
     if current_user is not None:
         summary.insert(1, (operator_text("quote.user"), str(current_user.id)))
-    subject, text_body, html_body = _render_quote_email(
+    subject, text_body, html_body = render_quote_email(
         subtitle=operator_text("quote.subtitle_page", origin=origin),
         contact=email,
         summary=summary,
@@ -257,7 +260,7 @@ async def create_direct_quote_request(
     quote_request_id = quote_request.id
     await session.commit()
 
-    email_delivered = await _send_quote_support_email(
+    email_delivered = await send_quote_support_email(
         session=session,
         recipient=support_email,
         subject=subject,

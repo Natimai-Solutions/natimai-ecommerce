@@ -73,8 +73,8 @@ def _quiet(monkeypatch: pytest.MonkeyPatch) -> None:
     async def _nothing(*_args: Any, **_kwargs: Any) -> dict[Any, Any]:
         return {}
 
-    monkeypatch.setattr(quote_direct, "_send_quote_support_email", _deliver)
-    monkeypatch.setattr(cart_routes, "_send_quote_support_email", _deliver)
+    monkeypatch.setattr(quote_direct, "send_quote_support_email", _deliver)
+    monkeypatch.setattr(cart_routes, "send_quote_support_email", _deliver)
     monkeypatch.setattr(
         "app.features.order.services.checkout.refresh_supplier_availability", _nothing
     )
