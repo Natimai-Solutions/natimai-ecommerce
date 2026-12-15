@@ -1,10 +1,12 @@
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from typing import Annotated, Any, Generic, TypeVar, cast
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import WithJsonSchema
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel, col, select
 
 from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
@@ -120,6 +122,25 @@ class BaseRouter(
         """Refuse a generated create (``id`` None) or update: business rules
         a subclass enforces on the payload. Accepts everything by default."""
         return None
+
+    def write_conflict(self, exc: IntegrityError) -> AppError | None:
+        """The answer (409) to a generated create or update the database
+        refused on a constraint (``exc``); None, the default, lets the error
+        through (500)."""
+        return None
+
+    @asynccontextmanager
+    async def _answering_conflicts(self, session: SessionDep) -> AsyncIterator[None]:
+        """Raise the :meth:`write_conflict` of a write the database refuses,
+        the transaction rolled back."""
+        try:
+            yield
+        except IntegrityError as exc:
+            conflict = self.write_conflict(exc)
+            if conflict is None:
+                raise
+            await session.rollback()
+            raise conflict from exc
 
     async def _check_auth(
         self, session: SessionDep, permission: Action, current_user: CurrentUser | None
@@ -278,7 +299,8 @@ class BaseRouter(
             """Execute create."""
             await self._check_auth(session, "create", current_user)
             await self.check_write(session, data)
-            created = await self.crud.create(session, data=data, user=current_user)
+            async with self._answering_conflicts(session):
+                created = await self.crud.create(session, data=data, user=current_user)
             return cast(PublicSchemaType, created)
 
         create.__name__ = f"create_{self.name}"
@@ -298,9 +320,10 @@ class BaseRouter(
             """Execute update."""
             await self._check_auth(session, "update", current_user)
             await self.check_write(session, data, id)
-            updated = await self.crud.update(
-                session, id=id, data=data, user=current_user
-            )
+            async with self._answering_conflicts(session):
+                updated = await self.crud.update(
+                    session, id=id, data=data, user=current_user
+                )
             return cast(PublicSchemaType, updated)
 
         update.__name__ = f"update_{self.name}"

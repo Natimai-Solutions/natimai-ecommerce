@@ -1,11 +1,13 @@
 """get_or_create_status: one helper for the order, payment and shipping
-status tables, through each CRUD's own lookup and create_draft."""
+status tables, through each CRUD's own lookup and create_draft (in a
+savepoint). The race of two creations: integration/test_status_get_or_create.py."""
 
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from app.features.base.status import get_or_create_status
 from app.features.order.crud.order_status_crud import crud_order_status
@@ -16,11 +18,30 @@ from app.features.shipping.crud.status import crud_status_definition
 from app.features.shipping.statuses import SHIPPING_STATUS_CATALOGUE
 
 
+def _session() -> AsyncMock:
+    """A session whose savepoint (``begin_nested``) opens and closes."""
+    session = AsyncMock()
+    session.begin_nested = MagicMock()
+    return session
+
+
+class _Refusal(Exception):
+    """The driver's error of a refused write, naming the constraint."""
+
+    def __init__(self, constraint: str) -> None:
+        super().__init__(constraint)
+        self.diag = SimpleNamespace(constraint_name=constraint)
+
+
+def _refused(constraint: str) -> IntegrityError:
+    return IntegrityError("INSERT …", {}, _Refusal(constraint))
+
+
 @pytest.mark.anyio
 async def test_an_existing_status_is_returned_and_nothing_created(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    session = AsyncMock()
+    session = _session()
     existing = PaymentStatus(name="Voided")
     lookup = AsyncMock(return_value=existing)
     create = AsyncMock()
@@ -38,7 +59,7 @@ async def test_an_existing_status_is_returned_and_nothing_created(
 async def test_a_missing_payment_status_is_created_from_the_catalogue(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    session = AsyncMock()
+    session = _session()
     created = PaymentStatus(name="Cancelled")
     create = AsyncMock(return_value=created)
     monkeypatch.setattr(
@@ -55,6 +76,7 @@ async def test_a_missing_payment_status_is_created_from_the_catalogue(
     assert kwargs["session"] is session and kwargs["user"] is None
     assert kwargs["data"].name == "Cancelled"
     assert kwargs["data"].description == PAYMENT_STATUS_CATALOGUE["Cancelled"]
+    session.begin_nested.assert_called_once_with()
     session.commit.assert_not_awaited()
 
 
@@ -62,7 +84,7 @@ async def test_a_missing_payment_status_is_created_from_the_catalogue(
 async def test_a_missing_shipping_status_is_created_from_the_catalogue(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    session = AsyncMock()
+    session = _session()
     lookup = AsyncMock(return_value=None)
     create = AsyncMock(return_value=SimpleNamespace())
     monkeypatch.setattr(crud_status_definition, "get_by_code", lookup)
@@ -89,7 +111,7 @@ async def test_a_missing_shipping_status_is_created_from_the_catalogue(
 async def test_a_missing_order_status_is_created_by_its_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    session = AsyncMock()
+    session = _session()
     create = AsyncMock(return_value=SimpleNamespace())
     monkeypatch.setattr(crud_order_status, "get_by_name", AsyncMock(return_value=None))
     monkeypatch.setattr(crud_order_status, "create_draft", create)
@@ -121,6 +143,42 @@ async def test_a_status_outside_the_catalogue_is_refused(
     with pytest.raises(ValueError, match="unknown"):
         await get_or_create_status(AsyncMock(), crud, key)
     create.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_a_status_created_meanwhile_is_the_one_returned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The unique index refused the row: another transaction created the
+    status and committed; its row is read again and returned."""
+    winner = PaymentStatus(name="Cancelled")
+    lookup = AsyncMock(side_effect=[None, winner])
+    monkeypatch.setattr(crud_payment_status, "get_by_name", lookup)
+    monkeypatch.setattr(
+        crud_payment_status,
+        "create_draft",
+        AsyncMock(side_effect=_refused(crud_payment_status.key_index)),
+    )
+
+    found = await get_or_create_status(_session(), crud_payment_status, "Cancelled")
+
+    assert found is winner
+    assert lookup.await_count == 2
+
+
+@pytest.mark.anyio
+async def test_another_refusal_is_raised(monkeypatch: pytest.MonkeyPatch) -> None:
+    lookup = AsyncMock(return_value=None)
+    monkeypatch.setattr(crud_order_status, "get_by_name", lookup)
+    monkeypatch.setattr(
+        crud_order_status,
+        "create_draft",
+        AsyncMock(side_effect=_refused("order_statuses_created_by_id_fkey")),
+    )
+
+    with pytest.raises(IntegrityError):
+        await get_or_create_status(_session(), crud_order_status, "Paid")
+    lookup.assert_awaited_once()
 
 
 def test_every_catalogue_entry_is_a_valid_row() -> None:

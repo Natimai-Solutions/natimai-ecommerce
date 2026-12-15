@@ -472,6 +472,7 @@
   "spec_definition.duplicate_key": "Une caractéristique utilise déjà cette clé.",
   "spec_definition.not_found": "Caractéristique introuvable.",
   "spec_definition.translations.invalid": "Traductions invalides.",
+  "status.key.conflict": "Un autre statut actif porte déjà ce nom ou ce code : désactivez-le d'abord.",
   "stock_alert.email_required": "Indiquez l'adresse e-mail à prévenir.",
   "stock_alert.not_found": "Alerte introuvable.",
   "stock_alert.orderable": "Ce produit est disponible : ajoutez-le au panier.",

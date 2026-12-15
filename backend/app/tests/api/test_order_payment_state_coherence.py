@@ -1,7 +1,7 @@
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import cast
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -71,6 +71,7 @@ async def test_sync_payment_status_creates_missing_failed_status(
 ) -> None:
     session = AsyncMock()
     session.add = Mock()
+    session.begin_nested = MagicMock()  # the savepoint of the creation
 
     payment = cast(
         Payment,

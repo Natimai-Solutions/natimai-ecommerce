@@ -3,6 +3,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.features.base.status import StatusCrud
 from app.features.payment.models.payment_status import (
+    PAYMENT_STATUS_KEY_INDEX,
     PaymentStatus,
     PaymentStatusCreate,
     PaymentStatusUpdate,
@@ -14,6 +15,8 @@ class PaymentStatusCrud(
     StatusCrud[PaymentStatus, PaymentStatusCreate, PaymentStatusUpdate, str]
 ):
     """Represents payment status crud."""
+
+    key_index = PAYMENT_STATUS_KEY_INDEX
 
     async def get_by_name(
         self,

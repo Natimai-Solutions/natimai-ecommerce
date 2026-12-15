@@ -1,10 +1,13 @@
 """get_or_create_status on a real database: a status created on the fly is
-the seeded row, found again afterwards; an inactive row is not reused."""
+the seeded row, found again afterwards; an inactive row is not reused; two
+transactions creating the same missing status at once end with one row."""
 
+import asyncio
+import uuid
 from typing import Any
 
 import pytest
-from sqlmodel import col, select
+from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.features.base.status import get_or_create_status
@@ -136,3 +139,50 @@ async def test_an_inactive_row_is_not_reused(db_session: AsyncSession) -> None:
     assert leg.id != off_leg.id and leg.is_active and leg.ui_icon == "flight_takeoff"
     assert payment.id != off_payment.id and payment.is_admin_active
     assert order.id != off_order.id and order.is_active
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("crud", "lookup", "key"),
+    [
+        (crud_payment_status, "get_by_name", "Cancelled"),
+        (crud_order_status, "get_by_name", "Pending"),
+        (crud_status_definition, "get_by_code", ("route_tracking", "cancelled")),
+    ],
+)
+async def test_two_creations_at_the_same_instant_end_with_one_row(
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+    crud: Any,
+    lookup: str,
+    key: Any,
+) -> None:
+    """Both transactions find the status missing and both insert it: the
+    unique index makes the second insert wait for the first transaction,
+    then refuses it; the second returns the first one's row."""
+    read = getattr(crud, lookup)
+    barrier = asyncio.Barrier(2)
+    first_reads = 0
+
+    async def read_then_meet(*args: Any, **kwargs: Any) -> Any:
+        nonlocal first_reads
+        found = await read(*args, **kwargs)
+        if first_reads < 2:  # each transaction's first lookup: both miss
+            first_reads += 1
+            await asyncio.wait_for(barrier.wait(), timeout=10)
+        return found
+
+    monkeypatch.setattr(crud, lookup, read_then_meet)
+
+    async def create() -> uuid.UUID:
+        async with AsyncSession(db_session.bind, expire_on_commit=False) as session:
+            status = await get_or_create_status(session, crud, key)
+            await session.commit()
+            created: uuid.UUID = status.id
+            return created
+
+    first, second = await asyncio.wait_for(asyncio.gather(create(), create()), 30)
+
+    assert first == second
+    rows = await db_session.exec(select(func.count()).select_from(crud.model))
+    assert rows.one() == 1

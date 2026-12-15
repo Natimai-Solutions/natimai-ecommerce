@@ -1,5 +1,9 @@
+from sqlalchemy.exc import IntegrityError
+
 from app.api.base_router import BaseRouter
 from app.api.policy import PUBLIC, Policy
+from app.core.errors import AppError
+from app.features.base.status import key_conflict
 from app.features.order.crud.order_status_crud import (
     OrderStatusCrud,
     crud_order_status,
@@ -25,7 +29,9 @@ class OrderStatusRouter(
 ):
     """Represents order status router."""
 
-    pass
+    def write_conflict(self, exc: IntegrityError) -> AppError | None:
+        """Another active status already has the name (409)."""
+        return key_conflict(self.crud, exc)
 
 
 # Public labels; writes are superuser-only.

@@ -3,6 +3,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.features.base.status import StatusCrud
 from app.features.order.models.order_status import (
+    ORDER_STATUS_KEY_INDEX,
     OrderStatus,
     OrderStatusCreate,
     OrderStatusUpdate,
@@ -13,6 +14,8 @@ class OrderStatusCrud(
     StatusCrud[OrderStatus, OrderStatusCreate, OrderStatusUpdate, str]
 ):
     """Represents order status crud."""
+
+    key_index = ORDER_STATUS_KEY_INDEX
 
     async def get_by_name(self, session: AsyncSession, name: str) -> OrderStatus | None:
         """Get by name."""

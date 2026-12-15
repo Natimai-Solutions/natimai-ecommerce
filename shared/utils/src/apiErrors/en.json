@@ -472,6 +472,7 @@
   "spec_definition.duplicate_key": "A specification already uses this key.",
   "spec_definition.not_found": "Specification not found.",
   "spec_definition.translations.invalid": "Invalid translations.",
+  "status.key.conflict": "Another active status already has this name or code: deactivate it first.",
   "stock_alert.email_required": "Enter the e-mail address to notify.",
   "stock_alert.not_found": "Alert not found.",
   "stock_alert.orderable": "This product is available: add it to your cart.",

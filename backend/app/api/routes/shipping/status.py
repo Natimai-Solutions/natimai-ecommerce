@@ -1,8 +1,13 @@
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
+
 from app.api.base_router import BaseRouter
 from app.api.policy import Policy
-from app.features.shipping.crud import (
+from app.core.errors import AppError
+from app.features.base.status import key_conflict
+from app.features.shipping.crud.status import (
+    StatusDefinitionCrud,
     crud_status_definition,
     crud_status_transition,
 )
@@ -27,12 +32,14 @@ class StatusDefinitionRouter(
         StatusDefinitionUpdate,
         StatusDefinitionPublic,
         StatusDefinitionsPublic,
-        Any,
+        StatusDefinitionCrud,
     ]
 ):
     """Represents status definition router."""
 
-    pass
+    def write_conflict(self, exc: IntegrityError) -> AppError | None:
+        """Another active status of the entity already has the code (409)."""
+        return key_conflict(self.crud, exc)
 
 
 class StatusTransitionRouter(

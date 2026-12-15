@@ -10,6 +10,7 @@ from hashlib import md5
 from typing import Any, Generic, ParamSpec, TypeVar, overload
 
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import SelectOfScalar
@@ -169,7 +170,9 @@ class CrudBase(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         records: list[ModelType] | None = None,
         operation: str = "operation",
     ) -> None:
-        """Execute safe commit and refresh."""
+        """Commit, then refresh the records. A failure is rolled back and
+        raised as :class:`CrudOperationError`, except a refused constraint
+        (``IntegrityError``), raised as itself: a route may answer it (409)."""
         try:
             await session.commit()
 
@@ -185,6 +188,9 @@ class CrudBase(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
                 if rec is not None:
                     await self._safe_record_refresh(session, rec)
 
+        except IntegrityError:
+            await session.rollback()
+            raise
         except Exception as e:
             logger.error(f"Error while committing {operation}: {e}")
             await session.rollback()

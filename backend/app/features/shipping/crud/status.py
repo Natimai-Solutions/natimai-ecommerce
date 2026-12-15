@@ -10,6 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.features.base.crud import CrudBase
 from app.features.base.status import StatusCrud
 from app.features.shipping.models.status import (
+    STATUS_DEFINITION_KEY_INDEX,
     StatusDefinition,
     StatusDefinitionCreate,
     StatusDefinitionUpdate,
@@ -35,6 +36,8 @@ class StatusDefinitionCrud(
     ]
 ):
     """Represents status definition crud."""
+
+    key_index = STATUS_DEFINITION_KEY_INDEX
 
     async def get_by_code(
         self,

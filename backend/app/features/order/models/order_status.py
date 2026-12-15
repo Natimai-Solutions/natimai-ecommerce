@@ -1,8 +1,13 @@
 import uuid
 
+from sqlalchemy import Index, text
 from sqlmodel import Field, SQLModel
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+
+#: One active order status per name (:mod:`app.features.base.status`); a
+#: status an admin deactivated keeps its name beside the active one.
+ORDER_STATUS_KEY_INDEX = "ux_order_statuses_name_active"
 
 
 class OrderStatusBase(Base):
@@ -30,6 +35,14 @@ class OrderStatus(OrderStatusBase, table=True):
     """Represents order status."""
 
     __tablename__ = "order_statuses"
+    __table_args__ = (
+        Index(
+            ORDER_STATUS_KEY_INDEX,
+            "name",
+            unique=True,
+            postgresql_where=text("is_active"),
+        ),
+    )
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
 
 
