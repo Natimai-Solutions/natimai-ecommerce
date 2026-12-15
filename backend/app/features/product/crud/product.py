@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import String, Text, and_, case, cast, func, literal, null, or_
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import aliased
 from sqlalchemy.orm.attributes import (
     flag_modified,
@@ -898,7 +899,7 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
                 col(Brand.name).label("brand_name"),
             )
             .where(*listed_brand_conditions(), name_key != "")
-            .distinct(name_key)
+            .ext(distinct_on(name_key))
             .order_by(name_key, col(Brand.name), col(Brand.id))
             .subquery("shown_name_keys")
         )
@@ -993,7 +994,7 @@ class ProductCrud(CrudBase[Product, ProductCreate, ProductUpdate]):
             offers_expr.label("offers_count"),
         ).where(*conditions)
         if group_offers:
-            candidates = candidates.distinct(group_key).order_by(
+            candidates = candidates.ext(distinct_on(group_key)).order_by(
                 group_key,
                 # An offer whose price is hidden stands for the item only
                 # when no other offer shows one (its rank would tell it).

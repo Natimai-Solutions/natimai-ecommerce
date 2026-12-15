@@ -30,9 +30,10 @@ dependencies = [
     "sqlmodel>=0.0.49,<1.0.0",
     # Declared although sqlmodel and alembic bring it: from 2.1, greenlet (the
     # bridge every AsyncSession call goes through) only comes with the
-    # `asyncio` extra, and a lock refresh would have dropped it. Capped below
-    # 2.1 until that version is tried on the whole suite.
-    "sqlalchemy[asyncio]>=2.0.52,<2.1",
+    # `asyncio` extra. Capped at the next minor, as sqlmodel caps it: a
+    # SQLAlchemy minor deprecates and changes behaviour (2.1: DISTINCT ON
+    # through `postgresql.distinct_on`, autoflush before every statement).
+    "sqlalchemy[asyncio]>=2.1.10,<2.2",
     # Plus de pin figé : le pin existait parce que passlib lisait
     # bcrypt.__about__, disparu en 4.1. passlib est retiré, la contrainte
     # tombe avec lui.
