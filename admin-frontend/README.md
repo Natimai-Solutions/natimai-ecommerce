@@ -99,8 +99,8 @@ liste qui n'est pas un tableau passe par `#list`. `validate` refuse un
 formulaire que les règles des champs ne voient pas (l'un de deux champs,
 dates dans l'ordre) ; `testid` préfixe les sélecteurs (`-new`, `-dialog`,
 `-save`), `new-testid` nomme autrement le bouton « Nouveau ». Exemples :
-`CannedRepliesPage` (liste), `CarriersPage` (actions de ligne),
-`CustomsRatesPage` (modification seule, chargement composé),
+`CannedRepliesPage` et `PacksPage` (liste), `CarriersPage` (actions de
+ligne), `CustomsRatesPage` (modification seule, chargement composé),
 `CurrencyRatesPage` (chargement composé, colonne d'actions propre),
 `PromotionsPage` et `DiscountsPage` (`validate`, interrupteur de ligne),
 `SpecDefinitionsPage` (suppression douce, aide IA).
