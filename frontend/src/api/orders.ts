@@ -1,6 +1,8 @@
+import type { Page } from '@app/api-client';
+
 import { http } from '@/boot/api';
 
-/** Order summary as returned by `GET /orders/me` (`OrderPublic`). */
+/** Order summary as listed by `GET /orders/me` (`MyOrderPublic`). */
 export interface Order {
   id: string;
   user_id: string;
@@ -112,11 +114,11 @@ export interface OrderDetail extends Order {
   payment_method_id?: string | null;
 }
 
-/** My orders, most recent first, one page at a time. */
+/** My orders, most recent first, one page at a time, and how many I have in all. */
 export async function listMyOrders(
   options: { skip?: number; limit?: number } = {},
-): Promise<Order[]> {
-  return http.get<Order[]>('/orders/me', {
+): Promise<Page<Order>> {
+  return http.page<Order>('/orders/me', {
     params: { skip: options.skip ?? 0, limit: options.limit ?? 100 },
   });
 }

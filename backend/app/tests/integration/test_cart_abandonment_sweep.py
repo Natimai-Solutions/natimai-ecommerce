@@ -15,17 +15,19 @@ import pytest
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
+from app.api.routes.admin_carts import list_abandoned_carts
 from app.core.config import settings
 from app.features.cart.models.cart import Cart, CartItem
 from app.features.cart.services.abandonment import (
     EVENT_CART_ABANDONED,
-    open_carts_overview,
     remind_abandoned_carts,
 )
 from app.features.product.models.product import PricingMode, Product, SaleMode
 from app.features.user.models.user import User
 from app.features.user.models.user_preference import UserPreference
 from app.outbox.models import OutboxEvent
+from app.tests.factories import make_admin
 
 NOW = datetime(2026, 9, 10, 12, 0, tzinfo=UTC)
 
@@ -133,11 +135,14 @@ async def test_quiet_open_carts_are_reminded_once(
     again = await remind_abandoned_carts(db_session, now=NOW + timedelta(hours=1))
     assert again["reminded"] == 0
 
-    page, counters = await open_carts_overview(db_session)
-    assert counters["open"] == 4  # quiet, fresh, ancient, opted_out (not ordered/empty)
-    assert counters["reminded"] == 2
-    assert counters["recovered"] == 0
-    assert {row["cart_id"] for row in page} == {
+    overview = await list_abandoned_carts(
+        db_session, await make_admin(db_session), Pagination(skip=0, limit=50)
+    )
+    # quiet, fresh, ancient, opted_out (not ordered/empty)
+    assert overview.count == overview.counters["open"] == 4
+    assert overview.counters["reminded"] == 2
+    assert overview.counters["recovered"] == 0
+    assert {row["cart_id"] for row in overview.data} == {
         str(c.id) for c in (quiet, fresh, ancient, opted_out)
     }
 

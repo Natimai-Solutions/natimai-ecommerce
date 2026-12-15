@@ -1,13 +1,15 @@
 import uuid
+from typing import Annotated
 
-from fastapi import Query, status
+from fastapi import Depends, status
 
 from app.api.base_router import BaseRouter
 from app.api.deps import CurrentUser, SessionDep
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.api.policy import Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
-from app.features.user.crud.review import ReviewCrud, crud_review
+from app.features.user.crud.review import NEWEST_FIRST, ReviewCrud, crud_review
 from app.features.user.models.review import (
     Review,
     ReviewAnonymousPublic,
@@ -73,12 +75,9 @@ async def get_user_reviews(
     session: SessionDep,
     current_user: CurrentUser,
     user_id: uuid.UUID,
-    skip: int = Query(default=0, ge=0, description="Number of reviews to skip"),
-    limit: int = Query(
-        default=100, le=100, ge=1, description="Number of reviews to return"
-    ),
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=100))],
 ) -> ReviewsPublic:
-    """Get all reviews for a specific user."""
+    """A page of a user's reviews, newest first."""
     if not _check_permission(current_user.id, user_id, current_user.is_superuser):
         raise AppError(
             code="review.not_found",
@@ -87,11 +86,9 @@ async def get_user_reviews(
             details={"user_id": str(user_id)},
         )
 
-    reviews = await crud_review.get_by_user_id(
-        session=session, user_id=user_id, skip=skip, limit=limit
+    reviews, count = await fetch_page(
+        session, crud_review.by_user_statement(user_id=user_id), page, NEWEST_FIRST
     )
-    count = await crud_review.count_by_user(session=session, user_id=user_id)
-
     return ReviewsPublic(
         data=[ReviewPublic.model_validate(r) for r in reviews], count=count
     )
@@ -265,17 +262,16 @@ async def delete_user_review(
 async def get_product_reviews(
     session: SessionDep,
     product_id: uuid.UUID,
-    skip: int = Query(default=0, ge=0, description="Number of reviews to skip"),
-    limit: int = Query(
-        default=100, le=100, ge=1, description="Number of reviews to return"
-    ),
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=100))],
 ) -> ReviewsAnonymousPublic:
-    """Get all reviews for a specific product (no account ids: public)."""
-    reviews = await crud_review.get_by_product_id(
-        session=session, product_id=product_id, skip=skip, limit=limit
+    """A page of a product's approved reviews, newest first (no account ids:
+    public)."""
+    reviews, count = await fetch_page(
+        session,
+        crud_review.by_product_statement(product_id=product_id),
+        page,
+        NEWEST_FIRST,
     )
-    count = await crud_review.count_by_product(session=session, product_id=product_id)
-
     return ReviewsAnonymousPublic(
         data=[ReviewAnonymousPublic.model_validate(r) for r in reviews], count=count
     )

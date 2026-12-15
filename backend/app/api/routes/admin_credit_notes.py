@@ -17,10 +17,11 @@ from decimal import Decimal
 from typing import Annotated
 
 import anyio
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Depends, Response
 from sqlmodel import col, select
 
 from app.api.deps import CurrentAccountant, SessionDep
+from app.api.pagination import Pagination, pagination
 from app.core.errors import AppError
 from app.features.invoice.models.credit_note import CreditNote, CreditNotePublic
 from app.features.invoice.services.credit_note_service import (
@@ -75,18 +76,15 @@ def _csv_amount(value: Decimal) -> str:
 async def list_credit_notes(
     session: SessionDep,
     _current_user: CurrentAccountant,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
     fiscal_year: int | None = None,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[CreditNotePublic]:
     """List issued credit notes, most recent first (optionally one year)."""
     statement = select(CreditNote)
     if fiscal_year is not None:
         statement = statement.where(CreditNote.fiscal_year == fiscal_year)
-    statement = (
-        statement.order_by(col(CreditNote.issued_at).desc()).offset(skip).limit(limit)
-    )
-    result = await session.exec(statement)
+    statement = statement.order_by(col(CreditNote.issued_at).desc(), col(CreditNote.id))
+    result = await session.exec(page.apply(statement))
     return [credit_note_to_public(note) for note in result.all()]
 
 

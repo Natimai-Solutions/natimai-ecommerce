@@ -15,6 +15,7 @@ from PIL import Image
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.requests import Request
 
+from app.api.pagination import Pagination
 from app.api.routes.media import (
     MediaBulkDelete,
     delete_many_media,
@@ -104,6 +105,7 @@ async def _ids(
         _request(),
         db_session,
         await _fresh(db_session, admin),
+        Pagination(skip=0, limit=60),
         **params,  # type: ignore[arg-type]
     )
     return [a.id for a in page.data]
@@ -147,12 +149,12 @@ async def test_pages_sorts_and_dates(db_session: AsyncSession) -> None:
     await db_session.commit()
 
     page = await list_media(
-        _request(), db_session, await _fresh(db_session, admin), limit=2
+        _request(), db_session, await _fresh(db_session, admin), Pagination(0, 2)
     )
     assert page.count == 3
     assert [a.id for a in page.data] == [third, second]
     rest = await list_media(
-        _request(), db_session, await _fresh(db_session, admin), limit=2, offset=2
+        _request(), db_session, await _fresh(db_session, admin), Pagination(2, 2)
     )
     assert [a.id for a in rest.data] == [first] and rest.count == 3
 
@@ -174,7 +176,12 @@ async def test_unused_images_and_where_an_image_is_used(
     urls = {
         a.id: a.url
         for a in (
-            await list_media(_request(), db_session, await _fresh(db_session, admin))
+            await list_media(
+                _request(),
+                db_session,
+                await _fresh(db_session, admin),
+                Pagination(skip=0, limit=60),
+            )
         ).data
     }
     category = Category(
@@ -215,7 +222,12 @@ async def test_bulk_delete_keeps_the_images_in_use(
     url = next(
         a.url
         for a in (
-            await list_media(_request(), db_session, await _fresh(db_session, admin))
+            await list_media(
+                _request(),
+                db_session,
+                await _fresh(db_session, admin),
+                Pagination(skip=0, limit=60),
+            )
         ).data
         if a.id == used
     )
@@ -249,7 +261,12 @@ async def test_rich_texts_and_the_shop_logo_count_as_uses(
     urls = {
         a.id: a.url
         for a in (
-            await list_media(_request(), db_session, await _fresh(db_session, admin))
+            await list_media(
+                _request(),
+                db_session,
+                await _fresh(db_session, admin),
+                Pagination(skip=0, limit=60),
+            )
         ).data
     }
     db_session.add_all(

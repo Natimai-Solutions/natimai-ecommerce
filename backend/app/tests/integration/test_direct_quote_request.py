@@ -15,6 +15,7 @@ from fastapi import Request
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
 from app.api.routes import cart as cart_routes
 from app.api.routes import quote_direct
 from app.api.routes.admin_quote_requests import (
@@ -242,14 +243,17 @@ async def test_from_a_brand_page_to_the_cart_at_the_quoted_price(
     quote_id = response.quote_request_id
 
     listed = await list_quote_requests(
-        db_session, seed.admin, context_type=QuoteContext.BRAND
+        db_session, seed.admin, Pagination(0, 100), context_type=QuoteContext.BRAND
     )
     assert [(q.quote_request_id, q.context_name) for q in listed] == [
         (quote_id, "QNAP")
     ]
     assert (
         await list_quote_requests(
-            db_session, seed.admin, context_type=QuoteContext.PRODUCT
+            db_session,
+            seed.admin,
+            Pagination(0, 100),
+            context_type=QuoteContext.PRODUCT,
         )
         == []
     )

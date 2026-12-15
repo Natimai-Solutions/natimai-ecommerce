@@ -17,6 +17,7 @@ from app.features.product.models.product import Product
 from app.features.user.models.review import Review, ReviewStatus
 from app.features.user.models.user import User
 from app.features.user.services.reviews import (
+    PUBLISHED_ORDER,
     has_bought,
     moderate_review,
     my_review,
@@ -98,12 +99,13 @@ def _mine(review: Review | None) -> MyReview | None:
 async def list_published_product_reviews(
     product_id: uuid.UUID,
     session: SessionDep,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    page: Annotated[Pagination, Depends(pagination(default=10, maximum=50))],
 ) -> ProductReviewsResponse:
-    """The approved reviews of a product, newest first, with their summary."""
+    """A page of the approved reviews of a product, newest first, with their
+    summary (``summary.count``: how many in all)."""
     summary = await review_summary(session, product_id)
-    reviews = await published_reviews(session, product_id, skip=skip, limit=limit)
+    statement = published_reviews(product_id).order_by(*PUBLISHED_ORDER)
+    reviews = (await session.exec(page.apply(statement))).all()
     return ProductReviewsResponse(
         summary=_summary_public(summary),
         data=[PublishedReview.model_validate(r, from_attributes=True) for r in reviews],

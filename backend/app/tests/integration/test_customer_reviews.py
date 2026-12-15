@@ -119,7 +119,9 @@ async def test_a_buyer_reviews_and_the_shop_publishes(db_session: AsyncSession) 
     await put_my_review(product_id, ReviewWrite(rating=3), db_session, other)
 
     # Nothing shows before moderation.
-    page = await list_published_product_reviews(product_id, db_session)
+    page = await list_published_product_reviews(
+        product_id, db_session, Pagination(skip=0, limit=10)
+    )
     assert page.summary.count == 0 and page.data == []
 
     await db_session.refresh(admin)
@@ -146,7 +148,9 @@ async def test_a_buyer_reviews_and_the_shop_publishes(db_session: AsyncSession) 
     )
     assert rejected.status == "rejected" and rejected.moderation_note == "Hors sujet"
 
-    page = await list_published_product_reviews(product_id, db_session)
+    page = await list_published_product_reviews(
+        product_id, db_session, Pagination(skip=0, limit=10)
+    )
     assert page.summary.count == 1 and page.summary.average == 5.0
     assert page.summary.distribution["5"] == 1
     assert [(r.author_name, r.rating) for r in page.data] == [("Hina T.", 5)]
@@ -158,7 +162,9 @@ async def test_a_buyer_reviews_and_the_shop_publishes(db_session: AsyncSession) 
     edited = await put_my_review(product_id, ReviewWrite(rating=4), db_session, buyer)
     assert edited.review is not None and edited.review.status == "pending"
     assert (
-        await list_published_product_reviews(product_id, db_session)
+        await list_published_product_reviews(
+            product_id, db_session, Pagination(skip=0, limit=10)
+        )
     ).summary.count == 0
 
 

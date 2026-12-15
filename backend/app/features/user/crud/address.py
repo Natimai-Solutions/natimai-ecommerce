@@ -4,6 +4,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import SelectOfScalar
 
+from app.core.datetimes import utcnow
 from app.features.base.crud import CrudBase
 from app.features.user.models.address import Address, AddressCreate, AddressUpdate
 
@@ -11,27 +12,13 @@ from app.features.user.models.address import Address, AddressCreate, AddressUpda
 class AddressCrud(CrudBase[Address, AddressCreate, AddressUpdate]):
     """Represents address crud."""
 
-    async def get_by_user_id(
-        self,
-        session: AsyncSession,
-        *,
-        user_id: uuid.UUID,
-        skip: int = 0,
-        limit: int = 100,
-    ) -> list[Address]:
-        """Get by user id."""
-        statement = (
-            select(self.model)
-            .where(
-                self.model.user_id == user_id,
-                col(self.model.is_admin_active).is_(True),
-                col(self.model.is_active).is_(True),
-            )
-            .offset(skip)
-            .limit(limit)
+    def by_user_statement(self, *, user_id: uuid.UUID) -> SelectOfScalar[Address]:
+        """The addresses of a user (not deleted), unordered."""
+        return select(self.model).where(
+            self.model.user_id == user_id,
+            col(self.model.is_admin_active).is_(True),
+            col(self.model.is_active).is_(True),
         )
-        exec_result = await session.exec(statement)
-        return list(exec_result.all())
 
     async def get_by_user_and_type(
         self, session: AsyncSession, *, user_id: uuid.UUID, address_type: str
@@ -61,6 +48,8 @@ class AddressCrud(CrudBase[Address, AddressCreate, AddressUpdate]):
         )
         if current_user:
             obj_data["created_by_id"] = current_user
+        # The address book is listed oldest first.
+        obj_data["created_at"] = utcnow()
         record = self.model(**obj_data)
         session.add(record)
         await session.commit()
@@ -93,16 +82,9 @@ class AddressCrud(CrudBase[Address, AddressCreate, AddressUpdate]):
         await session.refresh(address)
         return address
 
-    async def count_by_user(self, session: AsyncSession, *, user_id: uuid.UUID) -> int:
-        """Execute count by user."""
-        statement = select(self.model).where(
-            self.model.user_id == user_id,
-            col(self.model.is_admin_active).is_(True),
-            col(self.model.is_active).is_(True),
-        )
-        exec_result = await session.exec(statement)
-        return len(exec_result.all())
 
+#: A customer's address book: oldest first, the id settling equal dates.
+OLDEST_FIRST = (col(Address.created_at), col(Address.id))
 
 crud_address = AddressCrud(
     model=Address,

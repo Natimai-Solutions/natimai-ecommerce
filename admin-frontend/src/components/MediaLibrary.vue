@@ -446,7 +446,7 @@ function kilobytes(bytes: number): string {
     : t('media.size_kb', { n: Math.max(1, Math.round(bytes / 1024)) });
 }
 
-function query(offset: number) {
+function query(skip: number) {
   return {
     kind: filter.value,
     q: search.value ?? '',
@@ -457,7 +457,7 @@ function query(offset: number) {
         ? null
         : new Date(Date.now() - period.value * 24 * 3600 * 1000).toISOString(),
     limit: PAGE,
-    offset,
+    skip,
   };
 }
 

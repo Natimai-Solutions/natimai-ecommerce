@@ -399,10 +399,9 @@ async function fetchPage(skip: number) {
   loading.value = true;
   error.value = null;
   try {
-    // Une ligne de plus que la page : elle dit s'il en reste, sans compteur.
-    const page = await listMyOrders({ skip, limit: PAGE_SIZE + 1 });
-    hasMore.value = page.length > PAGE_SIZE;
-    orders.value = [...orders.value, ...page.slice(0, PAGE_SIZE)];
+    const page = await listMyOrders({ skip, limit: PAGE_SIZE });
+    orders.value = [...orders.value, ...page.data];
+    hasMore.value = orders.value.length < page.count;
   } catch (err) {
     error.value = apiErrorMessage(err) ?? t('orders.load_failed');
   } finally {

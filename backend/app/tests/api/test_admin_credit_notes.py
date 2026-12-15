@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from app.api.pagination import Pagination
 from app.api.routes import admin_credit_notes
 from app.api.routes.admin_credit_notes import (
     _EXPORT_COLUMNS,
@@ -84,7 +85,9 @@ def _read_csv(body: bytes) -> list[list[str]]:
 async def test_listing_exposes_the_public_fields() -> None:
     note = _note()
     result = await list_credit_notes(
-        session=_session_returning([note]), _current_user=_admin()
+        session=_session_returning([note]),
+        _current_user=_admin(),
+        page=Pagination(skip=0, limit=100),
     )
 
     assert len(result) == 1

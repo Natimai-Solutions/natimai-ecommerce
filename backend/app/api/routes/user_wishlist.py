@@ -1,13 +1,16 @@
 import uuid
+from typing import Annotated
 
-from fastapi import Query, status
+from fastapi import Depends, status
 
 from app.api.base_router import BaseRouter
 from app.api.deps import CurrentUser, SessionDep
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.api.policy import Policy
 from app.core.errors import AppError
 from app.features.product.models.product import Product
 from app.features.user.crud.wishlist import (
+    NEWEST_FIRST,
     WishlistCrud,
     crud_wishlist,
     crud_wishlist_item,
@@ -189,12 +192,9 @@ async def get_user_wishlists(
     session: SessionDep,
     current_user: CurrentUser,
     user_id: uuid.UUID,
-    skip: int = Query(default=0, ge=0, description="Number of wishlists to skip"),
-    limit: int = Query(
-        default=100, le=100, ge=1, description="Number of wishlists to return"
-    ),
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=100))],
 ) -> WishlistsPublic:
-    """Get all wishlists for a specific user."""
+    """A page of a user's wishlists, newest first."""
     if not _check_permission(current_user.id, user_id, current_user.is_superuser):
         raise AppError(
             code="wishlist.not_found",
@@ -203,10 +203,9 @@ async def get_user_wishlists(
             details={"user_id": str(user_id)},
         )
 
-    wishlists = await crud_wishlist.get_by_user_id(
-        session=session, user_id=user_id, skip=skip, limit=limit
+    wishlists, count = await fetch_page(
+        session, crud_wishlist.by_user_statement(user_id=user_id), page, NEWEST_FIRST
     )
-    count = await crud_wishlist.count_by_user(session=session, user_id=user_id)
     return WishlistsPublic(
         data=[WishlistPublic.model_validate(w) for w in wishlists], count=count
     )
@@ -274,16 +273,12 @@ async def get_user_wishlist(
 @router.get("/public", response_model=WishlistsAnonymousPublic)
 async def get_public_wishlists(
     session: SessionDep,
-    skip: int = Query(default=0, ge=0, description="Number of wishlists to skip"),
-    limit: int = Query(
-        default=100, le=100, ge=1, description="Number of wishlists to return"
-    ),
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=100))],
 ) -> WishlistsAnonymousPublic:
-    """Get all public wishlists (no owner ids)."""
-    wishlists = await crud_wishlist.get_public_wishlists(
-        session=session, skip=skip, limit=limit
+    """A page of the public wishlists, newest first (no owner ids)."""
+    wishlists, count = await fetch_page(
+        session, crud_wishlist.public_statement(), page, NEWEST_FIRST
     )
-    count = len(wishlists)
     return WishlistsAnonymousPublic(
         data=[WishlistAnonymousPublic.model_validate(w) for w in wishlists],
         count=count,

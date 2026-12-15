@@ -34,7 +34,8 @@ export interface MediaQuery {
   since?: string | null;
   sort?: MediaSort;
   limit?: number;
-  offset?: number;
+  /** Images to pass over (the ones already shown). */
+  skip?: number;
 }
 
 export interface MediaPage {
@@ -50,7 +51,7 @@ export async function listMedia(query: MediaQuery = {}): Promise<MediaPage> {
   if (query.unused) params.unused = true;
   if (query.since) params.since = query.since;
   if (query.sort) params.sort = query.sort;
-  if (query.offset) params.offset = query.offset;
+  if (query.skip) params.skip = query.skip;
   return http.get<MediaPage>('/admin/media', { params });
 }
 

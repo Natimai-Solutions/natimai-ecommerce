@@ -15,6 +15,7 @@ from PIL import Image
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.requests import Request
 
+from app.api.pagination import Pagination
 from app.api.routes.homepage import (
     create_block,
     delete_block,
@@ -114,6 +115,7 @@ async def test_upload_serve_and_list(
         _request(),
         db_session,
         await _fresh(db_session, admin),
+        Pagination(skip=0, limit=60),
         kind="homepage",
     )
     assert [m.id for m in listed.data] == [asset.id]
@@ -122,6 +124,7 @@ async def test_upload_serve_and_list(
             _request(),
             db_session,
             await _fresh(db_session, admin),
+            Pagination(skip=0, limit=60),
             kind="product",
         )
     ).data == []

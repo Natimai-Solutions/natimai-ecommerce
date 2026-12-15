@@ -170,18 +170,15 @@ async def _load_own_credit_note(
 async def list_my_credit_notes(
     session: SessionDep,
     current_user: CurrentUser,
-    skip: int = 0,
-    limit: int = 50,
+    page: Annotated[Pagination, Depends(pagination(default=50, maximum=200))],
 ) -> list[CreditNotePublic]:
     """List the authenticated customer's credit notes, most recent first."""
     statement = (
         select(CreditNote)
         .where(CreditNote.user_id == current_user.id)
-        .order_by(col(CreditNote.issued_at).desc())
-        .offset(skip)
-        .limit(limit)
+        .order_by(col(CreditNote.issued_at).desc(), col(CreditNote.id))
     )
-    result = await session.exec(statement)
+    result = await session.exec(page.apply(statement))
     return [credit_note_to_public(note) for note in result.all()]
 
 

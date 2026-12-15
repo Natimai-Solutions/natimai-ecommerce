@@ -2,7 +2,7 @@ import uuid
 from collections.abc import Callable
 from typing import Annotated, Any
 
-from fastapi import Depends, Query
+from fastapi import Depends
 from sqlalchemy import false
 from sqlmodel import and_, col
 
@@ -12,11 +12,12 @@ from app.api.deps import (
     CurrentUser,
     SessionDep,
 )
+from app.api.pagination import Pagination, pagination
 from app.api.policy import AUTHENTICATED, Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.inventory.services.stock_release import release_order_stock
-from app.features.order.crud.order_crud import OrderCrud, crud_order
+from app.features.order.crud.order_crud import NEWEST_FIRST, OrderCrud, crud_order
 from app.features.order.crud.order_status_crud import crud_order_status
 from app.features.order.models.order import (
     Order,
@@ -240,8 +241,7 @@ async def get_user_orders(
     session: SessionDep,
     current_user: CurrentUser,
     user_id: uuid.UUID,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
 ) -> list[OrderPublic]:
     """Get user orders."""
     # Vérifier que l'utilisateur accède à ses propres commandes ou est admin
@@ -253,9 +253,8 @@ async def get_user_orders(
             details={"user_id": str(user_id)},
         )
 
-    orders = await crud_order.get_by_user(
-        session=session, user_id=user_id, skip=skip, limit=limit
-    )
+    statement = crud_order.by_user_statement(user_id=user_id)
+    orders = (await session.exec(page.apply(statement.order_by(*NEWEST_FIRST)))).all()
     return [OrderPublic.model_validate(order) for order in orders]
 
 
@@ -264,8 +263,7 @@ async def get_orders_by_status(
     session: SessionDep,
     current_user: CurrentSuperUser,
     order_status_id: uuid.UUID,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
 ) -> list[OrderPublic]:
     """Get orders by status."""
     try:
@@ -282,7 +280,6 @@ async def get_orders_by_status(
             details={"status_name": str(order_status_id)},
         ) from exc
 
-    orders = await crud_order.get_by_status(
-        session=session, order_status_id=order_status_id, skip=skip, limit=limit
-    )
+    statement = crud_order.by_status_statement(order_status_id=order_status_id)
+    orders = (await session.exec(page.apply(statement.order_by(*NEWEST_FIRST)))).all()
     return [OrderPublic.model_validate(order) for order in orders]

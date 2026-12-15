@@ -351,13 +351,6 @@ def test_e1_critical_journey_login_catalog_cart_checkout_payment_tracking_histor
     async def _payment_read(*_args: Any, id: uuid.UUID, **_kwargs: Any) -> Payment:
         return e1_state.payments[id]
 
-    async def _orders_by_user(
-        *_args: Any,
-        user_id: uuid.UUID,
-        **_kwargs: Any,
-    ) -> list[Order]:
-        return [order for order in e1_state.orders.values() if order.user_id == user_id]
-
     async def _tracking_by_order(
         *_args: Any,
         order_id: uuid.UUID,
@@ -466,11 +459,6 @@ def test_e1_critical_journey_login_catalog_cart_checkout_payment_tracking_histor
         crud_order_line,
         "create_draft",
         AsyncMock(return_value=SimpleNamespace(id=uuid.uuid4())),
-    )
-    monkeypatch.setattr(
-        crud_order,
-        "get_by_user",
-        AsyncMock(side_effect=_orders_by_user),
     )
     monkeypatch.setattr(
         crud_payment,
@@ -597,6 +585,14 @@ def test_e1_critical_journey_login_catalog_cart_checkout_payment_tracking_histor
     assert tracking_history_response.status_code == 200
     assert tracking_history_response.json()["total_changes"] == 0
 
+    # The history is the route's one query: it answers the journey's orders
+    # (the in-memory session holds no table).
+    placed = [o for o in e1_state.orders.values() if o.user_id == e1_state.user.id]
+    monkeypatch.setattr(
+        e1_state.session,
+        "exec",
+        AsyncMock(return_value=SimpleNamespace(all=lambda: placed)),
+    )
     order_history_response = client.get(
         f"/api/v1/order/user/{e1_state.user.id}",
         headers=auth_headers,

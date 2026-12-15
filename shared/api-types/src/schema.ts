@@ -7599,7 +7599,7 @@ export interface paths {
         };
         /**
          * List my orders
-         * @description List the authenticated user's orders (most recent first).
+         * @description A page of the authenticated user's orders (most recent first).
          */
         get: operations["order-list_my_orders"];
         put?: never;
@@ -8036,7 +8036,7 @@ export interface paths {
         };
         /**
          * Get Product Order Lines
-         * @description Get product order lines.
+         * @description A page of a product's order lines, most recent first.
          */
         get: operations["order-line-get_product_order_lines"];
         put?: never;
@@ -8129,7 +8129,7 @@ export interface paths {
         };
         /**
          * Get My Addresses
-         * @description List all addresses belonging to the authenticated user.
+         * @description A page of the authenticated user's addresses, oldest first.
          */
         get: operations["address-get_my_addresses"];
         put?: never;
@@ -8183,7 +8183,7 @@ export interface paths {
         };
         /**
          * Get User Addresses
-         * @description Get all addresses for a specific user.
+         * @description A page of a user's addresses, oldest first.
          */
         get: operations["address-get_user_addresses"];
         put?: never;
@@ -8352,7 +8352,7 @@ export interface paths {
         };
         /**
          * Get User Reviews
-         * @description Get all reviews for a specific user.
+         * @description A page of a user's reviews, newest first.
          */
         get: operations["review-get_user_reviews"];
         put?: never;
@@ -8404,7 +8404,8 @@ export interface paths {
         };
         /**
          * Get Product Reviews
-         * @description Get all reviews for a specific product (no account ids: public).
+         * @description A page of a product's approved reviews, newest first (no account ids:
+         *     public).
          */
         get: operations["review-get_product_reviews"];
         put?: never;
@@ -8464,7 +8465,8 @@ export interface paths {
         };
         /**
          * List Published Product Reviews
-         * @description The approved reviews of a product, newest first, with their summary.
+         * @description A page of the approved reviews of a product, newest first, with their
+         *     summary (``summary.count``: how many in all).
          */
         get: operations["review-list_published_product_reviews"];
         put?: never;
@@ -8608,7 +8610,7 @@ export interface paths {
         };
         /**
          * Get User Wishlists
-         * @description Get all wishlists for a specific user.
+         * @description A page of a user's wishlists, newest first.
          */
         get: operations["wishlist-get_user_wishlists"];
         put?: never;
@@ -8652,7 +8654,7 @@ export interface paths {
         };
         /**
          * Get Public Wishlists
-         * @description Get all public wishlists (no owner ids).
+         * @description A page of the public wishlists, newest first (no owner ids).
          */
         get: operations["wishlist-get_public_wishlists"];
         put?: never;
@@ -10931,13 +10933,16 @@ export interface components {
     schemas: {
         /**
          * AbandonedCartsResponse
-         * @description Open carts with their owner, plus the reminder counters.
+         * @description A page of the open carts with their owner, plus the reminder counters
+         *     (``counters.open`` is ``count``).
          */
         AbandonedCartsResponse: {
             /** Data */
-            data?: {
+            data: {
                 [key: string]: unknown;
             }[];
+            /** Count */
+            count: number;
             /** Counters */
             counters?: {
                 [key: string]: number;
@@ -20480,6 +20485,17 @@ export interface components {
              * @default false
              */
             balance_due: boolean;
+        };
+        /**
+         * MyOrdersPage
+         * @description A page of the customer's orders, most recent first, and how many they
+         *     have in all.
+         */
+        MyOrdersPage: {
+            /** Data */
+            data: components["schemas"]["MyOrderPublic"][];
+            /** Count */
+            count: number;
         };
         /**
          * MyPasswordChange
@@ -32833,12 +32849,12 @@ export interface operations {
     "admin-quote-requests-list_quote_requests": {
         parameters: {
             query?: {
-                skip?: number;
-                limit?: number;
                 status?: components["schemas"]["QuoteRequestStatus"] | null;
                 search?: string | null;
                 open_only?: boolean;
                 context_type?: components["schemas"]["QuoteContext"] | null;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -44271,7 +44287,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MyOrderPublic"][];
+                    "application/json": components["schemas"]["MyOrdersPage"];
                 };
             };
             /** @description Validation Error */
@@ -45430,9 +45446,7 @@ export interface operations {
     "address-get_user_addresses": {
         parameters: {
             query?: {
-                /** @description Number of addresses to skip */
                 skip?: number;
-                /** @description Number of addresses to return */
                 limit?: number;
             };
             header?: never;
@@ -45868,9 +45882,7 @@ export interface operations {
     "review-get_user_reviews": {
         parameters: {
             query?: {
-                /** @description Number of reviews to skip */
                 skip?: number;
-                /** @description Number of reviews to return */
                 limit?: number;
             };
             header?: never;
@@ -46037,9 +46049,7 @@ export interface operations {
     "review-get_product_reviews": {
         parameters: {
             query?: {
-                /** @description Number of reviews to skip */
                 skip?: number;
-                /** @description Number of reviews to return */
                 limit?: number;
             };
             header?: never;
@@ -46419,9 +46429,7 @@ export interface operations {
     "wishlist-get_user_wishlists": {
         parameters: {
             query?: {
-                /** @description Number of wishlists to skip */
                 skip?: number;
-                /** @description Number of wishlists to return */
                 limit?: number;
             };
             header?: never;
@@ -46522,9 +46530,7 @@ export interface operations {
     "wishlist-get_public_wishlists": {
         parameters: {
             query?: {
-                /** @description Number of wishlists to skip */
                 skip?: number;
-                /** @description Number of wishlists to return */
                 limit?: number;
             };
             header?: never;
@@ -47497,8 +47503,8 @@ export interface operations {
                 unused?: boolean;
                 since?: string | null;
                 sort?: "newest" | "oldest" | "largest" | "name";
+                skip?: number;
                 limit?: number;
-                offset?: number;
             };
             header?: never;
             path?: never;

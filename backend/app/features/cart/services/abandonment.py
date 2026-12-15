@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -21,6 +22,7 @@ from typing import Any
 from sqlalchemy import exists, func
 from sqlmodel import col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import Select
 
 from app.features.cart.models.cart import Cart, CartItem
 from app.features.product.models.product import Product
@@ -258,25 +260,28 @@ async def remind_abandoned_carts(
 # -- back-office view ---------------------------------------------------------
 
 
-async def open_carts_overview(
-    session: AsyncSession, *, skip: int = 0, limit: int = 50
-) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """Open carts with their owner, for the « paniers abandonnés » screen.
+#: The « paniers abandonnés » screen's order: latest activity first, the id
+#: settling equal dates.
+OPEN_CARTS_ORDER = (col(Cart.last_activity_at).desc().nulls_last(), col(Cart.id))
 
-    Returns the page (most recent activity first) and three counters: open
-    carts, reminded ones, and reminded carts that were checked out since
-    (« récupérés » — the only number that says whether the reminder works).
-    """
-    page_rows = await session.exec(
+
+def open_carts() -> Select[Cart, User]:
+    """``(cart, owner)`` of the open carts, for the « paniers abandonnés »
+    screen, unordered. A visitor's cart has no owner (None)."""
+    return (
         select(Cart, User)
         .outerjoin(User, col(User.id) == col(Cart.user_id))
         .where(*open_cart_conditions())
-        .order_by(col(Cart.last_activity_at).desc().nulls_last())
-        .offset(skip)
-        .limit(limit)
     )
+
+
+async def open_carts_payload(
+    session: AsyncSession, rows: Sequence[tuple[Cart, User | None]]
+) -> list[dict[str, Any]]:
+    """The rows of :func:`open_carts` as the screen shows them: owner, lines,
+    activity and reminder."""
     page: list[dict[str, Any]] = []
-    for cart, user in page_rows.all():
+    for cart, user in rows:
         lines = await cart_lines_payload(session, cart.id)
         page.append(
             {
@@ -300,6 +305,12 @@ async def open_carts_overview(
                 ),
             }
         )
+    return page
+
+
+async def reminder_counters(session: AsyncSession) -> dict[str, int]:
+    """The carts reminded, and those of them checked out since (« récupérés »
+    — the only number that says whether the reminder works)."""
 
     async def _count(*conditions: Any) -> int:
         value = (
@@ -307,8 +318,7 @@ async def open_carts_overview(
         ).one()
         return int(value)
 
-    return page, {
-        "open": await _count(*open_cart_conditions()),
+    return {
         "reminded": await _count(col(Cart.abandonment_reminded_at).is_not(None)),
         "recovered": await _count(
             col(Cart.abandonment_reminded_at).is_not(None),

@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.api.pagination import Pagination
 from app.api.routes import order as order_routes
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
@@ -81,20 +82,18 @@ async def test_get_orders_by_status_returns_order_status_not_found(
         "read",
         AsyncMock(side_effect=RecordNotFoundError("status missing")),
     )
-    get_by_status_mock = AsyncMock()
-    monkeypatch.setattr(crud_order, "get_by_status", get_by_status_mock)
-
     with pytest.raises(AppError) as exc_info:
         await order_routes.get_orders_by_status(
             session=session,
             current_user=current_user,
             order_status_id=status_id,
+            page=Pagination(skip=0, limit=100),
         )
 
     assert exc_info.value.code == "order.status.not_found"
     assert exc_info.value.status_code == 404
     assert exc_info.value.details == {"status_name": str(status_id)}
-    get_by_status_mock.assert_not_awaited()
+    session.exec.assert_not_awaited()
 
 
 def test_get_orders_by_status_is_superuser_only() -> None:
@@ -158,26 +157,23 @@ async def test_order_delete_returns_order_not_found(
 
 
 @pytest.mark.anyio
-async def test_get_user_orders_returns_order_not_owned_for_foreign_user(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_get_user_orders_returns_order_not_owned_for_foreign_user() -> None:
     session = AsyncMock()
     user_id = uuid4()
     current_user = _user(is_superuser=False)
-    get_by_user_mock = AsyncMock(return_value=[])
-    monkeypatch.setattr(crud_order, "get_by_user", get_by_user_mock)
 
     with pytest.raises(AppError) as exc_info:
         await order_routes.get_user_orders(
             session=session,
             current_user=current_user,
             user_id=user_id,
+            page=Pagination(skip=0, limit=100),
         )
 
     assert exc_info.value.code == "order.not_found"
     assert exc_info.value.status_code == 404
     assert exc_info.value.details == {"user_id": str(user_id)}
-    get_by_user_mock.assert_not_awaited()
+    session.exec.assert_not_awaited()
 
 
 def _caller_of(method: str) -> Callable[..., Awaitable[User | None]]:

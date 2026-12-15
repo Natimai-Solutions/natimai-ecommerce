@@ -1,15 +1,20 @@
 import uuid
 from typing import Annotated
 
-from fastapi import Query
+from fastapi import Depends
 
 from app.api.base_router import BaseRouter
 from app.api.deps import CurrentSuperUser, CurrentUser, SessionDep
+from app.api.pagination import Pagination, pagination
 from app.api.policy import Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.order.crud.order_crud import crud_order
-from app.features.order.crud.order_line_crud import OrderLineCrud, crud_order_line
+from app.features.order.crud.order_line_crud import (
+    NEWEST_FIRST,
+    OrderLineCrud,
+    crud_order_line,
+)
 from app.features.order.models.order_line import (
     OrderLine,
     OrderLineCreate,
@@ -90,13 +95,11 @@ async def get_product_order_lines(
     session: SessionDep,
     _current_user: CurrentSuperUser,
     product_id: uuid.UUID,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
 ) -> list[OrderLinePublic]:
-    """Get product order lines."""
-    lines = await crud_order_line.get_by_product(
-        session=session, product_id=product_id, skip=skip, limit=limit
-    )
+    """A page of a product's order lines, most recent first."""
+    statement = crud_order_line.by_product_statement(product_id=product_id)
+    lines = (await session.exec(page.apply(statement.order_by(*NEWEST_FIRST)))).all()
     return [OrderLinePublic.model_validate(line) for line in lines]
 
 
