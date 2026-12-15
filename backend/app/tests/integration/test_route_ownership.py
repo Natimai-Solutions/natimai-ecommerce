@@ -27,7 +27,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 import pytest_asyncio
 from fastapi.routing import RouteContext
@@ -159,12 +159,14 @@ def test_every_owner_route_is_listed() -> None:
 @pytest_asyncio.fixture
 async def api(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
-) -> AsyncGenerator[httpx.AsyncClient, None]:
+) -> AsyncGenerator[httpx2.AsyncClient, None]:
     """The application over HTTP, on the test database (a crash answers 500,
     as in production)."""
     monkeypatch.setattr("app.core.db.engine", db_session.bind)
-    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    transport = httpx2.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx2.AsyncClient(
+        transport=transport, base_url="http://test"
+    ) as client:
         yield client
 
 
@@ -289,7 +291,7 @@ async def _seed_owner(
 
 
 async def _ask(
-    client: httpx.AsyncClient,
+    client: httpx2.AsyncClient,
     route: RouteContext,
     values: dict[str, str],
     headers: dict[str, str],
@@ -311,7 +313,7 @@ async def _ask(
 
 
 async def test_an_intruder_gets_the_404_of_a_made_up_id(
-    db_session: AsyncSession, api: httpx.AsyncClient
+    db_session: AsyncSession, api: httpx2.AsyncClient
 ) -> None:
     owner_rows, owner, intruder = await _seed_owner(db_session)
     made_up = {name: str(uuid.uuid4()) for name in owner_rows}
