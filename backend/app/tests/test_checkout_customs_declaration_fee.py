@@ -20,11 +20,6 @@ import pytest
 from app.features.order.services.checkout_shipping import customs_declaration_fees
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _place(*, name: str, fee: str | None) -> Any:
     return SimpleNamespace(
         id=uuid4(),

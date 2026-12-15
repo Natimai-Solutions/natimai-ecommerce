@@ -37,18 +37,7 @@ from app.features.product.services.pricing import (
 )
 from app.features.product.services.publication import customs_rate_condition
 from app.features.user.models.user import User
-
-
-async def _admin(session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:8]}@test.local",
-        is_superuser=True,
-        is_active=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return admin
+from app.tests.factories import make_admin
 
 
 async def _fresh(session: AsyncSession, user: User) -> User:
@@ -71,7 +60,7 @@ async def _create(
 async def test_sub_categories_inherit_defaults_and_are_listed_under_their_parent(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     reseau = await _create(db_session, admin, "Réseau")
     wifi = await _create(db_session, admin, "WiFi", reseau)
     ap = await _create(db_session, admin, "Point d'accès WiFi", wifi)
@@ -182,7 +171,7 @@ async def test_sub_categories_inherit_defaults_and_are_listed_under_their_parent
 async def test_the_parent_guard_and_the_merge_keep_the_tree_sound(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     reseau = await _create(db_session, admin, "Réseau")
     wifi = await _create(db_session, admin, "WiFi", reseau)
     ap = await _create(db_session, admin, "Point d'accès WiFi", wifi)

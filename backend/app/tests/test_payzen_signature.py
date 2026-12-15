@@ -26,11 +26,6 @@ from app.features.payment.utils.payzen import (
 _HMAC_KEY = "test-hmac-key"
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.fixture(autouse=True)
 def _payzen_test_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "PAYZEN_MODE", "TEST")

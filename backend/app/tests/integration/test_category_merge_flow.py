@@ -8,7 +8,6 @@ atterrit sur la cible au lieu de recréer une catégorie.
 
 from __future__ import annotations
 
-import uuid
 from decimal import Decimal
 from typing import Any, cast
 
@@ -28,18 +27,7 @@ from app.features.product.crud.category import crud_category
 from app.features.product.models.category import Category
 from app.features.product.models.product import Product
 from app.features.user.models.user import User
-
-
-async def _seed_admin(session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:8]}@test.local",
-        is_superuser=True,
-        is_active=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return admin
+from app.tests.factories import make_admin
 
 
 async def _seed_categories(session: AsyncSession) -> tuple[Category, Category]:
@@ -69,7 +57,7 @@ async def _seed_categories(session: AsyncSession) -> tuple[Category, Category]:
 async def test_display_name_never_touches_the_sync_key(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     source, _ = await _seed_categories(db_session)
     source_id, admin_id = source.id, admin.id
 
@@ -107,7 +95,7 @@ async def test_display_name_never_touches_the_sync_key(
 async def test_merge_moves_products_and_keeps_resolving_the_old_name(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     source, target = await _seed_categories(db_session)
     source_id, target_id, admin_id = source.id, target.id, admin.id
 
@@ -157,7 +145,7 @@ async def test_merge_moves_products_and_keeps_resolving_the_old_name(
 
 @pytest.mark.asyncio
 async def test_merge_refuses_self_and_merged_targets(db_session: AsyncSession) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     source, target = await _seed_categories(db_session)
     third = Category(name="Tiers", is_active=True)
     db_session.add(third)

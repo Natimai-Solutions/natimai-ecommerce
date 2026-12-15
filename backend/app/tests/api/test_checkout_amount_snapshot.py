@@ -58,11 +58,6 @@ def _stub_customs_declaration_fees(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def test_snapshot_checkout_amounts_quantizes_with_currency_rules() -> None:
     items = cast(
         list[CartItem],

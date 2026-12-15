@@ -52,11 +52,6 @@ def _payload(note: SimpleNamespace) -> dict[str, Any]:
 
 
 @pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
-@pytest.fixture
 def send(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     mock = AsyncMock(return_value=True)
     monkeypatch.setattr(handlers, "_send_order_email", mock)

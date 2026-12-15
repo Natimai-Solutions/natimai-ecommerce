@@ -4,12 +4,9 @@ back-office keeps the source language and stamps what it saves."""
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Iterator
 from datetime import UTC
 from decimal import Decimal
-from types import SimpleNamespace
-from typing import cast
 
 import pytest
 from fastapi import Request
@@ -32,7 +29,7 @@ from app.features.product.models.product import (
     ProductSearchRequest,
     ProductUpdate,
 )
-from app.features.user.models.user import User
+from app.tests.factories import actor, make_admin
 
 
 @pytest.fixture
@@ -43,20 +40,6 @@ def english() -> Iterator[None]:
         yield
     finally:
         i18n.reset_request_locale(token)
-
-
-async def _admin(session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:8]}@test.local",
-        is_superuser=True,
-        is_active=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return cast(
-        User, SimpleNamespace(id=admin.id, email=admin.email, is_superuser=True)
-    )
 
 
 def _request() -> Request:
@@ -77,7 +60,7 @@ def _request() -> Request:
 async def test_products_are_served_in_the_visitor_language_and_stay_source_for_admins(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = actor(await make_admin(db_session))
     created = await admin_create_product(
         db_session,
         admin,
@@ -153,7 +136,7 @@ async def test_categories_pages_blocks_and_spec_labels_follow_the_language(
         get_effective_spec_definitions,
     )
 
-    admin = await _admin(db_session)
+    admin = actor(await make_admin(db_session))
 
     # Category: translated display_name drives the storefront title.
     category = Category(name="Portables", display_name="Ordinateurs portables")

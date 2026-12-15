@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import Query
 
 from app.api.base_router import BaseRouter
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import CurrentSuperUser, CurrentUser, SessionDep
 from app.api.policy import Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
@@ -88,20 +88,12 @@ async def get_order_lines(
 @router.get("/product/{product_id}", response_model=list[OrderLinePublic])
 async def get_product_order_lines(
     session: SessionDep,
-    current_user: CurrentUser,
+    _current_user: CurrentSuperUser,
     product_id: uuid.UUID,
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[OrderLinePublic]:
     """Get product order lines."""
-    if not current_user.is_superuser:
-        raise AppError(
-            code="order.admin_required",
-            status_code=403,
-            message="Administrator access required.",
-            details={"resource": "order_line.product"},
-        )
-
     lines = await crud_order_line.get_by_product(
         session=session, product_id=product_id, skip=skip, limit=limit
     )

@@ -24,11 +24,6 @@ from app.features.shipping.crud import (
 from app.handlers.supplier_order import on_supplier_order_shipped
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _tracking(status_id: uuid.UUID | None = None) -> Any:
     return SimpleNamespace(id=uuid.uuid4(), status_id=status_id or uuid.uuid4())
 

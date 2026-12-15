@@ -59,18 +59,7 @@ from app.features.product.services.publication import publication_conditions
 from app.features.user.models.user import User
 from app.tasks import supplier_file_import_tasks
 from app.tasks.supplier_file_import_tasks import run_queued_file_import
-
-
-async def _seed_admin(session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:6]}@test.local",
-        is_active=True,
-        is_superuser=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return admin
+from app.tests.factories import make_admin
 
 
 async def _fresh(session: AsyncSession, admin: User) -> User:
@@ -103,7 +92,7 @@ def _upload(content: bytes, filename: str = "catalogue.csv") -> UploadFile:
 async def test_admin_declares_a_domestic_file_supplier(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     place = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     place_id = place.id
     await db_session.commit()
@@ -132,7 +121,7 @@ async def test_admin_declares_a_domestic_file_supplier(
 
 @pytest.mark.asyncio
 async def test_supplier_code_is_normalized_and_unique(db_session: AsyncSession) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     await db_session.commit()
 
     with pytest.raises(ValueError):
@@ -159,7 +148,7 @@ async def test_supplier_code_is_normalized_and_unique(db_session: AsyncSession) 
 async def test_api_supplier_needs_a_registered_adapter(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     await db_session.commit()
 
     with pytest.raises(AppError) as exc_info:
@@ -206,7 +195,7 @@ async def test_api_supplier_needs_a_registered_adapter(
 
 @pytest.mark.asyncio
 async def test_update_and_deactivate_keep_the_code(db_session: AsyncSession) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     await db_session.commit()
     await create_supplier(
         payload=SupplierCreate(code="generic_fr", name="Générique France"),
@@ -245,7 +234,7 @@ async def test_update_and_deactivate_keep_the_code(db_session: AsyncSession) -> 
 async def test_file_import_creates_domestic_products_with_cost_and_stock(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -388,7 +377,7 @@ async def test_file_import_creates_domestic_products_with_cost_and_stock(
 async def test_manual_product_inherits_origin_and_mode_from_its_supplier(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -544,7 +533,7 @@ async def _products_of(db_session: AsyncSession, code: str) -> list[Product]:
 async def test_reimport_with_a_new_reference_is_recognised_by_barcode(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -593,7 +582,7 @@ async def test_reimport_with_a_new_reference_is_recognised_by_barcode(
 async def test_reimport_recognises_by_manufacturer_part_when_no_barcode(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -616,7 +605,7 @@ async def test_reimport_recognises_by_manufacturer_part_when_no_barcode(
 async def test_manual_product_of_the_supplier_is_adopted_and_keeps_its_content(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -671,7 +660,7 @@ async def test_another_supplier_product_is_never_matched(
     db_session: AsyncSession,
 ) -> None:
     """Same barcode at two suppliers = two products (the customer picks)."""
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -698,7 +687,7 @@ async def test_another_supplier_product_is_never_matched(
 async def test_ambiguous_identity_is_reported_and_leaves_both_untouched(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -741,7 +730,7 @@ async def test_ambiguous_identity_is_reported_and_leaves_both_untouched(
 async def test_import_can_leave_new_rows_hidden_until_enrichment(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -780,7 +769,7 @@ async def test_large_file_is_queued_then_imported_by_the_worker(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
     """Above the inline limit the request only stores and logs; the task imports."""
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -869,7 +858,7 @@ async def test_large_file_is_queued_then_imported_by_the_worker(
 async def test_worker_closes_the_log_when_the_stored_file_is_unreadable(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -905,7 +894,7 @@ async def test_worker_records_the_code_of_a_refused_file(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
     """The admin shows why in its own language: the log keeps the code."""
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()

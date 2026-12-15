@@ -23,7 +23,7 @@ from app.api.routes.admin_shipping import (
 from app.core.errors import AppError
 from app.features.shipping.services.tracking_url import validate_tracking_url_template
 from app.features.user.models.user import User
-from app.tests.integration.factories import seed_shipping_scenario
+from app.tests.factories import seed_shipping_scenario
 
 
 def _detached_admin(seed: SimpleNamespace) -> User:

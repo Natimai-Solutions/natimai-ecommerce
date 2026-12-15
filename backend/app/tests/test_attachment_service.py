@@ -10,11 +10,6 @@ from app.features.attachment.storage.base import PresignedUpload
 from app.features.payment.models.payment_attachment import PaymentAttachment
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 class _FakeStorage:
     def __init__(self) -> None:
         self.head_calls: list[str] = []

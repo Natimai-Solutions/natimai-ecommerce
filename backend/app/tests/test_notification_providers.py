@@ -21,11 +21,6 @@ from app.features.notification.providers.slack_webhook import (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def test_supported_notification_providers_contains_mailgun_noop_slack() -> None:
     assert "mailgun" in SUPPORTED_NOTIFICATION_PROVIDERS
     assert "noop" in SUPPORTED_NOTIFICATION_PROVIDERS

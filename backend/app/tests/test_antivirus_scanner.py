@@ -12,11 +12,6 @@ from app.features.attachment.antivirus.factory import (
 from app.features.attachment.antivirus.noop import NoOpScanner
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_noop_scanner_reports_clean() -> None:
     scanner = NoOpScanner()

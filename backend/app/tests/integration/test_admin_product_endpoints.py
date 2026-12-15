@@ -13,23 +13,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.api.routes.admin_product import admin_create_product, admin_update_product
 from app.features.product.models.product import Product, ProductCreate, ProductUpdate
 from app.features.user.models.user import User
-
-
-async def _seed_admin(session: AsyncSession) -> User:
-    admin = User(
-        email="admin@test.local",
-        is_active=True,
-        is_superuser=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return admin
+from app.tests.factories import make_admin
 
 
 @pytest.mark.asyncio
 async def test_admin_create_forces_manual_product(db_session: AsyncSession) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     # Even if the caller sends is_supplier_managed=True, it is forced to False.
     product = await admin_create_product(
         session=db_session,
@@ -42,7 +31,7 @@ async def test_admin_create_forces_manual_product(db_session: AsyncSession) -> N
 
 @pytest.mark.asyncio
 async def test_admin_update_records_overrides(db_session: AsyncSession) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     supplier_product = Product(
         name="Nom fournisseur",
         base_price=Decimal("0.00"),
@@ -70,7 +59,7 @@ async def test_admin_update_records_overrides(db_session: AsyncSession) -> None:
 
 @pytest.mark.asyncio
 async def test_admin_update_accumulates_overrides(db_session: AsyncSession) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     product = Product(name="A", is_supplier_managed=True, overridden_fields=["name"])
     db_session.add(product)
     await db_session.flush()
@@ -96,7 +85,7 @@ async def test_admin_gallery_is_cleaned_and_locked(db_session: AsyncSession) -> 
     from types import SimpleNamespace
     from typing import cast
 
-    seeded = await _seed_admin(db_session)
+    seeded = await make_admin(db_session)
     # The routes commit: a detached snapshot avoids lazy reloads of the user.
     admin = cast(User, SimpleNamespace(id=seeded.id, is_superuser=True))
     created = await admin_create_product(

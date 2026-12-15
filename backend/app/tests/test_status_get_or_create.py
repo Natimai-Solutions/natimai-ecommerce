@@ -16,11 +16,6 @@ from app.features.shipping.crud.status import crud_status_definition
 from app.features.shipping.statuses import SHIPPING_STATUS_CATALOGUE
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_an_existing_status_is_returned_and_nothing_created(
     monkeypatch: pytest.MonkeyPatch,

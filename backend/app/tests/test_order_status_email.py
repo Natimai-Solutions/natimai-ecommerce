@@ -13,11 +13,6 @@ import pytest
 from app.handlers import order as handlers
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _payload(new_status: str, **overrides: Any) -> dict[str, Any]:
     base: dict[str, Any] = {
         "order_id": str(uuid4()),

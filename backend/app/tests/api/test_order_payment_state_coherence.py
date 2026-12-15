@@ -18,11 +18,6 @@ from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.models.payment import Payment
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.fixture(autouse=True)
 def _payment_row_lock_is_a_no_op(monkeypatch: pytest.MonkeyPatch) -> None:
     """The session is a stand-in here: the row lock (``FOR UPDATE``) is

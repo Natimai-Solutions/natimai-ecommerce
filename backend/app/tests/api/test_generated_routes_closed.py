@@ -6,21 +6,19 @@ route answers with the whole table, or the policy's scope)."""
 
 from __future__ import annotations
 
-import importlib
-import pkgutil
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
 
-import app.api.routes as routes_package
 from app.api.base_router import BaseRouter
 from app.api.policy import ACTIONS, Action
 from app.api.routes.user_review import router as review_router
 from app.api.routes.user_wishlist import router as wishlist_router
 from app.core.errors import AppError
 from app.features.user.models.user import User
+from app.tests.utils.routes import base_routers
 
 #: (resource, permission) a non-superuser may call on a generated route.
 OPEN_TO_CUSTOMERS = {
@@ -36,22 +34,10 @@ OPEN_TO_CUSTOMERS = {
 }
 
 
-def _routers() -> list[BaseRouter[Any, Any, Any, Any, Any, Any]]:
-    found: dict[int, BaseRouter[Any, Any, Any, Any, Any, Any]] = {}
-    for info in pkgutil.walk_packages(
-        routes_package.__path__, routes_package.__name__ + "."
-    ):
-        module = importlib.import_module(info.name)
-        for value in vars(module).values():
-            if isinstance(value, BaseRouter):
-                found[id(value)] = value
-    return list(found.values())
-
-
 def test_generated_routes_are_superuser_only_unless_listed() -> None:
     opened = {
         (router.resource_name, action)
-        for router in _routers()
+        for router in base_routers()
         for action in router.policy.opened()
     }
     assert opened == OPEN_TO_CUSTOMERS

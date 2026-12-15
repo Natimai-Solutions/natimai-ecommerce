@@ -28,11 +28,6 @@ from app.features.payment.providers.document_validated import (
 from app.features.payment.services import document_payment as dp
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _make_payment(provider_code: str = "po_public") -> Payment:
     return cast(
         Payment,

@@ -26,7 +26,7 @@ from app.features.order.models.order_status import OrderStatus
 from app.features.user.models.user import User
 from app.features.user.models.user_preference import UserPreference
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_rate_limit")]
 
 
 async def _user(session: AsyncSession, key: str, *, staff: bool = False) -> User:
@@ -56,14 +56,6 @@ async def _open(session: AsyncSession, customer: User, **fields: Any) -> uuid.UU
     )
     created = await routes.open_my_conversation(body, session, customer)
     return created.id
-
-
-@pytest.fixture(autouse=True)
-def _no_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def never(*_args: Any, **_kwargs: Any) -> bool:
-        return False
-
-    monkeypatch.setattr(routes, "hit_rate_limit", never)
 
 
 @pytest.fixture

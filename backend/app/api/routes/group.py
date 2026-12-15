@@ -5,7 +5,12 @@ from fastapi import Depends
 from sqlmodel import col
 
 from app.api.base_router import BaseRouter, Routes
-from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
+from app.api.deps import (
+    CurrentSuperUser,
+    CurrentUser,
+    SessionDep,
+    get_current_user_optional,
+)
 from app.api.pagination import Pagination, fetch_page, pagination
 from app.api.policy import AUTHENTICATED, Policy
 from app.core.errors import AppError
@@ -100,17 +105,9 @@ async def add_user_to_group(
     session: SessionDep,
     group_id: uuid.UUID,
     user_group: UserGroupCreate,
-    current_user: CurrentUser,
+    _current_user: CurrentSuperUser,
 ) -> UserGroupPublic:
     """Add a user to a group"""
-    if not current_user.is_superuser:
-        raise AppError(
-            code="group.admin_required",
-            status_code=403,
-            message="Administrator access required.",
-            details={"resource": "group.users.add"},
-        )
-
     try:
         result = await crud_user_group.add_user_to_group(
             session,
@@ -135,17 +132,9 @@ async def remove_user_from_group(
     session: SessionDep,
     group_id: uuid.UUID,
     user_id: uuid.UUID,
-    current_user: CurrentUser,
+    _current_user: CurrentSuperUser,
 ) -> dict[str, str]:
     """Remove a user from a group"""
-    if not current_user.is_superuser:
-        raise AppError(
-            code="group.admin_required",
-            status_code=403,
-            message="Administrator access required.",
-            details={"resource": "group.users.remove"},
-        )
-
     removed = await crud_user_group.remove_user_from_group(
         session,
         user_id=user_id,
@@ -169,17 +158,9 @@ async def remove_user_from_group(
 async def get_group_users(
     session: SessionDep,
     group_id: uuid.UUID,
-    current_user: CurrentUser,
+    _current_user: CurrentSuperUser,
 ) -> UserGroupsPublic:
     """Get all users in a specific group — admin only (membership enumeration)."""
-    if not current_user.is_superuser:
-        raise AppError(
-            code="group.admin_required",
-            status_code=403,
-            message="Administrator access required.",
-            details={"resource": "group.users.list"},
-        )
-
     user_groups = await crud_user_group.get_group_users(
         session,
         group_id=group_id,

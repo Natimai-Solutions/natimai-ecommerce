@@ -11,11 +11,7 @@ from app.features.base.crud import RecordNotFoundError
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_status_crud import crud_order_status
 from app.features.user.models.user import User
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
+from app.tests.utils.routes import find_route, guard_names
 
 
 def _user(*, is_superuser: bool) -> User:
@@ -100,24 +96,9 @@ async def test_get_orders_by_status_returns_order_status_not_found(
     get_by_status_mock.assert_not_awaited()
 
 
-@pytest.mark.anyio
-async def test_get_orders_by_status_returns_order_admin_required_for_non_admin() -> (
-    None
-):
-    session = AsyncMock()
-    status_id = uuid4()
-    current_user = _user(is_superuser=False)
-
-    with pytest.raises(AppError) as exc_info:
-        await order_routes.get_orders_by_status(
-            session=session,
-            current_user=current_user,
-            order_status_id=status_id,
-        )
-
-    assert exc_info.value.code == "order.admin_required"
-    assert exc_info.value.status_code == 403
-    assert exc_info.value.details == {"resource": "order.status"}
+def test_get_orders_by_status_is_superuser_only() -> None:
+    route = find_route(order_routes.router, "/order/status/{order_status_id}", "GET")
+    assert "get_current_active_superuser" in guard_names(route)
 
 
 @pytest.mark.anyio

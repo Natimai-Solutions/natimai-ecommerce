@@ -7,7 +7,12 @@ from sqlalchemy import false
 from sqlmodel import and_, col
 
 from app.api.base_router import BaseRouter
-from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
+from app.api.deps import (
+    CurrentSuperUser,
+    CurrentUser,
+    SessionDep,
+    get_current_user_optional,
+)
 from app.api.policy import AUTHENTICATED, Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
@@ -261,20 +266,12 @@ async def get_user_orders(
 @router.get("/status/{order_status_id}", response_model=list[OrderPublic])
 async def get_orders_by_status(
     session: SessionDep,
-    current_user: CurrentUser,
+    current_user: CurrentSuperUser,
     order_status_id: uuid.UUID,
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[OrderPublic]:
     """Get orders by status."""
-    if not current_user.is_superuser:
-        raise AppError(
-            code="order.admin_required",
-            status_code=403,
-            message="Administrator access required.",
-            details={"resource": "order.status"},
-        )
-
     try:
         await crud_order_status.read(
             session=session,

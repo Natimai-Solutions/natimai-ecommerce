@@ -23,11 +23,6 @@ from app.features.user.models.user import User
 from app.outbox.registry import outbox_registry
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.fixture(autouse=True)
 def _live_legs(monkeypatch: pytest.MonkeyPatch) -> None:
     """The legs here were not cancelled with their order (the row lock and

@@ -19,11 +19,6 @@ from app.features.payment.utils.payzen import (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 class _Response:
     def __init__(
         self, status_code: int = 200, payload: Any = None, *, invalid_json: bool = False

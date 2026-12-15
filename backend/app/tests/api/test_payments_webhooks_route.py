@@ -12,11 +12,6 @@ from app.features.payment.services.provider_dispatch import (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_payments_webhooks_payzen_delegates_to_payzen_ipn(
     monkeypatch: pytest.MonkeyPatch,

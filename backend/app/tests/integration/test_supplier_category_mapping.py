@@ -41,9 +41,9 @@ from app.features.integrations.models.supplier_category_mapping import (
 from app.features.product.models.category import Category
 from app.features.product.models.product import Product
 from app.features.user.models.user import User
+from app.tests.factories import make_admin
 from app.tests.integration.test_suppliers_admin_and_file_import import (
     _fresh,
-    _seed_admin,
     _upload,
 )
 
@@ -59,7 +59,7 @@ def _no_global_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest_asyncio.fixture(autouse=True)
 async def _admin_row(db_session: AsyncSession) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     ADMIN.id = admin.id
     await db_session.commit()
 
@@ -102,7 +102,7 @@ async def _import(
     dry_run: bool = False,
     default_category_id: uuid.UUID | None = None,
 ) -> Any:
-    admin = await _seed_admin(session)
+    admin = await make_admin(session)
     await session.commit()
     await session.refresh(row)
     return await import_catalog_file(

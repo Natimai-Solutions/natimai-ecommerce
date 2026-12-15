@@ -10,11 +10,6 @@ from app.handlers import payment as handlers
 from app.outbox.registry import outbox_registry
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def test_payment_handlers_registered() -> None:
     types = outbox_registry.list_event_types()
     assert "payment.awaiting_validation" in types

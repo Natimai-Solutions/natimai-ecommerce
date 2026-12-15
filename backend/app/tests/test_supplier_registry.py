@@ -22,11 +22,6 @@ from app.features.integrations.suppliers import (
 from app.features.integrations.suppliers.base import SupplierConfig
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _row(
     *,
     code: str = "ingram_micro",

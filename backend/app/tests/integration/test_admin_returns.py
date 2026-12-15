@@ -12,7 +12,6 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi.routing import APIRoute
 from pydantic import ValidationError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -52,6 +51,7 @@ from app.tests.integration.test_return_requests import (
     _product,
     _user,
 )
+from app.tests.utils.routes import find_route, guard_names
 
 
 async def _staff(session: AsyncSession, role: str | None) -> User:
@@ -113,27 +113,6 @@ def _last(mock: AsyncMock) -> dict[str, Any]:
     return dict(mock.await_args.kwargs)
 
 
-def _route(path: str, method: str) -> APIRoute:
-    for route in admin.router.routes:
-        if (
-            isinstance(route, APIRoute)
-            and route.path == path
-            and method in (route.methods or set())
-        ):
-            return route
-    raise AssertionError(f"{method} {path} not found")
-
-
-def _guards(route: APIRoute) -> set[str]:
-    names: set[str] = set()
-    stack = list(route.dependant.dependencies)
-    while stack:
-        dep = stack.pop()
-        names.add(getattr(dep.call, "__name__", ""))
-        stack.extend(dep.dependencies)
-    return names
-
-
 @pytest.mark.asyncio
 async def test_each_role_does_its_part(db_session: AsyncSession) -> None:
     support = await _staff(db_session, "customer_service")
@@ -183,7 +162,9 @@ async def test_each_role_does_its_part(db_session: AsyncSession) -> None:
         ("/{return_id}/receive", "POST"): "get_current_returns_receiver",
     }
     for (suffix, method), guard in expected.items():
-        assert guard in _guards(_route(f"/admin/returns{suffix}", method))
+        assert guard in guard_names(
+            find_route(admin.router, f"/admin/returns{suffix}", method)
+        )
     assert any(
         getattr(dep.dependency, "__name__", "") == "module_required_returns"
         for dep in admin.router.dependencies

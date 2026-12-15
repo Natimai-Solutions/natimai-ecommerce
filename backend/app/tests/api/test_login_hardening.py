@@ -20,12 +20,6 @@ from app.core.rate_limit import get_client_ip, hit_rate_limit
 from app.features.user.crud.user import AccountLockedError, crud_user
 from app.main import app
 
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 # --------------------------------------------------------------------------
 # get_client_ip — proxy awareness
 # --------------------------------------------------------------------------

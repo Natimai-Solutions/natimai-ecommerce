@@ -24,12 +24,6 @@ from app.features.order.services.order_number import (
     resolve_order_ref,
 )
 
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 # ---------------------------------------------------------------------------
 # Number formats
 # ---------------------------------------------------------------------------

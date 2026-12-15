@@ -26,11 +26,6 @@ from app.features.product.models.product import AvailabilityMode, Product
 from app.features.user.models.user import User
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _product(mode: AvailabilityMode | None, supplier_quantity: str) -> Product:
     fields: dict[str, object] = {
         "id": uuid4(),

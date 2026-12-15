@@ -32,11 +32,6 @@ class _FakeResponse:
             )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_create_payzen_form_token_maps_gateway_error_to_app_error(
     monkeypatch: pytest.MonkeyPatch,

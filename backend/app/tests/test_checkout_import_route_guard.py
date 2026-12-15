@@ -28,11 +28,6 @@ from app.features.order.services.checkout_shipping import (
 from app.features.shipping.crud import crud_shipping_route
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _route(
     *,
     to_place_id: UUID,

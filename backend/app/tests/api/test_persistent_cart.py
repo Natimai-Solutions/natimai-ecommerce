@@ -23,11 +23,6 @@ from app.features.cart.models.cart import (
 from app.features.user.models.user import User
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_get_my_cart_returns_detail_payload(
     monkeypatch: pytest.MonkeyPatch,

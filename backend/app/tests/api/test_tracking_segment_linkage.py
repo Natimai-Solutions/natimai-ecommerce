@@ -60,11 +60,6 @@ def _stub_order_number(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_link_segments_creates_tracking_entries_with_consolidation(
     monkeypatch: pytest.MonkeyPatch,

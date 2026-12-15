@@ -26,11 +26,6 @@ from app.features.order.models.order_line import OrderLine
 from app.features.product.models.tax_rate import TaxRate
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 class _FakeResult:
     def __init__(self, rows: list[Any]) -> None:
         self._rows = rows

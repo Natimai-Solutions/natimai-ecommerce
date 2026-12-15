@@ -54,11 +54,6 @@ def test_parent_availability_sums_its_active_variants() -> None:
     assert "variant.is_active IS true" in sql
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_a_parent_with_variants_is_not_sellable_as_such() -> None:
     parent = SimpleNamespace(

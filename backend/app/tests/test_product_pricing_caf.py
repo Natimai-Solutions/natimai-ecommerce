@@ -23,12 +23,6 @@ from app.features.product.services.pricing import (
     calculate_sale_price,
 )
 
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------

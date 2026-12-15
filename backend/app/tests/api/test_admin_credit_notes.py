@@ -32,11 +32,6 @@ from app.features.invoice.models.credit_note import CreditNote
 from app.features.invoice.services.pdf import PdfRenderingUnavailableError
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _note(number: str = "AV-2026-00001", **overrides: Any) -> Any:
     base: dict[str, Any] = {
         "id": uuid.uuid4(),

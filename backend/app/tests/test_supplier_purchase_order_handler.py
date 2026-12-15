@@ -9,11 +9,6 @@ import pytest
 import app.handlers.supplier_purchase_orders as handler
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_handler_skips_invalid_order_id(monkeypatch: pytest.MonkeyPatch) -> None:
     process_spy = AsyncMock()

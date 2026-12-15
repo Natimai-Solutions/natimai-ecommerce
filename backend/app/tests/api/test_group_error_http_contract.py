@@ -73,7 +73,7 @@ def test_get_groups_by_type_authentication_required_returns_error_payload(
 
 
 def test_add_user_to_group_admin_required_returns_error_payload(
-    client: TestClient,
+    client: TestClient, current_user: SimpleNamespace
 ) -> None:
     group_id = uuid.uuid4()
     user_id = uuid.uuid4()
@@ -86,9 +86,9 @@ def test_add_user_to_group_admin_required_returns_error_payload(
     assert response.status_code == 403
     assert response.json() == {
         "error": {
-            "code": "group.admin_required",
+            "code": "auth.superuser.required",
             "message": "Administrator access required.",
-            "details": {"resource": "group.users.add"},
+            "details": {"user_id": str(current_user.id)},
         }
     }
 
@@ -181,7 +181,7 @@ def test_get_user_groups_not_owned_returns_error_payload(client: TestClient) -> 
 
 
 def test_get_group_security_permissions_admin_required_returns_error_payload(
-    client: TestClient,
+    client: TestClient, current_user: SimpleNamespace
 ) -> None:
     group_id = uuid.uuid4()
 
@@ -190,15 +190,15 @@ def test_get_group_security_permissions_admin_required_returns_error_payload(
     assert response.status_code == 403
     assert response.json() == {
         "error": {
-            "code": "group_security.admin_required",
+            "code": "auth.superuser.required",
             "message": "Administrator access required.",
-            "details": {"resource": "group_security.group_permissions"},
+            "details": {"user_id": str(current_user.id)},
         }
     }
 
 
 def test_get_group_users_admin_required_returns_error_payload(
-    client: TestClient,
+    client: TestClient, current_user: SimpleNamespace
 ) -> None:
     """S4 audit fix: listing a group's members enumerates user ids — admin only."""
     group_id = uuid.uuid4()
@@ -208,9 +208,9 @@ def test_get_group_users_admin_required_returns_error_payload(
     assert response.status_code == 403
     assert response.json() == {
         "error": {
-            "code": "group.admin_required",
+            "code": "auth.superuser.required",
             "message": "Administrator access required.",
-            "details": {"resource": "group.users.list"},
+            "details": {"user_id": str(current_user.id)},
         }
     }
 

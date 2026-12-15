@@ -112,7 +112,7 @@ def test_get_user_orders_not_owned_returns_error_payload(client: TestClient) -> 
 
 
 def test_get_orders_by_status_admin_required_returns_error_payload(
-    client: TestClient,
+    client: TestClient, current_user: SimpleNamespace
 ) -> None:
     status_id = uuid.uuid4()
 
@@ -121,8 +121,8 @@ def test_get_orders_by_status_admin_required_returns_error_payload(
     assert response.status_code == 403
     assert response.json() == {
         "error": {
-            "code": "order.admin_required",
+            "code": "auth.superuser.required",
             "message": "Administrator access required.",
-            "details": {"resource": "order.status"},
+            "details": {"user_id": str(current_user.id)},
         }
     }

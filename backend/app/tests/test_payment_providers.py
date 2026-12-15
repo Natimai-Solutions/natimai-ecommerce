@@ -16,11 +16,6 @@ from app.features.payment.providers.base import (
 from app.features.payment.providers.payzen import PayzenProvider
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def test_supported_providers_contains_payzen() -> None:
     assert "payzen" in SUPPORTED_PROVIDERS
     assert SUPPORTED_PROVIDERS["payzen"] is PayzenProvider

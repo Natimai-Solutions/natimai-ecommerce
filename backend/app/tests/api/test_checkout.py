@@ -46,11 +46,6 @@ def _stub_order_number(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_checkout_creates_order_payment_and_marks_cart_checked_out(
     monkeypatch: pytest.MonkeyPatch,

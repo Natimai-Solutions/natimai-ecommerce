@@ -10,11 +10,6 @@ from app.outbox.poller import enqueue_jobs_for_event
 from app.outbox.registry import outbox_registry
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def test_consumer_key_builder_is_deterministic() -> None:
     key_1 = build_outbox_consumer_key(
         "evt-1", "app.handlers.product:create_notification"

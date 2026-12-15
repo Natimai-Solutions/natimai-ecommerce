@@ -22,11 +22,6 @@ from app.features.discount.crud import crud_discount
 from app.features.discount.models import DiscountType
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _discount(
     *,
     is_active: bool = True,

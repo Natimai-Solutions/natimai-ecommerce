@@ -30,11 +30,6 @@ TAHITI = uuid.uuid4()
 MOOREA = uuid.uuid4()
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _route(
     name: str,
     *,

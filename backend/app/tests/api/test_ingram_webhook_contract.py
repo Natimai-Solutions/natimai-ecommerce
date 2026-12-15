@@ -25,11 +25,6 @@ from app.core.config import settings
 from app.features.integrations.models.supplier_order import SupplierOrderStatus
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.fixture(autouse=True)
 def _configured_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "INGRAM_WEBHOOK_SECRET", "s3cret")

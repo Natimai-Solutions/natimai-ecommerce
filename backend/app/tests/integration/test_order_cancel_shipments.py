@@ -60,7 +60,7 @@ from app.features.shipping.services.cancellation import (
 from app.handlers.payment import on_payment_refunded
 from app.handlers.shipping import on_order_cancelled_alert_parcels
 from app.outbox.models import OutboxEvent
-from app.tests.integration.factories import seed_shipping_scenario
+from app.tests.factories import seed_shipping_scenario
 
 
 async def _status(session: AsyncSession, entity: str, code: str) -> StatusDefinition:

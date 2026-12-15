@@ -37,19 +37,10 @@ from app.features.product.services.pricing import (
 )
 from app.features.shipping.models.route import ShippingRoute
 from app.features.shipping.services.origin import set_main_warehouse
-from app.features.user.models.user import User
 from app.tasks.pricing_tasks import refresh_sale_prices
+from app.tests.factories import make_admin
 
 TODAY = date.today()
-
-
-async def _seed_admin(session: AsyncSession) -> User:
-    admin = User(
-        email="admin@test.local", is_active=True, is_superuser=True, hashed_password="x"
-    )
-    session.add(admin)
-    await session.flush()
-    return admin
 
 
 def _tax(code: str, rate: str) -> TaxRate:
@@ -136,7 +127,7 @@ async def test_context_price_matches_the_reference_formula(
 async def test_admin_writes_leave_the_cached_price_set(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
 
     created = await admin_create_product(
         session=db_session,

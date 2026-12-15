@@ -4,7 +4,7 @@ from typing import Any
 from fastapi import Depends
 
 from app.api.base_router import BaseRouter
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import CurrentSuperUser, CurrentUser, SessionDep
 from app.api.policy import Policy
 from app.core.errors import AppError
 from app.core.rate_limit import rate_limited
@@ -124,19 +124,12 @@ async def get_category_promotions(
 async def use_discount(
     session: SessionDep,
     discount_id: uuid.UUID,
-    current_user: CurrentUser,
+    _current_user: CurrentSuperUser,
 ) -> DiscountPublic:
     """Increment a discount's usage counter (admin/server flows only).
 
     Left open, any customer could exhaust a coupon's max_uses on purpose.
     """
-    if not current_user.is_superuser:
-        raise AppError(
-            code="discount.admin_required",
-            status_code=403,
-            message="Administrator access required.",
-            details={"discount_id": str(discount_id)},
-        )
     discount = await crud_discount.increment_usage(session, discount_id)
     if not discount:
         raise AppError(

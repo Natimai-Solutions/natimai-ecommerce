@@ -19,16 +19,9 @@ from app.api.routes import messaging as customer_routes
 from app.core.config import settings
 from app.core.errors import AppError
 from app.features.user.models.user import User
+from app.tests.utils.routes import find_route, guard_names
 
-pytestmark = pytest.mark.asyncio
-
-
-@pytest.fixture(autouse=True)
-def _no_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def never(*_args: Any, **_kwargs: Any) -> bool:
-        return False
-
-    monkeypatch.setattr(customer_routes, "hit_rate_limit", never)
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_rate_limit")]
 
 
 async def _user(session: AsyncSession, key: str, **fields: Any) -> uuid.UUID:
@@ -346,14 +339,6 @@ async def test_preparer_and_accountant_reach_their_screens_only(
     assert not {m.id for m in team} & {preparer.id, accountant.id}
 
 
-def _guards(router: Any, path: str, method: str) -> set[str]:
-    """Names of the dependencies guarding a route."""
-    for route in router.routes:
-        if route.path == path and method in route.methods:
-            return {d.call.__name__ for d in route.dependant.dependencies}
-    raise AssertionError(f"{method} {path} not found")
-
-
 async def test_departure_costs_stay_with_the_administrator(
     db_session: AsyncSession,
 ) -> None:
@@ -418,17 +403,19 @@ async def test_departure_costs_stay_with_the_administrator(
 
     prefix = departures.router.prefix
     superuser = "get_current_active_superuser"
-    assert superuser in _guards(
-        departures.router, f"{prefix}/{{departure_id}}/dashboard", "GET"
+    assert superuser in guard_names(
+        find_route(departures.router, f"{prefix}/{{departure_id}}/dashboard", "GET")
     )
-    assert superuser in _guards(
-        departures.router, f"{prefix}/{{departure_id}}/supplier-orders", "POST"
+    assert superuser in guard_names(
+        find_route(
+            departures.router, f"{prefix}/{{departure_id}}/supplier-orders", "POST"
+        )
     )
     orders = admin_orders.router.prefix
-    assert "get_current_order_reader" in _guards(
-        admin_orders.router, f"{orders}/export.csv", "GET"
+    assert "get_current_order_reader" in guard_names(
+        find_route(admin_orders.router, f"{orders}/export.csv", "GET")
     )
     for path in ("payments", "request-balance"):
-        assert "get_current_accountant" in _guards(
-            admin_orders.router, f"{orders}/{{order_id}}/{path}", "POST"
+        assert "get_current_accountant" in guard_names(
+            find_route(admin_orders.router, f"{orders}/{{order_id}}/{path}", "POST")
         )

@@ -11,13 +11,9 @@ from fastapi import Request
 
 from app.core import captcha, rate_limit
 from app.core.errors import AppError
+from app.tests.utils.routes import find_route
 
 pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 def _request(headers: dict[str, str] | None = None) -> Request:
@@ -115,14 +111,11 @@ def test_public_forms_carry_the_guards() -> None:
     from app.api.routes import cart, signup, stock_alerts
 
     def limits(router: Any, path: str) -> set[str]:
-        for route in router.routes:
-            if getattr(route, "path", None) == path and "POST" in route.methods:
-                return {
-                    d.call.__qualname__.split(".")[0]
-                    for d in route.dependant.dependencies
-                    if d.call is not None
-                }
-        raise AssertionError(path)
+        return {
+            d.call.__qualname__.split(".")[0]
+            for d in find_route(router, path, "POST").dependant.dependencies
+            if d.call is not None
+        }
 
     for router, path in (
         (signup.router, "/signup/send-otp"),

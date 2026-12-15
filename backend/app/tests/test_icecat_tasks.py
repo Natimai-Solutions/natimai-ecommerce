@@ -9,11 +9,6 @@ from app.features.integrations.services.icecat_service import icecat_service
 from app.features.product.crud.product import crud_product
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.fixture(autouse=True)
 def icecat_module_on(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     """The fake sessions cannot be queried: the module switch is stubbed."""

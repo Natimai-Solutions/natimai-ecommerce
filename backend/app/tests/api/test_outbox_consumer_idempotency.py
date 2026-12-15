@@ -31,11 +31,6 @@ class _C7TestSchema(SQLModel):
     name: str | None = None
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_create_draft_uses_configured_outbox_event_type_once(
     monkeypatch: pytest.MonkeyPatch,

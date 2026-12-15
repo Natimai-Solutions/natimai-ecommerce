@@ -44,11 +44,6 @@ def _no_open_reservations(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _item() -> NormalizedProductData:
     return NormalizedProductData(
         supplier_sku="SKU-001",

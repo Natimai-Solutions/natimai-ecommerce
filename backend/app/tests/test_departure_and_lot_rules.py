@@ -28,11 +28,6 @@ from app.features.departure.models import GroupedDeparture, GroupedDepartureUpda
 from app.features.shipping.crud import crud_shipping_route_tracking_consolidation
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 @pytest.mark.parametrize("status", ["draft", "open"])
 async def test_bare_close_of_an_open_departure_is_refused(

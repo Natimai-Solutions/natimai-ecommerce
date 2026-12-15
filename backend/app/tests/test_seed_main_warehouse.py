@@ -18,11 +18,6 @@ from app.features import initial_data as seed_module
 from app.features.place.models import Place
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _session(*results: list[Any]) -> MagicMock:
     """A session whose successive ``exec`` calls yield ``results``."""
     session = MagicMock()

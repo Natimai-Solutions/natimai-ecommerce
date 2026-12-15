@@ -55,11 +55,6 @@ def _stub_order_number(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def test_plan_segments_uses_local_then_main_warehouse() -> None:
     product = cast(
         Product,

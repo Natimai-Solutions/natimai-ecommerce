@@ -36,6 +36,7 @@ from app.features.product.models.product import (
 )
 from app.features.user.models.user import User
 from app.tasks.pricing_tasks import refresh_sale_prices
+from app.tests.factories import make_admin
 from app.tests.integration.conftest import TEST_DATABASE_URL
 
 pytestmark = pytest.mark.asyncio
@@ -250,10 +251,7 @@ async def test_a_row_without_a_cached_price_is_shown_priced_and_left_alone(
 
 
 async def _admin(session: AsyncSession) -> User:
-    admin = User(
-        email="admin@test.local", is_active=True, is_superuser=True, hashed_password="x"
-    )
-    session.add(admin)
+    admin = await make_admin(session)
     await session.commit()
     await session.refresh(admin)  # expired by the commit
     return admin

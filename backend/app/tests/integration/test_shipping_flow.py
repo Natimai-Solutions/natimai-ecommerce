@@ -40,7 +40,7 @@ from app.features.shipping.models.status import StatusDefinition
 from app.features.user.models.address import Address
 from app.features.user.models.user import User
 from app.outbox.models import OutboxEvent
-from app.tests.integration.factories import seed_shipping_scenario
+from app.tests.factories import seed_shipping_scenario
 
 
 async def _seed_progression_statuses(session: AsyncSession) -> None:

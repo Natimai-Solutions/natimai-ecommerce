@@ -11,11 +11,6 @@ from app.features.attachment.storage.local import (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def test_encode_decode_token_roundtrip() -> None:
     token = encode_token(
         key="payments/abc/po.pdf",

@@ -46,11 +46,6 @@ class _FakeManualProvider(ManualPaymentProvider):
         return ValidationResult(provider_code=self.code, payment_status="Failed")
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def test_resolve_manual_provider_returns_manual_instance() -> None:
     provider = resolve_manual_provider("manual_check")
 

@@ -32,6 +32,7 @@ from app.features.media.models import MediaAsset, MediaAssetUpdate
 from app.features.product.models.category import Category
 from app.features.product.models.product import Product
 from app.features.user.models.user import User
+from app.tests.factories import make_admin
 
 
 @pytest.fixture(autouse=True)
@@ -70,15 +71,9 @@ async def _fresh(db_session: AsyncSession, user: User) -> User:
 
 
 async def _admin(db_session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:8]}@test.local",
-        is_active=True,
-        is_superuser=True,
-        hashed_password="x",
-    )
-    db_session.add(admin)
+    admin = await make_admin(db_session)
     await db_session.commit()
-    await db_session.refresh(admin)
+    await db_session.refresh(admin)  # expired by the commit
     return admin
 
 

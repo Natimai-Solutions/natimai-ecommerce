@@ -17,15 +17,7 @@ from app.features.messaging import notify
 from app.features.product.models.price_group import PriceGroup
 from app.features.user.models.user import User
 
-pytestmark = pytest.mark.asyncio
-
-
-@pytest.fixture(autouse=True)
-def _no_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def never(*_args: Any, **_kwargs: Any) -> bool:
-        return False
-
-    monkeypatch.setattr(customer_routes, "hit_rate_limit", never)
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_rate_limit")]
 
 
 async def _user(session: AsyncSession, key: str, **fields: Any) -> uuid.UUID:

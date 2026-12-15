@@ -51,18 +51,7 @@ from app.features.product.services.category_tree import (
 )
 from app.features.product.services.product_update import apply_product_update
 from app.features.user.models.user import User
-
-
-async def _admin(session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:8]}@test.local",
-        is_superuser=True,
-        is_active=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return admin
+from app.tests.factories import make_admin
 
 
 async def _fresh(session: AsyncSession, admin: User) -> Any:
@@ -129,7 +118,7 @@ async def _refused(call: Any, code: str) -> AppError:
 async def test_a_mirror_takes_its_main_category_name_and_title_but_never_its_products(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     t = await _tree(db_session)
     ids = {k: v.id for k, v in t.items()}
     ssd_name = t["ssd"].name
@@ -217,7 +206,7 @@ async def test_a_mirror_takes_its_main_category_name_and_title_but_never_its_pro
 async def test_the_storefront_lists_the_main_category_through_its_mirror(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     t = await _tree(db_session)
     ids = {k: v.id for k, v in t.items()}
     other = await _category(db_session, "Écrans")
@@ -251,7 +240,7 @@ async def test_the_storefront_lists_the_main_category_through_its_mirror(
 async def test_no_mirror_may_loop_or_duplicate_an_entry(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     t = await _tree(db_session)
     ids = {k: v.id for k, v in t.items()}
     await db_session.commit()
@@ -311,7 +300,7 @@ async def test_no_mirror_may_loop_or_duplicate_an_entry(
 async def test_a_mirrored_category_is_kept_merged_with_its_mirrors_and_never_into_one(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     t = await _tree(db_session)
     ids = {k: v.id for k, v in t.items()}
     disques = await _category(db_session, "Disques")
@@ -370,7 +359,7 @@ async def test_a_mirrored_category_is_kept_merged_with_its_mirrors_and_never_int
 async def test_a_move_may_not_put_a_mirrored_category_next_to_its_mirror(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     t = await _tree(db_session)
     ids = {k: v.id for k, v in t.items()}
     a = await _category(db_session, "A")

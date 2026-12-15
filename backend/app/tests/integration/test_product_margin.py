@@ -46,21 +46,9 @@ from app.features.product.models.tax_rate import TaxRate
 from app.features.product.services.margin import compute_margin
 from app.features.product.services.pricing_parameters import PAYMENT_COMMISSION_KEY
 from app.features.system.models.system_setting import SystemSetting
-from app.features.user.models.user import User
+from app.tests.factories import make_admin
 
 TODAY = date.today()
-
-
-async def _admin(session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:6]}@t.local",
-        is_active=True,
-        is_superuser=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return admin
 
 
 async def _vat(session: AsyncSession, pct: str = "16") -> uuid.UUID:
@@ -108,7 +96,7 @@ def test_margin_figures() -> None:
 async def test_a_fixed_price_article_with_its_cost_shows_its_margin(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     vat = await _vat(db_session)
     created = await admin_create_product(
         session=db_session,
@@ -144,7 +132,7 @@ async def test_a_fixed_price_article_with_its_cost_shows_its_margin(
 async def test_an_imported_article_counts_customs_in_its_cost(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     vat = await _vat(db_session)
     db_session.add(
         CurrencyRate(
@@ -178,7 +166,7 @@ async def test_an_imported_article_counts_customs_in_its_cost(
 
 @pytest.mark.asyncio
 async def test_the_form_previews_unsaved_values(db_session: AsyncSession) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     vat = await _vat(db_session)
     await db_session.commit()
     preview = await preview_margin(
@@ -229,7 +217,7 @@ async def test_the_form_previews_unsaved_values(db_session: AsyncSession) -> Non
 
 @pytest.mark.asyncio
 async def test_the_admin_list_sorts_by_margin(db_session: AsyncSession) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     vat = await _vat(db_session)
     for name, price, cost in (
         ("Petite marge", "1160", "900"),
@@ -273,7 +261,7 @@ async def test_the_admin_list_sorts_by_margin(db_session: AsyncSession) -> None:
 async def test_an_order_shows_the_margin_of_its_lines(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     vat = await _vat(db_session)
     status = OrderStatus(name="Paid")
     # A 2 % payment commission, grossed into the prices: the order's margin

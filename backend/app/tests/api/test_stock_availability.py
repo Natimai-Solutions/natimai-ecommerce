@@ -13,11 +13,6 @@ from app.features.product.models.product import Product
 from app.features.user.models.user import User
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_reserve_stock_uses_local_inventory_first(
     monkeypatch: pytest.MonkeyPatch,

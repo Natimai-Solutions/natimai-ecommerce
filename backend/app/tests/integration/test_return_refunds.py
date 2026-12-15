@@ -20,7 +20,6 @@ import httpx
 import pytest
 from cryptography.fernet import Fernet
 from fastapi import Response
-from fastapi.routing import APIRoute
 from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -74,6 +73,7 @@ from app.handlers import order as order_handlers
 from app.handlers import payment as payment_handlers
 from app.handlers import returns as return_handlers
 from app.outbox.models import OutboxEvent
+from app.tests.utils.routes import find_route, guard_names
 
 GOOD_IBAN = "FR76 3000 6000 0112 3456 7890 189"
 FEES_RATE = Decimal("13")
@@ -1177,27 +1177,6 @@ async def test_a_return_refunded_before_the_invoice_gets_one_note_with_it(
     assert notes[0].snapshot["breakdown_mode"] == "lines"
 
 
-def _route(path: str, method: str) -> APIRoute:
-    for route in admin.router.routes:
-        if (
-            isinstance(route, APIRoute)
-            and route.path == path
-            and method in (route.methods or set())
-        ):
-            return route
-    raise AssertionError(f"{method} {path} not found")
-
-
-def _guards(route: APIRoute) -> set[str]:
-    names: set[str] = set()
-    stack = list(route.dependant.dependencies)
-    while stack:
-        dep = stack.pop()
-        names.add(getattr(dep.call, "__name__", ""))
-        stack.extend(dep.dependencies)
-    return names
-
-
 @pytest.mark.asyncio
 async def test_only_the_accountant_refunds(db_session: AsyncSession) -> None:
     roles = {
@@ -1226,8 +1205,8 @@ async def test_only_the_accountant_refunds(db_session: AsyncSession) -> None:
         ("/{return_id}/refunds/{refund_id}/mark-failed", "POST"),
         ("/{return_id}/iban", "GET"),
     ):
-        assert "get_current_returns_refunder" in _guards(
-            _route(f"/admin/returns{suffix}", method)
+        assert "get_current_returns_refunder" in guard_names(
+            find_route(admin.router, f"/admin/returns{suffix}", method)
         )
 
     # The actions offered, per status and role.

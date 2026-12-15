@@ -32,11 +32,6 @@ from app.core.security import hash_reset_token
 _VALID_TOKEN = "jeton-de-test-suffisamment-long"
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.fixture(autouse=True)
 def _no_throttle(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(module, "hit_rate_limit", AsyncMock(return_value=False))

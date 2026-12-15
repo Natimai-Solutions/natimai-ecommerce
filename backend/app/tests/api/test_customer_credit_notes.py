@@ -28,11 +28,6 @@ from app.features.invoice.models.credit_note import CreditNote
 from app.features.invoice.services.pdf import PdfRenderingUnavailableError
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _user() -> Any:
     return SimpleNamespace(id=uuid.uuid4())
 

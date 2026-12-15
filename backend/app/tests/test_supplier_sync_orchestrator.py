@@ -21,11 +21,6 @@ from app.features.product.crud.product import crud_product
 from app.features.product.models.product import PricingMode
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _adapter(**overrides: Any) -> Any:
     fields: dict[str, Any] = {
         "name": "generic_fr",

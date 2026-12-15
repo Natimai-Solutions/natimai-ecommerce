@@ -9,11 +9,6 @@ from app.handlers import payment as handlers
 from app.outbox.registry import outbox_registry
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def test_document_handlers_registered() -> None:
     types = outbox_registry.list_event_types()
     assert "payment.document_required" in types

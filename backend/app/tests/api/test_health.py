@@ -40,11 +40,6 @@ class _RedisFail:
         return False
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_healthz_liveness_returns_alive() -> None:
     response = await healthz_liveness()

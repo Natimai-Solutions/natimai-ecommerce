@@ -21,7 +21,12 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, File, Form, Path, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from app.api.deps import CurrentSuperUser, SessionDep, module_required
+from app.api.deps import (
+    CurrentSuperUser,
+    SessionDep,
+    get_current_active_superuser,
+    module_required,
+)
 from app.core import runtime_settings
 from app.core.errors import AppError
 from app.features.attachment.storage.factory import get_file_storage
@@ -83,7 +88,13 @@ logger = logging.getLogger(__name__)
 router = APIRouter(
     prefix="/suppliers",
     tags=["suppliers"],
-    dependencies=[Depends(module_required("suppliers"))],
+    # Superusers only, checked before the route's own dependencies: the
+    # supplier of the path (``SupplierDep``) is looked up in the database,
+    # and its 404 lists the registered codes.
+    dependencies=[
+        Depends(module_required("suppliers")),
+        Depends(get_current_active_superuser),
+    ],
 )
 
 #: Upload size cap for catalog files (bytes).
@@ -94,7 +105,9 @@ async def get_supplier(
     supplier_name: Annotated[str, Path(description="Supplier code")],
     session: SessionDep,
 ) -> Supplier:
-    """Load the active supplier row for ``supplier_name`` (404 otherwise)."""
+    """Load the active supplier row for ``supplier_name`` (404 otherwise,
+    listing the registered codes: only a superuser gets this far, the router
+    checks it first)."""
     supplier = await load_supplier(session, supplier_name)
     if supplier is None:
         registered = [row.code for row in await list_supplier_rows(session)]

@@ -18,11 +18,6 @@ from app.features.cart.models.quote_request import QuoteRequestSubmit
 from app.features.user.models.user import User
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_quote_request_requires_support_email(
     monkeypatch: pytest.MonkeyPatch,

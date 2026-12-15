@@ -16,11 +16,6 @@ from app.features.payment.services.provider_dispatch import (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.fixture(autouse=True)
 def _payzen_available(monkeypatch: pytest.MonkeyPatch) -> None:
     """The card provider takes payments here (switch and credentials are

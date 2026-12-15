@@ -45,11 +45,6 @@ def _payload(invoice: SimpleNamespace) -> dict[str, Any]:
 
 
 @pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
-@pytest.fixture
 def send(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     """Intercept the outbound e-mail; delivered unless a test says otherwise."""
     mock = AsyncMock(return_value=True)
