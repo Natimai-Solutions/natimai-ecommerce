@@ -36,6 +36,7 @@ from sqlalchemy import JSON, Column, Text
 from sqlalchemy import Enum as SAEnum
 from sqlmodel import Field, SQLModel
 
+from app.features.base.page import Page
 from app.features.integrations.models.supplier_category_mapping import (
     UnmappedCategoryAction,
 )
@@ -348,11 +349,8 @@ class SupplierPublic(SupplierBase):
     products_withdrawn: int | None = None
 
 
-class SuppliersPublic(BaseModel):
+class SuppliersPublic(Page[SupplierPublic]):
     """Liste paginée."""
-
-    data: list[SupplierPublic]
-    count: int
 
 
 class AdapterDescriptor(BaseModel):

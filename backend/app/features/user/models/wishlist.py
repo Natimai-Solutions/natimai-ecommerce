@@ -6,6 +6,7 @@ import uuid
 from sqlmodel import Field, SQLModel
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 _DEFAULT_WISHLIST_NAME = "Favorites"
 
@@ -64,18 +65,12 @@ class WishlistAnonymousPublic(SQLModel):
     created_at: datetime.datetime | None = None
 
 
-class WishlistsAnonymousPublic(SQLModel):
-    data: list[WishlistAnonymousPublic] = Field(default_factory=list)
-    count: int = 0
+class WishlistsAnonymousPublic(Page[WishlistAnonymousPublic]):
+    """A page of public wishlists, without their owners."""
 
 
-class WishlistsPublic(SQLModel):
+class WishlistsPublic(Page[WishlistPublic]):
     """Represents wishlists public."""
-
-    data: list[WishlistPublic] = Field(
-        default_factory=list, description="List of wishlists"
-    )
-    count: int = Field(default=0, description="Total number of wishlists")
 
 
 # Wishlist Item models for the many-to-many relationship between wishlists and products
@@ -130,13 +125,8 @@ class WishlistItemPublic(WishlistItemBase, BasePublic):
     product_id: uuid.UUID = Field(description="ID of the product")
 
 
-class WishlistItemsPublic(SQLModel):
+class WishlistItemsPublic(Page[WishlistItemPublic]):
     """Represents wishlist items public."""
-
-    data: list[WishlistItemPublic] = Field(
-        default_factory=list, description="List of wishlist items"
-    )
-    count: int = Field(default=0, description="Total number of wishlist items")
 
 
 class WishlistItemAddRequest(SQLModel):

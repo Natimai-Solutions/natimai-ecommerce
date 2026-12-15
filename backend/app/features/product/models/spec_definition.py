@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import JSON, Column, Field, SQLModel
 
 from app.core.content_i18n import SPEC_DEFINITION_FIELDS, translation_status
+from app.features.base.page import Page
 
 
 class SpecDefinitionBase(SQLModel):
@@ -101,6 +102,5 @@ class SpecDefinitionPublic(SpecDefinitionBase):
         )
 
 
-class SpecDefinitionsPublic(SQLModel):
-    data: list[SpecDefinitionPublic] = Field(default_factory=list)
-    count: int = 0
+class SpecDefinitionsPublic(Page[SpecDefinitionPublic]):
+    """Every spec definition (no pagination)."""

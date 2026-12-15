@@ -1,9 +1,10 @@
 import uuid
 
 from sqlalchemy import Index, text
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 #: One active order status per name (:mod:`app.features.base.status`); a
 #: status an admin deactivated keeps its name beside the active one.
@@ -52,8 +53,5 @@ class OrderStatusPublic(OrderStatusBase, BasePublic):
     id: uuid.UUID
 
 
-class OrderStatusesPublic(SQLModel):
+class OrderStatusesPublic(Page[OrderStatusPublic]):
     """Represents order statuses public."""
-
-    data: list[OrderStatusPublic] = Field(default_factory=list)
-    count: int = Field(default=0, description="Nombre total de statuts")

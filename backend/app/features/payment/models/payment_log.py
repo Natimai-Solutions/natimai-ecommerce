@@ -5,9 +5,10 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import JSON, Column
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class PaymentLogBase(Base):
@@ -90,10 +91,5 @@ class PaymentLogPublic(PaymentLogBase, BasePublic):
     )
 
 
-class PaymentLogsPublic(SQLModel):
+class PaymentLogsPublic(Page[PaymentLogPublic]):
     """Represents payment logs public."""
-
-    data: list[PaymentLogPublic] = Field(
-        default_factory=list, description="List of payment logs"
-    )
-    count: int = Field(default=0, description="Total number of payment logs")

@@ -1,9 +1,10 @@
 import uuid
 
 from sqlalchemy import Index, text
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 #: One active payment status per name (:mod:`app.features.base.status`):
 #: active as the lookup reads it, ``is_active`` and ``is_admin_active``.
@@ -55,10 +56,5 @@ class PaymentStatusPublic(PaymentStatusBase, BasePublic):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, index=True)
 
 
-class PaymentStatusesPublic(SQLModel):
+class PaymentStatusesPublic(Page[PaymentStatusPublic]):
     """Represents payment statuses public."""
-
-    data: list[PaymentStatusPublic] = Field(
-        default_factory=list, description="List of payment statuses"
-    )
-    count: int = Field(default=0, description="Total number of payment statuses")

@@ -15,13 +15,14 @@ from app.api.policy import Action, Policy
 from app.core.errors import AppError
 from app.features.base.crud import CrudBase, RecordNotFoundError
 from app.features.base.models import Message
+from app.features.base.page import Page
 from app.features.user.models.user import User
 
 ModelType = TypeVar("ModelType", bound=SQLModel)
 CreateSchemaType = TypeVar("CreateSchemaType", bound=SQLModel)
 UpdateSchemaType = TypeVar("UpdateSchemaType", bound=SQLModel)
 PublicSchemaType = TypeVar("PublicSchemaType", bound=SQLModel)
-PublicsSchemaType = TypeVar("PublicsSchemaType", bound=SQLModel)
+PublicsSchemaType = TypeVar("PublicsSchemaType", bound=Page[Any])
 CrudType = TypeVar("CrudType", bound=CrudBase[Any, Any, Any])
 
 

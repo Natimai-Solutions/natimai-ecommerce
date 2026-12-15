@@ -11297,16 +11297,9 @@ export interface components {
          * @description Represents addresses public.
          */
         AddressesPublic: {
-            /**
-             * Data
-             * @description List of addresses
-             */
-            data?: components["schemas"]["AddressPublic"][];
-            /**
-             * Count
-             * @description Total number of addresses
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["AddressPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -14771,16 +14764,9 @@ export interface components {
          * @description Represents brands public.
          */
         BrandsPublic: {
-            /**
-             * Data
-             * @description List of brands
-             */
-            data?: components["schemas"]["BrandPublic"][];
-            /**
-             * Count
-             * @description Total number of brands
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["BrandPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -15071,16 +15057,9 @@ export interface components {
          * @description Represents categories public.
          */
         CategoriesPublic: {
-            /**
-             * Data
-             * @description List of categories
-             */
-            data?: components["schemas"]["CategoryPublic"][];
-            /**
-             * Count
-             * @description Total number of categories
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["CategoryPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -16513,9 +16492,13 @@ export interface components {
         };
         /**
          * CurrencyRatesPublic
-         * @description Represents currency rates public.
+         * @description The currency rates, with the storefront's display settings.
          */
         CurrencyRatesPublic: {
+            /** Data */
+            data: components["schemas"]["CurrencyRatePublic"][];
+            /** Count */
+            count: number;
             /**
              * Reference Currency
              * @default
@@ -16528,13 +16511,6 @@ export interface components {
             default_display_currency: string;
             /** Hidden Display Currencies */
             hidden_display_currencies?: string[];
-            /** Data */
-            data?: components["schemas"]["CurrencyRatePublic"][];
-            /**
-             * Count
-             * @default 0
-             */
-            count: number;
         };
         /**
          * CustomerOrderTrackingResponse
@@ -16901,16 +16877,9 @@ export interface components {
          * @description Represents delivery tasks public.
          */
         DeliveryTasksPublic: {
-            /**
-             * Data
-             * @description List of delivery tasks
-             */
-            data?: components["schemas"]["DeliveryTaskPublic"][];
-            /**
-             * Count
-             * @description Total number of delivery tasks
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["DeliveryTaskPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -17346,16 +17315,9 @@ export interface components {
          * @description Represents discounts public.
          */
         DiscountsPublic: {
-            /**
-             * Data
-             * @description Liste des réductions
-             */
-            data?: components["schemas"]["DiscountPublic"][];
-            /**
-             * Count
-             * @description Nombre total de réductions
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["DiscountPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -18236,16 +18198,9 @@ export interface components {
          * @description Paginated list of group security rules
          */
         GroupSecuritiesPublic: {
-            /**
-             * Data
-             * @description List of group security rules
-             */
-            data?: components["schemas"]["GroupSecurityPublic"][];
-            /**
-             * Count
-             * @description Total number of group security rules
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["GroupSecurityPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -18467,11 +18422,8 @@ export interface components {
          */
         GroupUpgradeRequestsPublic: {
             /** Data */
-            data?: components["schemas"]["GroupUpgradeRequestPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["GroupUpgradeRequestPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -18779,16 +18731,9 @@ export interface components {
          * @description Paginated list of groups
          */
         GroupsPublic: {
-            /**
-             * Data
-             * @description List of groups
-             */
-            data?: components["schemas"]["GroupPublic"][];
-            /**
-             * Count
-             * @description Total number of groups
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["GroupPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -19279,16 +19224,9 @@ export interface components {
          * @description Represents inventories public.
          */
         InventoriesPublic: {
-            /**
-             * Data
-             * @description List of inventories
-             */
-            data?: components["schemas"]["InventoryPublic"][];
-            /**
-             * Count
-             * @description Total number of inventories
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["InventoryPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -21178,16 +21116,9 @@ export interface components {
          * @description Represents order lines public.
          */
         OrderLinesPublic: {
-            /**
-             * Data
-             * @description Liste des lignes de commande
-             */
-            data?: components["schemas"]["OrderLinePublic"][];
-            /**
-             * Count
-             * @description Nombre total de lignes de commande
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["OrderLinePublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -21551,12 +21482,8 @@ export interface components {
          */
         OrderStatusesPublic: {
             /** Data */
-            data?: components["schemas"]["OrderStatusPublic"][];
-            /**
-             * Count
-             * @description Nombre total de statuts
-             * @default 0
-             */
+            data: components["schemas"]["OrderStatusPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -21639,16 +21566,9 @@ export interface components {
          * @description Represents orders public.
          */
         OrdersPublic: {
-            /**
-             * Data
-             * @description Liste des commandes
-             */
-            data?: components["schemas"]["OrderPublic"][];
-            /**
-             * Count
-             * @description Nombre total de commandes
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["OrderPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -22369,16 +22289,9 @@ export interface components {
          * @description Represents payment methods public.
          */
         PaymentMethodsPublic: {
-            /**
-             * Data
-             * @description List of payment methods
-             */
-            data?: components["schemas"]["PaymentMethodPublic"][];
-            /**
-             * Count
-             * @description Total number of payment methods
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["PaymentMethodPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -22818,16 +22731,9 @@ export interface components {
          * @description Represents payments public.
          */
         PaymentsPublic: {
-            /**
-             * Data
-             * @description List of payments
-             */
-            data?: components["schemas"]["PaymentPublic"][];
-            /**
-             * Count
-             * @description Total number of payments
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["PaymentPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -23306,16 +23212,9 @@ export interface components {
          * @description Represents places public.
          */
         PlacesPublic: {
-            /**
-             * Data
-             * @description List of places
-             */
-            data?: components["schemas"]["PlacePublic"][];
-            /**
-             * Count
-             * @description Total number of places
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["PlacePublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -23534,11 +23433,8 @@ export interface components {
          */
         PriceGroupsPublic: {
             /** Data */
-            data?: components["schemas"]["PriceGroupPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["PriceGroupPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -24726,11 +24622,8 @@ export interface components {
          */
         ProductSearchResponse: {
             /** Data */
-            data?: components["schemas"]["ProductPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["ProductPublic"][];
+            /** Count */
             count: number;
             facets?: components["schemas"]["ProductSearchFacets"];
             /**
@@ -25079,16 +24972,9 @@ export interface components {
          * @description Represents products public.
          */
         ProductsPublic: {
-            /**
-             * Data
-             * @description List of products
-             */
-            data?: components["schemas"]["ProductPublic"][];
-            /**
-             * Count
-             * @description Total number of products
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["ProductPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -26318,14 +26204,14 @@ export interface components {
             /** Comment */
             comment?: string | null;
         };
-        /** ReviewsAnonymousPublic */
+        /**
+         * ReviewsAnonymousPublic
+         * @description A page of a product's published reviews, without their authors.
+         */
         ReviewsAnonymousPublic: {
             /** Data */
-            data?: components["schemas"]["ReviewAnonymousPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["ReviewAnonymousPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -26333,16 +26219,9 @@ export interface components {
          * @description Represents reviews public.
          */
         ReviewsPublic: {
-            /**
-             * Data
-             * @description List of reviews
-             */
-            data?: components["schemas"]["ReviewPublic"][];
-            /**
-             * Count
-             * @description Total number of reviews
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["ReviewPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -27284,16 +27163,9 @@ export interface components {
          * @description Represents shipping route tracking consolidations public.
          */
         ShippingRouteTrackingConsolidationsPublic: {
-            /**
-             * Data
-             * @description List of shipping route tracking consolidations
-             */
-            data?: components["schemas"]["ShippingRouteTrackingConsolidationPublic"][];
-            /**
-             * Count
-             * @description Total number of shipping route tracking consolidations
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["ShippingRouteTrackingConsolidationPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -27603,16 +27475,9 @@ export interface components {
          * @description Represents shipping route trackings public.
          */
         ShippingRouteTrackingsPublic: {
-            /**
-             * Data
-             * @description List of shipping route trackings
-             */
-            data?: components["schemas"]["ShippingRouteTrackingPublic"][];
-            /**
-             * Count
-             * @description Total number of shipping route trackings
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["ShippingRouteTrackingPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -27714,16 +27579,9 @@ export interface components {
          * @description Represents shipping routes public.
          */
         ShippingRoutesPublic: {
-            /**
-             * Data
-             * @description List of shipping routes
-             */
-            data?: components["schemas"]["ShippingRoutePublic"][];
-            /**
-             * Count
-             * @description Total number of shipping routes
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["ShippingRoutePublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -28141,14 +27999,14 @@ export interface components {
                 };
             } | null;
         };
-        /** SpecDefinitionsPublic */
+        /**
+         * SpecDefinitionsPublic
+         * @description Every spec definition (no pagination).
+         */
         SpecDefinitionsPublic: {
             /** Data */
-            data?: components["schemas"]["SpecDefinitionPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["SpecDefinitionPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -28618,16 +28476,9 @@ export interface components {
          * @description Represents status definitions public.
          */
         StatusDefinitionsPublic: {
-            /**
-             * Data
-             * @description List of status definitions
-             */
-            data?: components["schemas"]["StatusDefinitionPublic"][];
-            /**
-             * Count
-             * @description Total number of status definitions
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["StatusDefinitionPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -28802,16 +28653,9 @@ export interface components {
          * @description Represents status transitions public.
          */
         StatusTransitionsPublic: {
-            /**
-             * Data
-             * @description List of status transitions
-             */
-            data?: components["schemas"]["StatusTransitionPublic"][];
-            /**
-             * Count
-             * @description Total number of status transitions
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["StatusTransitionPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -29727,11 +29571,8 @@ export interface components {
          */
         TaxRatesPublic: {
             /** Data */
-            data?: components["schemas"]["TaxRatePublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["TaxRatePublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -30124,16 +29965,9 @@ export interface components {
          * @description List of user-group associations
          */
         UserGroupsPublic: {
-            /**
-             * Data
-             * @description List of user-group associations
-             */
-            data?: components["schemas"]["UserGroupPublic"][];
-            /**
-             * Count
-             * @description Total number of associations
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["UserGroupPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -30428,14 +30262,14 @@ export interface components {
                 };
             } | null;
         };
-        /** VariantOptionsPublic */
+        /**
+         * VariantOptionsPublic
+         * @description Every variant option with its values (no pagination).
+         */
         VariantOptionsPublic: {
             /** Data */
-            data?: components["schemas"]["VariantOptionPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["VariantOptionPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -30691,14 +30525,14 @@ export interface components {
             /** Is Public */
             is_public?: boolean | null;
         };
-        /** WishlistsAnonymousPublic */
+        /**
+         * WishlistsAnonymousPublic
+         * @description A page of public wishlists, without their owners.
+         */
         WishlistsAnonymousPublic: {
             /** Data */
-            data?: components["schemas"]["WishlistAnonymousPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["WishlistAnonymousPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -30706,16 +30540,9 @@ export interface components {
          * @description Represents wishlists public.
          */
         WishlistsPublic: {
-            /**
-             * Data
-             * @description List of wishlists
-             */
-            data?: components["schemas"]["WishlistPublic"][];
-            /**
-             * Count
-             * @description Total number of wishlists
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["WishlistPublic"][];
+            /** Count */
             count: number;
         };
         /**

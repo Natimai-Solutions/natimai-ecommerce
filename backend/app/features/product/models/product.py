@@ -17,6 +17,7 @@ from app.core.config import reference_currency
 from app.core.content_i18n import PRODUCT_FIELDS, translation_status
 from app.core.field_visibility import redact
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 from app.features.product.models.category import Category
 
 
@@ -858,17 +859,8 @@ class ProductPublic(ProductBase, BasePublic):
         )
 
 
-class ProductsPublic(SQLModel):
+class ProductsPublic(Page[ProductPublic]):
     """Represents products public."""
-
-    data: list[ProductPublic] = Field(
-        default_factory=list,
-        description="List of products",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of products",
-    )
 
 
 class ProductSearchRequest(SQLModel):
@@ -935,11 +927,9 @@ class ProductSearchBrandPage(SQLModel):
     slug: str
 
 
-class ProductSearchResponse(SQLModel):
+class ProductSearchResponse(Page[ProductPublic]):
     """Represents product search response."""
 
-    data: list[ProductPublic] = Field(default_factory=list)
-    count: int = 0
     facets: ProductSearchFacets = Field(default_factory=ProductSearchFacets)
     #: No product has the words searched: these names only resemble them.
     approximate: bool = False

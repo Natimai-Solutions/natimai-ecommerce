@@ -3,7 +3,7 @@
 import uuid
 
 from pydantic import field_validator
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
 from app.features.base.page import Page
@@ -108,13 +108,8 @@ class AddressPublic(AddressBase, BasePublic):
     is_validated: bool = False
 
 
-class AddressesPublic(SQLModel):
+class AddressesPublic(Page[AddressPublic]):
     """Represents addresses public."""
-
-    data: list[AddressPublic] = Field(
-        default_factory=list, description="List of addresses"
-    )
-    count: int = Field(default=0, description="Total number of addresses")
 
 
 class AdminAddressPublic(AddressPublic):

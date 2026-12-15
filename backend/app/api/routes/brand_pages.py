@@ -31,6 +31,7 @@ from app.core.datetimes import utcnow
 from app.core.db import read_only
 from app.core.errors import AppError
 from app.core.i18n import offered_locales, request_locale
+from app.features.base.page import Page
 from app.features.content.homepage_collections import section_items
 from app.features.content.homepage_sections import (
     audience_of,
@@ -210,9 +211,7 @@ class AdminBrand(BrandPagePublic):
     translation_status: dict[str, str] = {}
 
 
-class AdminBrandList(BaseModel):
-    data: list[AdminBrand]
-    count: int
+class AdminBrandList(Page[AdminBrand]):
     to_validate: int
 
 

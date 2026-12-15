@@ -10,9 +10,10 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import Column
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 if TYPE_CHECKING:
     pass
@@ -82,14 +83,5 @@ class PartnerPublic(PartnerBase, BasePublic):
     id: uuid.UUID
 
 
-class PartnersPublic(SQLModel):
+class PartnersPublic(Page[PartnerPublic]):
     """Represents partners public."""
-
-    data: list[PartnerPublic] = Field(
-        default_factory=list,
-        description="List of partners",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of partners",
-    )

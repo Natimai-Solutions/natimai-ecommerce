@@ -9,9 +9,10 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import Column
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 if TYPE_CHECKING:
     pass
@@ -101,14 +102,5 @@ class DeliveryTaskPublic(DeliveryTaskBase, BasePublic):
     id: uuid.UUID
 
 
-class DeliveryTasksPublic(SQLModel):
+class DeliveryTasksPublic(Page[DeliveryTaskPublic]):
     """Represents delivery tasks public."""
-
-    data: list[DeliveryTaskPublic] = Field(
-        default_factory=list,
-        description="List of delivery tasks",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of delivery tasks",
-    )

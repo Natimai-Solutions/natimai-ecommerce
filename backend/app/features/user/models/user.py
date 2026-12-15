@@ -7,6 +7,7 @@ from sqlmodel import Field, SQLModel
 
 from app.core.security import get_password_hash, new_security_stamp
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class UserBase(Base):
@@ -193,11 +194,8 @@ class UserAdminView(UserBase, BasePublic):
     email_verification_token_expires: datetime.datetime | None = None
 
 
-class UsersPublic(SQLModel):
+class UsersPublic(Page[UserPublic]):
     """Represents users public."""
-
-    data: list[UserPublic] = Field(default_factory=list, description="List of users")
-    count: int = Field(default=0, description="Total number of users")
 
 
 # Contents of JWT token

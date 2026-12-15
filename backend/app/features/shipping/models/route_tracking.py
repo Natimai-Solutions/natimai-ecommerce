@@ -9,9 +9,10 @@ from typing import TYPE_CHECKING, Optional
 
 from sqlalchemy import Column
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlmodel import Field, Relationship, SQLModel
+from sqlmodel import Field, Relationship
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 if TYPE_CHECKING:
     from app.features.shipping.models.carrier import Carrier
@@ -283,30 +284,14 @@ class ShippingRouteTrackingConsolidationPublic(
 
 
 # Collections
-class ShippingRouteTrackingsPublic(SQLModel):
+class ShippingRouteTrackingsPublic(Page[ShippingRouteTrackingPublic]):
     """Represents shipping route trackings public."""
 
-    data: list[ShippingRouteTrackingPublic] = Field(
-        default_factory=list,
-        description="List of shipping route trackings",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of shipping route trackings",
-    )
 
-
-class ShippingRouteTrackingConsolidationsPublic(SQLModel):
+class ShippingRouteTrackingConsolidationsPublic(
+    Page[ShippingRouteTrackingConsolidationPublic]
+):
     """Represents shipping route tracking consolidations public."""
-
-    data: list[ShippingRouteTrackingConsolidationPublic] = Field(
-        default_factory=list,
-        description="List of shipping route tracking consolidations",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of shipping route tracking consolidations",
-    )
 
 
 # Status History/Logs Model
@@ -419,14 +404,5 @@ class ShippingRouteTrackingLogsPublic(ShippingRouteTrackingLogsBase, BasePublic)
     id: uuid.UUID
 
 
-class ShippingRouteTrackingLogsListPublic(SQLModel):
+class ShippingRouteTrackingLogsListPublic(Page[ShippingRouteTrackingLogsPublic]):
     """Represents shipping route tracking logs list public."""
-
-    data: list[ShippingRouteTrackingLogsPublic] = Field(
-        default_factory=list,
-        description="List of status change logs",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of status changes",
-    )

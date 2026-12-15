@@ -1,9 +1,10 @@
 import uuid
 from decimal import Decimal
 
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class PriceGroupBase(Base):
@@ -112,8 +113,5 @@ class PriceGroupPublic(PriceGroupBase, BasePublic):
     id: uuid.UUID
 
 
-class PriceGroupsPublic(SQLModel):
+class PriceGroupsPublic(Page[PriceGroupPublic]):
     """Represents price groups public."""
-
-    data: list[PriceGroupPublic] = Field(default_factory=list)
-    count: int = Field(default=0)
