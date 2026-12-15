@@ -40,14 +40,14 @@ updates:
     ignore:
       # Majors that cannot go through on their own (internal work plan, §9):
       # - typescript 7: vue-tsc and typescript-eslint do not support it yet;
-      # - express 5: a migration, not a bump. Quasar builds
-      #   dist/ssr/package.json from frontend/src-ssr/package.json, so the
-      #   version there is the one the SSR server runs. Express 5 refuses the
-      #   bare `*` route: the catch-all of src-ssr/middlewares/render.ts
-      #   becomes `resolve.urlPath('{*path}')` (as in Quasar's own express
-      #   template), and @types/express moves to ^5 in the same change
-      #   (src-ssr/package.json and the root pnpm.overrides entry);
-      # - @types/express: follows the major of express (4), not the latest.
+      # - express: a major is a migration, not a bump (5 changed the route
+      #   syntax: the catch-all of src-ssr/middlewares/render.ts became
+      #   `{*path}`). Quasar builds dist/ssr/package.json from
+      #   frontend/src-ssr/package.json, so the version there is the one the
+      #   SSR server runs; move with Quasar's own express template
+      #   (@quasar/app-vite, templates/ssr/express) and @types/express in the
+      #   same change (src-ssr/package.json and the root pnpm.overrides entry);
+      # - @types/express: follows the major of express (5), not the latest.
       #   The root pnpm.overrides entry holds it there for @types/compression,
       #   which asks for any version (`*`);
       # - @types/node: follows the LTS line of the images (node:26-alpine), not
