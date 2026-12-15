@@ -156,7 +156,9 @@ def _price_rounding_off_by_default(
     )
 
 
-@pytest_asyncio.fixture(scope="session")
+# Long-lived fixtures run on a loop of their own scope (the suite's default
+# loop scope is "function").
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def db() -> AsyncGenerator[AsyncSession, None]:
     async with AsyncSession(engine) as session:
         yield session
@@ -174,7 +176,7 @@ def superuser_token_headers(client: TestClient) -> dict[str, str]:
     return get_superuser_token_headers(client)
 
 
-@pytest_asyncio.fixture(scope="module")
+@pytest_asyncio.fixture(scope="module", loop_scope="module")
 async def normal_user_token_headers(
     client: TestClient, db: AsyncSession
 ) -> dict[str, str]:

@@ -39,8 +39,14 @@ from app.tasks.supplier_tasks import _due_suppliers
 
 
 def _gated_by(router: object) -> set[str]:
+    """The modules a router is gated by (its other dependencies, such as a
+    superuser guard, are not gates)."""
     names = {d.dependency.__name__ for d in getattr(router, "dependencies", [])}
-    return {n.removeprefix("module_required_") for n in names}
+    return {
+        n.removeprefix("module_required_")
+        for n in names
+        if n.startswith("module_required_")
+    }
 
 
 def _route_gates(router: object, path_part: str) -> set[str]:
