@@ -51,7 +51,6 @@ from app.tests.utils.routes import (
     methods,
     query_params,
     route_path,
-    sample_body,
 )
 
 pytestmark = pytest.mark.usefixtures("no_rate_limit")
@@ -104,8 +103,8 @@ GENERATED: dict[tuple[str, str], Action] = {
     ("DELETE", "/{id}"): "delete",
 }
 
-#: Routes a ``BaseRouter`` declares besides the generated ones that take the
-#: optional user and check the router's policy in their body: the action.
+#: Routes a ``BaseRouter`` declares besides the generated ones that check
+#: the router's policy (its ``caller`` dependency): the action.
 POLICY_CHECKED: dict[tuple[str, str], Action] = {
     ("GET", "/api/v1/place/{id}/postal-codes"): "read",
     ("PUT", "/api/v1/place/{id}/postal-codes"): "update",
@@ -457,8 +456,8 @@ def test_team_members_are_refused_outside_their_roles(call: Caller) -> None:
 def test_generated_routes_follow_their_policy(call: Caller) -> None:
     """Anonymous, customer and every team role on each generated route
     (and each route checking its router's policy): refused with the policy's
-    code wherever the policy does not let them in. A write is sent a valid
-    body: the policy is checked once the body is read."""
+    code wherever the policy does not let them in. The request is sent no
+    body: the policy is checked before the request is read."""
     deviations = []
     callers: list[tuple[str, User | None]] = [
         ("anonymous", None),
@@ -467,15 +466,36 @@ def test_generated_routes_follow_their_policy(call: Caller) -> None:
     ]
     for route, access in _policy_routes():
         method, path = _key(route)
-        body = sample_body(route)
         for who, user in callers:
             expected = _policy_refusal(access, user)
             if expected is None:
                 continue
-            status, code = call(user, method, example_path(path), json=body)
+            status, code = call(user, method, example_path(path))
             if (status, code) != (403, expected):
                 deviations.append(f"{method} {path} as {who}: {status} {code}")
     assert not deviations, _report(deviations)
+
+
+@pytest.mark.parametrize(
+    ("user", "expected"),
+    [
+        (None, "resource.authentication_required"),
+        (CUSTOMER, "resource.superuser_required"),
+    ],
+)
+def test_a_refused_caller_is_refused_before_the_body_is_read(
+    call: Caller, user: User | None, expected: str
+) -> None:
+    """An invalid body sent to a generated create by a caller its policy
+    refuses gets the refusal (403), not the body's 422; let in, the caller
+    gets the 422."""
+    invalid = {"name": ["not", "a", "name"]}
+    assert call(user, "POST", "/api/v1/order-status/", json=invalid) == (
+        403,
+        expected,
+    )
+    status, _code = call(ADMIN, "POST", "/api/v1/order-status/", json=invalid)
+    assert status == 422
 
 
 def test_routes_checking_a_sign_in_in_their_body(call: Caller) -> None:

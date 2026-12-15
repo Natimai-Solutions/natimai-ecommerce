@@ -8,7 +8,7 @@ from sqlalchemy import and_
 from sqlmodel import col, not_, select
 
 from app.api.base_router import BaseRouter, ListQuery
-from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
+from app.api.deps import SessionDep
 from app.api.pagination import order_by_not_allowed
 from app.api.policy import PUBLIC, Policy
 from app.core.errors import AppError
@@ -43,6 +43,7 @@ from app.features.product.services.publication import (
     storefront_visible_condition,
 )
 from app.features.product.services.sale_mode import quote_condition
+from app.features.user.models.user import User
 
 #: ``sort`` values of the admin listing (products without the figure last).
 ADMIN_SORTS: dict[str, Any] = {
@@ -81,9 +82,8 @@ class ProductRouter(
         async def read(
             session: SessionDep,
             id: uuid.UUID,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("read")),
         ) -> ProductPublic:
-            await self._check_auth(session, "read", current_user)
             try:
                 record = await self.crud.read(session, id=id, user=current_user)
             except RecordNotFoundError:
@@ -170,9 +170,8 @@ class ProductRouter(
                     )
                 ),
             ] = None,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("read")),
         ) -> Any:
-            await self._check_auth(session, "read", current_user)
             sort_expression = ADMIN_SORTS.get(sort) if sort else None
             if sort and sort_expression is None:
                 raise order_by_not_allowed(sort, ADMIN_SORTS)

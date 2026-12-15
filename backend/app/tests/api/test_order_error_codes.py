@@ -1,3 +1,4 @@
+from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock
@@ -179,47 +180,24 @@ async def test_get_user_orders_returns_order_not_owned_for_foreign_user(
     get_by_user_mock.assert_not_awaited()
 
 
+def _caller_of(method: str) -> Callable[..., Awaitable[User | None]]:
+    """The dependency giving the caller of the orders' generated ``method``
+    route (``/order/{id}``): it checks the router's policy, before the
+    route reads its request."""
+    route = find_route(order_routes.router, "/order/{id}", method)
+    (caller,) = (
+        d.call for d in route.dependant.dependencies if d.name == "current_user"
+    )
+    assert caller is not None
+    return caller
+
+
 @pytest.mark.anyio
-async def test_order_update_requires_superuser(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+@pytest.mark.parametrize("method", ["PUT", "DELETE"])
+async def test_order_writes_require_superuser(method: str) -> None:
     """Gating regression guard: customers must never mutate orders directly."""
-    session = AsyncMock()
-    order_id = uuid4()
-    current_user = _user(is_superuser=False)
-
-    update_mock = AsyncMock()
-    monkeypatch.setattr(crud_order, "update", update_mock)
-
-    endpoint = order_routes.router.generate_update_endpoint()
-
     with pytest.raises(AppError) as exc_info:
-        await endpoint(
-            session=session,
-            id=order_id,
-            data=SimpleNamespace(),
-            current_user=current_user,
-        )
+        await _caller_of(method)(AsyncMock(), _user(is_superuser=False))
 
     assert exc_info.value.status_code == 403
-    update_mock.assert_not_awaited()
-
-
-@pytest.mark.anyio
-async def test_order_delete_requires_superuser(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    session = AsyncMock()
-    order_id = uuid4()
-    current_user = _user(is_superuser=False)
-
-    delete_mock = AsyncMock()
-    monkeypatch.setattr(crud_order, "delete", delete_mock)
-
-    endpoint = order_routes.router.generate_delete_endpoint()
-
-    with pytest.raises(AppError) as exc_info:
-        await endpoint(session=session, id=order_id, current_user=current_user)
-
-    assert exc_info.value.status_code == 403
-    delete_mock.assert_not_awaited()
+    assert exc_info.value.code == "resource.superuser_required"

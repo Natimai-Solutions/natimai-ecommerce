@@ -255,14 +255,13 @@ class ShippingRouteRouter(
                 "Zones géographiques desservies par ce trajet (îles, communes, "
                 "archipels). Une zone parente couvre toutes ses zones enfants."
             ),
+            dependencies=[Depends(self.caller("read"))],
         )
         async def get_served_places(
             session: SessionDep,
             id: uuid.UUID,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
         ) -> RouteServedPlacesPublic:
             """List the zones served by a shipping route."""
-            await self._check_auth(session, "read", current_user)
             await _load_route_or_404(session, id)
             result = await session.exec(
                 select(Place)
@@ -279,15 +278,14 @@ class ShippingRouteRouter(
             "/{id}/served-places",
             response_model=RouteServedPlacesPublic,
             summary="Replace the zones served by a route",
+            dependencies=[Depends(self.caller("update"))],
         )
         async def set_served_places(
             session: SessionDep,
             id: uuid.UUID,
             payload: RouteServedPlacesUpdate,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
         ) -> RouteServedPlacesPublic:
             """Replace the full set of zones served by a shipping route."""
-            await self._check_auth(session, "update", current_user)
             await _load_route_or_404(session, id)
 
             wanted = set(payload.place_ids)

@@ -61,5 +61,5 @@ async def test_a_customer_cannot_use_the_generic_routes(
 ) -> None:
     customer = cast(User, SimpleNamespace(id=None, is_superuser=False))
     with pytest.raises(AppError) as refused:
-        await router._check_auth(cast(Any, AsyncMock()), permission, customer)
+        await router.caller(permission)(cast(Any, AsyncMock()), customer)
     assert refused.value.status_code == 403

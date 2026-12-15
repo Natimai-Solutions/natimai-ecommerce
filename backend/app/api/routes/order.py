@@ -11,7 +11,6 @@ from app.api.deps import (
     CurrentSuperUser,
     CurrentUser,
     SessionDep,
-    get_current_user_optional,
 )
 from app.api.policy import AUTHENTICATED, Policy
 from app.core.errors import AppError
@@ -61,10 +60,9 @@ class OrderRouter(
         async def read(
             session: SessionDep,
             id: uuid.UUID,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("read")),
         ) -> OrderPublic:
             """Execute read."""
-            await self._check_auth(session, "read", current_user)
             try:
                 record = await self.crud.read(session, id=id, user=current_user)
             except RecordNotFoundError as exc:
@@ -126,10 +124,9 @@ class OrderRouter(
             session: SessionDep,
             id: uuid.UUID,
             data: OrderUpdate,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("update")),
         ) -> OrderPublic:
             """Execute update."""
-            await self._check_auth(session, "update", current_user)
             # A status written here went around ``set_order_status``: no
             # stock or coupon given back on « Cancelled », no event (audit
             # 2026-11, B1). The other fields are saved as before; the status
@@ -196,10 +193,9 @@ class OrderRouter(
         async def delete(
             session: SessionDep,
             id: uuid.UUID,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("delete")),
         ) -> dict[str, str]:
             """Execute delete."""
-            await self._check_auth(session, "delete", current_user)
             try:
                 await self.crud.delete(session, id=id, user=current_user)
             except RecordNotFoundError as exc:

@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlmodel import col, func, select
 
 from app.api.base_router import BaseRouter, ListQuery, Routes
-from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
+from app.api.deps import SessionDep
 from app.api.policy import PUBLIC, Policy
 from app.core.content_i18n import CATEGORY_FIELDS, localize_all
 from app.core.errors import AppError
@@ -26,6 +26,7 @@ from app.features.product.models.category import (
 )
 from app.features.product.models.product import Product
 from app.features.product.services.category_guard import ensure_not_mirror
+from app.features.user.models.user import User
 
 
 async def _fill_image_alts(
@@ -72,9 +73,8 @@ class CategoryRouter(
         async def read_multi(
             session: SessionDep,
             query: Annotated[ListQuery, Depends(self.list_query())],
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("read")),
         ) -> CategoriesPublic:
-            await self._check_auth(session, "read", current_user)
             result = await self.read_list(session, query, current_user)
             publics = [CategoryPublic.model_validate(c) for c in result["data"]]
             localized = current_user is None or not current_user.is_superuser
@@ -92,9 +92,8 @@ class CategoryRouter(
         async def read(
             session: SessionDep,
             id: uuid.UUID,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("read")),
         ) -> CategoryPublic:
-            await self._check_auth(session, "read", current_user)
             try:
                 record = await self.crud.read(session, id=id, user=current_user)
             except RecordNotFoundError:

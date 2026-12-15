@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from typing import Annotated, Any, Generic, TypeVar, cast
@@ -15,6 +15,7 @@ from app.api.policy import Action, Policy
 from app.core.errors import AppError
 from app.features.base.crud import CrudBase, RecordNotFoundError
 from app.features.base.models import Message
+from app.features.user.models.user import User
 
 ModelType = TypeVar("ModelType", bound=SQLModel)
 CreateSchemaType = TypeVar("CreateSchemaType", bound=SQLModel)
@@ -142,18 +143,32 @@ class BaseRouter(
             await session.rollback()
             raise conflict from exc
 
-    async def _check_auth(
-        self, session: SessionDep, permission: Action, current_user: CurrentUser | None
-    ) -> None:
-        """Refuse the caller ``permission`` on this resource (403), as the
-        router's :class:`~app.api.policy.Policy` says."""
-        await self.policy.check(
-            permission,
-            current_user,
-            session=session,
-            crud=self.crud,
-            resource=self.resource_name,
-        )
+    def caller(self, action: Action) -> Callable[..., Awaitable[User | None]]:
+        """The dependency giving the caller of ``action`` on this resource
+        (None: anonymous) once the router's :class:`~app.api.policy.Policy`
+        lets them in, refusing them otherwise (403).
+
+        A route takes it as its user (``current_user: User | None =
+        Depends(self.caller("read"))``), or in its ``dependencies`` when it
+        does not need the user. FastAPI solves it before it validates the
+        request's parameters and body: a refused caller gets the refusal, not
+        a 422 for what they sent (only a body that is not JSON at all is
+        refused first)."""
+
+        async def caller(
+            session: SessionDep,
+            current_user: User | None = Depends(get_current_user_optional),
+        ) -> User | None:
+            await self.policy.check(
+                action,
+                current_user,
+                session=session,
+                crud=self.crud,
+                resource=self.resource_name,
+            )
+            return current_user
+
+        return caller
 
     def list_order(self, sort_by: str | None, *, descending: bool = False) -> list[Any]:
         """The ORDER BY of the list: ``sort_by``, one of
@@ -245,11 +260,10 @@ class BaseRouter(
             session: SessionDep,
             query: Annotated[ListQuery, Depends(self.list_query())],
             filter: str | None = None,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("read")),
         ) -> Any:
             """One page of the rows the caller may read, and how many there
             are in all."""
-            await self._check_auth(session, "read", current_user)
             if filter is not None:
                 raise AppError(
                     code="resource.filter.unsupported",
@@ -268,10 +282,9 @@ class BaseRouter(
         async def read(
             session: SessionDep,
             id: uuid.UUID,  # Fixed: use UUID instead of int
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("read")),
         ) -> PublicSchemaType:
             """Execute read."""
-            await self._check_auth(session, "read", current_user)
             try:
                 record = await self.crud.read(session, id=id, user=current_user)
             except RecordNotFoundError:
@@ -294,10 +307,9 @@ class BaseRouter(
         async def create(
             session: SessionDep,
             data: CreateSchemaType,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("create")),
         ) -> PublicSchemaType:
             """Execute create."""
-            await self._check_auth(session, "create", current_user)
             await self.check_write(session, data)
             async with self._answering_conflicts(session):
                 created = await self.crud.create(session, data=data, user=current_user)
@@ -315,10 +327,9 @@ class BaseRouter(
             session: SessionDep,
             id: uuid.UUID,  # Fixed: use UUID
             data: UpdateSchemaType,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("update")),
         ) -> PublicSchemaType:
             """Execute update."""
-            await self._check_auth(session, "update", current_user)
             await self.check_write(session, data, id)
             async with self._answering_conflicts(session):
                 updated = await self.crud.update(
@@ -337,10 +348,9 @@ class BaseRouter(
         async def delete(
             session: SessionDep,
             id: uuid.UUID,  # Fixed: use UUID
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("delete")),
         ) -> Message:
             """Execute delete."""
-            await self._check_auth(session, "delete", current_user)
             await self.crud.delete(session, id=id, user=current_user)
             return Message(message="Deleted successfully")
 

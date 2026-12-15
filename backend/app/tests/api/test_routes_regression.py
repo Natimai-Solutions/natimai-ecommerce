@@ -326,11 +326,7 @@ async def test_product_router_create_permission_requires_superuser(
     session = cast(Any, AsyncMock())
 
     with pytest.raises(AppError) as exc_info:
-        await product_routes.router._check_auth(
-            session,
-            "create",
-            cast(User, current_user),
-        )
+        await product_routes.router.caller("create")(session, cast(User, current_user))
 
     assert exc_info.value.status_code == 403
     assert exc_info.value.code == "resource.superuser_required"

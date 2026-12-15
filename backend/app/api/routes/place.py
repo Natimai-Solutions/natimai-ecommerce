@@ -138,14 +138,13 @@ class PlaceRouter(
             "/{id}/postal-codes",
             response_model=list[str],
             summary="Postal codes of a place",
+            dependencies=[Depends(self.caller("read"))],
         )
         async def get_place_postal_codes(
             session: SessionDep,
             id: uuid.UUID,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
         ) -> list[str]:
             """List the postal codes attached to a place."""
-            await self._check_auth(session, "read", current_user)
             rows = await crud_place.get_postal_codes(session, place_id=id)
             return [row.postal_code for row in rows]
 
@@ -153,15 +152,14 @@ class PlaceRouter(
             "/{id}/postal-codes",
             response_model=list[str],
             summary="Replace the postal codes of a place",
+            dependencies=[Depends(self.caller("update"))],
         )
         async def set_place_postal_codes(
             session: SessionDep,
             id: uuid.UUID,
             payload: PlacePostalCodesUpdate,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
         ) -> list[str]:
             """Replace the full set of postal codes attached to a place."""
-            await self._check_auth(session, "update", current_user)
             try:
                 await crud_place.read(session, id=id)
             except RecordNotFoundError as exc:
@@ -200,14 +198,13 @@ class PlaceRouter(
                 "fournisseur et d'où part le dernier tronçon vers le client. "
                 "Il n'y en a qu'un : l'ancien est déflaggé."
             ),
+            dependencies=[Depends(self.caller("update"))],
         )
         async def set_main_warehouse_endpoint(
             session: SessionDep,
             id: uuid.UUID,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
         ) -> PlacePublic:
             """Make ``id`` the single main warehouse."""
-            await self._check_auth(session, "update", current_user)
             try:
                 place = await set_main_warehouse(session, id)
             except LookupError as exc:
