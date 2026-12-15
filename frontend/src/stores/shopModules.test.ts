@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { configureFormatting, formatContext } from '@app/utils';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock('@/boot/api', () => ({ api: { get } }));
+vi.mock('@/boot/api', () => ({ http: { get } }));
 
 import { useShopModulesStore } from './shopModules';
 
@@ -29,7 +29,7 @@ describe('shop time zone and currency in the browser (audit 2026-11)', () => {
   });
 
   it('applies the reference currency of the loaded configuration', async () => {
-    get.mockResolvedValue({ data: { timezone: 'Europe/Paris', reference_currency: 'EUR' } });
+    get.mockResolvedValue({ timezone: 'Europe/Paris', reference_currency: 'EUR' });
 
     await useShopModulesStore().load();
 

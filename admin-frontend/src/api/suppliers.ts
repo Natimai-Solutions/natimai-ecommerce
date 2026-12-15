@@ -1,6 +1,6 @@
 import { labels } from '@/i18n/global';
 import { http } from '@/boot/api';
-import type { ProductPublic } from '@/stores/products';
+import type { ProductPublic } from '@/api/products';
 
 /** Méthode d'approvisionnement d'un fournisseur (voir backend `SupplierKind`). */
 export type SupplierKind = 'manual' | 'file' | 'api';

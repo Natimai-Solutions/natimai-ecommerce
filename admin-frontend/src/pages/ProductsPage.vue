@@ -509,12 +509,11 @@ import { useShopConfigStore } from '@/stores/shopConfig';
 import {
   useProductsStore,
   type ActiveFilter,
-  type PriceHistoryEntry,
   type ProductSort,
-  type ProductPublic,
   type SaleModeFilter,
   type ContentFilter,
 } from '@/stores/products';
+import type { PriceHistoryEntry, ProductPublic } from '@/api/products';
 import { pendingAiEntities, type AiBatchSelection } from '@/api/ai';
 import AiBatchDialog from '@/components/AiBatchDialog.vue';
 import { listPlaces, type Place } from '@/api/logistics';

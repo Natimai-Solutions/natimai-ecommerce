@@ -14,3 +14,9 @@
   and the table.
 - Configurations: a loading or delete error is a compact notice under the
   title, as on the other screens.
+- Front (internal): no store calls the HTTP client any more. Sign-in, session
+  refresh, sign-out and the signup steps go through `src/api/auth.ts` (both
+  apps), the back-office products list through `src/api/products.ts` (which
+  now holds `ProductPublic` and the other product types), the storefront's
+  shop configuration through `src/api/shopConfig.ts`. Same requests, same
+  error texts and the same two-factor and token-refresh flows.

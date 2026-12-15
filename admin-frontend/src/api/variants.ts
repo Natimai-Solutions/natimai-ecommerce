@@ -1,5 +1,5 @@
 import { http } from '@/boot/api';
-import type { ProductPublic } from '@/stores/products';
+import type { ProductPublic } from '@/api/products';
 
 export interface VariantCreate {
   options: Record<string, string>;

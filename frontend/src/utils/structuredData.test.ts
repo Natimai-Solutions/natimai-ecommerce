@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ShopPublicConfig } from '@/stores/shopModules';
+import type { ShopPublicConfig } from '@/api/shopConfig';
 
 import {
   normalizeGtin,

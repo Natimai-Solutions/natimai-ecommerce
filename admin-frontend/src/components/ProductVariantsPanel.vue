@@ -492,7 +492,7 @@ import { useConfirm } from '@/composables/useConfirm';
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import type { MediaAsset } from '@/api/media';
-import type { ProductPublic } from '@/stores/products';
+import type { ProductPublic } from '@/api/products';
 import { useShopConfigStore } from '@/stores/shopConfig';
 
 const { t } = useI18n();

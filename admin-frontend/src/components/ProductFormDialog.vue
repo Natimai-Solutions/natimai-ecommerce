@@ -1272,7 +1272,8 @@ import { useDialogGuard } from '@/composables/useUnsavedGuard';
 import ProductVariantsPanel from '@/components/ProductVariantsPanel.vue';
 import { variantsOptionalNotice } from '@/utils/variants';
 import { parseRestockQuantity, restockTargetValid } from '@/utils/restock';
-import { useProductsStore, type ProductPublic } from '@/stores/products';
+import type { ProductPublic } from '@/api/products';
+import { useProductsStore } from '@/stores/products';
 import { useShopConfigStore } from '@/stores/shopConfig';
 
 const { t } = useI18n();

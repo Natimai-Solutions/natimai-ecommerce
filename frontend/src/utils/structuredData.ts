@@ -3,7 +3,7 @@
  * (homepage), the seller of an offer, a product's identifiers, `og:locale`.
  * Every part comes from the shop's settings; an unset part is left out.
  */
-import type { ShopPublicConfig } from '@/stores/shopModules';
+import type { ShopPublicConfig } from '@/api/shopConfig';
 
 type Json = Record<string, unknown>;
 
