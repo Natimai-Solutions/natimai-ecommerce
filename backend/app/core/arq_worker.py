@@ -53,6 +53,7 @@ from app.tasks.payment_tasks import (
 )
 from app.tasks.pricing_tasks import (
     get_pricing_cron_jobs,
+    refresh_prices_if_parameters_changed,
     refresh_sale_prices_task,
     scheduled_sale_price_refresh_task,
 )
@@ -135,6 +136,12 @@ async def example_handler(_ctx: dict[str, Any], **_kwargs: Any) -> None:
 
 # Jobs arq gives up on before running them are journaled too.
 install_abandoned_job_journal()
+
+
+async def _on_startup(ctx: dict[str, Any]) -> None:
+    await start_watchdog(ctx)
+    # A new version may price differently with no write to trigger a refresh.
+    await refresh_prices_if_parameters_changed(ctx)
 
 
 class WorkerSettings:
@@ -247,7 +254,7 @@ class WorkerSettings:
     redis_settings = arq_redis_settings()
     # A stuck worker (blocked loop, Redis lost) ends itself and Docker starts
     # a fresh one: « unhealthy » alone restarted nothing (Z3).
-    on_startup = start_watchdog
+    on_startup = _on_startup
     on_shutdown = stop_watchdog
     job_timeout = 600  # Augmenté pour les tâches de sync qui peuvent prendre du temps
     keep_result = 3600
