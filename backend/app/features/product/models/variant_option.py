@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import computed_field
+from sqlalchemy import Index, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Column, Field, SQLModel
 
@@ -34,6 +35,10 @@ class VariantOption(SQLModel, table=True):
     """An option variants differ by (« Couleur », « Taille », « Capacité »)."""
 
     __tablename__ = "variant_options"
+    __table_args__ = (
+        # « Couleur » and « couleur » are the same option.
+        Index("ux_variant_options_name_ci", text("lower(name)"), unique=True),
+    )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     name: str = Field(
@@ -57,6 +62,15 @@ class VariantOptionValue(SQLModel, table=True):
     """An allowed value of an option (« Noir » for « Couleur »)."""
 
     __tablename__ = "variant_option_values"
+    __table_args__ = (
+        # « Noir » and « noir » are the same value of an option.
+        Index(
+            "ux_variant_option_values_value_ci",
+            "option_id",
+            text("lower(value)"),
+            unique=True,
+        ),
+    )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     option_id: uuid.UUID = Field(

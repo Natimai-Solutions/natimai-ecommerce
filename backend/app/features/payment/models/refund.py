@@ -49,6 +49,7 @@ class RefundBase(Base):
     return_id: uuid.UUID | None = Field(
         default=None,
         foreign_key="return_requests.id",
+        ondelete="RESTRICT",
         index=True,
         description="The return this refund pays back, if any",
     )

@@ -3,6 +3,7 @@ import uuid
 from decimal import Decimal
 from enum import StrEnum
 
+from sqlalchemy import Index, text
 from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
@@ -145,6 +146,16 @@ class Discount(DiscountBase, table=True):
     """Represents discount."""
 
     __tablename__ = "discounts"
+    __table_args__ = (
+        # A promo code is unique whatever its case; automatic discounts
+        # have none.
+        Index(
+            "ux_discounts_code_ci",
+            text("upper(code)"),
+            unique=True,
+            postgresql_where=text("code IS NOT NULL"),
+        ),
+    )
     id: uuid.UUID = Field(
         default_factory=uuid.uuid4,
         primary_key=True,

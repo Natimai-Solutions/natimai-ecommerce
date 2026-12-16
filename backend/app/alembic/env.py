@@ -36,11 +36,23 @@ target_metadata = SQLModel.metadata
 # ... etc.
 
 
+#: Indexes the migrations create and the models do not declare: they need the
+#: ``pg_trgm`` extension and the ``shop_unaccent`` function
+#: (``app/features/product/search_sql.py``), which ``create_all`` has no way
+#: to install before the tables.
+SEARCH_INDEXES = frozenset({"ix_products_name_trgm", "ix_products_search_fts"})
+
+
 def include_name(name, type_, parent_names):
-    """Keep the bookkeeping tables of data migrations (``migration_*``, not
-    declared in the models) out of autogenerate: dropping one would break the
-    downgrade of the migration that created it."""
+    """What autogenerate and ``alembic check`` compare with the models.
+
+    Left out: the bookkeeping tables of data migrations (``migration_*``, not
+    declared in the models: dropping one would break the downgrade of the
+    migration that created it) and the search indexes of the catalogue.
+    """
     if type_ == "table" and name is not None and name.startswith("migration_"):
+        return False
+    if type_ == "index" and name in SEARCH_INDEXES:
         return False
     return True
 

@@ -266,11 +266,10 @@ class Supplier(SupplierBase, table=True):
 
     __tablename__ = "suppliers"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, index=True)
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     code: str = Field(
         max_length=50,
         unique=True,
-        index=True,
         description="Clé de rapprochement (Product.supplier_name), immuable",
     )
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

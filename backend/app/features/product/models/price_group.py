@@ -11,7 +11,7 @@ class PriceGroupBase(Base):
     """Represents price group base."""
 
     code: str = Field(
-        max_length=50, index=True, description="Unique pricing group code"
+        max_length=50, unique=True, description="Unique pricing group code"
     )
     label: str = Field(max_length=100, description="Display label for pricing group")
     margin_rate_pct: Decimal = Field(

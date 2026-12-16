@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import SerializerFunctionWrapHandler, computed_field, model_serializer
-from sqlalchemy import JSON, Boolean, Column, event
+from sqlalchemy import JSON, Boolean, Column, Index, event
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy import text as sa_text
 from sqlalchemy.dialects.postgresql import JSONB
@@ -609,6 +609,7 @@ class ProductBase(Base):
     )
     is_featured: bool = Field(
         default=False,
+        index=True,
         description="Whether the product is highlighted in featured listings",
     )
     featured_position: int | None = Field(
@@ -728,6 +729,15 @@ class Product(ProductBase, table=True):
     """Represents product."""
 
     __tablename__ = "products"
+    __table_args__ = (
+        # The featured listing: highlighted, not expired, in position order.
+        Index(
+            "ix_products_featured_active_window",
+            "is_featured",
+            "featured_until",
+            "featured_position",
+        ),
+    )
     id: uuid.UUID = Field(
         default_factory=uuid.uuid4,
         primary_key=True,

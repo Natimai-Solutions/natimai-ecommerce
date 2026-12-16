@@ -39,7 +39,6 @@ class CreditNote(SQLModel, table=True):
     credit_note_number: str = Field(
         max_length=32,
         unique=True,
-        index=True,
         description="Numéro d'avoir légal (AV-AAAA-NNNNN), séquence continue",
     )
     fiscal_year: int = Field(
@@ -60,7 +59,6 @@ class CreditNote(SQLModel, table=True):
     refund_id: uuid.UUID = Field(
         foreign_key="refunds.id",
         unique=True,
-        index=True,
         description=(
             "Remboursement à l'origine de l'avoir. Unique : c'est la clé "
             "d'idempotence, l'outbox garantissant une livraison au moins une fois."

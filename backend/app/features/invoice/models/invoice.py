@@ -37,7 +37,6 @@ class Invoice(SQLModel, table=True):
     invoice_number: str = Field(
         max_length=32,
         unique=True,
-        index=True,
         description="Numéro de facture légal (FAC-AAAA-NNNNN), séquence continue",
     )
     fiscal_year: int = Field(
@@ -50,7 +49,6 @@ class Invoice(SQLModel, table=True):
     order_id: uuid.UUID = Field(
         foreign_key="orders.id",
         unique=True,
-        index=True,
         description="Commande facturée (une facture par commande)",
     )
     user_id: uuid.UUID = Field(

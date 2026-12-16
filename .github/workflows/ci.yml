@@ -284,6 +284,15 @@ jobs:
           uv run alembic upgrade head
           uv run python -m app.initial_data
 
+      - name: Alembic — les modèles et les migrations décrivent le même schéma
+        working-directory: backend
+        # La base de test est construite depuis les modèles, celle de la
+        # production par les migrations : un écart entre les deux, et les tests
+        # ne portent plus sur le schéma livré. `alembic check` échoue dès qu'un
+        # modèle change sans sa migration (ou l'inverse) et liste les écarts.
+        # Ce qui en est exclu est nommé dans app/alembic/env.py (include_name).
+        run: uv run alembic check
+
       - name: pytest (coverage)
         working-directory: backend
         run: |

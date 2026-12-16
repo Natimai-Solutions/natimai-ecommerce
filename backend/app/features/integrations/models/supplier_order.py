@@ -5,6 +5,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID, uuid4
 
+from sqlalchemy import Enum as SAEnum
 from sqlmodel import JSON, Column, Field, SQLModel
 
 from app.features.base.page import Page
@@ -22,7 +23,7 @@ class SupplierOrder(SQLModel, table=True):
 
     __tablename__ = "supplier_orders"
 
-    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    id: UUID = Field(default_factory=uuid4, primary_key=True, index=True)
     supplier_name: str = Field(
         index=True,
         description="Machine name of the supplier (e.g. 'ingram_micro')",
@@ -43,6 +44,9 @@ class SupplierOrder(SQLModel, table=True):
     )
     status: SupplierOrderStatus = Field(
         default=SupplierOrderStatus.PENDING,
+        # A plain VARCHAR holding the member's name ('PENDING'), not a
+        # PostgreSQL enum type: that is what the migrations created.
+        sa_type=SAEnum(SupplierOrderStatus, native_enum=False, length=20),
         index=True,
     )
     supplier_status_label: str | None = Field(
