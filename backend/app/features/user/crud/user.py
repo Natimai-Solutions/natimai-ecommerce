@@ -7,7 +7,12 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
-from app.core.security import averify_password, get_password_hash
+from app.core.security import (
+    aget_password_hash,
+    averify_password,
+    get_password_hash,
+    password_hash_is_outdated,
+)
 from app.features.base.crud import CrudBase
 from app.features.user.models.user import User, UserCreate, UserUpdate
 
@@ -202,9 +207,17 @@ class CrudUser(CrudBase[User, UserCreate, UserUpdate]):
         # expires the instance, so refresh before handing it to the caller
         # (post-commit attribute reads would MissingGreenlet).
         await _clear_pair(user.id, client_ip)
+        changed = False
         if user.failed_login_attempts or user.locked_until is not None:
             user.failed_login_attempts = 0
             user.locked_until = None
+            changed = True
+        if password_hash_is_outdated(user.hashed_password):
+            # A hash from before the pre-hashing, where bcrypt only read the
+            # first 72 bytes: the password is known here, and nowhere else.
+            user.hashed_password = await aget_password_hash(password)
+            changed = True
+        if changed:
             session.add(user)
             await session.commit()
             await session.refresh(user)

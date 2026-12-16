@@ -1,4 +1,6 @@
+import base64
 import hashlib
+import hmac
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -10,22 +12,38 @@ import jwt
 
 from app.core.config import settings
 
-# bcrypt ne prend en compte que les 72 premiers octets du mot de passe.
-# passlib tronquait au-delà **en silence** : les empreintes déjà en base ont
-# donc été calculées sur ces 72 octets uniquement. bcrypt >= 5 lève une
-# ValueError à la place, si bien que reproduire la troncature à l'identique
-# n'est pas un détail : sans elle, tout compte dont le mot de passe dépasse
-# 72 octets deviendrait invérifiable — l'utilisateur serait enfermé dehors.
+# bcrypt reads the first 72 bytes of what it is given and nothing after: two
+# passwords sharing those bytes were one and the same. A password is therefore
+# reduced to a digest of fixed size before bcrypt sees it, so that every byte
+# of it counts.
 #
-# La troncature porte sur les OCTETS et non les caractères, exactement comme
-# avant : un mot de passe accentué peut donc être coupé au milieu d'un
-# caractère UTF-8. bcrypt travaille sur des octets, cela lui est indifférent,
-# et c'est ce qui rend les anciennes empreintes reproductibles.
+# The digest is an HMAC-SHA-256 keyed with the hash's own salt, in base64 (44
+# ASCII bytes, no NUL). Keyed, not a bare SHA-256: with a bare one, the SHA-256
+# of a password leaked by another site could be tried against our bcrypt
+# without knowing the password itself. This is the construction of passlib's
+# ``bcrypt_sha256`` (version 2).
+#
+# Such a hash is stored behind the marker below. A hash without it dates from
+# before: bcrypt was given the password itself, cut at 72 bytes (what passlib
+# did in silence, and bcrypt >= 5 refuses with a ValueError). It is still
+# verified that way, bytes and not characters, and replaced by a marked hash
+# at the account's next successful login (``CrudUser.authenticate``).
+_PREHASHED_MARKER = "bcrypt_sha256$"
 _BCRYPT_MAX_BYTES = 72
+#: ``$2b$12$`` and the 22 characters of the salt: what ``bcrypt.gensalt``
+#: returns, and the first bytes of every bcrypt hash.
+_BCRYPT_SALT_LENGTH = 29
 
 
-def _bcrypt_input(password: str) -> bytes:
-    """Le mot de passe sous la forme exacte qui était donnée à bcrypt."""
+def _prehashed(password: str, salt: bytes) -> bytes:
+    """What bcrypt is given for ``password`` under ``salt``."""
+    digest = hmac.new(salt, password.encode("utf-8"), hashlib.sha256).digest()
+    return base64.b64encode(digest)
+
+
+def _legacy_bcrypt_input(password: str) -> bytes:
+    """What bcrypt was given before the pre-hashing: the password itself,
+    cut at 72 bytes (possibly in the middle of a UTF-8 character)."""
     return password.encode("utf-8")[:_BCRYPT_MAX_BYTES]
 
 
@@ -112,20 +130,36 @@ def decode_token(token: str) -> dict[str, Any]:
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Vérifie un mot de passe contre son empreinte bcrypt."""
+    """Whether ``plain_password`` is the password of ``hashed_password``."""
     try:
+        if hashed_password.startswith(_PREHASHED_MARKER):
+            stored = hashed_password[len(_PREHASHED_MARKER) :].encode("utf-8")
+            return bcrypt.checkpw(
+                _prehashed(plain_password, stored[:_BCRYPT_SALT_LENGTH]), stored
+            )
         return bcrypt.checkpw(
-            _bcrypt_input(plain_password), hashed_password.encode("utf-8")
+            _legacy_bcrypt_input(plain_password), hashed_password.encode("utf-8")
         )
     except ValueError:
-        # Empreinte illisible (colonne vide, tronquée, autre format) :
-        # c'est un échec d'authentification, pas une erreur 500.
+        # An unreadable hash (empty column, cut, another format) is a failed
+        # authentication, not a 500.
         return False
 
 
 def get_password_hash(password: str) -> str:
-    """Empreinte bcrypt du mot de passe (coût 12, inchangé)."""
-    return bcrypt.hashpw(_bcrypt_input(password), bcrypt.gensalt()).decode("utf-8")
+    """The hash to store for ``password``: bcrypt (cost 12) of its keyed
+    digest, behind the marker that says so."""
+    salt = bcrypt.gensalt()
+    hashed = bcrypt.hashpw(_prehashed(password, salt), salt)
+    return _PREHASHED_MARKER + hashed.decode("utf-8")
+
+
+def password_hash_is_outdated(hashed_password: str | None) -> bool:
+    """A hash from before the pre-hashing, to replace once its password is
+    known again (a successful login)."""
+    return bool(hashed_password) and not str(hashed_password).startswith(
+        _PREHASHED_MARKER
+    )
 
 
 async def averify_password(plain_password: str, hashed_password: str) -> bool:
