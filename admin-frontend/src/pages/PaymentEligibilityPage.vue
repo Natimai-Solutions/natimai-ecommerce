@@ -295,6 +295,7 @@ import PageHeader from '@/components/PageHeader.vue';
 import RowLink from '@/components/table/RowLink.vue';
 import HelpPanel from '@/components/HelpPanel.vue';
 import { paymentHelp } from '@/utils/helpTopics';
+import { methodTypeLabel } from '@/utils/payments';
 import PaymentMethodDialog from '@/components/PaymentMethodDialog.vue';
 import {
   addEligibility,
@@ -374,7 +375,7 @@ const methodNotice = ref<string | null>(null);
 
 /** Type, frais et plafond, sous le nom du moyen. */
 function methodSummary(m: PaymentMethod): string {
-  const parts = [m.type_label];
+  const parts = [methodTypeLabel(m.provider_code, m.type_label)];
   if (Number(m.fee) > 0)
     parts.push(t('eligibility.fee', { amount: formatMoney(m.fee, shopConfig.currency) }));
   if (m.max_amount !== null)

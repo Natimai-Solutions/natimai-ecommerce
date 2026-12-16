@@ -6,6 +6,7 @@ from app.features.payment.providers.base import (
     ManualPaymentProvider,
     ValidationResult,
 )
+from app.features.system.payment_instructions import default_instructions
 
 MANUAL_STATUS_AWAITING_VALIDATION = "AwaitingValidation"
 MANUAL_STATUS_COMPLETED = "Completed"
@@ -15,7 +16,11 @@ MANUAL_STATUS_FAILED = "Failed"
 class _ManualProviderBase(ManualPaymentProvider):
     """Represents manual provider base."""
 
-    instructions: str = ""
+    @property
+    def instructions(self) -> str:
+        """The default instructions of this type, in the request's language
+        (the shop's own text, when it has one, replaces them)."""
+        return default_instructions(self.code)
 
     async def register_intent(self, request: InitiationRequest) -> InitiationResult:
         """Execute register intent."""
@@ -67,22 +72,12 @@ class ManualCheckProvider(_ManualProviderBase):
     """Represents manual check provider."""
 
     code = "manual_check"
-    instructions = (
-        "Veuillez libeller votre chèque à l'ordre du marchand et l'envoyer "
-        "à l'adresse postale indiquée. Votre commande sera validée à réception "
-        "et après encaissement du chèque."
-    )
 
 
 class ManualTransferProvider(_ManualProviderBase):
     """Represents manual transfer provider."""
 
     code = "manual_transfer"
-    instructions = (
-        "Veuillez effectuer un virement bancaire vers le compte indiqué en "
-        "mentionnant la référence de paiement. Votre commande sera validée "
-        "dès réception du virement."
-    )
 
 
 class ManualCashProvider(_ManualProviderBase):
@@ -94,8 +89,3 @@ class ManualCashProvider(_ManualProviderBase):
     """
 
     code = "manual_cash"
-    instructions = (
-        "Réglez votre commande en espèces à notre bureau, en une ou plusieurs "
-        "fois. Chaque versement vous est confirmé par e-mail ; la commande est "
-        "validée dès que le montant dû est atteint."
-    )

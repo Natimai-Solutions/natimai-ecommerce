@@ -7,6 +7,7 @@ from app.features.payment.providers.base import (
     InitiationResult,
     ValidationResult,
 )
+from app.features.system.payment_instructions import default_instructions
 
 DOCUMENT_STATUS_DOCUMENT_REQUIRED = "DocumentRequired"
 DOCUMENT_STATUS_DOCUMENT_UPLOADED = "DocumentUploaded"
@@ -19,11 +20,12 @@ class PublicPurchaseOrderProvider(DocumentValidatedProvider):
     """Represents public purchase order provider."""
 
     code = "po_public"
-    instructions = (
-        "Veuillez téléverser votre bon de commande signé (PDF, JPG ou PNG) "
-        "afin que notre équipe puisse valider votre demande. "
-        "Votre commande sera confirmée après vérification du document."
-    )
+
+    @property
+    def instructions(self) -> str:
+        """The default instructions of this type, in the request's language
+        (the shop's own text, when it has one, replaces them)."""
+        return default_instructions(self.code)
 
     async def register_intent(self, request: InitiationRequest) -> InitiationResult:
         """Execute register intent."""

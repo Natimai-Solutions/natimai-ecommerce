@@ -420,6 +420,7 @@ const en: MessageSchema = {
   stores: {
     login_failed: 'Sign-in failed',
     code_invalid: 'Invalid code.',
+    code_send_failed: 'The code could not be sent.',
     signup_failed: 'The account could not be created.',
     cart_load: 'The cart could not be loaded',
     cart_item_missing: 'Item not found in the cart',

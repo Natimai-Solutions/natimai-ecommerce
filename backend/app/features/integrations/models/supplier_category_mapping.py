@@ -92,7 +92,7 @@ class SupplierCategoryMapping(SQLModel, table=True):
         default=None,
         foreign_key="categories.id",
         index=True,
-        description="Catégorie boutique ; vide = au nom de la source (créée au besoin)",
+        description="Shop category; empty = named after the source (created if needed)",
     )
     action: CategoryMappingAction = Field(
         default=CategoryMappingAction.IMPORT,

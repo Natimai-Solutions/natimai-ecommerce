@@ -104,7 +104,7 @@ async def test_payzen_ipn_ignores_duplicate_terminal_retry(
     assert response.status_code == 200
     payload = json.loads(bytes(response.body).decode("utf-8"))
     assert payload["status"] == "ok"
-    assert payload["message"] == "IPN deja traite"
+    assert payload["message"] == "IPN already processed"
 
     update_payment_mock.assert_not_awaited()
     sync_mock.assert_not_awaited()
@@ -183,7 +183,7 @@ async def test_payzen_ipn_ignores_conflicting_terminal_retry(
     assert response.status_code == 200
     payload = json.loads(bytes(response.body).decode("utf-8"))
     assert payload["status"] == "ok"
-    assert payload["message"] == "IPN terminal contradictoire ignore"
+    assert payload["message"] == "Contradictory terminal IPN ignored"
 
     update_payment_mock.assert_not_awaited()
     sync_mock.assert_not_awaited()

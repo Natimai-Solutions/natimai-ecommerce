@@ -50,7 +50,7 @@ def clean_gallery_urls(urls: Iterable[str] | None) -> list[str]:
         if not url or url in out:
             continue
         if len(url) > 500:
-            raise ValueError("une URL d'image dépasse 500 caractères")
+            raise ValueError("an image URL is longer than 500 characters")
         out.append(url)
         if len(out) == GALLERY_MAX_IMAGES:
             break

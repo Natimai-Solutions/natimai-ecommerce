@@ -342,7 +342,7 @@ class ReceiptLineWrite(SQLModel):
     def _clean_serials(cls, value: list[str]) -> list[str]:
         cleaned = [s.strip() for s in value if s and s.strip()]
         if len(set(cleaned)) != len(cleaned):
-            raise ValueError("numéro de série en double")
+            raise ValueError("duplicate serial number")
         return cleaned
 
 

@@ -11007,23 +11007,23 @@ export interface components {
             display_name: string;
             /**
              * Configured
-             * @description Les identifiants requis sont présents dans l'environnement
+             * @description The required credentials are present in the environment
              */
             configured: boolean;
             /**
              * Settings Keys
-             * @description Clés acceptées dans Supplier.settings pour cette intégration
+             * @description Keys accepted in Supplier.settings for this integration
              */
             settings_keys?: string[];
             /**
              * Supports Purchase Orders
-             * @description L'intégration sait passer une commande fournisseur
+             * @description The integration can place a purchase order
              * @default false
              */
             supports_purchase_orders: boolean;
             /**
              * Settings Schema
-             * @description Schéma JSON de Supplier.settings (formulaire admin)
+             * @description JSON schema of Supplier.settings (admin form)
              */
             settings_schema?: {
                 [key: string]: unknown;
@@ -28863,99 +28863,99 @@ export interface components {
         SupplierCreate: {
             /**
              * Name
-             * @description Nom affiché du fournisseur
+             * @description Displayed name of the supplier
              */
             name: string;
             /**
-             * @description Méthode d'approvisionnement : manual | file | api
+             * @description Sourcing method: manual | file | api
              * @default manual
              */
             kind: components["schemas"]["SupplierKind"];
             /**
              * Adapter Key
-             * @description Pour kind=api : clé de l'intégration enregistrée dans le code (ex. 'ingram_micro'). Ignoré pour les autres méthodes.
+             * @description For kind=api: key of the integration registered in the code (e.g. 'ingram_micro'). Ignored for the other methods.
              */
             adapter_key?: string | null;
             /**
              * Origin Place Id
-             * @description Entrepôt d'expédition du fournisseur (Place). Recopié sur Product.supplier_place_id à la création des articles : il pilote le premier tronçon logistique et le suivi.
+             * @description Warehouse the supplier ships from (Place). Copied to Product.supplier_place_id when products are created: it drives the first logistics leg and the tracking.
              */
             origin_place_id?: string | null;
             /**
              * Is Domestic
-             * @description Fournisseur du même territoire douanier que notre entrepôt : ni droits de douane ni fret import dans le prix. Les articles créés depuis ce fournisseur prennent le mode de prix 'domestic'.
+             * @description Supplier of the same customs territory as our warehouse: no customs duties and no import freight in the price. Products created from this supplier take the 'domestic' pricing mode.
              * @default false
              */
             is_domestic: boolean;
             /**
              * Sync Enabled
-             * @description Autorise les synchronisations (planifiées et manuelles)
+             * @description Allows synchronisations (scheduled and manual)
              * @default true
              */
             sync_enabled: boolean;
             /**
              * Lead Time Days
-             * @description Délai d'approvisionnement (jours) avant le départ, ajouté au délai affiché d'un article qui n'est pas en stock local
+             * @description Sourcing lead time (days) before departure, added to the delay shown for a product that is not in local stock
              */
             lead_time_days?: number | null;
             /**
              * Sync Interval Hours
-             * @description Cadence de la synchronisation catalogue planifiée, en heures (kind=api uniquement ; 0 = jamais planifiée, manuelle seulement)
+             * @description Interval of the scheduled catalogue synchronisation, in hours (kind=api only; 0 = never scheduled, manual only)
              * @default 0
              */
             sync_interval_hours: number;
             /**
              * Default Categories
-             * @description Catégories fournisseur synchronisées par défaut (kind=api)
+             * @description Supplier categories synchronised by default (kind=api)
              */
             default_categories?: string[] | null;
             /**
              * Price Currency
-             * @description Devise des prix du fournisseur quand la source ne la précise pas (fichier sans colonne devise, prix saisis à la main)
+             * @description Currency of the supplier's prices when the source does not say (file without a currency column, prices typed by hand)
              */
             price_currency?: string | null;
             /**
              * Column Mapping
-             * @description kind=file : mapping {champ interne: en-tête de colonne du fichier}. Champs internes possibles : FILE_MAPPING_TARGETS.
+             * @description kind=file: mapping {internal field: column header of the file}. Possible internal fields: FILE_MAPPING_TARGETS.
              */
             column_mapping?: {
                 [key: string]: string;
             } | null;
             /**
              * Auto Purchase Order
-             * @description kind=api, intégration qui sait commander : la commande fournisseur est passée automatiquement à l'encaissement d'une commande client (hors départ groupé), livrée à l'entrepôt principal.
+             * @description kind=api, integration able to order: the purchase order is placed automatically when a customer order is paid (grouped departures excepted), delivered to the main warehouse.
              * @default false
              */
             auto_purchase_order: boolean;
             /**
              * Import As Draft
-             * @description Les articles créés par une synchronisation ou un import de ce fournisseur arrivent en brouillon (Product.is_draft) : enrichis et rafraîchis, mais invisibles en vitrine tant que l'admin ne les publie pas. Les articles existants ne sont pas concernés.
+             * @description Products created by a synchronisation or an import of this supplier arrive as drafts (Product.is_draft): enriched and refreshed, but hidden from the storefront until the admin publishes them. Existing products are not concerned.
              * @default false
              */
             import_as_draft: boolean;
             /**
-             * @description Sort d'un article dont la catégorie fournisseur n'a pas de mappage : auto (catégorie au nom de la sous-catégorie, comportement historique) | draft | deactivate | skip
+             * @description What happens to a product whose supplier category has no mapping: auto (a category named after the subcategory, the historical behaviour) | draft | deactivate | skip
              * @default auto
              */
             unmapped_category_action: components["schemas"]["UnmappedCategoryAction"];
             /**
              * Min Quantity
-             * @description Import fichier : quantité minimale d'une ligne. En dessous, une référence nouvelle n'est pas créée et un article existant est mis à jour puis retiré de la vitrine (is_active=False). Une ligne sans quantité n'est pas jugée. Vide = pas de seuil.
+             * @description File import: minimum quantity of a row. Below it, a new reference is not created and an existing product is updated, then taken off the storefront (is_active=False). A row without a quantity is not judged. Empty = no threshold.
              */
             min_quantity?: number | string | null;
             /**
              * Min Price
-             * @description Import fichier : prix d'achat minimal d'une ligne, dans la devise du fichier (même règle que la quantité minimale). Vide = pas de seuil.
+             * @description File import: minimum purchase price of a row, in the file's currency (same rule as the minimum quantity). Empty = no threshold.
              */
             min_price?: number | string | null;
             /**
              * Sku Allowlist
-             * @description Liste blanche de références fournisseur (SKU). Vide ou absente : tout le catalogue synchronisé est suivi. Renseignée : seules ces références sont créées et rafraîchies (prix / stock) ; les articles gérés par ce fournisseur hors liste sont retirés de la vitrine. Modifiée par PUT /admin/suppliers/{code}/sku-allowlist.
+             * @description Allowlist of supplier references (SKU). Empty or absent: the whole synchronised catalogue is followed. Filled in: only these references are created and refreshed (price / stock); the products this supplier manages outside the list are taken off the storefront. Changed by PUT /admin/suppliers/{code}/sku-allowlist.
              */
             sku_allowlist?: string[] | null;
             /**
              * Settings
-             * @description Configuration non secrète propre à l'intégration (ex. environment, country_code pour Ingram). Jamais d'identifiants.
+             * @description Non-secret configuration of the integration (e.g. environment, country_code for Ingram). Never credentials.
              */
             settings?: {
                 [key: string]: unknown;
@@ -29037,6 +29037,12 @@ export interface components {
             supplier_status_label: string | null;
             /** Error Message */
             error_message: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Details */
+            error_details?: {
+                [key: string]: unknown;
+            } | null;
             /** Attempts */
             attempts: number;
             /** Estimated Delivery */
@@ -29074,99 +29080,99 @@ export interface components {
         SupplierPublic: {
             /**
              * Name
-             * @description Nom affiché du fournisseur
+             * @description Displayed name of the supplier
              */
             name: string;
             /**
-             * @description Méthode d'approvisionnement : manual | file | api
+             * @description Sourcing method: manual | file | api
              * @default manual
              */
             kind: components["schemas"]["SupplierKind"];
             /**
              * Adapter Key
-             * @description Pour kind=api : clé de l'intégration enregistrée dans le code (ex. 'ingram_micro'). Ignoré pour les autres méthodes.
+             * @description For kind=api: key of the integration registered in the code (e.g. 'ingram_micro'). Ignored for the other methods.
              */
             adapter_key?: string | null;
             /**
              * Origin Place Id
-             * @description Entrepôt d'expédition du fournisseur (Place). Recopié sur Product.supplier_place_id à la création des articles : il pilote le premier tronçon logistique et le suivi.
+             * @description Warehouse the supplier ships from (Place). Copied to Product.supplier_place_id when products are created: it drives the first logistics leg and the tracking.
              */
             origin_place_id?: string | null;
             /**
              * Is Domestic
-             * @description Fournisseur du même territoire douanier que notre entrepôt : ni droits de douane ni fret import dans le prix. Les articles créés depuis ce fournisseur prennent le mode de prix 'domestic'.
+             * @description Supplier of the same customs territory as our warehouse: no customs duties and no import freight in the price. Products created from this supplier take the 'domestic' pricing mode.
              * @default false
              */
             is_domestic: boolean;
             /**
              * Sync Enabled
-             * @description Autorise les synchronisations (planifiées et manuelles)
+             * @description Allows synchronisations (scheduled and manual)
              * @default true
              */
             sync_enabled: boolean;
             /**
              * Lead Time Days
-             * @description Délai d'approvisionnement (jours) avant le départ, ajouté au délai affiché d'un article qui n'est pas en stock local
+             * @description Sourcing lead time (days) before departure, added to the delay shown for a product that is not in local stock
              */
             lead_time_days?: number | null;
             /**
              * Sync Interval Hours
-             * @description Cadence de la synchronisation catalogue planifiée, en heures (kind=api uniquement ; 0 = jamais planifiée, manuelle seulement)
+             * @description Interval of the scheduled catalogue synchronisation, in hours (kind=api only; 0 = never scheduled, manual only)
              * @default 0
              */
             sync_interval_hours: number;
             /**
              * Default Categories
-             * @description Catégories fournisseur synchronisées par défaut (kind=api)
+             * @description Supplier categories synchronised by default (kind=api)
              */
             default_categories?: string[] | null;
             /**
              * Price Currency
-             * @description Devise des prix du fournisseur quand la source ne la précise pas (fichier sans colonne devise, prix saisis à la main)
+             * @description Currency of the supplier's prices when the source does not say (file without a currency column, prices typed by hand)
              */
             price_currency?: string | null;
             /**
              * Column Mapping
-             * @description kind=file : mapping {champ interne: en-tête de colonne du fichier}. Champs internes possibles : FILE_MAPPING_TARGETS.
+             * @description kind=file: mapping {internal field: column header of the file}. Possible internal fields: FILE_MAPPING_TARGETS.
              */
             column_mapping?: {
                 [key: string]: string;
             } | null;
             /**
              * Auto Purchase Order
-             * @description kind=api, intégration qui sait commander : la commande fournisseur est passée automatiquement à l'encaissement d'une commande client (hors départ groupé), livrée à l'entrepôt principal.
+             * @description kind=api, integration able to order: the purchase order is placed automatically when a customer order is paid (grouped departures excepted), delivered to the main warehouse.
              * @default false
              */
             auto_purchase_order: boolean;
             /**
              * Import As Draft
-             * @description Les articles créés par une synchronisation ou un import de ce fournisseur arrivent en brouillon (Product.is_draft) : enrichis et rafraîchis, mais invisibles en vitrine tant que l'admin ne les publie pas. Les articles existants ne sont pas concernés.
+             * @description Products created by a synchronisation or an import of this supplier arrive as drafts (Product.is_draft): enriched and refreshed, but hidden from the storefront until the admin publishes them. Existing products are not concerned.
              * @default false
              */
             import_as_draft: boolean;
             /**
-             * @description Sort d'un article dont la catégorie fournisseur n'a pas de mappage : auto (catégorie au nom de la sous-catégorie, comportement historique) | draft | deactivate | skip
+             * @description What happens to a product whose supplier category has no mapping: auto (a category named after the subcategory, the historical behaviour) | draft | deactivate | skip
              * @default auto
              */
             unmapped_category_action: components["schemas"]["UnmappedCategoryAction"];
             /**
              * Min Quantity
-             * @description Import fichier : quantité minimale d'une ligne. En dessous, une référence nouvelle n'est pas créée et un article existant est mis à jour puis retiré de la vitrine (is_active=False). Une ligne sans quantité n'est pas jugée. Vide = pas de seuil.
+             * @description File import: minimum quantity of a row. Below it, a new reference is not created and an existing product is updated, then taken off the storefront (is_active=False). A row without a quantity is not judged. Empty = no threshold.
              */
             min_quantity?: string | null;
             /**
              * Min Price
-             * @description Import fichier : prix d'achat minimal d'une ligne, dans la devise du fichier (même règle que la quantité minimale). Vide = pas de seuil.
+             * @description File import: minimum purchase price of a row, in the file's currency (same rule as the minimum quantity). Empty = no threshold.
              */
             min_price?: string | null;
             /**
              * Sku Allowlist
-             * @description Liste blanche de références fournisseur (SKU). Vide ou absente : tout le catalogue synchronisé est suivi. Renseignée : seules ces références sont créées et rafraîchies (prix / stock) ; les articles gérés par ce fournisseur hors liste sont retirés de la vitrine. Modifiée par PUT /admin/suppliers/{code}/sku-allowlist.
+             * @description Allowlist of supplier references (SKU). Empty or absent: the whole synchronised catalogue is followed. Filled in: only these references are created and refreshed (price / stock); the products this supplier manages outside the list are taken off the storefront. Changed by PUT /admin/suppliers/{code}/sku-allowlist.
              */
             sku_allowlist?: string[] | null;
             /**
              * Settings
-             * @description Configuration non secrète propre à l'intégration (ex. environment, country_code pour Ingram). Jamais d'identifiants.
+             * @description Non-secret configuration of the integration (e.g. environment, country_code for Ingram). Never credentials.
              */
             settings?: {
                 [key: string]: unknown;

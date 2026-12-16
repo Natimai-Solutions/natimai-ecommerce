@@ -98,5 +98,5 @@ class LoyaltyAdjust(SQLModel):
     @classmethod
     def _non_zero(cls, value: int) -> int:
         if value == 0:
-            raise ValueError("le nombre de points doit être différent de zéro")
+            raise ValueError("the number of points must not be zero")
         return value

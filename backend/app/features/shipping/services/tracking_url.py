@@ -30,9 +30,9 @@ def validate_tracking_url_template(template: str | None) -> str | None:
     if not cleaned:
         return None
     if not cleaned.startswith("https://"):
-        raise ValueError("Le gabarit de suivi doit commencer par https://")
+        raise ValueError("The tracking template must start with https://")
     if TRACKING_REF_PLACEHOLDER not in cleaned:
         raise ValueError(
-            "Le gabarit de suivi doit contenir {ref} (emplacement du numéro)"
+            "The tracking template must contain {ref} (where the number goes)"
         )
     return cleaned

@@ -10,7 +10,11 @@ export interface SupplierOrder {
   supplier_order_number: string | null;
   status: SupplierOrderStatus;
   supplier_status_label: string | null;
+  /** English text of the recorded error: the fallback of `error_code`. */
   error_message: string | null;
+  /** Stable code of the recorded error, translated from the shared catalogue. */
+  error_code?: string | null;
+  error_details?: Record<string, unknown> | null;
   attempts: number;
   estimated_delivery: string | null;
   created_at: string;

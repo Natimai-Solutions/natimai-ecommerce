@@ -39,7 +39,7 @@ async def test_a_host_resolving_to_a_private_address_is_refused() -> None:
 @pytest.mark.asyncio
 async def test_the_feed_transport_never_dials_a_private_address() -> None:
     async with httpx2.AsyncClient(transport=ssrf.public_only_transport()) as client:
-        with pytest.raises(httpx2.ConnectError, match="réseau privé"):
+        with pytest.raises(httpx2.ConnectError, match="private network"):
             await client.get("https://localhost:9/feed.csv")
 
 
@@ -51,7 +51,7 @@ async def test_the_outbound_webhook_never_reaches_the_internal_network(
     monkeypatch.setattr(settings, "OUTBOUND_WEBHOOK_ALLOWED_HOSTS", ["localhost"])
     delivered, error = await post_json("https://localhost/hook", {"x": 1})
     assert delivered is False
-    assert error is not None and "privé" in error
+    assert error is not None and "private" in error
 
 
 @pytest.mark.parametrize(

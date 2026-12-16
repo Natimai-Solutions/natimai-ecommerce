@@ -2153,6 +2153,14 @@ const fr = {
     type_fixed: '— le type ne change pas : créez un autre moyen pour en changer.',
     type_hint:
       'Le type fixe le fonctionnement (carte, espèces, virement…) ; plusieurs moyens peuvent partager un type, par exemple deux virements vers deux banques.',
+    type_labels: {
+      manual_cash: 'Espèces',
+      manual_check: 'Chèque',
+      manual_transfer: 'Virement bancaire',
+      paypal: 'PayPal',
+      payzen: 'Carte bancaire (PayZen)',
+      po_public: 'Bon de commande',
+    },
     type_rule: 'Type requis',
     type_word: 'Type',
     used: 'Déjà utilisé par {n} paiement(s) : désactivez-le plutôt.',

@@ -63,7 +63,23 @@ class SupplierOrder(SQLModel, table=True):
         sa_column=Column(JSON),
         description="Full supplier response payload",
     )
-    error_message: str | None = Field(default=None)
+    error_message: str | None = Field(
+        default=None,
+        description="English text of the recorded error (fallback, logs)",
+    )
+    error_code: str | None = Field(
+        default=None,
+        max_length=100,
+        description=(
+            "Stable code of the recorded error, which the admin translates "
+            "(shared catalogue of API errors); None for an error without one"
+        ),
+    )
+    error_details: dict[str, Any] | None = Field(
+        default=None,
+        sa_column=Column(JSON),
+        description="Details of the recorded error (the placeholders of its text)",
+    )
     attempts: int = Field(default=0)
     estimated_delivery: datetime | None = Field(
         default=None,
@@ -88,6 +104,8 @@ class SupplierOrderPublic(SQLModel):
     status: SupplierOrderStatus
     supplier_status_label: str | None
     error_message: str | None
+    error_code: str | None = None
+    error_details: dict[str, Any] | None = None
     attempts: int
     estimated_delivery: datetime | None
     created_at: datetime

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { providerLabel } from './payments';
+import { methodTypeLabel, providerLabel } from './payments';
 
 describe('providerLabel', () => {
   it('names the known providers', () => {
@@ -25,5 +25,17 @@ describe('providerLabel', () => {
     expect(providerLabel(undefined)).toBe('—');
     expect(providerLabel('')).toBe('—');
     expect(providerLabel('stripe')).toBe('stripe');
+  });
+});
+
+describe('methodTypeLabel', () => {
+  it('words a known type from the interface, not from the API', () => {
+    // Without the i18n boot the key itself comes back: it is the key that is
+    // read, whatever the API named the type.
+    expect(methodTypeLabel('manual_cash', 'Cash')).toBe('method.type_labels.manual_cash');
+  });
+
+  it('falls back on the API name for a type it does not know', () => {
+    expect(methodTypeLabel('crypto', 'Crypto')).toBe('Crypto');
   });
 });

@@ -496,7 +496,9 @@ async def payzen_ipn(session: SessionDep, request: Request) -> JSONResponse:
                 trans_status,
             )
             await session.commit()
-            return JSONResponse(content={"status": "ok", "message": "IPN deja traite"})
+            return JSONResponse(
+                content={"status": "ok", "message": "IPN already processed"}
+            )
 
         if await _is_cancelled_by_customer(session, payment):
             # The customer cancelled the order before this IPN arrived (the
@@ -522,7 +524,10 @@ async def payzen_ipn(session: SessionDep, request: Request) -> JSONResponse:
             _mark_journal(journal, RESULT_CONFLICT)
             await session.commit()
             return JSONResponse(
-                content={"status": "ok", "message": "IPN sur paiement annule ignore"},
+                content={
+                    "status": "ok",
+                    "message": "IPN on a cancelled payment ignored",
+                },
             )
 
         if _is_duplicate_retry_for_payment(
@@ -538,7 +543,7 @@ async def payzen_ipn(session: SessionDep, request: Request) -> JSONResponse:
             _mark_journal(journal, RESULT_DUPLICATE)
             await session.commit()
             return JSONResponse(
-                content={"status": "ok", "message": "IPN deja traite"},
+                content={"status": "ok", "message": "IPN already processed"},
             )
 
         if _is_conflicting_terminal_retry(
@@ -556,7 +561,7 @@ async def payzen_ipn(session: SessionDep, request: Request) -> JSONResponse:
             return JSONResponse(
                 content={
                     "status": "ok",
-                    "message": "IPN terminal contradictoire ignore",
+                    "message": "Contradictory terminal IPN ignored",
                 },
             )
 
@@ -622,7 +627,7 @@ async def payzen_ipn(session: SessionDep, request: Request) -> JSONResponse:
                 return JSONResponse(
                     content={
                         "status": "error",
-                        "message": "Montant IPN inattendu — paiement non complete",
+                        "message": "Unexpected IPN amount: payment not completed",
                     },
                 )
 

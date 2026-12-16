@@ -90,11 +90,11 @@ def parse_pricing_value(key: str, raw: str) -> Decimal:
     try:
         value = Decimal(text)
     except (InvalidOperation, ValueError) as exc:
-        raise ValueError(f"{key}: « {raw} » n'est pas un nombre") from exc
+        raise ValueError(f"{key}: “{raw}” is not a number") from exc
     if not value.is_finite() or value < spec.minimum or value >= spec.below:
         raise ValueError(
-            f"{key}: la valeur doit être comprise entre {spec.minimum} et "
-            f"{spec.below} (exclu), reçu {value}"
+            f"{key}: the value must be between {spec.minimum} and "
+            f"{spec.below} (excluded), got {value}"
         )
     return value
 
