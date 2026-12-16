@@ -1999,3 +1999,8 @@ def downgrade():
     op.drop_table("outbox_event")
     op.drop_table("ingram_sync_logs")
     # ### end Alembic commands ###
+    # ``drop_table`` leaves the enumerated types its columns created: without
+    # this, upgrading again after a downgrade to base fails on « type already
+    # exists ».
+    for name in ("discounttarget", "discounttype", "syncstatus", "synctype"):
+        op.execute(f"DROP TYPE IF EXISTS {name}")

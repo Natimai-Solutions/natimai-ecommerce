@@ -14,6 +14,7 @@ import pytest
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
 from app.api.routes import blog as blog_routes
 from app.api.routes.homepage import create_block, get_homepage
 from app.core import operator_messages
@@ -91,12 +92,18 @@ async def test_views_are_counted_for_visible_articles_only(
     )
     await db_session.commit()
     listed = await blog_routes.admin_list_posts(
-        _request(), db_session, await _get(db_session, editor)
+        _request(),
+        db_session,
+        await _get(db_session, editor),
+        page=Pagination(skip=0, limit=25),
     )
-    row = next(r for r in listed.items if r.id == post.id)
+    row = next(r for r in listed.data if r.id == post.id)
     assert (row.views_30d, row.views_total) == (3, 13)
     detail = await blog_routes.admin_get_post(
-        post.id, _request(), db_session, await _get(db_session, editor)
+        post.id,
+        _request(),
+        db_session,
+        await _get(db_session, editor),
     )
     assert (detail.views_30d, detail.views_total) == (3, 13)
 
@@ -311,16 +318,16 @@ async def test_daily_check_and_weekly_alert(
     # The admin list shows the same flags and filters on them.
     user = await _get(db_session, editor)
     flagged = await blog_routes.admin_list_posts(
-        _request(), db_session, user, issues=True
+        _request(), db_session, user, page=Pagination(skip=0, limit=25), issues=True
     )
-    rows = {r.id: r for r in flagged.items}
+    rows = {r.id: r for r in flagged.data}
     assert set(rows) == {fine.id, citing.id, translated.id}
     assert rows[citing.id].hidden_products == 1
     assert rows[translated.id].stale_langs == ["en"]
     others = await blog_routes.admin_list_posts(
-        _request(), db_session, user, issues=False
+        _request(), db_session, user, page=Pagination(skip=0, limit=25), issues=False
     )
-    assert [r.title for r in others.items] == ["Brouillon oublié"]
+    assert [r.title for r in others.data] == ["Brouillon oublié"]
 
 
 def test_the_alert_exists_in_both_languages() -> None:

@@ -26,8 +26,9 @@ export interface BlogPostFilters {
 }
 
 export async function listBlogPosts(filters: BlogPostFilters): Promise<AdminBlogPostList> {
+  const { page = 1, size = 25, ...rest } = filters;
   const params = Object.fromEntries(
-    Object.entries(filters).filter(
+    Object.entries({ ...rest, skip: (page - 1) * size, limit: size }).filter(
       ([, value]) => value !== null && value !== undefined && value !== '',
     ),
   );

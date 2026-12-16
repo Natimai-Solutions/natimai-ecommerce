@@ -109,7 +109,7 @@ async def _check(
 async def _refusal(policy: Policy, action: Any, user: User | None) -> AppError:
     with pytest.raises(AppError) as refused:
         await _check(policy, action, user)
-    assert refused.value.status_code == 403
+    assert refused.value.status_code == (401 if user is None else 403)
     return refused.value
 
 

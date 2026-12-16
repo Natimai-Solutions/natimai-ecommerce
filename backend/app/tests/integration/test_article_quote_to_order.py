@@ -245,9 +245,13 @@ async def test_from_an_article_request_to_an_order(
     admin = await db_session.get(User, seed.admin_id)
     assert admin is not None
     page = await blog_routes.admin_list_posts(
-        _http_request(), db_session, admin, search=seed.tag, size=100
+        _http_request(),
+        db_session,
+        admin,
+        search=seed.tag,
+        page=Pagination(skip=0, limit=100),
     )
-    counts = {p.id: p.quote_requests for p in page.items}
+    counts = {p.id: p.quote_requests for p in page.data}
     assert counts[seed.post] == 1 and counts[seed.draft] == 0
     post = await blog_routes.admin_get_post(
         seed.post, _http_request(), db_session, admin

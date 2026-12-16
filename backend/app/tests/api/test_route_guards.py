@@ -471,7 +471,7 @@ def test_generated_routes_follow_their_policy(call: Caller) -> None:
             if expected is None:
                 continue
             status, code = call(user, method, example_path(path))
-            if (status, code) != (403, expected):
+            if (status, code) != (401 if user is None else 403, expected):
                 deviations.append(f"{method} {path} as {who}: {status} {code}")
     assert not deviations, _report(deviations)
 
@@ -487,11 +487,11 @@ def test_a_refused_caller_is_refused_before_the_body_is_read(
     call: Caller, user: User | None, expected: str
 ) -> None:
     """An invalid body sent to a generated create by a caller its policy
-    refuses gets the refusal (403), not the body's 422; let in, the caller
+    refuses gets the refusal (401 anonymous, else 403), not the body's 422; let in, the caller
     gets the 422."""
     invalid = {"name": ["not", "a", "name"]}
     assert call(user, "POST", "/api/v1/order-status/", json=invalid) == (
-        403,
+        401 if user is None else 403,
         expected,
     )
     status, _code = call(ADMIN, "POST", "/api/v1/order-status/", json=invalid)
@@ -500,7 +500,7 @@ def test_a_refused_caller_is_refused_before_the_body_is_read(
 
 def test_routes_checking_a_sign_in_in_their_body(call: Caller) -> None:
     for (method, path), expected in SIGNED_IN_CHECKED.items():
-        assert call(None, method, example_path(path)) == (403, expected), path
+        assert call(None, method, example_path(path)) == (401, expected), path
 
 
 def test_every_route_is_classified() -> None:

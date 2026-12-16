@@ -62,7 +62,7 @@ def test_get_groups_by_type_authentication_required_returns_error_payload(
 
     response = client.get("/api/v1/group/by-type/pricing")
 
-    assert response.status_code == 403
+    assert response.status_code == 401
     assert response.json() == {
         "error": {
             "code": "group.authentication_required",

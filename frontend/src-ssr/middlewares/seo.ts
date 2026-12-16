@@ -131,12 +131,12 @@ interface RssSource {
  */
 async function fetchRssSource(): Promise<RssSource | null> {
   const [payload, config] = await Promise.all([
-    fetchJson<{ items?: RssPost[] }>(`blog/posts?size=${BLOG_RSS_SIZE}`),
+    fetchJson<{ data?: RssPost[] }>(`blog/posts?limit=${BLOG_RSS_SIZE}`),
     fetchJson<{ shop_name?: string; default_locale?: string }>('system/config'),
   ]);
   if (!payload) return null;
   return {
-    posts: payload.items ?? [],
+    posts: payload.data ?? [],
     shopName: config?.shop_name || 'Natimai',
     lang: config?.default_locale ?? null,
   };

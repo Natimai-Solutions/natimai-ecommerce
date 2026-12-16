@@ -47,7 +47,7 @@ export function blogKindFromQuery(query: LocationQuery): BlogPostKind | null {
   return BLOG_KINDS.find((kind) => kind === value) ?? null;
 }
 
-/** The last page the API serves (`GET /blog/posts?page=`, at most 1000). */
+/** The last page the list offers. */
 export const BLOG_MAX_PAGE = 1000;
 
 /** The page of `?page=`: a whole number from 1, else 1; at most
