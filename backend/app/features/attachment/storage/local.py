@@ -102,9 +102,15 @@ class LocalFileStorage(FileStorage):
         )
 
     def _path_for(self, key: str) -> Path:
-        """Execute path for."""
+        """The file holding ``key``, always under the storage root: ``..``
+        is neutralised as before, and the resolved path (symbolic links
+        followed) must still be inside the root."""
         safe_key = key.lstrip("/").replace("..", "_")
-        return self.root / safe_key
+        root = os.path.realpath(self.root)
+        path = os.path.realpath(os.path.join(root, safe_key))
+        if not path.startswith(root + os.sep):
+            raise StorageError(f"Object key {key!r} leaves the storage root")
+        return Path(path)
 
     def generate_upload_url(
         self,
