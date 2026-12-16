@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import uuid
 from decimal import Decimal
 from types import SimpleNamespace
@@ -12,7 +13,6 @@ import pytest
 from sqlalchemy.dialects import postgresql
 from sqlmodel import col, select
 
-import app.features.models  # noqa: F401 — mapper registry
 from app.core.errors import AppError
 from app.features.cart.services.line_pricing import get_active_product_or_404
 from app.features.inventory.services.availability import available_quantity_expression
@@ -22,6 +22,9 @@ from app.features.product.services.variants import (
     stock_counts_variants,
     variant_display_name,
 )
+
+# Every mapper registered: the availability SQL resolves relationships by name.
+importlib.import_module("app.features.models")
 
 
 def test_display_name_joins_the_option_values() -> None:
