@@ -8,6 +8,637 @@ takes a tag as its `ref`.
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-16
+
+### Added
+
+- Tests: a French text without accents is caught too (two French function
+  words outside a quoted label), in raised texts and in the descriptions of
+  the OpenAPI schema.
+- Back-end tests: shared factories (`app/tests/factories.py`: `build_*`
+  unsaved, `make_*` added and flushed, unique values, `actor()`, `bearer()`
+  with a real token, statuses through `get_or_create_status`) and route
+  helpers (`app/tests/utils/routes.py`). The 24 local superuser seeds, the
+  93 copies of `anyio_backend`, the 3 of the rate-limit switch and the local
+  guard readers now use them.
+- A test over every API route, without a database (any database access fails
+  it): an anonymous caller gets 401, a customer 403 on the back office, a team
+  member 403 outside the roles of each guard (the grid built from the role
+  constants), the generated CRUD routes follow their policy, an unknown sort
+  is refused with 400 `query.order_by_not_allowed`, and every route is
+  classified (the open ones listed one by one), so a new route must declare
+  who may call it.
+- A test on a real database over HTTP: on each of the 55 routes taking a row
+  its caller owns, another customer gets the same 404 as for a made-up id (a
+  new such route fails until it is listed), while the owner reads it.
+- Status tables: a partial unique index on the key of the active rows —
+  order statuses by name, payment statuses by name (active: `is_active` and
+  `is_admin_active`, as their lookup reads them), shipping statuses by entity
+  and code. A status an admin deactivated keeps its key beside the active one
+  created again; two active rows never share it.
+- `get_or_create_status` creates a missing status in a savepoint: when another
+  transaction creates the same status at the same instant, the index refuses
+  the second row once the first transaction has committed, only the savepoint
+  is rolled back, and the row the first one created is returned. Two first
+  creations of a status no longer insert it twice.
+- API error `status.key.conflict` (409): the generated admin routes of the
+  order statuses (`/order-status`) and shipping statuses
+  (`/shipping/status_definition`) refuse to create, rename or reactivate a
+  status while another active one has its name (or entity and code).
+
+### Changed
+
+- Back office (internal): promotions, discount codes, currency rates and
+  configurations (packs) are built on `useResource` / `CrudPage`; their test
+  ids, texts and API calls are unchanged. `useResource` gains `validate` (a
+  form check the field rules cannot make, shown in the dialog without calling
+  the API) and `CrudPage` `new-testid` and a `<testid>-dialog` test id on its
+  dialog.
+- Promotions, configurations: the edit dialog now guards unsaved changes like
+  the other screens: a modified form no longer closes on Escape or a click
+  outside, and Cancel or leaving the screen asks first.
+- Promotions, discount codes: a loading or toggle error shows under the title
+  with the other notices, above the pricing help, no longer between the help
+  and the table.
+- Configurations: a loading or delete error is a compact notice under the
+  title, as on the other screens.
+- Front (internal): no store calls the HTTP client any more. Sign-in, session
+  refresh, sign-out and the signup steps go through `src/api/auth.ts` (both
+  apps), the back-office products list through `src/api/products.ts` (which
+  now holds `ProductPublic` and the other product types), the storefront's
+  shop configuration through `src/api/shopConfig.ts`. Same requests, same
+  error texts and the same two-factor and token-refresh flows.
+- Back end: the admin lists that paginated by hand go through the shared
+  `pagination()` / `sorting()` dependencies and `fetch_page()`
+  (`app/api/pagination.py`) and answer a `Page[T]` envelope: the audit log,
+  orders, returns, users, gift cards, reviews to moderate, addresses, stock
+  and restock, supplier orders, payments, conversations and invoices, plus
+  the customer's invoices and the group lists. Query parameters, bounds and
+  JSON shapes are unchanged, except that `GET /invoices/me` and the group
+  lists now cap `limit` (200 and 500; the screens ask for 50 and 100).
+- The count of these lists is made once, on the filtered statement without
+  its order (the copies of the joins and filters for the count are gone).
+- Back office (internal): CRUD screens are built on `useResource` (list
+  loading where the latest call wins, error and success notices, the create /
+  edit dialog and its form, save, confirmed deletion, row actions, the
+  unsaved-changes guard, the `common.*_failed` fallbacks) and `CrudPage`
+  (header with Refresh and « New », notices, table whose name column opens
+  the record, edit / delete row actions, the dialog). Carriers, customs rates,
+  canned replies and specification definitions use them; their test ids,
+  texts and API calls are unchanged.
+- Canned replies: the edit dialog now guards unsaved changes like the other
+  screens: a modified form no longer closes on Escape or a click outside, and
+  Cancel or leaving the screen asks first.
+- Specification definitions: disabling a definition asks through the back
+  office's standard confirmation (same title, the key, a red « Disable »)
+  instead of a dialog of its own.
+- Carriers: the introduction sits under the title, as on the other screens.
+- Tests (internal): vitest runs three projects (shared, frontend, admin), each
+  resolving `@/…` to its own app, so an admin test imports the admin's
+  modules, no longer the storefront's.
+- Models and migrations describe the same schema. The models now declare what
+  the migrations created (cascading deletes, indexes, unique constraints,
+  case-insensitive unique indexes, status columns stored as plain `VARCHAR`),
+  and two table models missing from the registry (`CurrencyRate`,
+  `ProductSpec`) are back in it. The integration tests, which build their
+  schema from the models, run on the schema production has.
+- CI runs `alembic check` after `alembic upgrade head`: a model changed
+  without its migration, or the reverse, fails the build. The two search
+  indexes of the catalogue, which need an extension and a SQL function, are
+  left out of the comparison by name (`app/alembic/env.py`).
+- Migration `e0ac8914635e`: seven plain indexes that doubled a unique
+  constraint, and a unique constraint that doubled a unique index
+  (`user_preferences.user_id`), are dropped; `groups.discount_percentage`
+  becomes `numeric(5, 2)`; `product_links.created_at` becomes `timestamptz`;
+  `supplier_orders.status` is capped at 20 characters; the only two column
+  comments of the schema are removed.
+- The API no longer answers in French where it still did. Validation
+  messages of the settings, the shop's opening hours, manual specifications,
+  price overrides, pricing parameters, related products, payment currencies
+  and carrier tracking links, the refusal of a private address, and the
+  messages a payment provider returns after a capture, a refund or a PayZen
+  notification are in English, like the rest of the API. A test fails on a
+  raised text written in French.
+- Supplier orders record why they failed as an error code with its values
+  (`error_code`, `error_details`, migration `ea3052b8c243`), next to the
+  text. The back office translates the code and the status of the order
+  instead of showing the server's text. New codes:
+  `supplier.order.no_lines`, `supplier.order.no_integration`,
+  `supplier.order.no_delivery_address`.
+- Payment method types: the back office translates their name
+  (`method.type_labels` in its own language files); the API's `type_label`
+  is the English fallback.
+- The descriptions of the supplier models in the OpenAPI schema are in
+  English.
+- Back end, internal reorganisation of the checkout; nothing changes for the
+  shop, the back office or the API (same OpenAPI, same error codes, same
+  amounts, transactions, log events and metrics):
+  - order creation (`POST /cart/checkout`) moves out of
+    `app/api/routes/cart.py` into `features/order/services/checkout.py`
+    (`place_order`); the route keeps its rate limit and only calls it;
+  - what a checkout bills (`CheckoutQuote`, the promo code, the throttle of
+    refused codes, `GET /cart/me/checkout-quote`) moves to
+    `features/order/services/checkout_pricing.py`, the delivery routes and
+    delivery-mode prices to `features/order/services/checkout_shipping.py`,
+    the stock reservation to `features/order/services/stock_reservation.py`
+    and the creation of the order's journey (trackings) to
+    `features/shipping/services/order_journey.py`;
+  - the pricing of a cart line moves to `features/cart/services/line_pricing.py`
+    and the issued quote installed in the cart to
+    `features/cart/services/quote_cart.py`: the packs and quote-request routes
+    no longer import the cart router;
+  - the `order.created` event name is defined once
+    (`features/order/events.py`), and the reason of a local stock reservation
+    is built from the marker the stock release reads;
+  - the cart router goes from about 5,100 to 1,800 lines;
+  - operations: the checkout's log lines (`checkout_completed`,
+    `checkout_failed`, `checkout_replayed` and its warnings) keep their text,
+    but their `logger` field now names the new module
+    (`app.features.order.services.checkout`, `…checkout_pricing`,
+    `app.features.shipping.services.order_journey`) instead of
+    `app.api.routes.cart`: a log filter or alert on the old name must follow.
+- CI: the end-to-end job, which builds the storefront and back-office images,
+  also runs when a pull request changes only `tsconfig.base.json`: the images
+  copy it, since the shared packages they compile extend it.
+- CodeQL reads `.github/codeql/codeql-config.yml`: test code is not analysed,
+  and `py/log-injection` and `py/cyclic-import` are left out (the reasons are
+  in the file).
+- AI writing: the types the content types exchange with the pipeline
+  (`Issue`, `TranslationSource`) live in a leaf module, `contracts.py`.
+- Groups: a group no longer loads its members and its rules with it (nothing
+  read them).
+- Back end: the generic CRUD routes (`BaseRouter`) state who may call them
+  with a `Policy` (`app/api/policy.py`) instead of the 21 local `Auth`
+  classes and their eight booleans: an access per action (`PUBLIC`,
+  `AUTHENTICATED`, `SUPERUSER`, or `roles(...)` for back-office team roles,
+  refused with `auth.role.forbidden` to a team member of another role), who
+  may pass `include_archived=true` (superusers by default) and an optional
+  row scope for non-superusers. Every router keeps the access it had; the
+  error codes and statuses are unchanged (403
+  `resource.authentication_required` / `resource.superuser_required` /
+  `resource.permission_denied`), except for an anonymous read of the
+  generated `GET /wishlist/` routes: it is now asked to sign in
+  (`resource.authentication_required`, like every other closed route)
+  instead of `resource.superuser_required`.
+- `include_archived=true` from someone the policy does not allow is ignored:
+  a signed-in customer no longer lists the switched-off places of
+  `GET /place/` (only the back office's superuser screens send the flag).
+- The generic lists (`GET /brand/`, `/category/`, `/place/`, `/product/`,
+  `/discount/`, `/shipping/route/`… 22 routers) take `sort_by` and
+  `descending`, checked against the columns each router offers (published in
+  the API schema); `order_by` stays accepted as the former name of `sort_by`.
+  A sort outside the list is refused with 400 `query.order_by_not_allowed`;
+  the id always breaks ties, so a page no longer shifts between two calls on
+  equal values (the public product list had no order at all).
+- `GET /order/` lists a customer's own active orders through the same
+  generic list (a policy scope), with the sort parameters of the other lists.
+- Back end groundwork for the server-side lists: `Page[T]`
+  (`app/features/base/page.py`, the `{data, count}` envelope, both fields
+  required in the schema) and the `pagination()` / `sorting()` dependencies
+  and `fetch_page()` of `app/api/pagination.py`.
+- Storefront SSR server: Express 5.3 (was 4.22), with `@types/express` 5.0
+  (also in the root `pnpm.overrides` entry). The page catch-all route is
+  written `{*path}`, the route syntax of Express 5 (path-to-regexp 8), as in
+  Quasar's own Express template; pages, nested paths, `robots.txt`,
+  `sitemap.xml`, the RSS feed, `/favicon.ico`, `/branding/…` and the static
+  files are routed as before. Static files now go out with the media types of
+  `mime-types` 3: `text/javascript` for scripts (was
+  `application/javascript`), `image/vnd.microsoft.icon` for the bundled
+  `favicon.ico` (was `image/x-icon`). Dependabot keeps leaving the next
+  Express major to a change of its own.
+- **API, lists of the blog and of the writing assistant**: `GET /blog/posts`,
+  `GET /admin/blog/posts`, `GET /admin/ai/drafts`, `GET /admin/ai/batches`
+  and `GET /admin/ai/translations` take `skip` / `limit` and answer
+  `{ data, count }`, like every other list, instead of `page` / `size` and
+  `{ items, total, page, size }`. The storefront, its RSS feed and the back
+  office follow.
+- **API, anonymous callers**: a route that needs a sign-in and checks it
+  through its router's policy (the generated routes) or in its body
+  (`/group/pricing`, `/group/by-type/{type}`) answers 401 to an anonymous
+  caller, like the other routes, instead of 403. The codes are unchanged
+  (`resource.authentication_required`, `group.authentication_required`).
+- `alembic check` compares server defaults too (JSON columns through their
+  own comparison: PostgreSQL cannot compare two `json` values). Migration
+  `7b2e5d1c9a40` drops the 66 server defaults the database kept from the
+  migrations that added these columns and that the models do not declare;
+  the models set these values on every insert. No row changes.
+- The `tracking.status_changed` event of a parcel moved to its next leg
+  carries the name of the leg's status instead of a French literal.
+- Frontends (internal): the api modules call the API through `http`, a
+  `BaseApi` from `@app/api-client` (`createBaseApi`, `verifyResult`) that
+  returns the response body: `get` / `post` / `put` / `patch` / `delete` with
+  axios' arguments, `list` and `page` for `{ data, count }` lists, `save`
+  (create or update), `getOrNull` (a 404 is « none ») and `download` (an
+  authenticated file saved under its name). The copies of the blob download,
+  the « create or update » ternaries and the hand-written list envelopes are
+  gone; every download now attaches its link before the click, as most did.
+- Frontends (internal): one reading of API errors in `@app/utils`
+  (`parseApiError`, `apiErrorCode`, `apiErrorStatus`, `apiErrorMessageIn`).
+  The admin's `extractApiError` and the storefront's `apiErrorMessage` wrap
+  it and now behave alike: the catalogue's text of the code, else the
+  server's first non-blank text (`error.message`, `detail`, then `message`),
+  else the 404 / 403 fallbacks given. The hand-read `err.response` casts are
+  replaced by `apiErrorCode` / `apiErrorStatus`.
+- Shared packages (internal): each has a `typecheck` script (`tsc`, their
+  tests included), run by `pnpm typecheck` and by the CI.
+- Backend HTTP client: the app's outbound calls (OAuth, captcha, Mailgun,
+  Slack, PayPal, PayZen, supplier file feeds, the SSRF-guarded transport) use
+  `httpx2` instead of `httpx`, the client FastAPI's test client and the
+  Anthropic SDK already use. TLS certificates are now checked against the
+  system store (truststore), so the backend image installs `ca-certificates`
+  explicitly; `SSL_CERT_FILE` / `SSL_CERT_DIR` still override it.
+- `GET /orders/me` answers a page envelope, `{data, count}` (`MyOrdersPage`),
+  instead of a bare array: `count` is the number of the customer's orders,
+  whatever the page. Its `limit` is now capped at 200 (it was unbounded; the
+  account screens ask for 5 and 10). The storefront's order history reads
+  the envelope and shows « more » while it has fewer orders than `count`
+  (it used to fetch one row too many to find out).
+- `GET /admin/media` takes `skip` instead of `offset`, like every other list
+  (the back office's media library is adapted).
+- `GET /admin/carts/abandoned` gains `count`, the number of open carts
+  (also `counters.open`).
+- Back end: the lists still paginated by hand go through the shared
+  `pagination()` dependency and `fetch_page()` (`app/api/pagination.py`): the
+  abandoned carts, the media library, a user's reviews and a product's
+  reviews, a user's wishlists and the public wishlists, the customer's
+  addresses (`/users/me/addresses`, `/users/{user_id}/addresses`), the
+  customer's orders and credit notes, the admin credit notes and quote
+  requests, and the bare lists of `/order/user/{id}`, `/order/status/{id}`,
+  `/order_line/product/{id}` and `/reviews/product/{id}`. Their defaults and
+  bounds are unchanged, except that `GET /invoices/me/credit-notes` now caps
+  `limit` at 200 and refuses a negative `skip` (both were unchecked).
+- The `{data, count}` envelopes of the API (`BrandsPublic`, `OrdersPublic`,
+  `AddressesPublic`… 54 classes) are `Page[T]` subclasses: they keep their
+  names and extra fields, and `data` is now required in the API schema (it
+  always came filled).
+- A customer's addresses are listed oldest first (they had no order), and
+  every one of these lists breaks ties on the id: a row no longer appears on
+  two pages, or on none, between two calls.
+- Frontends: Node 26, the LTS line « Lithium » since 28 October 2026, in the
+  storefront and back-office images (`node:26-alpine`, was `node:24-alpine`)
+  and in the CI (`node-version: 26`); `@types/node` 26. Node 26 no longer
+  ships corepack: the images install pnpm with npm, at the version of the
+  root `packageManager` (10.0.0). The storefront's runner no longer deletes
+  corepack and yarn, which the Node 26 images do not contain.
+- Docs: the README and the contribution guide ask for Node 26 (was « Node
+  22+ »); the deployment guide's example base images are the current ones
+  (`node:26-alpine`, `python:3.14-slim`).
+- Back end, internal reorganisation of the checkout; nothing changes for the
+  shop, the back office or the API (same OpenAPI, same error codes, same
+  amounts, transactions, locks, log events and metrics):
+  - `place_order` (`features/order/services/checkout.py`, `POST /cart/checkout`)
+    is split into named steps that read in order: the cart to order (rebuilt
+    from an issued quote), its lock, its lines, the pricing, the terms of
+    sale, then in the order transaction the order and its idempotency key,
+    the promo code's use, the stock reservation and order lines, the journey,
+    the payment, the cart closed, the `order.created` event and the commit,
+    and after it the provider's call;
+  - the support e-mail of a quote request (rendering and sending) moves out
+    of the cart router into `features/cart/services/quote_email.py`: the
+    page quote route (`quote_direct.py`) no longer imports the cart router.
+- Backend dependencies: every direct dependency is capped at its next major
+  (next minor for a 0.x version), so a lock refresh can no longer pull an
+  untested major; Dependabot raises the cap in its own pull request.
+  `sqlalchemy[asyncio]` is declared directly (capped below 2.1) so greenlet,
+  which every async session call goes through, stays installed.
+- Settings, modules and legal identity: the API serves their labels,
+  descriptions, categories and units in English, and the back office
+  translates them by key from its own files
+  (`admin-frontend/src/i18n/settingsCatalog/{fr,en}.json`). A setting whose
+  wording depends on the territory carries a `text_key`. A test checks that
+  both languages hold the same entries and that the English one matches the
+  server word for word.
+- Recorded errors are codes the back office translates: a refused webhook
+  address or redirect (`webhook.url_refused`, `webhook.redirect_refused`)
+  and the reminders of a grouped departure
+  (`departure.reminder.no_webhook_url`, `departure.reminder.departure_closed`,
+  new column `error_code`, migration `c4d1a7e90b52`).
+- Margin preview: its note is a code (`note_code`, `note_details`) the back
+  office translates; `note` is the English fallback.
+- Lines the operator reads in a journal (task runs, abandoned or dismissed
+  outbox events, shipping legs, consolidation, gift card notes, payment
+  amount mismatch) and the output of the release readiness script are
+  operator messages, in the operator's language.
+- Reasons written on a store credit, loyalty or gift card movement are
+  worded in the customer's language when they are recorded, instead of
+  always in French. Movements already recorded keep their text.
+- Order and per-SKU CSV exports: column headers follow the language of the
+  request.
+- Back office: payment provider names come from its language files
+  (`method.provider_labels`) instead of French literals.
+- OpenAPI schema: the remaining French descriptions of fields, parameters
+  and routes, and the docstrings that reach the schema, are in English.
+- Nine back-office routes that checked `is_superuser` in their body now take
+  the superuser guard: `POST /discount/{discount_id}/use`,
+  `GET|POST /group/{group_id}/users`, `DELETE /group/{group_id}/users/{user_id}`,
+  the three `GET /group_security/…` reads, `GET /order/status/{order_status_id}`
+  and `GET /order-line/product/{product_id}`. A signed-in non-superuser is
+  still refused with 403, now with `auth.superuser.required` (with
+  `details.user_id`) like every other back-office route, instead of
+  `discount.admin_required`, `group.admin_required`,
+  `group_security.admin_required` or `order.admin_required`, which are removed
+  from the error catalogue (no interface used them).
+- API: the routes `BaseRouter` generates (and the routes of its subclasses
+  that check the router's policy: products, categories, orders, places,
+  shipping routes) refuse a caller their policy does not let in before
+  validating the request. An anonymous caller or a customer sending an
+  invalid body or parameter now gets the refusal (403
+  `resource.authentication_required`, `resource.superuser_required`,
+  `auth.role.forbidden`…, unchanged), no longer the 422 of the body. Only a
+  body that is not JSON at all is still refused first (422).
+- Back end: the policy check moves from the endpoint bodies
+  (`BaseRouter._check_auth`, removed) into a dependency,
+  `BaseRouter.caller(action)`, giving the route its caller once let in.
+- Backend error monitoring: `sentry-sdk` 3.1 (was 2.75), without the
+  `fastapi` extra, which 3.x drops (the FastAPI, Starlette, SQLAlchemy, Redis,
+  ARQ, httpx2, aiohttp, boto3 and Anthropic integrations still enable
+  themselves). 3.x removes `send_default_pii` and `include_local_variables`
+  and collects personal data by default; the backend now turns each category
+  off through `data_collection`: no user or IP, no cookies, no incoming or
+  outgoing HTTP body (3.x newly records the bodies of outgoing calls), no AI
+  prompt or answer, no SQL or Redis parameters, no job arguments, no local
+  variables; the client-address headers and query parameters stay filtered.
+  The standard logging integration, no longer on by default, is listed so a
+  record logged at ERROR still becomes an event (INFO and WARNING records stay
+  breadcrumbs); 3.x's Sentry Logs are not sent. A test checks what an event
+  carries.
+- Back end, internal: no call to SQLModel's deprecated `session.execute()`
+  remains (application and tests); nothing changes for the shop, the back
+  office or the API (same SQL, same transactions):
+  - selects, sequence numbers (order, conversation and return numbers),
+    counts and UPDATE / DELETE / INSERT statements go through
+    `session.exec()`;
+  - the raw SQL (invoice and credit note counters, read `FOR UPDATE`) and the
+    two selects of more than four columns (supplier purchase order per SKU,
+    the admin product list's « Vitrine » column) run on
+    `session.connection()`, the connection of the session's own transaction;
+  - the readiness probe and the start-up database check use
+    `session.scalar(text("SELECT 1"))`.
+- Checks: `mypy` now enables the `deprecated` error code (a call to an API
+  marked `@deprecated` fails `uv run mypy app`), and pytest turns a
+  `DeprecationWarning` raised from the application's code into an error
+  (third-party warnings are left as they are). pytest-asyncio's fixture loop
+  scope is set explicitly (`function`, as before), and the five integration
+  modules whose module-wide asyncio mark also covered synchronous tests now
+  mark their async tests one by one (no more warnings).
+- Back office: dates are shown in the shop's time zone, no longer the
+  browser's, like the rest of the interface, as « DD/MM/YYYY HH:mm » (no
+  seconds): abandoned carts, reviews, returns, users, settings, audit log, AI
+  drafts and batches, order detail, quote requests, product history. The
+  dashboard's date of the day is the shop's day too.
+- Back office: amounts follow the shared conventions (« 12 500 F »,
+  « 96,20 € »): invoices, credit notes and abandoned carts no longer show
+  « 12 500 XPF » / « 96,20 EUR », variants no longer « 1 234,5 XPF »,
+  promotions and coupons no longer the bare number with the currency code. A
+  missing or unreadable amount shows « — ».
+- Back office: percentages follow the interface language (« 40 % » in
+  French, « 40% » in English): margins, VAT rates, promotions, coupons, the
+  dashboard's conversion rate, a departure's margin rate, the product form's
+  VAT rates and inherited margin.
+- Storefront: the home page preview banner gives its date in the shop's time
+  zone (it was fixed to Tahiti), as « DD/MM/YYYY HH:mm ».
+- Frontends (internal): one set of formatters in `@app/utils`. The
+  formatting context holds the shop's reference currency
+  (`configureFormatting({ currency })`, set by both apps from
+  `/system/config`); `formatMoney` takes a missing amount (« — ») and a
+  missing currency (the reference one, no longer XPF); new `formatNumber`,
+  `formatPercent` (a percent value: 40 → « 40 % »), `formatLongDate`
+  (« 1 décembre 2026 », formerly the blog's own helper) and an `empty`
+  option of `formatDate` / `formatDateTime` (« ∞ » for an open end). The
+  back office no longer formats dates, amounts or percentages by itself.
+- Frontends (internal): the lint refuses, in scripts and templates,
+  `toLocaleDateString`, `toLocaleTimeString`, `new Date(…).toLocaleString`
+  and a `toLocaleString` without a locale, and points to the `@app/utils`
+  formatters.
+- Backend: SQLAlchemy 2.1 (was 2.0), still declared with its `asyncio` extra,
+  the only one that brings greenlet from 2.1 on, and capped below 2.2 (the cap
+  sqlmodel declares). The storefront search's DISTINCT ON (grouped offers,
+  brand name keys) goes through `postgresql.distinct_on`, the form 2.1 keeps;
+  the former `select().distinct(<expression>)` is deprecated.
+- Back end: one helper finds or creates an order, payment or shipping status,
+  `get_or_create_status` (`features/base/status.py`), through each status
+  CRUD's own lookup and `create_draft`. It replaces twelve helpers and four
+  inline copies (checkout, order journey, back-office shipping, provider
+  notifications and webhook pipeline, manual and document payments, counter
+  receipts, card authorisation release, customer and admin cancellation,
+  superseded payments, return refunds, shipment cancellation, payment
+  handlers). The payment and shipping status catalogues move out of
+  `features/initial_data.py` into `features/payment/statuses.py` and
+  `features/shipping/statuses.py`; the seed and the flows build their rows
+  from them, so a flow only names the status (name, or entity and code).
+  What changes:
+  - the tracking status `pending` created on the fly at checkout is named
+    « En attente », like the seeded one and the back office's, no longer
+    « Pending » (rows already in a database are not renamed; nothing reads a
+    shipping status by its name, its code is the key);
+  - the `Cancelled` payment status (given to the payments of a cancelled
+    order) is now seeded at every deploy, with the description it was created
+    with (« Order cancelled before any payment »);
+  - the shipment cancellation (order cancelled, « Annuler l'expédition ») and
+    the shipping status seed look up active rows only, like every other status
+    lookup: a status an admin switched off is no longer handed out again, an
+    active one is created beside it;
+  - a payment or shipping status missing from its catalogue is never created
+    (every flow names a catalogued one).
+- The status tables still have no unique index on their key: two first
+  creations of the same status at the same instant can insert it twice. The
+  index, with a migration merging the duplicates, is a separate change.
+- Deploy: migration `0fc2216f2a22` merges the active duplicates already in the
+  three tables before creating the indexes — the oldest row of each key is
+  kept (an undated row first), every foreign key pointing at a duplicate
+  (orders, payments, shipment legs, lots, tracking history) is moved onto it,
+  the duplicates are deleted. Its downgrade drops the indexes only: the merge
+  is not undone.
+- Back end: a CRUD commit refused by a constraint raises the
+  `IntegrityError` itself (after the rollback), no longer a
+  `CrudOperationError`, so a route can answer it; `BaseRouter.write_conflict`
+  turns it into the answer of a generated create or update.
+- Back end, internal reorganisation of the supplier code; nothing changes for
+  the shop, the back office or the API (same OpenAPI, same error codes, same
+  job names):
+  - the supplier adapters (registry, contract, Ingram Micro, URL feed, CSV /
+    Excel reader) and the Icecat client move from `app/services/` to
+    `app/features/integrations/` (`suppliers/` and `services/`);
+    `app/services/` is gone;
+  - the Icecat field mapping and enrichment triggers live in
+    `features/integrations/services/icecat_enrichment.py`, the spec
+    re-projection trigger next to the projection: the supplier sync and the AI
+    writing no longer import the worker's task modules;
+  - the request and the worker read a catalog file through one function
+    (antivirus, row cap, column mapping, rows to products);
+  - four unused supplier-sync methods of the product CRUD are removed.
+- Supplier catalogue import: a product the import could not write
+  (`sync_errors` of the import response, of `GET /suppliers/{code}/import-file/{id}`
+  and of the import's log) is `{sku, code, message, details}` instead of
+  `{sku, error}`. An ambiguous match has the new code
+  `supplier.sync.ambiguous_match` (details `match_key`, `candidates`), a coded
+  error keeps its own, any other failure has no code and its text as
+  `message`. Entries recorded before are read as `message` without a code.
+- Import dry run: each detailed row (`sample_resolutions`) says why it
+  resolves as it does with a stable `reason` (`empty_identity`, `filtered`,
+  `category_skipped`, `ambiguous`, `below_threshold`,
+  `below_threshold_hidden`, `hidden_by_mapping`, `disabled_by_filter`,
+  `draft_by_mapping`) and its values in `reason_details` (`candidates`,
+  `min_quantity` / `min_price`); `message` is its English text, French before.
+- Supplier health (`GET /suppliers/{code}/health`): a failed probe says why
+  with a `code` of the shared catalogue and its `details`
+  (`supplier.credentials.not_configured`, `supplier.sync.disabled`,
+  `supplier.feed.misconfigured`, the feed error's own code, and the new
+  `supplier.health.api_failed` for the Ingram Micro probe with `error`).
+- Integration settings: the JSON schema titles and descriptions of
+  `Supplier.settings` and the online-file integration's name are English (the
+  back office has its own labels and hints); the supplier code's validation
+  message and the "no delivery address" purchase-order error are English.
+- Shipping: advancing a consolidation answers its counts (`advanced`,
+  `total`, `regrouped_into`, `not_grouped`) and delivering one the number
+  delivered (`delivered`), next to the English `message`.
+
+### Removed
+
+- Backend image: FastAPI's `standard` extra is no longer installed; the
+  backend declares what it uses of it (`uvicorn[standard]`, which the
+  entrypoint runs with uvloop and httptools, python-multipart,
+  email-validator, jinja2, pydantic-settings). Gone from the image, none of
+  them used: `httpx` 0.x and httpcore (the app, Anthropic's SDK and the test
+  client use `httpx2`), fastapi-cli with typer and rich, pydantic-extra-types,
+  the OpenTelemetry SDK and OTLP exporter with protobuf and requests; 21
+  packages in all.
+
+### Fixed
+
+- `GET /admin/invoices`, `GET /invoices/me` and the group lists returned the
+  length of the page as `count` instead of the number of matching rows.
+- Lists sorted on a non-unique column (date, name) now break ties on the id:
+  a row no longer appears on two pages, or on none, between two calls.
+- `payment_receipts.created_by_id` and `modify_by_id` had no foreign key to
+  `users`: added. The migration validates them when no receipt points to a
+  deleted user; otherwise the keys apply to new rows and the migration log
+  says how to finish.
+- `group_upgrade_requests.status`: the database default (`'PENDING'`) was a
+  value the application cannot read back (it stores `'pending'`). Removed: the
+  application always writes the status.
+- The default instructions of an offline payment method (cheque, bank
+  transfer, cash, purchase order) were always in French: they follow the
+  language of the request, English included. Instructions typed by the shop
+  are unchanged.
+- Storefront: when the server gave no known error code, the cart could show
+  the server's own text, and a failed "send me a code" showed a French
+  sentence whatever the language. Both use the storefront's translations.
+- An infected attachment whose file cannot be deleted is logged instead of
+  being passed over in silence.
+- Code scanning notes: statements without effect, unused or misnamed
+  constants, needless lambdas and `del`, a `== None` test, a star import.
+- An unknown `order_by` on a generic list answered 500 `internal.server_error`
+  (the raw value went to the database); any column of the table was a valid
+  sort, `hashed_password` included. It is now 400
+  `query.order_by_not_allowed`, and only the router's sortable columns sort.
+- `GET /product/`: an unknown `sort` was silently ignored; it is now 400
+  `query.order_by_not_allowed`.
+- `GET /order/` for a customer counted the orders of the page, not all of
+  theirs: `count` is now the number of their orders.
+- The count of a generic list no longer sorts the rows it counts.
+- Storefront SSR server: the Express types follow the Express it runs
+  (`@types/express` 4.17, was 5.0 for Express 4.22). A root
+  `pnpm.overrides` entry keeps them there for `@types/compression`, which
+  asks for any version, and Dependabot no longer proposes their next major.
+  The Dependabot note on Express 5 is corrected: Quasar builds
+  `dist/ssr/package.json` from `frontend/src-ssr/package.json`, so a bump
+  there does take effect; Express 5 needs the page catch-all route of
+  `src-ssr/middlewares/render.ts` to become `{*path}`.
+- `frontend/src-ssr/pnpm-lock.yaml` is removed (and ignored): stale, and
+  read by nothing, since `frontend/src-ssr` is a package of the root pnpm
+  workspace, installed from the root lockfile by the CI and the image.
+- `alembic downgrade base` left the four enumerated types of the baseline
+  behind, and upgrading again failed on them.
+- The outbox loading tests were never collected (`validate_outbox.py`) and
+  one of them could not pass: they are `test_outbox_loading.py`.
+- Product page: a refused wishlist change or stock alert shows the error in
+  the interface language (the catalogue's text), no longer the server's
+  English message.
+- `GET /wishlist/public` returned the length of the page as `count` instead
+  of the number of public wishlists.
+- The addresses and wishlists a customer creates (and the default wishlist)
+  had no creation date, so they could not be listed in order.
+- `GET /wishlist/me` answers the customer's first list (the default one); a
+  customer with several lists could get any of them.
+- The test against shadowed routes read `app.routes`, which no longer lists
+  the API routes since FastAPI 0.162: it checked nothing. It now reads every
+  route and found none shadowed.
+- Back office: the product form's VAT rates and a departure's margin rate
+  showed the raw decimal (« 16.00% », « 40.00 % du CA »).
+- Storefront: the star rating's label followed the browser's language, not
+  the interface's.
+- A status created on the fly was not the seeded one: payment statuses got
+  « Auto-created by provider webhook: … », « Auto-created for manual payment
+  workflow: … » or « Payment created at checkout… » as description; shipping
+  statuses got sequence 0 (the status lists, ordered by sequence, showed them
+  first), no colour or icon and « Auto-created status for … »; the lot's
+  `cancelled` status had the leg's description. They are now created from the
+  catalogue, `created_at` included (the order and shipment cancellation,
+  superseded-payment, webhook and refund paths left it empty).
+- Supplier catalogue import (uploaded file and online feed): the API no longer
+  answers in French. Every refusal has its own error code, English text and
+  details, in the shared catalogue (English and French), and the back office
+  says why in its own language (empty file, `.xls` format, no header row,
+  antivirus, workbook too large, HTTP error of the supplier's server, login
+  refused, private address, feed misconfigured…) instead of the generic
+  "The file could not be read" / "The supplier's file could not be fetched".
+  `supplier.import.unreadable` and `supplier.feed.unreachable` now only cover
+  an unreadable workbook and a network failure; the HTTP statuses are
+  unchanged and the import errors' details also carry the file name.
+- Rejected rows of an import (`row_errors`, in the response and in the
+  import's log) carry a code and details next to their English text; the back
+  office translates them. Rows recorded before keep their text only.
+- A failed background import keeps its error's code and details
+  (`error_code`, `error_details` of `GET /suppliers/{code}/import-file/{id}`)
+  next to the English `error_message`: the back office shows it in its own
+  language.
+- Column-mapping problems (`mapping_problems`, `details.problems`), the feed's
+  configuration problems and its health message are in English; the "invalid
+  mapping" error of `/admin/suppliers` has the catalogue's text instead of the
+  list of problems (still in `details.problems`).
+- Online feed: an incomplete stored column mapping (required field not
+  mapped, unknown field) no longer stops downloading the file to read its
+  headers; only the address and the login are checked first.
+- Back office: no server text is shown any more in the supplier screens
+  (sync errors, dry-run notes, connection test, sync started, integration
+  names, setting labels and hints, the invalid-JSON message of a setting,
+  which named no field before), in the shipping screens (next leg, lot
+  advanced or delivered) and for a refund or a capture of an order: each is
+  worded from the back office's own texts, in French or in English. A capture
+  pending at PayPal now reads "payment captured", like the others.
+- Storefront: the password reset and guest-activation calls no longer return
+  the server's text (the pages already used their own).
+
+### Security
+
+- Local file storage: a key always resolves under the storage root, symbolic
+  links included.
+- Payment webhooks: an unknown provider gets a fixed message; the reason stays
+  in the log.
+- Logs: the text format writes a message's line breaks as `\n`, like the JSON
+  format, so a value cannot forge a log line.
+- Passwords: every byte of a password counts. bcrypt reads the first 72 bytes
+  only, so two passwords sharing them were the same password; a password is
+  now reduced to a keyed digest (HMAC-SHA-256 with the hash's salt) before
+  bcrypt. An existing hash still verifies as before and is replaced at the
+  account's next successful login: nobody has to reset their password.
+- `pnpm audit` no longer ignores GHSA-fc5q-39xc-vjpf (`picomatch`): the
+  advisory is gone from npm's advisory data, and both locked versions (2.3.2,
+  4.0.7) are the latest of their lines and patched for the `picomatch`
+  advisories that remain. The `pnpm.auditConfig` block is removed.
+- Development tooling refreshed within its ranges for the advisories
+  `pnpm audit` reported (none of them in the production dependencies):
+  `cross-spawn` 7.1.2, `minimatch` 11.0.12 (through `typescript-eslint` and
+  `@typescript-eslint/*` 8.75.0), `@intlify/shared` and
+  `@intlify/message-compiler` 11.4.28, `vitest` and `@vitest/*` 4.1.12.
+  `pnpm audit` reports no vulnerability.
+- `/suppliers/{supplier_name}/…` routes: the supplier of the path was looked
+  up before the caller was checked, so anyone, signed in or not, could ask for
+  an unknown code and read the registered supplier codes in the 404. The
+  router now checks the superuser first: an anonymous caller gets 401 and a
+  customer 403 `auth.superuser.required`, before any database read.
+
 ## [1.0.4] - 2026-12-10
 
 ### Added
@@ -2484,7 +3115,8 @@ synchronisation (Ingram Micro), Icecat enrichment, dynamic pricing with customs
 and FX, PayZen and manual payments, legal invoicing, Docker Compose deployment
 behind Caddy.
 
-[Unreleased]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.4...HEAD
+[Unreleased]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.5...HEAD
+[1.0.5]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.1...v1.0.2
