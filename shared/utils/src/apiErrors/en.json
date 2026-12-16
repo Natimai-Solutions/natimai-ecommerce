@@ -379,6 +379,7 @@
   "price_group.default_discount": "The default group gives the reference prices: it cannot have a discount.",
   "price_group.duplicate": "A group appears twice in the grid.",
   "price_group.not_found": "Price group not found.",
+  "pricing.refresh.unavailable": "The price refresh could not be queued. Try again shortly.",
   "product.gallery.invalid": "Invalid gallery.",
   "product.links.invalid": "Invalid links.",
   "product.not_found": "Product not found.",

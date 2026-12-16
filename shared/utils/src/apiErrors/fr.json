@@ -379,6 +379,7 @@
   "price_group.default_discount": "Le groupe par défaut donne les prix de référence : il ne peut pas avoir de remise.",
   "price_group.duplicate": "Un groupe apparaît deux fois dans la grille.",
   "price_group.not_found": "Groupe tarifaire introuvable.",
+  "pricing.refresh.unavailable": "Le recalcul des prix n’a pas pu être lancé. Réessayez dans un instant.",
   "product.gallery.invalid": "Galerie invalide.",
   "product.links.invalid": "Liens invalides.",
   "product.not_found": "Produit introuvable.",

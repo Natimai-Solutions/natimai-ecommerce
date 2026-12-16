@@ -3247,6 +3247,10 @@ const fr = {
     none: 'Aucun réglage.',
     not_set: 'Non renseigné',
     public: 'Public',
+    reprice_now: 'Recalculer les prix',
+    reprice_now_hint:
+      'Recalcule en arrière-plan le prix affiché au catalogue pour tous les articles. Utile si le catalogue et une fiche produit n’affichent pas le même prix.',
+    reprice_queued: 'Recalcul des prix lancé : le catalogue sera à jour dans quelques minutes.',
     reprices: 'Recalcule les prix',
     reset: 'Valeur par défaut',
     reset_done: '« {label} » : retour à la valeur par défaut.',

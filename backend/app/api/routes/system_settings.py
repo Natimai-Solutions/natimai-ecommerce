@@ -266,6 +266,36 @@ async def _put_module_switch(session: Any, key: str, value: str) -> SystemSettin
     )
 
 
+class PriceRefreshQueued(BaseModel):
+    """The catalogue-wide price refresh is queued for the worker."""
+
+    queued: bool = True
+
+
+@router.post(
+    "/admin/pricing/refresh",
+    response_model=PriceRefreshQueued,
+    status_code=http_status.HTTP_202_ACCEPTED,
+)
+async def admin_refresh_prices(_current_user: CurrentSuperUser) -> PriceRefreshQueued:
+    """Recompute the stored price of every product, in the background.
+
+    The listing, the search and the price sorts read the stored price; the
+    worker recomputes it within minutes. A second request within ten seconds
+    joins the first. 503 when the queue cannot be reached."""
+    from app.tasks.pricing_tasks import trigger_price_refresh
+
+    try:
+        await trigger_price_refresh(reason="admin_request")
+    except Exception as exc:  # noqa: BLE001 - Redis down, pool exhausted…
+        raise AppError(
+            code="pricing.refresh.unavailable",
+            status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+            message="The price refresh could not be queued. Try again shortly.",
+        ) from exc
+    return PriceRefreshQueued()
+
+
 @router.put(
     "/admin/system-settings/{key}",
     response_model=RuntimeSettingPublic | SystemSettingPublic,
