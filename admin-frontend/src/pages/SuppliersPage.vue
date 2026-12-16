@@ -973,7 +973,7 @@
             :label="$t('suppliers.simulate')"
             :disable="!importFile || !inspection"
             :loading="importBusy === 'dry'"
-            @click="runImport(true)"
+            @click="simulateImport"
           />
           <q-btn
             color="primary"
@@ -982,7 +982,7 @@
             :label="$t('suppliers.do_import')"
             :disable="!importFile || !inspection || !!queuedImport"
             :loading="importBusy === 'run'"
-            @click="runImport(false)"
+            @click="confirmImport"
           />
         </q-card-actions>
       </q-card>
@@ -1601,7 +1601,7 @@ async function saveImportRules(rules: CategoryMappingWrite[]) {
   try {
     await saveCategoryMappings(importing.value.code, rules);
     // The simulation reflects the new rules at once.
-    await runImport(true);
+    await simulateImport();
   } catch (err) {
     importError.value = extractApiError(err) ?? t('suppliers.rules_failed');
   } finally {
@@ -1895,6 +1895,16 @@ function currentMapping(): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(mapping)) if (v) out[k] = v;
   return out;
+}
+
+/** Simulate the import: nothing written, the report of what it would do. */
+function simulateImport(): Promise<void> {
+  return runImport(true);
+}
+
+/** Import for real, and remember the mapping on the supplier. */
+function confirmImport(): Promise<void> {
+  return runImport(false);
 }
 
 async function runImport(dryRun: boolean) {

@@ -260,13 +260,19 @@ MODULES: tuple[ModuleSpec, ...] = (
 
 _BY_KEY: dict[str, ModuleSpec] = {spec.key: spec for spec in MODULES}
 
-_cache: tuple[float, dict[str, bool]] | None = None
+
+@dataclass
+class _SwitchCache:
+    loaded_at: float = 0.0
+    state: dict[str, bool] | None = None
+
+
+_cache = _SwitchCache()
 
 
 def invalidate_cache() -> None:
     """Forget the cached switches (after a write, and in tests)."""
-    global _cache
-    _cache = None
+    _cache.state = None
 
 
 def spec_for(key: str) -> ModuleSpec:
@@ -292,10 +298,9 @@ def parse_switch(raw: str | None, default: bool) -> bool:
 
 async def stored_switches(session: AsyncSession) -> dict[str, bool]:
     """The value of every switch (stored, else its preset), env gates aside."""
-    global _cache
     now = time.monotonic()
-    if _cache is not None and now - _cache[0] < CACHE_TTL_SECONDS:
-        return dict(_cache[1])
+    if _cache.state is not None and now - _cache.loaded_at < CACHE_TTL_SECONDS:
+        return dict(_cache.state)
     rows = await session.exec(
         select(SystemSetting).where(
             col(SystemSetting.key).in_([spec.setting_key for spec in MODULES])
@@ -306,7 +311,7 @@ async def stored_switches(session: AsyncSession) -> dict[str, bool]:
         spec.key: parse_switch(stored.get(spec.setting_key), spec.preset)
         for spec in MODULES
     }
-    _cache = (now, state)
+    _cache.loaded_at, _cache.state = now, state
     return dict(state)
 
 

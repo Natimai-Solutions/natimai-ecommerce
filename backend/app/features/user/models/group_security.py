@@ -72,7 +72,6 @@ class GroupSecurity(GroupSecurityBase, table=True):
 
     # Relationship
     group: "Group" = Relationship(
-        back_populates="security_rules",
         sa_relationship_kwargs={"lazy": "selectin"},
     )
 

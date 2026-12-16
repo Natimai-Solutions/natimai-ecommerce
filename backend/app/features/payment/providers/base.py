@@ -252,12 +252,10 @@ class ApiPaymentProvider(PaymentProvider, ABC):
     @abstractmethod
     async def initiate_payment(self, request: InitiationRequest) -> InitiationResult:
         """Initiate a payment with the external provider."""
-        ...
 
     @abstractmethod
     def parse_webhook_notification(self, payload: dict[str, Any]) -> WebhookResult:
         """Parse a provider webhook payload into a normalized result."""
-        ...
 
     #: Notifications handled by the generic pipeline (POST /payments/webhooks/
     #: {code}); PayZen keeps its historical IPN route.
@@ -289,7 +287,6 @@ class ManualPaymentProvider(PaymentProvider, ABC):
     @abstractmethod
     async def register_intent(self, request: InitiationRequest) -> InitiationResult:
         """Register a manual payment intent."""
-        ...
 
     @abstractmethod
     async def confirm_received(
@@ -300,7 +297,6 @@ class ManualPaymentProvider(PaymentProvider, ABC):
         reference: str | None = None,
     ) -> ValidationResult:
         """Confirm that the manual payment has been received."""
-        ...
 
     @abstractmethod
     async def reject(
@@ -311,7 +307,6 @@ class ManualPaymentProvider(PaymentProvider, ABC):
         reason: str,
     ) -> ValidationResult:
         """Reject a manual payment intent."""
-        ...
 
     async def refund(
         self,
@@ -336,7 +331,6 @@ class DocumentValidatedProvider(PaymentProvider, ABC):
     @abstractmethod
     async def register_intent(self, request: InitiationRequest) -> InitiationResult:
         """Register a document-validated payment intent."""
-        ...
 
     @abstractmethod
     async def attach_document(
@@ -347,7 +341,6 @@ class DocumentValidatedProvider(PaymentProvider, ABC):
         filename: str,
     ) -> AttachmentResult:
         """Attach a supporting document to a payment reference."""
-        ...
 
     @abstractmethod
     async def approve(
@@ -358,7 +351,6 @@ class DocumentValidatedProvider(PaymentProvider, ABC):
         comment: str | None = None,
     ) -> ValidationResult:
         """Approve a document-validated payment."""
-        ...
 
     @abstractmethod
     async def reject(
@@ -369,7 +361,6 @@ class DocumentValidatedProvider(PaymentProvider, ABC):
         reason: str,
     ) -> ValidationResult:
         """Reject a document-validated payment."""
-        ...
 
     async def refund(
         self,

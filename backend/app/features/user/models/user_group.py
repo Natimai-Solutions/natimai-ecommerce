@@ -49,7 +49,6 @@ class UserGroup(UserGroupBase, table=True):
         sa_relationship_kwargs={"lazy": "selectin"},
     )
     group: "Group" = Relationship(
-        back_populates="user_groups",
         sa_relationship_kwargs={"lazy": "selectin"},
     )
 

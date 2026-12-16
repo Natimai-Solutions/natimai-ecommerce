@@ -9,9 +9,9 @@ from app.features.user.crud.user_preference import (
     upsert_preference_for_user,
 )
 from app.features.user.models.user_preference import (
-    _VALID_LOCALES,
-    _VALID_SHIPPING_MODES,
-    _VALID_SHIPPING_PREFERENCES,
+    VALID_LOCALES,
+    VALID_SHIPPING_MODES,
+    VALID_SHIPPING_PREFERENCES,
     UserPreferencePublic,
     UserPreferenceUpdate,
 )
@@ -52,10 +52,10 @@ def _validate_update(
 ) -> None:
     """Raise AppError on invalid enum-like string fields."""
     if allowed_locales is None:
-        allowed_locales = _VALID_LOCALES & set(settings.shop_locales)
+        allowed_locales = VALID_LOCALES & set(settings.shop_locales)
     if (
         data.default_shipping_preference is not None
-        and data.default_shipping_preference not in _VALID_SHIPPING_PREFERENCES
+        and data.default_shipping_preference not in VALID_SHIPPING_PREFERENCES
     ):
         raise AppError(
             code="user.preference.invalid",
@@ -64,12 +64,12 @@ def _validate_update(
             details={
                 "field": "default_shipping_preference",
                 "value": data.default_shipping_preference,
-                "allowed": sorted(_VALID_SHIPPING_PREFERENCES),
+                "allowed": sorted(VALID_SHIPPING_PREFERENCES),
             },
         )
     if (
         data.preferred_shipping_mode is not None
-        and data.preferred_shipping_mode not in _VALID_SHIPPING_MODES
+        and data.preferred_shipping_mode not in VALID_SHIPPING_MODES
     ):
         raise AppError(
             code="user.preference.invalid",
@@ -78,7 +78,7 @@ def _validate_update(
             details={
                 "field": "preferred_shipping_mode",
                 "value": data.preferred_shipping_mode,
-                "allowed": sorted(_VALID_SHIPPING_MODES),
+                "allowed": sorted(VALID_SHIPPING_MODES),
             },
         )
     if data.locale is not None and data.locale not in allowed_locales:
@@ -129,7 +129,7 @@ async def update_my_preferences(
     _validate_update(
         data,
         await valid_currencies(session),
-        _VALID_LOCALES & set(await get_offered_locales(session)),
+        VALID_LOCALES & set(await get_offered_locales(session)),
     )
     pref = await upsert_preference_for_user(session, user_id=current_user.id, data=data)
     await session.commit()

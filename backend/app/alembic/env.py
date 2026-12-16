@@ -18,9 +18,13 @@ if config.config_file_name is not None:
 # target_metadata = mymodel.Base.metadata
 # target_metadata = None
 
+import importlib
+
 from sqlmodel import SQLModel
-from app.outbox.models import *
-from app.features.models import *
+
+# Every table on SQLModel.metadata, for autogenerate.
+importlib.import_module("app.features.models")
+importlib.import_module("app.outbox.models")
 
 from app.core.config import settings # noqa
 

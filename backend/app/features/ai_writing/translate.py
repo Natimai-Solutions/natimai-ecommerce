@@ -27,11 +27,8 @@ English).
 
 from __future__ import annotations
 
-import hashlib
-import json
-import logging
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from sqlmodel import col, select
@@ -55,6 +52,7 @@ from app.core.content_i18n import (
 from app.core.errors import AppError
 from app.core.i18n import default_locale, offered_locales
 from app.features.ai_writing import client, costs, prompts
+from app.features.ai_writing.contracts import TranslationSource
 from app.features.ai_writing.facts import references
 from app.features.ai_writing.models import (
     AiDraft,
@@ -89,8 +87,6 @@ from app.features.product.models.brand import Brand, BrandHighlight
 from app.features.product.models.product import Product
 from app.features.user.models.user import User
 
-logger = logging.getLogger(__name__)
-
 #: A translation is a simple task: effort ``low`` (decision §9).
 TRANSLATE_EFFORT = "low"
 #: Terms of the glossary sent with one request.
@@ -110,37 +106,13 @@ def html_fields(entity_type: str) -> tuple[str, ...]:
     return adapter.translation_html if adapter is not None else ()
 
 
-@dataclass
-class TranslationSource:
-    """The French texts of one entity, and what the translation needs."""
-
-    entity_type: str
-    entity: Any
-    lang: str
-    #: Non-blank French texts, in a fixed order (a list for ``features``;
-    #: ``product_label:<id>`` for the products an article cites).
-    texts: dict[str, Any]
-    #: Terms never translated (brands, models, part numbers).
-    glossary: list[str]
-    #: The translation in ``lang`` as it is now (same keys).
-    current: dict[str, Any]
-    label: str = ""
-    #: Blog article: its cited-product rows, by product id.
-    product_rows: dict[uuid.UUID, BlogPostProduct] = field(default_factory=dict)
-
-    @property
-    def digest(self) -> str:
-        """Fingerprint of the French texts (field names included)."""
-        raw = json.dumps(self.texts, ensure_ascii=False, sort_keys=False)
-        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
-
-    @property
-    def limits(self) -> dict[str, int]:
-        return {
-            f: limit
-            for f in self.texts
-            if (limit := translation_limit(self.entity_type, f)) is not None
-        }
+def source_limits(source: TranslationSource) -> dict[str, int]:
+    """The column limit of each text of ``source`` (unlimited ones left out)."""
+    return {
+        f: limit
+        for f in source.texts
+        if (limit := translation_limit(source.entity_type, f)) is not None
+    }
 
 
 def target_lang(lang: str | None = None) -> str:
@@ -283,7 +255,7 @@ def user_turn(source: TranslationSource, instructions: str | None = None) -> str
     return prompts.translate_user_turn(
         source.texts,
         glossary=source.glossary,
-        limits=source.limits,
+        limits=source_limits(source),
         lang=source.lang,
         instructions=instructions,
     )

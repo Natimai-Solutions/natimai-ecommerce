@@ -257,8 +257,8 @@ async def _seed_currency_rates(session: AsyncSession) -> None:
     for rate in rates:
         statement = select(CurrencyRate).where(
             CurrencyRate.currency_code == rate["currency_code"],
-            CurrencyRate.is_active == True,  # noqa: E712
-            CurrencyRate.valid_until == None,  # noqa: E711
+            col(CurrencyRate.is_active).is_(True),
+            col(CurrencyRate.valid_until).is_(None),
         )
         result = await session.exec(statement)
         if result.first() is not None:

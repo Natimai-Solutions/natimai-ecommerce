@@ -7,7 +7,7 @@ from sqlmodel.sql.expression import SelectOfScalar
 from app.core.datetimes import utcnow
 from app.features.base.crud import CrudBase
 from app.features.user.models.wishlist import (
-    _DEFAULT_WISHLIST_NAME,
+    DEFAULT_WISHLIST_NAME,
     Wishlist,
     WishlistCreate,
     WishlistItem,
@@ -94,7 +94,7 @@ class WishlistCrud(CrudBase[Wishlist, WishlistCreate, WishlistUpdate]):
 
         record = self.model(
             user_id=user_id,
-            name=_DEFAULT_WISHLIST_NAME,
+            name=DEFAULT_WISHLIST_NAME,
             description=None,
             is_public=False,
             created_at=utcnow(),
