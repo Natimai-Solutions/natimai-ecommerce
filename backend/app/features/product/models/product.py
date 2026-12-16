@@ -244,7 +244,7 @@ class ProductBase(Base):
             server_default=QuotePriceHint.FROM.value,
         ),
         description=(
-            "Sold on quote: show the price as « from » (from) or not at all (none)"
+            "Sold on quote: show the price as “from” (from) or not at all (none)"
         ),
     )
     condition: ProductCondition = Field(
@@ -338,9 +338,9 @@ class ProductBase(Base):
         max_digits=12,
         description=(
             "Variant only (R9 / T6): supplement over the parent's fixed price "
-            "(« i7 : + 10 000 »). When set, base_price = parent.base_price + "
+            "(“i7: + 10 000”). When set, base_price = parent.base_price + "
             "price_extra, recomputed whenever the parent price changes; the "
-            "storefront shows « + 10 000 » in the selector. None: the variant "
+            "storefront shows “+ 10 000” in the selector. None: the variant "
             "has a price of its own."
         ),
     )
@@ -352,7 +352,7 @@ class ProductBase(Base):
             "Set: buying one unit of this product issues a gift card of this "
             "amount (reference currency) to the buyer once the order is paid "
             "(R8 / confort). The product is sold like any other (price, tax, "
-            "availability « on_demand » since nothing ships)."
+            "availability “on_demand” since nothing ships)."
         ),
     )
 
@@ -481,10 +481,10 @@ class ProductBase(Base):
         default=False,
         index=True,
         description=(
-            "Brouillon : créé par une synchronisation ou un import chez un "
-            "fournisseur réglé « nouveaux articles en brouillon », jamais "
-            "montré en vitrine tant que l'admin ne l'a pas publié. Les syncs "
-            "et l'enrichissement continuent de l'alimenter."
+            "Draft: created by a synchronisation or an import from a supplier "
+            "set to “new items as drafts”, never shown on the storefront until "
+            "the admin has published it. The syncs and the enrichment keep "
+            "feeding it."
         ),
     )
     supplier_place_id: uuid.UUID | None = Field(
@@ -509,7 +509,7 @@ class ProductBase(Base):
             "Same-physical-item key across suppliers: canonical barcode "
             "('gtin:…'), else manufacturer + part number ('mpn:…'). Maintained "
             "automatically on every write (see identity listeners); drives the "
-            "storefront grouping and the « autres offres »."
+            "storefront grouping and the “other offers”."
         ),
     )
     sale_price_cached: Decimal | None = Field(

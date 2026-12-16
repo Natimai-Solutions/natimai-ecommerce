@@ -1,11 +1,11 @@
-"""Identité d'un article au-delà de la référence fournisseur.
+"""Identity of an item beyond the supplier reference.
 
-Un même produit physique peut arriver sous une référence différente (le
-fournisseur renumérote, un fichier tape la référence autrement) ; ce qui ne
-change pas, c'est le code-barres (EAN-13 / UPC-A) et, à défaut, le couple
-marque + référence fabricant. Ces helpers normalisent ces clés pour que le
-rapprochement à l'import (voir ``supplier_sync_orchestrator``) et, plus tard,
-un regroupement vitrine « autres offres » comparent la même chose.
+The same physical product can arrive under a different reference (the
+supplier renumbers, a file types the reference differently); what does not
+change is the barcode (EAN-13 / UPC-A) and, failing that, the pair
+brand + manufacturer part number. These helpers normalise these keys so that
+the matching at import (see ``supplier_sync_orchestrator``) and, later,
+a storefront grouping “other offers” compare the same thing.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ _MIN_GTIN_LENGTH = 8
 
 
 def normalize_gtin(value: str | None) -> str | None:
-    """Ne garder que les chiffres ; ``None`` si trop court pour être un code-barres."""
+    """Keep only the digits; ``None`` if too short to be a barcode."""
     if not value:
         return None
     if _SCIENTIFIC_RE.search(str(value)):
@@ -33,11 +33,11 @@ def normalize_gtin(value: str | None) -> str | None:
 
 
 def gtin_variants(value: str | None) -> set[str]:
-    """Toutes les écritures équivalentes d'un code-barres.
+    """All the equivalent spellings of a barcode.
 
-    Un UPC-A (12 chiffres) est l'EAN-13 de même valeur précédé d'un zéro ;
-    les exports Excel perdent souvent les zéros de tête. On compare donc la
-    valeur brute, sans ses zéros de tête, et avec un zéro devant.
+    A UPC-A (12 digits) is the EAN-13 of the same value preceded by a zero;
+    Excel exports often lose the leading zeros. So the value is compared
+    raw, without its leading zeros, and with a zero in front.
     """
     digits = normalize_gtin(value)
     if digits is None:
@@ -52,7 +52,7 @@ def gtin_variants(value: str | None) -> set[str]:
 
 
 def normalize_text_key(value: str | None) -> str | None:
-    """Clé de comparaison insensible à la casse et aux espaces autour."""
+    """Comparison key insensitive to case and to the surrounding spaces."""
     if value is None:
         return None
     key = str(value).strip().casefold()
@@ -60,10 +60,10 @@ def normalize_text_key(value: str | None) -> str | None:
 
 
 def canonical_gtin(value: str | None) -> str | None:
-    """Forme canonique d'un code-barres : chiffres sans zéros de tête.
+    """Canonical form of a barcode: digits without leading zeros.
 
-    Deux écritures équivalentes (UPC-A, EAN-13 à zéro de tête, zéros perdus
-    par Excel) donnent la même clé.
+    Two equivalent spellings (UPC-A, EAN-13 with a leading zero, zeros lost
+    by Excel) give the same key.
     """
     digits = normalize_gtin(value)
     if digits is None:
@@ -73,11 +73,11 @@ def canonical_gtin(value: str | None) -> str | None:
 
 
 def product_identity_key(product: object) -> str | None:
-    """Clé « même produit physique », tous fournisseurs confondus.
+    """“Same physical product” key, all suppliers taken together.
 
-    Le code-barres d'abord (EAN puis UPC), sinon marque + référence
-    fabricant ; ``None`` quand l'article n'a rien de tout cela — il ne se
-    regroupe alors avec personne.
+    The barcode first (EAN then UPC), otherwise brand + manufacturer part
+    number; ``None`` when the item has none of these — it is then grouped
+    with nobody.
     """
     for attr in ("ean", "upc"):
         key = canonical_gtin(getattr(product, attr, None))

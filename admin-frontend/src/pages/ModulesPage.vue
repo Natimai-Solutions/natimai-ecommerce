@@ -27,7 +27,7 @@
 
       <section
         v-for="group in groups"
-        :key="group.label"
+        :key="group.key"
         class="app-section"
         :aria-label="group.label"
       >
@@ -91,6 +91,7 @@ import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { listModules, setModuleEnabled, type ModuleState } from '@/api/modules';
+import { localiseModule, moduleGroupLabel } from '@/i18n/settingsCatalog';
 import { extractApiError } from '@/api/errors';
 import { useShopConfigStore } from '@/stores/shopConfig';
 
@@ -107,11 +108,16 @@ const modeLabel = computed(() =>
 );
 
 const groups = computed(() => {
+  // The API names modules and groups in English: shown in the interface language.
   const byGroup = new Map<string, ModuleState[]>();
-  for (const module of modules.value) {
+  for (const module of modules.value.map(localiseModule)) {
     byGroup.set(module.group, [...(byGroup.get(module.group) ?? []), module]);
   }
-  return [...byGroup].map(([label, items]) => ({ label, modules: items }));
+  return [...byGroup].map(([group, items]) => ({
+    key: group,
+    label: moduleGroupLabel(group),
+    modules: items,
+  }));
 });
 
 async function load() {

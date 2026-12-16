@@ -112,12 +112,12 @@ async def _clear_pair(user_id: uuid.UUID, client_ip: str | None) -> None:
 
 
 def mark_logged_in(user: User) -> None:
-    """Horodater une connexion réussie (mot de passe, OAuth, inscription).
+    """Timestamp a successful sign-in (password, OAuth, sign-up).
 
-    Ne commit pas : l'appelant enchaîne sur l'émission du refresh token, dont
-    la création commit déjà. ``last_login`` existait en colonne sans jamais
-    être écrit ; le back-office (A15) s'appuie dessus pour savoir si un compte
-    invité a été ouvert.
+    Does not commit: the caller goes on to issue the refresh token, whose
+    creation already commits. ``last_login`` existed as a column without ever
+    being written; the back office (A15) relies on it to know whether an
+    invited account has been opened.
     """
     user.last_login = _utcnow()
 

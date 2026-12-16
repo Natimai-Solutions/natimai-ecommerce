@@ -18,17 +18,29 @@ export function methodTypeLabel(code: string, fallback: string): string {
   return METHOD_TYPE_LABELS[code] ?? fallback;
 }
 
-/** Libellé lisible d'un code de prestataire de paiement. */
+/** How the back office names the payment providers, by family. */
+const PROVIDER_LABELS = labels({
+  card: 'method.provider_labels.card',
+  cash: 'method.provider_labels.cash',
+  cheque: 'method.provider_labels.cheque',
+  manual: 'method.provider_labels.manual',
+  paypal: 'method.provider_labels.paypal',
+  purchase_order: 'method.provider_labels.purchase_order',
+  transfer: 'method.provider_labels.transfer',
+  wallet: 'method.provider_labels.wallet',
+});
+
+/** Readable name of a payment provider code, in the interface language. */
 export function providerLabel(code: string | null | undefined): string {
   if (!code) return '—';
-  if (code === 'payzen') return 'Carte bancaire';
-  if (code === 'paypal') return 'PayPal';
-  // Not « Avoir »: that word is the credit note (AV-…) on the same screens.
-  if (code === 'store_credit') return 'Porte-monnaie';
-  if (code === 'manual_cash') return 'Espèces';
-  if (code.startsWith('document') || code.startsWith('po_')) return 'Bon de commande';
-  if (code.includes('check') || code.includes('cheque')) return 'Chèque';
-  if (code.includes('transfer') || code.includes('virement')) return 'Virement';
-  if (code.startsWith('manual')) return 'Paiement manuel';
+  if (code === 'payzen') return PROVIDER_LABELS.card;
+  if (code === 'paypal') return PROVIDER_LABELS.paypal;
+  // Not the credit note (AV-…) shown on the same screens: the wallet.
+  if (code === 'store_credit') return PROVIDER_LABELS.wallet;
+  if (code === 'manual_cash') return PROVIDER_LABELS.cash;
+  if (code.startsWith('document') || code.startsWith('po_')) return PROVIDER_LABELS.purchase_order;
+  if (code.includes('check') || code.includes('cheque')) return PROVIDER_LABELS.cheque;
+  if (code.includes('transfer') || code.includes('virement')) return PROVIDER_LABELS.transfer;
+  if (code.startsWith('manual')) return PROVIDER_LABELS.manual;
   return code;
 }

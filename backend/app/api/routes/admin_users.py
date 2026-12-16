@@ -1,17 +1,17 @@
-"""Back-office des comptes utilisateurs (A15).
+"""Back office of the user accounts (A15).
 
-GET   /admin/users                          — liste (recherche, filtre groupe / actif)
-POST  /admin/users                          — créer un compte + email d'invitation
-PATCH /admin/users/{id}                     — nom, téléphone, groupe, activation
-POST  /admin/users/{id}/resend-invitation   — renvoyer le lien tant que le compte
-                                               n'a jamais été ouvert
+GET   /admin/users                          — list (search, group / active filter)
+POST  /admin/users                          — create an account + invitation e-mail
+PATCH /admin/users/{id}                     — name, phone, group, activation
+POST  /admin/users/{id}/resend-invitation   — resend the link as long as the account
+                                               has never been opened
 
-Jusqu'ici l'admin ne voyait les clients qu'au détour d'une commande ou d'une
-demande de groupe ; créer un compte pour un client pro rencontré au téléphone
-exigeait de lui faire suivre le parcours d'inscription vitrine. L'affectation
-directe de groupe (A9, ``POST /admin/users/{id}/assign-price-group``) existait
-sans écran faute de liste pour retrouver l'utilisateur — ce module la rend
-utilisable et l'englobe dans le PATCH.
+Until now the admin only saw the customers by way of an order or a group
+request; creating an account for a professional customer met over the phone
+required making them go through the storefront sign-up flow. The direct
+group assignment (A9, ``POST /admin/users/{id}/assign-price-group``) existed
+without a screen, for lack of a list to find the user — this module makes it
+usable and folds it into the PATCH.
 """
 
 from __future__ import annotations
@@ -54,11 +54,11 @@ router = APIRouter(prefix="/admin/users", tags=["admin-users"])
 
 
 class AdminUserItem(BaseModel):
-    """Un compte tel que le back-office le voit.
+    """An account as the back office sees it.
 
-    Rien de secret n'en sort : ni empreinte, ni jeton. ``invitation_expires_at``
-    n'est renseigné que tant que le compte n'a jamais été ouvert — c'est ce
-    qui distingue « invité, en attente » de « client actif ».
+    Nothing secret leaves it: neither hash nor token. ``invitation_expires_at``
+    is only set as long as the account has never been opened — this is what
+    tells “invited, pending” from “active customer”.
     """
 
     id: uuid.UUID
@@ -84,12 +84,12 @@ class AdminUserItem(BaseModel):
 
 
 class AdminUsersPublic(Page[AdminUserItem]):
-    """Page de résultats."""
+    """Page of results."""
 
 
 class AdminUserCreate(BaseModel):
-    """Création d'un compte par un admin. Pas de mot de passe : l'invité le
-    choisit lui-même via le lien reçu."""
+    """Creation of an account by an admin. No password: the invited person
+    chooses it themselves through the link they receive."""
 
     email: EmailStr
     full_name: str | None = Field(default=None, max_length=255)
@@ -102,7 +102,7 @@ class AdminUserCreate(BaseModel):
 
 
 class AdminUserUpdate(BaseModel):
-    """Champs modifiables. Tous optionnels : seuls ceux fournis changent."""
+    """Editable fields. All optional: only those provided change."""
 
     full_name: str | None = Field(default=None, max_length=255)
     phone: str | None = Field(default=None, max_length=255)
@@ -113,7 +113,7 @@ class AdminUserUpdate(BaseModel):
 
 
 class InvitationResult(BaseModel):
-    """Acquittement de l'envoi d'une invitation."""
+    """Acknowledgement of the sending of an invitation."""
 
     user: AdminUserItem
     email_sent: bool
@@ -129,8 +129,8 @@ def _utcnow() -> datetime.datetime:
 
 
 def invitation_pending(user: User) -> bool:
-    """Un compte est « en attente » tant que personne n'a ni suivi le lien
-    (ce qui pose ``is_verified``) ni ouvert de session."""
+    """An account is “pending” as long as nobody has either followed the link
+    (which sets ``is_verified``) or opened a session."""
     return not user.is_verified and user.last_login is None
 
 
@@ -202,17 +202,17 @@ async def list_users(
     q: str | None = Query(
         default=None,
         max_length=255,
-        description="Recherche sur l'email ou le nom (insensible à la casse)",
+        description="Search on the e-mail or the name (case-insensitive)",
     ),
     price_group_id: uuid.UUID | None = Query(default=None),
     is_active: bool | None = Query(default=None),
     pending: bool | None = Query(
         default=None,
         alias="invitation_pending",
-        description="True : invitations en attente ; False : comptes ouverts",
+        description="True: pending invitations; False: opened accounts",
     ),
 ) -> AdminUsersPublic:
-    """Lister les comptes, les plus récents d'abord."""
+    """List the accounts, most recent first."""
     stmt = select(User)
     if q:
         needle = f"%{q.strip()}%"
@@ -265,10 +265,11 @@ async def create_user(
     session: SessionDep,
     current_user: CurrentSuperUser,
 ) -> InvitationResult:
-    """Créer un compte et, sauf demande contraire, envoyer l'invitation.
+    """Create an account and, unless asked otherwise, send the invitation.
 
-    Le compte est créé **avant** l'envoi : un email qui ne part pas n'annule
-    pas la création, l'admin le voit (``email_sent``) et peut renvoyer.
+    The account is created **before** the sending: an e-mail that does not go
+    out does not cancel the creation, the admin sees it (``email_sent``) and
+    can resend.
     """
     email = str(payload.email).strip().lower()
     existing = (
@@ -330,11 +331,11 @@ async def resend_invitation(
     session: SessionDep,
     current_user: CurrentSuperUser,
 ) -> InvitationResult:
-    """Renvoyer un lien d'invitation (le précédent cesse de fonctionner).
+    """Resend an invitation link (the previous one stops working).
 
-    Refusé dès que le compte a été ouvert une fois : à partir de là, c'est
-    « mot de passe oublié » qui s'applique, à l'initiative de la personne —
-    un admin ne doit pas pouvoir reprendre la main sur un compte actif.
+    Refused as soon as the account has been opened once: from then on,
+    “forgotten password” applies, at the person's initiative — an admin
+    must not be able to take back control of an active account.
     """
     user = await _load_user(session, user_id)
     if not invitation_pending(user):
@@ -382,10 +383,10 @@ async def update_user(
     session: SessionDep,
     current_user: CurrentSuperUser,
 ) -> AdminUserItem:
-    """Modifier nom, téléphone, groupe de prix ou activation.
+    """Edit the name, phone, price group or activation.
 
-    Désactiver un compte coupe aussi ses sessions ouvertes : sans cela la
-    personne resterait connectée jusqu'à expiration de son refresh token.
+    Deactivating an account also cuts its open sessions: otherwise the
+    person would stay signed in until their refresh token expires.
     """
     user = await _load_user(session, user_id)
     fields = payload.model_dump(exclude_unset=True)

@@ -51,20 +51,22 @@ def check_status(value: str | None) -> str | None:
 class GroupedDepartureBase(Base):
     """Fields shared by the table and its schemas."""
 
-    name: str = Field(max_length=200, description="Ex. « Départ d'octobre »")
+    name: str = Field(max_length=200, description="E.g. “October departure”")
     order_cutoff_at: datetime = Field(
         sa_column=_tz_datetime(index=True, nullable=False),
-        description="Date limite de commande — la date affichée en vitrine",
+        description="Order deadline — the date shown on the storefront",
     )
     estimated_delivery_at: datetime | None = Field(
         default=None,
         sa_column=_tz_datetime(),
-        description="Date de remise estimée au client",
+        description="Estimated date of handover to the customer",
     )
     departure_at: datetime | None = Field(
         default=None,
         sa_column=_tz_datetime(),
-        description="Départ physique du groupage, si différent de la clôture",
+        description=(
+            "Physical departure of the grouped shipment, if different from the closing"
+        ),
     )
     status: str = Field(
         default="open",
@@ -75,24 +77,24 @@ class GroupedDepartureBase(Base):
     is_published: bool = Field(
         default=False,
         index=True,
-        description="Visible en vitrine (bandeau, fiche produit, checkout)",
+        description="Visible on the storefront (banner, product page, checkout)",
     )
     min_amount: Decimal | None = Field(
         default=None,
         ge=0,
         max_digits=12,
         decimal_places=2,
-        description="Seuil de montant en dessous duquel le départ est reporté",
+        description="Amount threshold below which the departure is postponed",
     )
     min_units: int | None = Field(
         default=None,
         ge=0,
-        description="Seuil de pièces en dessous duquel le départ est reporté",
+        description="Unit threshold below which the departure is postponed",
     )
     recurrence_days: int | None = Field(
         default=None,
         ge=1,
-        description="À la clôture, crée le départ suivant N jours plus tard",
+        description="At closing, creates the next departure N days later",
     )
     # The import mode the departure carries (rapide = air, economique = sea…):
     # an order paid on a mode goes to the next departure of that mode. Null =
@@ -101,34 +103,42 @@ class GroupedDepartureBase(Base):
         default=None,
         max_length=50,
         index=True,
-        description="Mode d'import du départ (null = tous modes)",
+        description="Import mode of the departure (null = all modes)",
     )
     notes: str | None = Field(default=None, max_length=2000)
     # Real purchase orders placed for this departure (one per supplier):
     # [{supplier_name, order_number, ordered_at, total_amount, currency}].
     supplier_orders: list[dict[str, Any]] | None = Field(
-        default=None, sa_column=Column(JSON), description="Bons de commande passés"
+        default=None, sa_column=Column(JSON), description="Purchase orders placed"
     )
     consolidation_id: uuid.UUID | None = Field(
         default=None,
         foreign_key="shipping_route_tracking_consolidations.id",
         index=True,
-        description="Consolidation logistique portant le transport de ce départ",
+        description="Logistics consolidation carrying the transport of this departure",
     )
     # Real costs of the shipment, typed by the admin (XPF) for the margin
     # dashboard: what the freight, customs and other fees actually cost.
     freight_cost: Decimal | None = Field(
-        default=None, ge=0, max_digits=12, decimal_places=2, description="Fret réel"
+        default=None,
+        ge=0,
+        max_digits=12,
+        decimal_places=2,
+        description="Actual freight",
     )
     customs_cost: Decimal | None = Field(
-        default=None, ge=0, max_digits=12, decimal_places=2, description="Douane réelle"
+        default=None,
+        ge=0,
+        max_digits=12,
+        decimal_places=2,
+        description="Actual customs",
     )
     other_costs: Decimal | None = Field(
         default=None,
         ge=0,
         max_digits=12,
         decimal_places=2,
-        description="Autres frais réels (assurance, transitaire…)",
+        description="Other actual costs (insurance, freight forwarder…)",
     )
 
     @field_validator("status")
@@ -278,13 +288,22 @@ class DepartureReminderBase(Base):
         description="When it fires (anchor − offset, 09:00 local)",
     )
     sent_at: datetime | None = Field(default=None, sa_column=_tz_datetime())
-    error: str | None = Field(default=None, max_length=500)
+    error: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Why it did not go: English diagnostic (status, exception)",
+    )
+    error_code: str | None = Field(
+        default=None,
+        max_length=100,
+        description="Code of the API error catalogue, when the cause is a known one",
+    )
 
     @field_validator("anchor")
     @classmethod
     def _known_anchor(cls, value: str) -> str:
         if value not in REMINDER_ANCHORS:
-            raise ValueError(f"ancre inconnue '{value}'")
+            raise ValueError(f"unknown anchor '{value}'")
         return value
 
     @field_validator("channel")
@@ -325,16 +344,16 @@ class DepartureReminderPublic(DepartureReminderBase, BasePublic):
 class ReceiptLineWrite(SQLModel):
     """What the admin types when checking in a product of the shipment."""
 
-    quantity_received: int = Field(ge=0, description="Exemplaires reçus (tous états)")
+    quantity_received: int = Field(ge=0, description="Units received (any condition)")
     quantity_damaged: int = Field(
-        default=0, ge=0, description="Dont endommagés / non conformes"
+        default=0, ge=0, description="Of which damaged / non-compliant"
     )
     serial_numbers: list[str] = Field(
-        default_factory=list, description="Numéros de série des exemplaires conformes"
+        default_factory=list, description="Serial numbers of the compliant units"
     )
     notes: str | None = Field(default=None, max_length=500)
     received_at: datetime | None = Field(
-        default=None, description="Date de réception (défaut : maintenant)"
+        default=None, description="Reception date (default: now)"
     )
 
     @field_validator("serial_numbers")

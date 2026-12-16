@@ -1,0 +1,600 @@
+{
+  "categories": {
+    "shop": {
+      "label": "Shop",
+      "hint": "Name, contact addresses, version of the terms of sale."
+    },
+    "legal": {
+      "label": "Legal identity",
+      "hint": "Published on the storefront (legal notice, terms of sale) and frozen on every invoice."
+    },
+    "local": {
+      "label": "Physical shop and local search",
+      "hint": "Address, opening hours and area served by the shop: structured data of the storefront (search engines), footer and mention of the place in titles. Keep them identical, word for word, to the Google Business Profile listing. An empty field is not shown."
+    },
+    "pricing": {
+      "label": "Prices",
+      "hint": "Parameters of the price formula: a change reprices the catalogue."
+    },
+    "tax": {
+      "label": "Taxes",
+      "hint": "Rates applied by default (codes of the VAT rates)."
+    },
+    "invoice": {
+      "label": "Invoices",
+      "hint": "Mentions printed on invoices."
+    },
+    "payment": {
+      "label": "Payment",
+      "hint": "Enabled providers and instructions of manual payments."
+    },
+    "notifications": {
+      "label": "Notifications",
+      "hint": "E-mails and alerts sent by the shop."
+    },
+    "messaging": {
+      "label": "Messaging",
+      "hint": "Hours, displayed response time and retention of conversations."
+    },
+    "orders": {
+      "label": "Orders and stock",
+      "hint": "Reservations, abandoned carts, checks."
+    },
+    "suppliers": {
+      "label": "Suppliers",
+      "hint": "Synchronisation and import of catalogues."
+    },
+    "icecat": {
+      "label": "Icecat",
+      "hint": "Enrichment of product sheets."
+    },
+    "ai": {
+      "label": "AI",
+      "hint": "AI writing (module “AI writing”): model, effort, monthly cap. The API key stays in the server's environment."
+    },
+    "logistics": {
+      "label": "Logistics",
+      "hint": "Customs and grouped departures."
+    },
+    "display": {
+      "label": "Display",
+      "hint": "Languages and currencies offered to the visitor of the storefront."
+    },
+    "security": {
+      "label": "Security",
+      "hint": "Permissions and retention of the audit log."
+    },
+    "loyalty": {
+      "label": "Gift cards and loyalty",
+      "hint": "Validity of gift cards and vouchers, loyalty points."
+    }
+  },
+  "settings": {
+    "shop_name": {
+      "label": "Shop name",
+      "description": "Shown in e-mails, in the header of the storefront and in the administrators' authentication app."
+    },
+    "shop_logo_media_id": {
+      "label": "Logo",
+      "description": "Image of the media library (use “Branding”) shown in the header of the storefront, in e-mails and in PDFs. Empty = the shop name as text. Set from System → Branding."
+    },
+    "shop_icon_media_id": {
+      "label": "Site icon",
+      "description": "Square image of the media library: favicon and home-screen icon of the storefront (sizes derived automatically). Empty = default icon. Set from System → Branding."
+    },
+    "shop_social_links": {
+      "label": "Social networks",
+      "description": "https addresses of the shop's pages (Facebook, Instagram…), one per line: search engines link them to the shop (structured data of the home page)."
+    },
+    "email_support": {
+      "label": "Customer service e-mail",
+      "description": "Address given to customers in e-mails (quotes, payment). Empty = no address shown."
+    },
+    "email_contact": {
+      "label": "Contact e-mail",
+      "description": "Address shown on the contact page; receives the alerts of the sales channel of the messaging."
+    },
+    "cgv_version": {
+      "label": "Version of the terms of sale",
+      "description": "Version accepted by the customer and recorded on every order. To change with every new version of the terms of sale."
+    },
+    "legal_trading_name": {
+      "label": "Trading name shown on the site and on invoices"
+    },
+    "legal_form": {
+      "label": "Legal form (SARL, SAS…)"
+    },
+    "legal_share_capital": {
+      "label": "Share capital (amount only, in the reference currency)"
+    },
+    "legal_head_office_address": {
+      "label": "Full address of the registered office"
+    },
+    "legal_rc_number.PF": {
+      "label": "Number in the Papeete trade register (Registre du commerce de Papeete)"
+    },
+    "legal_rc_number.FR": {
+      "label": "RCS number (registre du commerce et des sociétés)"
+    },
+    "legal_tahiti_number.PF": {
+      "label": "TAHITI number (local equivalent of the SIRET)"
+    },
+    "legal_tahiti_number.FR": {
+      "label": "SIRET number"
+    },
+    "legal_tax_id": {
+      "label": "Tax identifier"
+    },
+    "legal_contact_email": {
+      "label": "General contact e-mail"
+    },
+    "legal_contact_phone": {
+      "label": "Contact telephone shown on the site and on invoices, in international format (+country code, then the number)"
+    },
+    "legal_publication_director": {
+      "label": "Publication director (natural person responsible for the content)"
+    },
+    "legal_host_name": {
+      "label": "Company name of the site's host"
+    },
+    "legal_host_address": {
+      "label": "Address of the host"
+    },
+    "legal_host_contact": {
+      "label": "Website or telephone of the host"
+    },
+    "legal_support_email": {
+      "label": "After-sales service e-mail"
+    },
+    "legal_cgv_version_date": {
+      "label": "Effective date of the version of the terms of sale"
+    },
+    "legal_privacy_updated_date": {
+      "label": "Date of the last update of the privacy policy"
+    },
+    "legal_delivery_reservation_delay": {
+      "label": "Time allowed to state a reservation at delivery (e.g. 3 working days)"
+    },
+    "legal_withdrawal_regime": {
+      "label": "Withdrawal regime applicable to distance selling in French Polynesia — TO BE VALIDATED BY A LEGAL ADVISER"
+    },
+    "legal_mediation_scheme": {
+      "label": "Applicable consumer mediation scheme — TO BE VALIDATED"
+    },
+    "legal_invoice_retention": {
+      "label": "Retention period of invoicing data (e.g. 10 years)"
+    },
+    "legal_technical_log_retention": {
+      "label": "Retention period of technical logs (e.g. 12 months)"
+    },
+    "legal_payment_terms": {
+      "label": "Payment terms shown at the bottom of invoices"
+    },
+    "legal_late_penalty_terms": {
+      "label": "Late payment penalties shown at the bottom of invoices"
+    },
+    "shop_store_type": {
+      "label": "Type of shop",
+      "description": "schema.org type announced to search engines when an address is filled in: Store (shop), ComputerStore (computers), ElectronicsStore (electronics)."
+    },
+    "shop_street_address": {
+      "label": "Address (street)",
+      "description": "Number, street, building of the shop or of the pickup point, as written on the Google Business Profile listing. Empty = no address published (online shop only)."
+    },
+    "shop_postal_code": {
+      "label": "Postcode",
+      "description": "Postcode of the shop."
+    },
+    "shop_locality": {
+      "label": "Town",
+      "description": "Town of the shop: published address and “In-store pickup: …” of the footer."
+    },
+    "shop_region": {
+      "label": "Island or region",
+      "description": "Island or region of the shop. It is also the place named in the titles and descriptions of the storefront (home page, categories, brands); empty = the name of the shop's country."
+    },
+    "shop_latitude": {
+      "label": "Latitude",
+      "description": "Position of the shop in decimal degrees (e.g. 48.8566), read on the map of the Google listing. Published only with the longitude."
+    },
+    "shop_longitude": {
+      "label": "Longitude",
+      "description": "Position of the shop in decimal degrees (e.g. 2.3522). Published only with the latitude."
+    },
+    "shop_opening_hours": {
+      "label": "Opening hours",
+      "description": "One line per group of days: the days then one or more time ranges, e.g. “Mon-Fri 07:30-11:30 13:00-17:00” and “Sat 08:00-12:00” (or “Monday to Friday: 8h - 17h”). Days in French or in English (lun, mar… or Mon, Tue…), “-”, “au” or “to” for a run of days, “,” for a list. A day left out is closed. The same as on the Google listing."
+    },
+    "shop_areas_served": {
+      "label": "Areas served",
+      "description": "Islands, towns or regions delivered, one per line: footer and structured data (areaServed)."
+    },
+    "shop_in_store_pickup": {
+      "label": "In-store pickup",
+      "description": "Customers can collect their order at the shop: the footer shows “In-store pickup:” followed by the town."
+    },
+    "shop_google_business_url": {
+      "label": "Google Business Profile listing",
+      "description": "https address of the shop's Google listing: linked to the shop in the structured data (sameAs), like the social networks."
+    },
+    "pricing_payment_commission_pct": {
+      "label": "Payment commission (%)",
+      "description": "Payment commission (card / provider) in % of the price paid, built into the selling price: price = price before commission ÷ (1 − c). 0 = none. Changing this value recalculates every price."
+    },
+    "pricing_fx_safety_margin_pct": {
+      "label": "Exchange-rate safety margin (%)",
+      "description": "Safety margin on the exchange rate in %: supplier costs in a foreign currency (USD, EUR…) are increased by this percentage after conversion, before the price is calculated. 0 = none. Changing this value recalculates every price."
+    },
+    "insurance_rate_pct": {
+      "label": "Transport insurance (%)",
+      "description": "Insurance rate of import freight, in % of the value of the goods (part of the CIF base of customs). 0 = not charged. Changing this value recalculates every price."
+    },
+    "pricing_rounding_step": {
+      "label": "Rounding of calculated prices (step)",
+      "description": "Rounds the price including tax of products with a calculated price (import, local) to a multiple of this step, in units of the reference currency (e.g. step 100: 163 754 → 163 800). 0 = no rounding. Fixed prices typed by hand are never rounded; group discounts and promotions then apply to the rounded price. Safeguard: the step used never exceeds 1 % of the price (an item at 4 990 is rounded to 10, an item at 150 is not). A step applies from 100 times its value: 10 from 1 000, 50 from 5 000, 100 from 10 000, 500 from 50 000, 1000 from 100 000; below, the largest step allowed is used. Changing this value recalculates every price."
+    },
+    "pricing_rounding_mode": {
+      "label": "Rounding direction",
+      "description": "up = upwards (the price is never below the calculated price: the margin is kept, recommended); nearest = to the nearest (can lower the price by half a step at most). No effect when the step is 0. Changing this value recalculates every price."
+    },
+    "tax_default_code": {
+      "label": "Default rate of items",
+      "description": "Code of the VAT rate applied when neither the item nor its category states one. Changing this value recalculates every price."
+    },
+    "tax_fees_code": {
+      "label": "Rate of fees",
+      "description": "Code of the VAT rate of fees (delivery, payment, deposit) on invoices."
+    },
+    "invoice_legal_footer": {
+      "label": "Invoice footer",
+      "description": "Free mentions added at the bottom of every invoice."
+    },
+    "payment_provider_payzen_enabled": {
+      "label": "PayZen (bank card) enabled",
+      "description": "Credentials stay in the environment: a provider enabled without credentials remains unavailable."
+    },
+    "payment_provider_paypal_enabled": {
+      "label": "PayPal enabled",
+      "description": "Credentials stay in the environment: a provider enabled without credentials remains unavailable."
+    },
+    "payment_provider_stripe_enabled": {
+      "label": "Stripe enabled",
+      "description": "Credentials stay in the environment: a provider enabled without credentials remains unavailable."
+    },
+    "payment_instructions_manual_cash": {
+      "label": "Instructions — cash",
+      "description": "Instructions of the cash payment (address of the office, opening hours). Empty = default text"
+    },
+    "payment_instructions_manual_check": {
+      "label": "Instructions — cheque",
+      "description": "Instructions of the payment by cheque (payee, postal address). Empty = default text"
+    },
+    "payment_instructions_manual_transfer": {
+      "label": "Instructions — bank transfer",
+      "description": "Instructions of the bank transfer (account holder, IBAN, BIC, reference to state). Empty = default text"
+    },
+    "payment_auto_capture_status": {
+      "label": "Automatic capture of card authorisations",
+      "description": "With PayZen's manual validation, the card is only authorised at checkout: the debit (capture) leaves by itself when the order reaches this step. Empty = capture by hand from Payments."
+    },
+    "payment_void_on_cancel": {
+      "label": "Release the card authorisation on cancellation",
+      "description": "An order cancelled before capture releases the hold on the customer's card (the authorisation is voided at the provider)."
+    },
+    "payment_authorization_validity_days": {
+      "label": "Validity of a card authorisation (days)",
+      "description": "Beyond it, the customer's bank releases the hold and the capture fails. The day before, an alert goes to the operations webhook for every authorisation not captured. 0 = no alert."
+    },
+    "notifications_email_enabled": {
+      "label": "E-mails to customers",
+      "description": "Order, payment and shipping confirmations, quotes, stock alerts. Disabled: no customer e-mail is sent."
+    },
+    "notifications_slack_enabled": {
+      "label": "Slack alerts",
+      "description": "Slack message on every payment (address of the webhook below)."
+    },
+    "notifications_slack_webhook_url": {
+      "label": "Slack webhook",
+      "description": "https address of the Slack incoming webhook."
+    },
+    "messaging_hours_start": {
+      "label": "Start of hours",
+      "description": "Time at which the team starts answering (HH:MM, shop time). Shown on the contact page and in the messaging."
+    },
+    "messaging_hours_end": {
+      "label": "End of hours",
+      "description": "Time at which the team stops (HH:MM, shop time), after the start: otherwise the hours 08:00–17:00 apply."
+    },
+    "messaging_days": {
+      "label": "Working days",
+      "description": "Days on which the team answers (1 = Monday … 7 = Sunday)."
+    },
+    "messaging_response_time_mode": {
+      "label": "Displayed response time",
+      "description": "“fixed”: the time set below. “measured”: the time kept in 80 % of cases over 90 days, in working hours, from 20 conversations — never better than the time set."
+    },
+    "messaging_response_time_hours": {
+      "label": "Response time (hours)",
+      "description": "Time announced to the customer, and cap of the measured time."
+    },
+    "messaging_release_after_days": {
+      "label": "Automatic release (days)",
+      "description": "A conversation taken in charge and left unanswered for this number of days goes back to “To do”."
+    },
+    "messaging_retention_customer_days": {
+      "label": "Retention — customers (days)",
+      "description": "Retention period of a customer's settled conversation, after its last message (5 years by default: ordinary limitation period, to be confirmed by the legal review)."
+    },
+    "messaging_retention_guest_days": {
+      "label": "Retention — visitors (days)",
+      "description": "Retention period of the conversation of a visitor without an account, after its last message."
+    },
+    "stock_reservation_ttl_hours": {
+      "label": "Stock reservation time (hours)",
+      "description": "Stock reserved by an order whose payment has no outcome is released after this time. 0 = never."
+    },
+    "dashboard_low_stock_threshold": {
+      "label": "Low stock threshold (dashboard)",
+      "description": "A product sold from stock with at most this number of sellable units left counts in “Low stock” on the dashboard."
+    },
+    "restock_default_threshold": {
+      "label": "Default restock threshold (local stock)",
+      "description": "An item kept in stock at the warehouse is to be restocked when its local stock falls to this number of units or below (list “To restock” of the inventory, daily e-mail to the preparers). The threshold typed on an item wins. 0 = no default rule."
+    },
+    "cart_abandonment_reminder_delay_hours": {
+      "label": "Abandoned cart reminder (hours)",
+      "description": "Idle time before the reminder e-mail. 0 = no reminder."
+    },
+    "cart_abandonment_max_age_days": {
+      "label": "Maximum age of a reminded cart (days)",
+      "description": "An older cart is no longer reminded."
+    },
+    "checkout_supplier_availability_check": {
+      "label": "Check supplier availability at payment",
+      "description": "Asks the supplier before the payment of items without own stock."
+    },
+    "checkout_supplier_check_timeout_seconds": {
+      "label": "Maximum time of this check (seconds)",
+      "description": "Beyond it, the order goes on without the supplier's answer."
+    },
+    "quote_validity_days": {
+      "label": "Validity of a quote (days)",
+      "description": "Period proposed when a quote is issued (editable quote by quote). Supplier prices and exchange rates move: 15 days by default."
+    },
+    "return_withdrawal_days": {
+      "label": "Withdrawal period (days)",
+      "description": "A private customer can withdraw during this number of days after delivery (the order moving to “Delivered”). Regime to be validated by the legal adviser. 0 = no withdrawal (only returns for a defect or a delivery error stay open)."
+    },
+    "return_address": {
+      "label": "Return address",
+      "description": "Where the customer sends back or drops the parcel; given in the e-mail accepting the return."
+    },
+    "return_instructions": {
+      "label": "Return instructions",
+      "description": "Packaging, accessories, return number to write on the parcel… Given in the e-mail accepting the return."
+    },
+    "supplier_delisting_grace_hours": {
+      "label": "Time before an item that disappeared is withdrawn (hours)",
+      "description": "An item absent from the supplier's catalogue for this time is deactivated."
+    },
+    "supplier_file_import_inline_max_rows": {
+      "label": "Immediate import up to (rows)",
+      "description": "Beyond it, the file import runs as a background task."
+    },
+    "supplier_file_import_max_rows": {
+      "label": "Maximum size of an imported file (rows)",
+      "description": "A longer file is refused."
+    },
+    "icecat_use_open": {
+      "label": "Open Icecat (free)",
+      "description": "Disabled: Full Icecat (subscription, credentials required)."
+    },
+    "icecat_language": {
+      "label": "Language of product sheets",
+      "description": "Icecat language code of the imported descriptions."
+    },
+    "icecat_enrichment_interval_hours": {
+      "label": "Automatic enrichment every (hours)",
+      "description": "Frequency of the processing of items not yet enriched. 0 = never."
+    },
+    "icecat_batch_enrich_limit": {
+      "label": "Items per batch",
+      "description": "Number of items enriched per run."
+    },
+    "icecat_enrichment_retry_cooldown_days": {
+      "label": "New attempt after (days)",
+      "description": "An item without an Icecat match is retried only after this time."
+    },
+    "ai_model": {
+      "label": "Model, sheet by sheet",
+      "description": "claude-opus-5-5: best French; claude-sonnet-5-5: half the price; claude-haiku-5-5: very cheap, French to be checked."
+    },
+    "ai_effort": {
+      "label": "Effort, sheet by sheet",
+      "description": "Depth of thinking: low, medium or high (more expensive)."
+    },
+    "ai_batch_model": {
+      "label": "Model of batches",
+      "description": "Model of batch processing (half price)."
+    },
+    "ai_batch_effort": {
+      "label": "Effort of batches",
+      "description": "Depth of thinking of batch processing."
+    },
+    "ai_monthly_budget_usd": {
+      "label": "Monthly cap (USD)",
+      "description": "Maximum spend per calendar month, sheet by sheet and batches included: beyond it, requests are refused. The journal is in dollars, like the Anthropic invoice."
+    },
+    "ai_budget_alert_pct": {
+      "label": "Alert at (% of the cap)",
+      "description": "An alert is sent once a month when the spend reaches this percentage of the cap."
+    },
+    "ai_batch_max_items": {
+      "label": "Maximum size of a batch",
+      "description": "Maximum number of sheets proposed in a single batch."
+    },
+    "ai_min_facts": {
+      "label": "Minimum facts without Icecat",
+      "description": "Below this number of facts, a product without an Icecat sheet is not sent (“insufficient data”); the admin can force a title and a summary."
+    },
+    "ai_web_research": {
+      "label": "Read the official site of brands",
+      "description": "Before writing the page of a brand whose official site is filled in, Claude reads this site and only it; every fact kept is cited with its page. About 0.05 to 0.30 USD more per page."
+    },
+    "ai_web_model": {
+      "label": "Model reading the site",
+      "description": "Model that reads the brand's official site before writing (claude-sonnet-5-5: good compromise)."
+    },
+    "ai_style_notes": {
+      "label": "House tone",
+      "description": "Style instructions added to the prompt (formal address, mentions specific to Polynesia, expressions to avoid…). Neither prices nor contact details."
+    },
+    "customs_free_countries": {
+      "label": "Countries without customs",
+      "description": "ISO country codes (comma-separated) whose suppliers are treated as local: neither customs nor import freight in the price, even when they are not in the country of the main warehouse (e.g. customs union). Empty = only the country of the main warehouse is local. Changing this value recalculates every price."
+    },
+    "social_webhook_url": {
+      "label": "Webhook of departure reminders",
+      "description": "https URL of a webhook (Make, Zapier, Slack, IFTTT…) receiving the reminders of grouped departures: {text, link, image_url, departure}. Only the hosts of OUTBOUND_WEBHOOK_ALLOWED_HOSTS are accepted."
+    },
+    "shop_default_locale": {
+      "label": "Default language",
+      "description": "Language of the storefront, of e-mails and of documents when the visitor has chosen none (neither a saved preference nor a browser language that is offered)."
+    },
+    "shop_locales": {
+      "label": "Languages offered",
+      "description": "Languages offered to the visitor in the selector of the storefront, among those shipped with the interface (fr, en). The default language is always offered. Adding a new language remains a translation job of the interface (i18n files, e-mail templates)."
+    },
+    "operator_locale": {
+      "label": "Operator's language",
+      "description": "Language of the alerts (webhook) and of the notifications sent to the shop's team. Empty: the shop's default language."
+    },
+    "default_display_currency": {
+      "label": "Default display currency",
+      "description": "Currency offered to the visitor who has chosen none (ISO code, e.g. XPF, EUR): the reference currency or a currency offered to the visitor (screen Exchange rates)."
+    },
+    "hidden_display_currencies": {
+      "label": "Currencies not offered to the visitor",
+      "description": "ISO codes of the currencies that have an exchange rate (useful to calculate supplier prices) but that the storefront does not offer as a display currency. Managed from the screen Exchange rates (“Disable”)."
+    },
+    "captcha_turnstile_site_key": {
+      "label": "Turnstile — site key",
+      "description": "Public key of the Cloudflare Turnstile widget shown on the public forms of the storefront (sign-up, stock alert of a visitor, quote without an account). Empty = no captcha."
+    },
+    "captcha_turnstile_secret": {
+      "label": "Turnstile — secret key",
+      "description": "Secret key checked with Cloudflare on every submission of a public form. Empty = no check (rate limits remain)."
+    },
+    "enable_group_permissions": {
+      "label": "Permissions by group",
+      "description": "Applies the rights of user groups to the generic CRUD screens (otherwise: administrator only)."
+    },
+    "audit_log_retention_days": {
+      "label": "Retention of the audit log (days)",
+      "description": "Older entries are deleted every night. 0 = keep everything."
+    },
+    "gift_card_validity_months": {
+      "label": "Validity of a gift card (months)",
+      "description": "Period during which a code bought in the shop or issued without a date from the admin can be credited to an account. 0 = no limit."
+    },
+    "loyalty_enabled": {
+      "label": "Loyalty programme",
+      "description": "Every paid order earns points (gift cards and fees excluded), taken back in proportion to a refund; the customer converts them into store credit from their account. Disabled: nothing is earned, existing balances stay convertible later."
+    },
+    "loyalty_amount_per_point": {
+      "label": "Purchase amount for 1 point",
+      "description": "1 point per slice of this amount (goods including tax, discounts deducted)."
+    },
+    "loyalty_point_value": {
+      "label": "Value of a point in store credit",
+      "description": "What a point is worth once converted into store credit."
+    },
+    "loyalty_min_points_to_convert": {
+      "label": "Minimum points to convert"
+    }
+  },
+  "modules": {
+    "suppliers": {
+      "label": "Suppliers and synchronisations",
+      "description": "Declare suppliers, synchronise their catalogues and attach items to their references. Off: Suppliers screen and Supply block hidden, scheduled synchronisations paused."
+    },
+    "file_import": {
+      "label": "Catalogue import (CSV / Excel)",
+      "description": "Import a supplier's catalogue from a file."
+    },
+    "supplier_orders": {
+      "label": "Supplier orders",
+      "description": "Orders placed automatically with suppliers when payment is received, and their follow-up."
+    },
+    "icecat": {
+      "label": "Icecat enrichment",
+      "description": "Data sheets, images and specifications fetched from Icecat for supplier items. Off: no call to Icecat, imported items keep the supplier's content."
+    },
+    "specs": {
+      "label": "Filterable specifications",
+      "description": "Technical specifications (processor, memory…) as catalogue filters, and their settings screen."
+    },
+    "quotes": {
+      "label": "Quotes",
+      "description": "Customers' quote requests, quotes issued and ordering at the quoted price. Off: no new request, Quotes tab hidden."
+    },
+    "messaging": {
+      "label": "Messaging",
+      "description": "Customers write to customer service, technical support or the sales department from their account, and the team answers them in the back office. Off: Messages tab and “Write to us” button hidden, Messaging screen closed."
+    },
+    "deposits": {
+      "label": "Deposit at order",
+      "description": "Payment of a deposit at order and of the balance on receipt, depending on the price group. Off: everything is paid at order."
+    },
+    "returns": {
+      "label": "Returns and withdrawal",
+      "description": "Return request from “My orders” (withdrawal of private customers, defect, delivery error), handling in the Returns screen, refund and credit note. Set the period and the return address first (Settings → Orders and stock)."
+    },
+    "abandoned_carts": {
+      "label": "Abandoned cart reminders",
+      "description": "Follow-up of abandoned carts and reminder e-mail."
+    },
+    "price_groups": {
+      "label": "Price groups on the customer side",
+      "description": "“Price group” tab of the customer account and requests to change group. Groups and their prices stay active."
+    },
+    "customs": {
+      "label": "Customs by category",
+      "description": "Customs rate by category for imported items."
+    },
+    "currencies": {
+      "label": "Currencies and exchange rates",
+      "description": "Exchange rates screen (supplier prices in foreign currencies)."
+    },
+    "logistics_multileg": {
+      "label": "Routes and places",
+      "description": "Multi-step logistics: places, routes, transport legs. Off: screen hidden (delivery goes on)."
+    },
+    "grouped_departures": {
+      "label": "Grouped departures",
+      "description": "Grouped departures: orders attached to a departure, banner of the next departure on the storefront, reminders. Off: no more attachment or banner."
+    },
+    "blog": {
+      "label": "Advice",
+      "description": "Advice articles (guides, comparisons, news, customer cases) at /conseils, which cite products and configurations; roles « Rédacteur » and « Responsable éditorial ». Off: Advice pages and administration screen closed."
+    },
+    "ai_writing": {
+      "label": "AI writing",
+      "description": "Drafts of product sheets proposed by Claude from the data of the database only (supplier, Icecat, specifications), reviewed and accepted field by field: nothing is published without a click. Requires the ANTHROPIC_API_KEY key; every call is charged (monthly cap in Settings → AI)."
+    }
+  },
+  "module_groups": {
+    "supply": "Supply",
+    "catalogue": "Catalogue",
+    "sales": "Sales",
+    "pricing": "Pricing",
+    "logistics": "Logistics",
+    "storefront": "Storefront",
+    "integrations": "Integrations"
+  },
+  "units": {
+    "days": "days",
+    "months": "months",
+    "units": "units"
+  }
+}

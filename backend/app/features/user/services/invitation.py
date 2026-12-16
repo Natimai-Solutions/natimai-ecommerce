@@ -1,18 +1,18 @@
-"""Invitation d'un compte créé par un administrateur (A15).
+"""Invitation of an account created by an administrator (A15).
 
-Un compte créé depuis le back-office n'a pas de mot de passe connu de qui que
-ce soit : la personne invitée en choisit un elle-même en suivant un lien reçu
-par email. Ce lien réutilise le mécanisme « mot de passe oublié » — même
-colonne ``password_reset_token`` (condensat SHA-256), même page vitrine, même
-endpoint ``POST /login/reset-password`` — plutôt qu'un second jeu de jetons
-qu'il faudrait durcir et tester à part.
+An account created from the back office has no password known to anyone:
+the invited person chooses one themselves by following a link received
+by e-mail. This link reuses the “forgotten password” mechanism — same
+``password_reset_token`` column (SHA-256 digest), same storefront page, same
+``POST /login/reset-password`` endpoint — rather than a second set of tokens
+that would have to be hardened and tested separately.
 
-Deux différences avec la réinitialisation classique :
+Two differences from the classic reset:
 
-* la durée de vie est **longue** (72 h) : l'invité n'attend pas l'email, il le
-  découvre ;
-* le compte est marqué **vérifié** au moment où le lien est consommé, ce que
-  fait déjà ``reset_password``.
+* the lifetime is **long** (72 h): the invited person is not waiting for the
+  e-mail, they discover it;
+* the account is marked **verified** at the moment the link is consumed, which
+  ``reset_password`` already does.
 """
 
 from __future__ import annotations
@@ -38,27 +38,27 @@ INVITATION_TOKEN_TTL_HOURS = 72
 
 
 def _utcnow() -> datetime.datetime:
-    """Horodatage UTC conscient du fuseau, comme le reste du schéma (timestamptz)."""
+    """Timezone-aware UTC timestamp, like the rest of the schema (timestamptz)."""
     return datetime.datetime.now(datetime.UTC)
 
 
 def unusable_password_hash() -> str:
-    """Empreinte d'un mot de passe que personne ne connaît.
+    """Hash of a password that nobody knows.
 
-    ``User.hashed_password`` est non nul ; un compte invité doit pourtant
-    n'être ouvrable qu'après avoir suivi le lien. Hacher 32 octets aléatoires
-    jetés aussitôt donne une empreinte valide contre laquelle aucune saisie
-    ne réussira — et qui ne se distingue pas d'une autre en base.
+    ``User.hashed_password`` is non-null; an invited account must nevertheless
+    only be openable after following the link. Hashing 32 random bytes
+    thrown away at once gives a valid hash against which no input will
+    succeed — and which cannot be told from another in the database.
     """
     return get_password_hash(secrets.token_urlsafe(32))
 
 
 def issue_invitation_token(user: User) -> str:
-    """Poser un jeton d'invitation sur ``user`` et renvoyer sa valeur en clair.
+    """Set an invitation token on ``user`` and return its value in clear.
 
-    Ne commit pas : l'appelant décide de la transaction. Un jeton précédent
-    (invitation renvoyée) est simplement remplacé — un seul lien valide à la
-    fois.
+    Does not commit: the caller decides on the transaction. A previous token
+    (invitation resent) is simply replaced — a single valid link at a
+    time.
     """
     token = secrets.token_urlsafe(32)
     user.password_reset_token = hash_reset_token(token)
@@ -69,18 +69,18 @@ def issue_invitation_token(user: User) -> str:
 
 
 def build_invitation_url(token: str) -> str:
-    """Lien de la page vitrine de choix du mot de passe, en mode invitation."""
+    """Link to the storefront page for choosing the password, in invitation mode."""
     return f"{settings.FRONTEND_HOST.rstrip('/')}/reinitialiser?token={token}&mode=invitation"
 
 
 async def send_invitation_email(
     session: AsyncSession, *, email: str, token: str, full_name: str | None
 ) -> bool:
-    """Envoyer l'email d'invitation ; renvoie True s'il est parti.
+    """Send the invitation e-mail; returns True if it went out.
 
-    L'échec d'envoi n'est pas une exception : le compte existe déjà, l'admin
-    voit dans la liste que l'invitation est en attente et peut la renvoyer.
-    Journalisé, sans être renvoyable tel quel : le lien porte un jeton.
+    A failed sending is not an exception: the account already exists, the admin
+    sees in the list that the invitation is pending and can resend it.
+    Journaled, without being resendable as is: the link carries a token.
     """
     invitation_url = build_invitation_url(token)
     rendered = render_email(

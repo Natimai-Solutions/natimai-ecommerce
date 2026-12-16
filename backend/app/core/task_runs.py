@@ -23,6 +23,8 @@ from typing import Any
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.operator_messages import operator_text
+
 logger = logging.getLogger(__name__)
 
 #: A task that keeps failing is reported again after this long.
@@ -60,9 +62,9 @@ def outcome_of(result: Any) -> tuple[str, str | None]:
         )
     errors = result.get("errors")
     if isinstance(errors, int) and errors > 0:
-        return STATUS_PARTIAL, f"{errors} erreur(s) pendant l'exécution"
+        return STATUS_PARTIAL, operator_text("tasks.run.errors", count=errors)
     if isinstance(errors, list) and errors:
-        return STATUS_PARTIAL, f"{len(errors)} erreur(s) pendant l'exécution"
+        return STATUS_PARTIAL, operator_text("tasks.run.errors", count=len(errors))
     return STATUS_OK, None
 
 
@@ -194,7 +196,9 @@ def journaled(fn: TaskFn, name: str | None = None) -> TaskFn:
             # stayed « ok » from its last success and nobody was told.
             try:
                 await asyncio.shield(
-                    record_run(key, STATUS_FAILED, "interrompue (délai ou arrêt)")
+                    record_run(
+                        key, STATUS_FAILED, operator_text("tasks.run.interrupted")
+                    )
                 )
             except BaseException:  # noqa: BLE001 - the cancellation goes on
                 logger.warning("Cancelled run of %s not recorded", key)
@@ -220,7 +224,8 @@ def _abandoned_job(result_data: bytes | None) -> tuple[str, str] | None:
     except Exception:  # noqa: BLE001
         return None
     name = run_name(info.function, dict(info.kwargs or {}))
-    return name, f"abandonnée avant exécution : {info.result!r}"[:2000]
+    reason = operator_text("tasks.run.abandoned", reason=repr(info.result))
+    return name, reason[:2000]
 
 
 def install_abandoned_job_journal() -> None:

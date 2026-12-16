@@ -1,24 +1,24 @@
-"""Fournisseurs déclarés en base (table ``suppliers``).
+"""Suppliers declared in the database (``suppliers`` table).
 
-Un fournisseur n'est plus une classe Python câblée dans le code plus un jeu de
-variables ``.env`` : c'est une ligne que l'admin crée, avec son entrepôt
-d'origine (un ``Place``, utilisé pour le premier tronçon logistique et le
-suivi), son régime douanier et sa **méthode d'approvisionnement** :
+A supplier is no longer a Python class wired into the code plus a set of
+``.env`` variables: it is a row the admin creates, with its origin
+warehouse (a ``Place``, used for the first logistics leg and the
+tracking), its customs regime and its **sourcing method**:
 
-* ``manual`` — fournisseur générique : les articles sont créés à la main
-  (ou importés une fois), rien n'est synchronisé ;
-* ``file`` — le fournisseur envoie un CSV / Excel : l'admin le téléverse, un
-  mapping de colonnes le traduit vers nos champs, l'orchestrateur fait le
-  reste comme pour une API ;
-* ``api`` — une intégration existe dans le code
-  (:mod:`app.features.integrations.suppliers`, clé ``adapter_key``) ; la
-  ligne porte la configuration non secrète (catégories, cadence,
-  environnement), les identifiants restent dans l'environnement.
+* ``manual`` — generic supplier: the items are created by hand
+  (or imported once), nothing is synchronised;
+* ``file`` — the supplier sends a CSV / Excel: the admin uploads it, a
+  column mapping translates it to our fields, the orchestrator does the
+  rest as for an API;
+* ``api`` — an integration exists in the code
+  (:mod:`app.features.integrations.suppliers`, key ``adapter_key``); the
+  row carries the non-secret configuration (categories, frequency,
+  environment), the credentials stay in the environment.
 
-``code`` est la clé de rapprochement : c'est la valeur portée par
+``code`` is the matching key: it is the value carried by
 ``Product.supplier_name``, ``SupplierProductMapping.supplier_name``,
-``SupplierSyncLog.supplier_name`` et ``SupplierOrder.supplier_name``. Il est
-immuable après création (pas dans le schéma de mise à jour).
+``SupplierSyncLog.supplier_name`` and ``SupplierOrder.supplier_name``. It is
+immutable after creation (not in the update schema).
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ _CODE_RE = re.compile(r"^[a-z0-9][a-z0-9_]{1,49}$")
 
 
 class SupplierKind(StrEnum):
-    """Méthode d'approvisionnement d'un fournisseur."""
+    """Sourcing method of a supplier."""
 
     MANUAL = "manual"
     FILE = "file"
@@ -82,7 +82,7 @@ FILE_MAPPING_REQUIRED: tuple[str, ...] = ("supplier_sku", "name")
 
 
 def validate_supplier_code(value: str) -> str:
-    """Normaliser et valider un code fournisseur (minuscules, ``[a-z0-9_]``)."""
+    """Normalise and validate a supplier code (lowercase, ``[a-z0-9_]``)."""
     code = value.strip().lower()
     if not _CODE_RE.fullmatch(code):
         raise ValueError(
@@ -93,7 +93,7 @@ def validate_supplier_code(value: str) -> str:
 
 
 class SupplierBase(SQLModel):
-    """Champs communs des schémas fournisseur."""
+    """Fields common to the supplier schemas."""
 
     name: str = Field(max_length=150, description="Displayed name of the supplier")
     kind: SupplierKind = Field(
@@ -262,7 +262,7 @@ class SupplierBase(SQLModel):
 
 
 class Supplier(SupplierBase, table=True):
-    """Ligne de la table ``suppliers``."""
+    """Row of the ``suppliers`` table."""
 
     __tablename__ = "suppliers"
 
@@ -285,7 +285,7 @@ class Supplier(SupplierBase, table=True):
 
 
 class SupplierCreate(SupplierBase):
-    """Création d'un fournisseur (le code est choisi une fois pour toutes)."""
+    """Creation of a supplier (the code is chosen once and for all)."""
 
     code: str = Field(max_length=50)
 
@@ -301,7 +301,7 @@ class SupplierCreate(SupplierBase):
 
 
 class SupplierUpdate(SQLModel):
-    """Mise à jour partielle (tout est optionnel, ``code`` n'y est pas)."""
+    """Partial update (everything is optional, ``code`` is not in it)."""
 
     name: str | None = None
     kind: SupplierKind | None = None
@@ -332,7 +332,7 @@ class SupplierUpdate(SQLModel):
 
 
 class SupplierPublic(SupplierBase):
-    """Représentation renvoyée par l'API admin."""
+    """Representation returned by the admin API."""
 
     id: uuid.UUID
     code: str
@@ -349,11 +349,11 @@ class SupplierPublic(SupplierBase):
 
 
 class SuppliersPublic(Page[SupplierPublic]):
-    """Liste paginée."""
+    """Paginated list."""
 
 
 class AdapterDescriptor(BaseModel):
-    """Une intégration disponible dans le code, pour le menu déroulant admin."""
+    """An integration available in the code, for the admin dropdown."""
 
     key: str
     display_name: str

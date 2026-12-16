@@ -280,5 +280,5 @@ async def test_slack_provider_refuses_a_host_off_the_allow_list(
         )
     )
 
-    assert result.delivered is False and "refusée" in (result.error or "")
+    assert result.delivered is False and "refused" in (result.error or "")
     assert _SlackClient.calls == []

@@ -1,34 +1,34 @@
-"""Back-office des catégories (A17 + A12).
+"""Back office of the categories (A17 + A12).
 
-GET   /admin/categories               — toutes les catégories, fusionnées comprises,
-                                        avec le nombre de produits, dans l'ordre
-                                        de l'arbre (parents puis enfants)
-POST  /admin/categories               — créer une catégorie (sous un parent ou non),
-                                        ou un miroir (``mirror_of_id``)
-PATCH /admin/categories/{id}          — titre vitrine, description, image, activation,
-                                        parent, marge par défaut
-POST  /admin/categories/{id}/merge    — fusionner dans une autre catégorie
-DELETE /admin/categories/{id}         — supprimer une catégorie que rien n'utilise
+GET   /admin/categories               — all the categories, merged ones included,
+                                        with the number of products, in the order
+                                        of the tree (parents then children)
+POST  /admin/categories               — create a category (under a parent or not),
+                                        or a mirror (``mirror_of_id``)
+PATCH /admin/categories/{id}          — storefront title, description, image,
+                                        activation, parent, default margin
+POST  /admin/categories/{id}/merge    — merge into another category
+DELETE /admin/categories/{id}         — delete a category that nothing uses
 
-Hiérarchie (« Réseau > WiFi > Point d'accès WiFi ») : ``parent_id``. Une
-sous-catégorie hérite des valeurs par défaut que sa branche ne fixe pas (TVA,
-douane, marge) — ``inherited_*`` les donne telles qu'en vigueur, avec la
-catégorie d'où elles viennent — et la vitrine liste une catégorie avec les
-produits de ses descendantes.
+Hierarchy (“Networking > WiFi > WiFi access point”): ``parent_id``. A
+subcategory inherits the defaults its branch does not set (TVA, customs,
+margin) — ``inherited_*`` gives them as in force, with the category they
+come from — and the storefront lists a category with the products of its
+descendants.
 
-Les catégories naissent de la synchronisation fournisseur (``get_or_create_by_name``
-sur la sous-catégorie Ingram) : leur ``name`` est la clé de rapprochement et ne se
-renomme pas. Ce que l'admin personnalise vit à côté — ``display_name`` pour le
-titre vitrine (résolu par ``CategoryPublic.title``), ``description`` et
-``image_url`` que la sync ne touche jamais. Le taux de TVA et le taux de douane
-par défaut ont déjà leurs endpoints dans ``admin_tax_rates.py``.
+Categories are born from the supplier synchronisation (``get_or_create_by_name``
+on the Ingram subcategory): their ``name`` is the matching key and is never
+renamed. What the admin customises lives alongside — ``display_name`` for the
+storefront title (resolved by ``CategoryPublic.title``), ``description`` and
+``image_url``, which the sync never touches. The default TVA rate and the
+default customs rate already have their endpoints in ``admin_tax_rates.py``.
 
-Un **miroir** (``mirror_of_id``) est une entrée de menu rangée sous son propre
-parent qui mène à une catégorie principale rangée ailleurs (« Composants ›
-SSD interne » → « Stockage › SSD interne »). Il ne porte ni produit, ni
-sous-catégorie, ni valeur par défaut, ni description : seulement son titre.
-Il se crée comme miroir (la cible ne se change plus ensuite) et se supprime
-librement ; sa catégorie principale ne se supprime pas tant qu'il existe.
+A **mirror** (``mirror_of_id``) is a menu entry filed under its own parent
+that leads to a main category filed elsewhere (“Components › Internal SSD”
+→ “Storage › Internal SSD”). It carries no product, no subcategory, no
+default and no description: only its title. It is created as a mirror (the
+target can no longer be changed afterwards) and is deleted freely; its main
+category cannot be deleted as long as it exists.
 """
 
 from __future__ import annotations
@@ -95,7 +95,7 @@ router = APIRouter(prefix="/admin/categories", tags=["admin-categories"])
 
 
 class AdminCategoryItem(BaseModel):
-    """Une catégorie vue du back-office."""
+    """A category as seen from the back office."""
 
     id: uuid.UUID
     name: str
@@ -143,12 +143,12 @@ class AdminCategoryItem(BaseModel):
 
 
 class AdminCategoriesPublic(Page[AdminCategoryItem]):
-    """Liste complète (pas de pagination : quelques dizaines de lignes)."""
+    """Full list (no pagination: a few dozen rows)."""
 
 
 class AdminCategoryUpdate(BaseModel):
-    """Champs personnalisables. ``name`` n'en fait pas partie : c'est la clé
-    de rapprochement de la sync. Pour renommer côté vitrine, ``display_name``."""
+    """Customisable fields. ``name`` is not one of them: it is the matching
+    key of the sync. To rename on the storefront side, ``display_name``."""
 
     display_name: str | None = Field(default=None, max_length=100)
     description: str | None = Field(default=None, max_length=500)
@@ -166,13 +166,13 @@ class AdminCategoryUpdate(BaseModel):
 
 
 class MergeBody(BaseModel):
-    """Cible d'une fusion."""
+    """Target of a merge."""
 
     target_id: uuid.UUID
 
 
 class MergeResult(BaseModel):
-    """Bilan d'une fusion."""
+    """Outcome of a merge."""
 
     source: AdminCategoryItem
     target: AdminCategoryItem
@@ -346,7 +346,7 @@ async def _item_for(session: SessionDep, category: Category) -> AdminCategoryIte
 async def list_categories(
     session: SessionDep, _current_user: CurrentSuperUser
 ) -> AdminCategoriesPublic:
-    """Toutes les catégories, y compris inactives et fusionnées."""
+    """All the categories, including the inactive and the merged ones."""
     categories = list(
         (await session.exec(select(Category).order_by(col(Category.name)))).all()
     )
@@ -378,7 +378,7 @@ async def list_categories(
 
 
 class AdminCategoryCreate(BaseModel):
-    """Une catégorie créée à la main (le nom devient sa clé de rapprochement)."""
+    """A category created by hand (the name becomes its matching key)."""
 
     name: str = Field(min_length=1, max_length=100)
     display_name: str | None = Field(default=None, max_length=100)
@@ -397,10 +397,10 @@ async def create_category(
     session: SessionDep,
     current_user: CurrentSuperUser,
 ) -> AdminCategoryItem:
-    """Créer une catégorie (cible d'un mappage fournisseur, rayon manuel…).
+    """Create a category (target of a supplier mapping, manual section…).
 
-    Le nom est unique sans tenir compte de la casse, catégories fusionnées ou
-    inactives comprises : la synchronisation les résout par leur nom.
+    The name is unique regardless of case, merged or inactive categories
+    included: the synchronisation resolves them by their name.
     """
     display = (payload.display_name or "").strip()
     if payload.mirror_of_id is not None:
@@ -486,7 +486,7 @@ async def update_category(
     session: SessionDep,
     current_user: CurrentSuperUser,
 ) -> AdminCategoryItem:
-    """Personnaliser une catégorie sans toucher à sa clé de rapprochement."""
+    """Customise a category without touching its matching key."""
     category = await _load(session, category_id)
     # The same path as an accepted AI draft (``category_update``).
     await apply_category_update(
@@ -502,13 +502,13 @@ async def merge_category(
     session: SessionDep,
     current_user: CurrentSuperUser,
 ) -> MergeResult:
-    """Fusionner ``category_id`` dans ``target_id``.
+    """Merge ``category_id`` into ``target_id``.
 
-    Les produits et les remises ciblant la source passent sur la cible ; la
-    source reste en base, inactive, avec ``merged_into_id`` posé, pour que la
-    prochaine synchronisation continue de résoudre son nom vers la cible au
-    lieu de la recréer. Les produits sans taux de douane propre héritent dès
-    lors de celui de la cible.
+    The products and the discounts targeting the source move to the target;
+    the source stays in the database, inactive, with ``merged_into_id`` set,
+    so that the next synchronisation keeps resolving its name to the target
+    instead of recreating it. The products without a customs rate of their
+    own inherit the target's from then on.
     """
     if payload.target_id == category_id:
         raise AppError(
@@ -693,14 +693,14 @@ async def delete_category(
     session: SessionDep,
     current_user: CurrentSuperUser,
 ) -> Response:
-    """Supprimer une catégorie que rien n'utilise (créée par erreur, mal nommée).
+    """Delete a category that nothing uses (created by mistake, badly named).
 
-    Refusée tant qu'un produit, une sous-catégorie, un miroir, une règle fournisseur, une
-    remise, une caractéristique, une suggestion d'une autre catégorie, un
-    article de blog ou une section d'accueil s'y rattache, et pour
-    une catégorie fusionnée : sa ligne est ce qui envoie encore son nom
-    fournisseur vers la cible. Si un fournisseur envoie de nouveau ce nom, la
-    synchronisation recrée la catégorie.
+    Refused as long as a product, a subcategory, a mirror, a supplier rule, a
+    discount, a specification, a suggestion from another category, a blog
+    post or a homepage section is attached to it, and for a merged category:
+    its row is what still sends its supplier name to the target. If a
+    supplier sends this name again, the synchronisation recreates the
+    category.
     """
     category = await _load(session, category_id)
     if category.merged_into_id is not None:

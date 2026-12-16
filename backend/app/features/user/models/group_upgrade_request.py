@@ -35,7 +35,7 @@ class GroupUpgradeRequest(SQLModel, table=True):
     )
     business_registration_number: str = Field(
         max_length=100,
-        description="Numéro TAHITI or equivalent local registration identifier",
+        description="TAHITI number or equivalent local registration identifier",
     )
     attestation_notes: str | None = Field(
         default=None,

@@ -43,6 +43,10 @@ export interface MarginPreview {
   /** Marge / coût (taux de marge). */
   markup_pct: string | null;
   currency: string;
+  /** `no_exchange_rate`, `no_cost` or `sold_at_loss`: worded by the panel. */
+  note_code?: string | null;
+  note_details?: Record<string, string>;
+  /** English text of the note (fallback of an unknown code). */
   note: string | null;
   /** Prix calculé avant l'arrondi de la boutique (null : non arrondi). */
   price_before_rounding: string | null;

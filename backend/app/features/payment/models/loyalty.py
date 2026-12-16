@@ -25,19 +25,21 @@ class LoyaltyEntryBase(Base):
     """A signed movement of points."""
 
     user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
-    points: int = Field(description="Signé : positif gagné, négatif converti ou repris")
+    points: int = Field(
+        description="Signed: positive earned, negative converted or revoked"
+    )
     kind: str = Field(max_length=20, description="earn | convert | revoke | adjust")
     reason: str | None = Field(default=None, max_length=500)
     order_id: uuid.UUID | None = Field(
         default=None,
         foreign_key="orders.id",
         index=True,
-        description="Commande à l'origine des points (gain ou reprise)",
+        description="Order at the origin of the points (earning or revocation)",
     )
     store_credit_entry_id: uuid.UUID | None = Field(
         default=None,
         foreign_key="store_credit_entries.id",
-        description="Avoir créé par une conversion",
+        description="Store credit created by a conversion",
     )
 
     @field_validator("kind")
@@ -66,8 +68,10 @@ class LoyaltyRules(SQLModel):
 
     enabled: bool
     currency: str
-    amount_per_point: Decimal = Field(description="Montant d'achat qui vaut 1 point")
-    point_value: Decimal = Field(description="Valeur d'un point converti en avoir")
+    amount_per_point: Decimal = Field(description="Purchase amount worth 1 point")
+    point_value: Decimal = Field(
+        description="Value of a point converted into store credit"
+    )
     min_points_to_convert: int
 
 
@@ -76,7 +80,9 @@ class LoyaltyAccount(SQLModel):
 
     user_id: uuid.UUID
     points: int
-    credit_value: Decimal = Field(description="Valeur en avoir du solde de points")
+    credit_value: Decimal = Field(
+        description="Store credit value of the points balance"
+    )
     rules: LoyaltyRules
     entries: list[LoyaltyEntryPublic] = Field(default_factory=list)
 

@@ -169,16 +169,16 @@ async def export_invoices_fec(
     _current_user: CurrentAccountant,
     fiscal_year: int | None = None,
 ) -> Response:
-    """Export au format FEC — écritures comptables importables.
+    """Export in the FEC format — importable accounting entries.
 
-    Complémentaire de ``/export.csv`` et non redondant : le CSV liste les
-    factures à plat pour contrôler la continuité de la numérotation, tandis que
-    celui-ci produit le journal de ventes en écritures équilibrées, tel que les
-    logiciels comptables l'attendent.
+    Complementary to ``/export.csv`` and not redundant: the CSV lists the
+    invoices flat to check the continuity of the numbering, whereas this one
+    produces the sales journal as balanced entries, as accounting software
+    expects it.
 
-    Encodage ISO-8859-15 comme le veut la spécification, avec repli sur les
-    caractères translittérables : un nom de client exotique ne doit pas faire
-    échouer tout l'export.
+    ISO-8859-15 encoding as the specification requires, with a fallback to
+    the transliterable characters: an exotic customer name must not make the
+    whole export fail.
     """
     statement = select(Invoice)
     if fiscal_year is not None:

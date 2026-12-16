@@ -26,10 +26,10 @@ from app.features.shipping.models.route import ShippingRoute
 
 CUSTOMS_FREE_COUNTRIES_KEY = "customs_free_countries"
 CUSTOMS_FREE_COUNTRIES_DESCRIPTION = (
-    "Codes pays ISO (séparés par des virgules) dont les fournisseurs sont "
-    "traités comme locaux : ni douane ni fret d'import dans le prix, même "
-    "s'ils ne sont pas dans le pays de l'entrepôt principal (ex. union "
-    "douanière). Vide = seul le pays de l'entrepôt principal est local."
+    "ISO country codes (comma-separated) whose suppliers are treated as "
+    "local: neither customs nor import freight in the price, even when they "
+    "are not in the country of the main warehouse (e.g. customs union). "
+    "Empty = only the country of the main warehouse is local."
 )
 
 CUSTOMS_REGIME_DOMESTIC = "domestic"

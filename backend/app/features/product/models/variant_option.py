@@ -82,7 +82,7 @@ class VariantOptionValue(SQLModel, table=True):
     )
     position: int = Field(default=0, description="Order among the option's values")
     swatch: str | None = Field(
-        default=None, max_length=7, description="Colour swatch « #RRGGBB »"
+        default=None, max_length=7, description="Colour swatch “#RRGGBB”"
     )
     translations: dict[str, dict[str, Any]] = Field(
         default_factory=dict,

@@ -79,12 +79,11 @@ async def save_tax_codes(
     """Store both choices. Flushes, no commit."""
     descriptions = {
         DEFAULT_CODE_KEY: (
-            "Code du taux de TVA appliqué quand ni l'article ni sa catégorie "
-            "n'en précisent"
+            "Code of the VAT rate applied when neither the item nor its category "
+            "states one"
         ),
         FEES_CODE_KEY: (
-            "Code du taux de TVA des frais (livraison, paiement, acompte) sur "
-            "les factures"
+            "Code of the VAT rate of fees (delivery, payment, deposit) on invoices"
         ),
     }
     values = {

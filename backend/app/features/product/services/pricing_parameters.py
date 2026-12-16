@@ -60,19 +60,19 @@ ROUNDING_MAX_SHARE = Decimal("0.01")
 PRICING_SETTINGS: tuple[PricingParameterSpec, ...] = (
     PricingParameterSpec(
         PAYMENT_COMMISSION_KEY,
-        "Commission de paiement (CB / prestataire) en % du prix payé, intégrée "
-        "dans le prix de vente : prix = prix hors commission ÷ (1 − c). "
-        "0 = aucune. Modifier cette valeur recalcule tous les prix.",
+        "Payment commission (card / provider) in % of the price paid, built into "
+        "the selling price: price = price before commission ÷ (1 − c). 0 = none. "
+        "Changing this value recalculates every price.",
         default=Decimal("0"),
         minimum=Decimal("0"),
         below=Decimal("100"),
     ),
     PricingParameterSpec(
         FX_SAFETY_MARGIN_KEY,
-        "Marge de sécurité sur le change en % : les coûts fournisseur en devise "
-        "étrangère (USD, EUR…) sont majorés de ce pourcentage après conversion, "
-        "avant le calcul du prix. 0 = aucune. Modifier cette valeur recalcule "
-        "tous les prix.",
+        "Safety margin on the exchange rate in %: supplier costs in a foreign "
+        "currency (USD, EUR…) are increased by this percentage after conversion, "
+        "before the price is calculated. 0 = none. Changing this value "
+        "recalculates every price.",
         default=Decimal("0"),
         minimum=Decimal("0"),
         below=Decimal("100"),

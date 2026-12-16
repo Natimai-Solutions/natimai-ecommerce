@@ -177,9 +177,9 @@ async def aget_password_hash(password: str) -> str:
 
 
 def hash_reset_token(token: str) -> str:
-    """Condensat d'un jeton de reprise de compte (mot de passe oublié,
-    invitation). SHA-256 suffit : le jeton est déjà aléatoire (32 octets
-    d'entropie), un bcrypt ne protégerait que d'une attaque par dictionnaire
-    qui n'a pas de sens ici. Déterministe, donc recherchable en base.
+    """Digest of an account recovery token (forgotten password,
+    invitation). SHA-256 is enough: the token is already random (32 bytes
+    of entropy), a bcrypt would only protect against a dictionary attack,
+    which makes no sense here. Deterministic, hence searchable in the database.
     """
     return hashlib.sha256(token.encode("utf-8")).hexdigest()

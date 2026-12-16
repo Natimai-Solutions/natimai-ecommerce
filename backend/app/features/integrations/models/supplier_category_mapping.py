@@ -1,18 +1,18 @@
-"""Mappage des catégories d'un fournisseur vers celles de la boutique (R4 / S5).
+"""Mapping of a supplier's categories to those of the shop (R4 / S5).
 
-Sans mappage, chaque **sous-catégorie** fournisseur devient une catégorie
-boutique du même nom (``get_or_create_by_name``), puis l'admin fusionne ou
-renomme a posteriori. Un mappage dit, pour un couple (catégorie,
-sous-catégorie) d'un fournisseur :
+Without a mapping, each supplier **subcategory** becomes a shop category
+of the same name (``get_or_create_by_name``), then the admin merges or
+renames afterwards. A mapping says, for a (category, subcategory) pair
+of a supplier:
 
-* où ranger ses articles (``category_id``, ou vide = une catégorie au nom de
-  la source, créée au besoin) ;
-* ce qu'on en fait (``action``) : ``import`` (normal), ``draft`` (nouveaux
-  articles en brouillon), ``deactivate`` (importés mais hors vitrine) ou
-  ``skip`` (ni créés ni mis à jour).
+* where to file its items (``category_id``, or empty = a category named
+  after the source, created if needed);
+* what is done with them (``action``): ``import`` (normal), ``draft`` (new
+  items as drafts), ``deactivate`` (imported but off the storefront) or
+  ``skip`` (neither created nor updated).
 
-Un mappage sur la catégorie seule (sous-catégorie vide) vaut pour toutes ses
-sous-catégories sans mappage propre. Ce qui n'est pas mappé suit
+A mapping on the category alone (empty subcategory) holds for all its
+subcategories without a mapping of their own. What is not mapped follows
 ``Supplier.unmapped_category_action``.
 """
 
@@ -30,7 +30,7 @@ from sqlmodel import Field, SQLModel
 
 
 class CategoryMappingAction(StrEnum):
-    """Sort des articles d'un couple (catégorie, sous-catégorie) fournisseur."""
+    """Fate of the items of a supplier (category, subcategory) pair."""
 
     IMPORT = "import"
     DRAFT = "draft"
@@ -39,7 +39,7 @@ class CategoryMappingAction(StrEnum):
 
 
 class UnmappedCategoryAction(StrEnum):
-    """Sort des articles d'une catégorie fournisseur sans mappage."""
+    """Fate of the items of a supplier category without a mapping."""
 
     #: Comportement historique : catégorie au nom de la sous-catégorie.
     AUTO = "auto"
@@ -62,17 +62,17 @@ def _enum_column(enum: type[Enum], default: str) -> Column:  # type: ignore[type
 
 
 def normalize_part(value: str | None) -> str:
-    """Casse et espaces ignorés : « Portables  » et « portables » se valent."""
+    """Case and spaces ignored: “Laptops  ” and “laptops” are equivalent."""
     return " ".join((value or "").split()).casefold()
 
 
 def source_key(category: str | None, subcategory: str | None) -> str:
-    """Clé unique d'un couple, par fournisseur : ``catégorie|sous-catégorie``."""
+    """Unique key of a pair, per supplier: ``category|subcategory``."""
     return f"{normalize_part(category)}|{normalize_part(subcategory)}"
 
 
 class SupplierCategoryMapping(SQLModel, table=True):
-    """Une règle de mappage d'un fournisseur."""
+    """A mapping rule of a supplier."""
 
     __tablename__ = "supplier_category_mappings"
     __table_args__ = (
@@ -103,7 +103,7 @@ class SupplierCategoryMapping(SQLModel, table=True):
 
 
 class CategoryMappingWrite(BaseModel):
-    """Une règle envoyée par l'admin (créée ou remplacée selon sa clé)."""
+    """A rule sent by the admin (created or replaced according to its key)."""
 
     source_category: str | None = PydanticField(default=None, max_length=255)
     source_subcategory: str | None = PydanticField(default=None, max_length=255)
@@ -122,7 +122,7 @@ class CategoryMappingPublic(BaseModel):
 
 
 class ObservedCategory(BaseModel):
-    """Un couple (catégorie, sous-catégorie) vu chez un fournisseur."""
+    """A (category, subcategory) pair seen at a supplier."""
 
     source_category: str | None
     source_subcategory: str | None

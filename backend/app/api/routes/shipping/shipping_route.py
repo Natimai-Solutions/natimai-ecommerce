@@ -39,18 +39,16 @@ class ShippingSegmentCostResponse(SQLModel):
 
     route_id: uuid.UUID
     route_name: str | None = None
-    fixed_fee: Decimal = Field(description="Forfait du tronçon")
-    weight_fee: Decimal = Field(description="Part au poids facturable")
-    value_fee: Decimal = Field(description="Part à la valeur marchandise")
-    total_fee: Decimal = Field(description="Coût total du tronçon (bornes appliquées)")
-    weight_unit: str = Field(description="Unité de poids facturée (kg/lb)")
-    billable_weight: Decimal = Field(
-        description="Poids facturable dans l'unité du tronçon"
-    )
+    fixed_fee: Decimal = Field(description="Flat fee of the leg")
+    weight_fee: Decimal = Field(description="Share based on the billable weight")
+    value_fee: Decimal = Field(description="Share based on the goods value")
+    total_fee: Decimal = Field(description="Total cost of the leg (bounds applied)")
+    weight_unit: str = Field(description="Billed weight unit (kg/lb)")
+    billable_weight: Decimal = Field(description="Billable weight in the leg's unit")
     eta_days: int | None = None
     carbon_footprint_kg_co2e: float | None = None
     pricing_effective: bool = Field(
-        description="Le tarif du tronçon était-il dans sa fenêtre de date d'effet ?"
+        description="Was the leg's rate within its effective-date window?"
     )
 
 
@@ -58,9 +56,9 @@ class ShippingPathQuoteResponse(SQLModel):
     """Quoted cost and metadata for one candidate shipping path."""
 
     label: str | None = None
-    route_ids: list[uuid.UUID] = Field(description="Routes ordonnées du chemin")
+    route_ids: list[uuid.UUID] = Field(description="Ordered routes of the path")
     currency: str
-    total_fee: Decimal = Field(description="Coût total du chemin")
+    total_fee: Decimal = Field(description="Total cost of the path")
     eta_days: int | None = None
     carbon_footprint_kg_co2e: float | None = None
     segments: list[ShippingSegmentCostResponse] = Field(default_factory=list)
@@ -69,9 +67,9 @@ class ShippingPathQuoteResponse(SQLModel):
 class ShippingQuotePathRequest(SQLModel):
     """Input path definition used to request a shipping quote."""
 
-    label: str | None = Field(default=None, description="Libellé optionnel du chemin")
+    label: str | None = Field(default=None, description="Optional label of the path")
     route_ids: list[uuid.UUID] = Field(
-        description="Routes ordonnées composant ce chemin (Route 1, Route 2, ...)"
+        description="Ordered routes making up this path (Route 1, Route 2, ...)"
     )
 
 
@@ -79,18 +77,18 @@ class ShippingQuoteRequest(SQLModel):
     """Request payload for quoting one or more shipping paths."""
 
     paths: list[ShippingQuotePathRequest] = Field(
-        description="Chemins candidats à chiffrer (un chemin par expédition)"
+        description="Candidate paths to quote (one path per shipment)"
     )
     total_weight_kg: Decimal = Field(
-        default=Decimal("0"), ge=0, description="Poids total facturable en kg"
+        default=Decimal("0"), ge=0, description="Total billable weight in kg"
     )
     declared_value: Decimal = Field(
-        default=Decimal("0"), ge=0, description="Valeur marchandise déclarée"
+        default=Decimal("0"), ge=0, description="Declared goods value"
     )
     currency: str = Field(default="EUR", min_length=1, max_length=8)
     as_of: datetime | None = Field(
         default=None,
-        description="Date d'effet pour la sélection du tarif (défaut: maintenant)",
+        description="Effective date for the rate selection (default: now)",
     )
 
 
@@ -104,19 +102,19 @@ class ShippingQuoteResponse(SQLModel):
 class RoutePathResponse(SQLModel):
     """Routing path details between two places."""
 
-    hops: int = Field(description="Nombre d'étapes dans le chemin")
+    hops: int = Field(description="Number of hops in the path")
     routes: list[ShippingRoutePublic] = Field(
-        description="Liste des routes composant le chemin"
+        description="List of the routes making up the path"
     )
-    total_priority: float = Field(description="Priorité totale du chemin")
+    total_priority: float = Field(description="Total priority of the path")
     operators: list[str] = Field(
-        default_factory=list, description="Liste des opérateurs impliqués"
+        default_factory=list, description="List of the operators involved"
     )
     cost: ShippingPathQuoteResponse | None = Field(
         default=None,
         description=(
-            "Coût détaillé du chemin si les paramètres de chiffrage "
-            "(total_weight_kg / declared_value / currency) sont fournis"
+            "Detailed cost of the path if the quoting parameters "
+            "(total_weight_kg / declared_value / currency) are provided"
         ),
     )
 
@@ -125,22 +123,22 @@ class RoutePathsResponse(SQLModel):
     """Collection of routing paths between two places."""
 
     paths: list[RoutePathResponse] = Field(
-        description="Liste de tous les chemins disponibles"
+        description="List of all the available paths"
     )
-    total_count: int = Field(description="Nombre total de chemins trouvés")
+    total_count: int = Field(description="Total number of paths found")
 
 
 class RoutingStatisticsResponse(SQLModel):
     """Aggregated routing statistics between two places."""
 
-    total_paths: int = Field(description="Nombre total de chemins")
-    direct_paths: int = Field(description="Nombre de chemins directs")
-    min_hops: int = Field(description="Nombre minimum d'étapes")
-    max_hops: int = Field(description="Nombre maximum d'étapes")
-    avg_hops: float = Field(description="Nombre moyen d'étapes")
-    has_direct_route: bool = Field(description="Existence d'une route directe")
+    total_paths: int = Field(description="Total number of paths")
+    direct_paths: int = Field(description="Number of direct paths")
+    min_hops: int = Field(description="Minimum number of hops")
+    max_hops: int = Field(description="Maximum number of hops")
+    avg_hops: float = Field(description="Average number of hops")
+    has_direct_route: bool = Field(description="Whether a direct route exists")
     path_details: list[dict] = Field(
-        default_factory=list, description="Détails des premiers chemins"
+        default_factory=list, description="Details of the first paths"
     )
 
 
@@ -252,8 +250,8 @@ class ShippingRouteRouter(
             response_model=RouteServedPlacesPublic,
             summary="Zones served by a route",
             description=(
-                "Zones géographiques desservies par ce trajet (îles, communes, "
-                "archipels). Une zone parente couvre toutes ses zones enfants."
+                "Geographic zones served by this route (islands, municipalities, "
+                "archipelagos). A parent zone covers all its child zones."
             ),
             dependencies=[Depends(self.caller("read"))],
         )
@@ -337,8 +335,8 @@ class ShippingRouteRouter(
             response_model=ShippingQuoteResponse,
             summary="Quote shipping paths",
             description=(
-                "Étape 'devis shipping' : recalcule côté serveur le coût détaillé "
-                "tronçon par tronçon de chaque chemin candidat."
+                "'Shipping quote' step: recomputes server-side the detailed cost, "
+                "leg by leg, of each candidate path."
             ),
         )
         async def quote_shipping_paths(
@@ -392,9 +390,9 @@ class ShippingRouteRouter(
             response_model=RoutePathsResponse,
             summary="Get all paths between places",
             description=(
-                "Récupère tous les chemins possibles entre deux lieux. "
-                "Si total_weight_kg / declared_value / currency sont fournis, "
-                "chaque chemin est aussi chiffré (coûts détaillés par tronçon)."
+                "Retrieves every possible path between two places. "
+                "If total_weight_kg / declared_value / currency are provided, "
+                "each path is also quoted (detailed costs per leg)."
             ),
         )
         async def get_all_paths(
@@ -402,22 +400,22 @@ class ShippingRouteRouter(
             to_place_id: uuid.UUID,
             session: SessionDep,
             is_to_customer: bool | None = Query(
-                None, description="Filtrer par type de destination"
+                None, description="Filter by destination type"
             ),
             max_hops: int = Query(
-                10, ge=1, le=20, description="Nombre maximum d'étapes"
+                10, ge=1, le=20, description="Maximum number of hops"
             ),
             total_weight_kg: Decimal | None = Query(
-                None, ge=0, description="Poids total facturable (active le chiffrage)"
+                None, ge=0, description="Total billable weight (enables quoting)"
             ),
             declared_value: Decimal | None = Query(
-                None, ge=0, description="Valeur marchandise déclarée"
+                None, ge=0, description="Declared goods value"
             ),
             currency: str | None = Query(
-                None, description="Devise du chiffrage (ex: EUR, XPF)"
+                None, description="Quoting currency (e.g. EUR, XPF)"
             ),
             as_of: datetime | None = Query(
-                None, description="Date d'effet pour la sélection du tarif"
+                None, description="Effective date for the rate selection"
             ),
             _current_user: CurrentUser | None = Depends(get_current_user_optional),
         ):
@@ -473,18 +471,16 @@ class ShippingRouteRouter(
             "/optimal/{from_place_id}/{to_place_id}",
             response_model=RoutePathResponse | None,
             summary="Get optimal path between places",
-            description="Récupère le chemin optimal entre deux lieux",
+            description="Retrieves the optimal path between two places",
         )
         async def get_optimal_path(
             from_place_id: uuid.UUID,
             to_place_id: uuid.UUID,
             session: SessionDep,
             is_to_customer: bool | None = Query(
-                None, description="Filtrer par type de destination"
+                None, description="Filter by destination type"
             ),
-            prefer_direct: bool = Query(
-                True, description="Privilégier les routes directes"
-            ),
+            prefer_direct: bool = Query(True, description="Prefer direct routes"),
             _current_user: CurrentUser | None = Depends(get_current_user_optional),
         ):
             """Return the best available path between two places."""
@@ -521,14 +517,16 @@ class ShippingRouteRouter(
             "/statistics/{from_place_id}/{to_place_id}",
             response_model=RoutingStatisticsResponse,
             summary="Get routing statistics",
-            description="Récupère des statistiques sur les chemins disponibles entre deux lieux",
+            description=(
+                "Retrieves statistics on the paths available between two places"
+            ),
         )
         async def get_routing_statistics(
             from_place_id: uuid.UUID,
             to_place_id: uuid.UUID,
             session: SessionDep,
             is_to_customer: bool | None = Query(
-                None, description="Filtrer par type de destination"
+                None, description="Filter by destination type"
             ),
             _current_user: CurrentUser | None = Depends(get_current_user_optional),
         ):

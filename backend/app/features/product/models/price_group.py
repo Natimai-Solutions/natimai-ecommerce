@@ -27,9 +27,9 @@ class PriceGroupBase(Base):
         max_digits=5,
         decimal_places=2,
         description=(
-            "Remise du groupe en % du prix de référence (tous les articles, "
-            "prix calculés comme prix fixés) ; un prix saisi pour le groupe sur "
-            "l'article passe avant"
+            "Discount of the group in % of the reference price (all the items, "
+            "computed prices as well as fixed prices); a price entered for the "
+            "group on the item takes precedence"
         ),
     )
     default: bool = Field(
@@ -50,25 +50,25 @@ class PriceGroupBase(Base):
         le=99,
         max_digits=5,
         decimal_places=2,
-        description="Part du total versée à la commande (%) ; null = pas d'acompte",
+        description="Share of the total paid at the order (%); null = no deposit",
     )
     deposit_fee_pct: Decimal = Field(
         default=Decimal("0.00"),
         ge=0,
         max_digits=5,
         decimal_places=2,
-        description="Frais liés à l'option acompte, en % du total",
+        description="Fee tied to the deposit option, in % of the total",
     )
     deposit_fee_fixed: Decimal = Field(
         default=Decimal("0.00"),
         ge=0,
         max_digits=12,
         decimal_places=2,
-        description="Frais fixes liés à l'option acompte (devise de référence)",
+        description="Fixed fee tied to the deposit option (reference currency)",
     )
     deposit_required: bool = Field(
         default=False,
-        description="L'acompte est imposé (sinon au choix du client)",
+        description="The deposit is imposed (otherwise at the customer's choice)",
     )
     #: Its customers' conversations come first in the team's queue (MSG4).
     messaging_priority: bool = Field(

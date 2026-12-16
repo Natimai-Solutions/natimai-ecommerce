@@ -181,7 +181,7 @@ async def test_the_form_previews_unsaved_values(db_session: AsyncSession) -> Non
     )
     assert preview.price_excl_tax == Decimal("5000.00")
     assert preview.margin_amount == Decimal("-1000.00")
-    assert preview.note is not None and "perte" in preview.note
+    assert preview.note_code == "sold_at_loss"
 
     no_cost = await preview_margin(
         MarginPreviewRequest(
@@ -194,7 +194,7 @@ async def test_the_form_previews_unsaved_values(db_session: AsyncSession) -> Non
         cast(Any, admin),
     )
     assert no_cost.margin_amount is None
-    assert no_cost.note is not None and "coût" in no_cost.note
+    assert no_cost.note_code == "no_cost"
 
     # A fixed price without cost: the margin is unknown, but the tax and the
     # price excl. tax depend on the price alone and are still shown.

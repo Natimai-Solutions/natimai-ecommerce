@@ -1989,6 +1989,9 @@ const en: MessageSchema = {
     margin_rate: 'margin rate {pct}',
     markup_rate: 'markup rate {pct}',
     no_discount: 'no discount',
+    note_no_cost: 'Enter the purchase cost to see the margin.',
+    note_no_exchange_rate: 'No exchange rate for {currency}.',
+    note_sold_at_loss: 'Sold at a loss: the price excl. tax does not cover the cost price.',
     paid: 'Price paid',
     price_ht: 'Price excl. tax',
     price_ttc: 'Selling price incl. tax',
@@ -2135,6 +2138,16 @@ const en: MessageSchema = {
     type_fixed: '— the type does not change: create another method to change it.',
     type_hint:
       'The type sets how it works (card, cash, transfer…); several methods can share a type, for example two transfers to two banks.',
+    provider_labels: {
+      card: 'Bank card',
+      cash: 'Cash',
+      cheque: 'Cheque',
+      manual: 'Manual payment',
+      paypal: 'PayPal',
+      purchase_order: 'Purchase order',
+      transfer: 'Bank transfer',
+      wallet: 'Wallet',
+    },
     type_labels: {
       manual_cash: 'Cash',
       manual_check: 'Cheque',

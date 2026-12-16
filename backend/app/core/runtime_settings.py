@@ -92,6 +92,10 @@ class SettingSpec:
     order: int = 0
     #: Extra metadata for the admin screen (unit, placeholder…).
     extra: dict[str, Any] = field(default_factory=dict)
+    #: Entry of the back office's settings catalogue that translates ``label``
+    #: and ``description``, when it is not ``key`` (a wording that depends on
+    #: the territory).
+    text_key: str | None = None
     #: Further validation of the typed value: raises ``ValueError`` to refuse
     #: it (the opening hours of the shop must parse).
     check: Callable[[Any], None] | None = None

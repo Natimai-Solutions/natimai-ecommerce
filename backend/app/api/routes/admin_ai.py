@@ -472,7 +472,7 @@ async def list_drafts(
     warning: str | None = Query(
         default=None,
         max_length=64,
-        description="A checker code, or « blocking » for any blocking warning",
+        description="A checker code, or “blocking” for any blocking warning",
     ),
     batch_id: uuid.UUID | None = None,
     oldest_first: bool = False,

@@ -17,7 +17,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.arq_pool import get_arq_pool
-from app.core.operator_messages import alert
+from app.core.operator_messages import alert, operator_text
 from app.outbox.models import OutboxEvent
 from app.outbox.registry import outbox_registry
 
@@ -190,7 +190,7 @@ async def _release_stale_running(session: AsyncSession) -> None:
         )
         .values(
             status="FAILED",
-            last_error="abandonné : son traitement n'aboutit jamais (poller interrompu)",
+            last_error=operator_text("outbox.event.abandoned_note"),
         )
     )
     rowcount = getattr(result, "rowcount", 0)

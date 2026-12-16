@@ -50,7 +50,7 @@
           <tbody>
             <tr v-for="provider in providers" :key="provider.code">
               <td class="text-left">
-                <div>{{ provider.label }}</div>
+                <div>{{ methodTypeLabel(provider.code, provider.label) }}</div>
                 <div class="text-caption text-subtle font-mono">{{ provider.code }}</div>
               </td>
               <td class="text-center">

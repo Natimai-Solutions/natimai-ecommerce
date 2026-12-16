@@ -258,8 +258,8 @@ async def test_media_in_use_cannot_be_deleted(
         await delete_media(image.id, db_session, await _fresh(db_session, admin))
     assert in_use.value.status_code == 409
     usages = in_use.value.details["usages"]
-    assert "Accueil : Hero" in usages and any(u.startswith("Catégorie") for u in usages)
-    assert "1 produit(s)" in usages
+    assert "Home page: Hero" in usages and any(u.startswith("Category") for u in usages)
+    assert "1 product(s)" in usages
     product.gallery_urls = []
     db_session.add(product)
     await db_session.commit()
@@ -309,8 +309,8 @@ async def test_a_tile_or_a_brand_logo_keeps_its_image(
     with pytest.raises(AppError) as in_use:
         await delete_media(image.id, db_session, await _fresh(db_session, admin))
     usages = in_use.value.details["usages"]
-    assert "Accueil : Nos engagements" in usages
-    assert any(u.startswith("Marque : ") for u in usages)
+    assert "Home page: Nos engagements" in usages
+    assert any(u.startswith("Brand: ") for u in usages)
 
 
 @pytest.mark.asyncio
@@ -344,7 +344,7 @@ async def test_an_image_only_in_a_translated_brand_text_is_in_use(
     with pytest.raises(AppError) as in_use:
         await delete_media(image.id, db_session, await _fresh(db_session, admin))
     assert in_use.value.status_code == 409
-    assert f"Marque : {name}" in in_use.value.details["usages"]
+    assert f"Brand: {name}" in in_use.value.details["usages"]
 
 
 @pytest.mark.asyncio
@@ -392,7 +392,7 @@ async def test_an_image_of_a_configuration_is_in_use(
         with pytest.raises(AppError) as in_use:
             await delete_media(image.id, db_session, await _fresh(db_session, admin))
         assert in_use.value.status_code == 409
-        assert f"Configuration : {name}" in in_use.value.details["usages"]
+        assert f"Configuration: {name}" in in_use.value.details["usages"]
 
 
 @pytest.mark.asyncio

@@ -15,7 +15,7 @@ class OrderStatusBase(Base):
     """Represents order status base."""
 
     name: str = Field(
-        description="Nom du statut (ex: 'En attente', 'Expédiée')",
+        description="Name of the status (e.g. 'Pending', 'Shipped')",
         max_length=100,
     )
 

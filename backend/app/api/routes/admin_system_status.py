@@ -20,6 +20,7 @@ from sqlmodel import col, select
 
 from app.api.deps import CurrentSuperUser, SessionDep
 from app.core.config import settings
+from app.core.operator_messages import operator_text
 from app.features.departure.models import GroupedDeparture
 from app.features.notification.models.email_log import STATUS_FAILED, EmailLog
 from app.features.product.models.currency_rate import CurrencyRate
@@ -486,7 +487,8 @@ async def dismiss_failed_event(
         .values(
             status="DONE",
             last_error=func.concat(
-                f"écarté par {admin.id} — ", func.coalesce(OutboxEvent.last_error, "")
+                operator_text("outbox.event.dismissed_note", admin=admin.id),
+                func.coalesce(OutboxEvent.last_error, ""),
             ),
             updated_at=datetime.now(UTC),
         )

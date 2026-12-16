@@ -8,8 +8,11 @@ export type SettingType = 'bool' | 'int' | 'float' | 'decimal' | 'str' | 'text' 
 export interface RuntimeSetting {
   key: string;
   category: string;
+  /** English texts of the API: shown through `localiseSetting`. */
   label: string;
   description: string;
+  /** Entry of the settings catalogue (`key`, or a territory's wording). */
+  text_key?: string;
   type: SettingType;
   /** Valeur en vigueur, en texte (masquée pour un secret). */
   value: string;

@@ -47,8 +47,8 @@ class SlackWebhookNotificationProvider(NotificationProvider):
                 provider_code=self.code,
                 delivered=False,
                 error=(
-                    "URL refusée : https vers un service autorisé uniquement "
-                    "(OUTBOUND_WEBHOOK_ALLOWED_HOSTS)"
+                    "Webhook URL refused: https to an allowed service only "
+                    "(OUTBOUND_WEBHOOK_ALLOWED_HOSTS)."
                 ),
             )
         try:

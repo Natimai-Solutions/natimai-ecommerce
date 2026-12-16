@@ -97,18 +97,18 @@ class PaymentInstructionSpec:
 PAYMENT_INSTRUCTION_SETTINGS: tuple[PaymentInstructionSpec, ...] = (
     PaymentInstructionSpec(
         "manual_cash",
-        "Instructions du paiement en espèces (adresse du bureau, horaires). "
-        "Vide = texte par défaut",
+        "Instructions of the cash payment (address of the office, opening "
+        "hours). Empty = default text",
     ),
     PaymentInstructionSpec(
         "manual_check",
-        "Instructions du paiement par chèque (ordre, adresse d'envoi). "
-        "Vide = texte par défaut",
+        "Instructions of the payment by cheque (payee, postal address). Empty = "
+        "default text",
     ),
     PaymentInstructionSpec(
         "manual_transfer",
-        "Instructions du virement (titulaire, IBAN, BIC, référence à indiquer). "
-        "Vide = texte par défaut",
+        "Instructions of the bank transfer (account holder, IBAN, BIC, reference "
+        "to state). Empty = default text",
     ),
 )
 

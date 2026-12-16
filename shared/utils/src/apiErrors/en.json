@@ -179,6 +179,8 @@
   "currency_rate.code.invalid": "Invalid currency code: three letters (ISO 4217), e.g. USD, EUR.",
   "currency_rate.display.hidden": "This currency is not offered to visitors: enable it first.",
   "currency_rate.reference_currency.unsupported": "This is the reference currency: it needs no rate and is always offered.",
+  "departure.reminder.departure_closed": "The departure is closed or no longer published.",
+  "departure.reminder.no_webhook_url": "No webhook URL is configured.",
   "departure_reminder.not_found": "Reminder not found.",
   "discount.coupon.invalid": "This promo code cannot be applied.",
   "discount.coupon.invalid.disabled": "This promo code is disabled.",
@@ -572,6 +574,8 @@
   "variant_option.value.conflict": "This option already has this value.",
   "variant_option.value.in_use": "This value is still used by {count} variant(s): merge it into another one instead.",
   "variant_option.value.not_found": "Option value not found.",
+  "webhook.redirect_refused": "The webhook answered with a redirect: refused.",
+  "webhook.url_refused": "Webhook URL refused: https to an allowed service only (OUTBOUND_WEBHOOK_ALLOWED_HOSTS).",
   "wishlist.not_found": "List not found.",
   "wishlist.product.not_found": "Product not found.",
   "wishlist.product.not_in_wishlist": "This product is not in the list."

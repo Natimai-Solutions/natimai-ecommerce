@@ -2004,6 +2004,9 @@ const fr = {
     margin_rate: 'taux de marque {pct}',
     markup_rate: 'taux de marge {pct}',
     no_discount: 'sans remise',
+    note_no_cost: 'Saisissez le coût d’achat pour voir la marge.',
+    note_no_exchange_rate: 'Pas de taux de change pour {currency}.',
+    note_sold_at_loss: 'Vendu à perte : le prix HT ne couvre pas le coût de revient.',
     paid: 'Prix payé',
     price_ht: 'Prix HT',
     price_ttc: 'Prix de vente TTC',
@@ -2153,6 +2156,16 @@ const fr = {
     type_fixed: '— le type ne change pas : créez un autre moyen pour en changer.',
     type_hint:
       'Le type fixe le fonctionnement (carte, espèces, virement…) ; plusieurs moyens peuvent partager un type, par exemple deux virements vers deux banques.',
+    provider_labels: {
+      card: 'Carte bancaire',
+      cash: 'Espèces',
+      cheque: 'Chèque',
+      manual: 'Paiement manuel',
+      paypal: 'PayPal',
+      purchase_order: 'Bon de commande',
+      transfer: 'Virement',
+      wallet: 'Porte-monnaie',
+    },
     type_labels: {
       manual_cash: 'Espèces',
       manual_check: 'Chèque',

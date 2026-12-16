@@ -554,7 +554,7 @@
                 :icon="toneIcon(reminderTone(props.row.status))"
               />
               <span v-if="props.row.error" class="text-caption text-negative q-ml-xs">
-                {{ props.row.error }}
+                {{ reminderError(props.row) }}
               </span>
             </q-td>
           </template>
@@ -1016,7 +1016,7 @@ import {
   type OrderFilters,
   type SkuSummaryRow,
 } from '@/api/orders';
-import { extractApiError } from '@/api/errors';
+import { extractApiError, recordedErrorText } from '@/api/errors';
 import { useConfirm } from '@/composables/useConfirm';
 import { useDialogGuard, useFormSnapshot } from '@/composables/useUnsavedGuard';
 import { listSystemSettings, updateSystemSetting } from '@/api/systemSettings';
@@ -1711,6 +1711,11 @@ async function submitReminder() {
   }
 }
 
+/** Why a reminder did not go, in the interface language when the cause is known. */
+function reminderError(r: Pick<Reminder, 'error' | 'error_code'>): string {
+  return recordedErrorText(r.error_code, null, r.error ?? '');
+}
+
 async function publishNow(r: Reminder) {
   error.value = null;
   try {
@@ -1718,7 +1723,7 @@ async function publishNow(r: Reminder) {
     notice.value =
       result.status === 'sent'
         ? t('departures.reminder_sent')
-        : t('departures.publish_failed_msg', { error: result.error ?? '' });
+        : t('departures.publish_failed_msg', { error: reminderError(result) });
     await loadReminders();
   } catch (err) {
     error.value = extractApiError(err) ?? t('departures.publish_failed');

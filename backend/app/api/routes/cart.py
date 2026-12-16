@@ -1293,11 +1293,11 @@ async def create_guest_quote_request(
     request: Request,
     session: SessionDep,
 ) -> GuestQuoteRequestResponse:
-    """Enregistrer puis transmettre une demande de devis d'un visiteur.
+    """Record then forward a visitor's quote request.
 
-    La demande est **persistée avant l'envoi** : auparavant elle n'existait que
-    sous forme d'email, et un échec d'envoi la perdait définitivement alors que
-    l'endpoint répondait 201. Le back-office (A11) est désormais le filet.
+    The request is **persisted before the sending**: previously it only existed
+    as an e-mail, and a failed sending lost it for good while the endpoint
+    answered 201. The back office (A11) is now the safety net.
     """
     await require_captcha(request, session)
     support_email = str(
@@ -1462,7 +1462,7 @@ async def get_checkout_quote(
         str | None, Query(max_length=50, description="Promo code to price")
     ] = None,
     payment_plan: Annotated[
-        str | None, Query(description="« deposit » to quote a deposit at checkout")
+        str | None, Query(description="“deposit” to quote a deposit at checkout")
     ] = None,
     quote_request_id: Annotated[
         uuid.UUID | None,

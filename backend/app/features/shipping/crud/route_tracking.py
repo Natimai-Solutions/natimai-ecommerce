@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import and_, col, desc, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.operator_messages import operator_text
 from app.features.base.crud import CrudBase
 
 if TYPE_CHECKING:
@@ -448,7 +449,7 @@ class ShippingRouteTrackingCrud(
             session=session,
             tracking_id=current_tracking_id,
             new_status="completed",
-            reason="Tronçon terminé, progression vers le tronçon suivant",
+            reason=operator_text("shipping.leg.completed"),
             changed_by=actor,
             change_type="auto_advance",
             force=True,
@@ -470,7 +471,7 @@ class ShippingRouteTrackingCrud(
             session=session,
             tracking_id=next_tracking.id,
             new_status="in_progress",
-            reason="Tronçon activé dans la séquence",
+            reason=operator_text("shipping.leg.activated"),
             changed_by=actor,
             change_type="auto_advance",
             force=True,

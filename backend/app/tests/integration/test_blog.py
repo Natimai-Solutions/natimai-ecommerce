@@ -789,10 +789,10 @@ async def test_media_usage_counts_articles_and_page_translations(
     await db_session.commit()
     for asset_id in (cover, in_body, in_english):
         assert await media_routes.media_usages(db_session, asset_id) == [
-            "Article : Quel NAS pour 10 postes ?"
+            "Article: Quel NAS pour 10 postes ?"
         ]
     assert await media_routes.media_usages(db_session, in_page_translation) == [
-        "Page : a-propos"
+        "Page: a-propos"
     ]
     assert await media_routes.media_usages(db_session, unused) == []
     admin = await _get(db_session, await _user(db_session, "admin", is_superuser=True))

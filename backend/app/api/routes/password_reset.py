@@ -1,21 +1,21 @@
-"""Réinitialisation de mot de passe oublié (PP-F).
+"""Reset of a forgotten password (PP-F).
 
-Les colonnes ``password_reset_token`` et ``password_reset_token_expires``
-existaient sur ``User`` sans qu'aucune route ne les utilise : un client ayant
-perdu son mot de passe n'avait aucun moyen de rentrer dans son compte.
+The ``password_reset_token`` and ``password_reset_token_expires`` columns
+existed on ``User`` without any route using them: a customer who had lost
+their password had no way of getting back into their account.
 
-Trois précautions structurent ce flux :
+Three precautions shape this flow:
 
-* **Ne rien révéler.** La demande répond toujours la même chose, que l'adresse
-  ait un compte ou non. Sans cela, l'endpoint devient un test d'existence de
-  compte plus commode encore que le login — lequel a justement été durci pour
-  ça (S4).
-* **Stocker un condensat, pas le jeton.** Le jeton part par email ; la base n'en
-  garde que le SHA-256. Une fuite de la table ne permet donc pas de prendre la
-  main sur les comptes.
-* **Invalider les sessions.** Un changement de mot de passe révoque les refresh
-  tokens : si le mot de passe a été perdu parce qu'il était compromis, laisser
-  vivre les sessions existantes viderait l'opération de son sens.
+* **Reveal nothing.** The request always answers the same thing, whether the
+  address has an account or not. Otherwise, the endpoint becomes an account
+  existence test even handier than the login — which was hardened precisely
+  for that (S4).
+* **Store a digest, not the token.** The token goes out by e-mail; the database
+  only keeps its SHA-256. A leak of the table therefore does not allow anyone
+  to take control of the accounts.
+* **Invalidate the sessions.** A password change revokes the refresh
+  tokens: if the password was lost because it was compromised, letting the
+  existing sessions live would empty the operation of its meaning.
 """
 
 from __future__ import annotations
@@ -53,20 +53,20 @@ RESET_TOKEN_TTL_MINUTES = 30
 
 
 class ForgotPasswordRequest(BaseModel):
-    """Demande d'envoi d'un lien de réinitialisation."""
+    """Request to send a reset link."""
 
     email: EmailStr
 
 
 class ResetPasswordRequest(BaseModel):
-    """Nouveau mot de passe, accompagné du jeton reçu par email."""
+    """New password, together with the token received by e-mail."""
 
     token: str = Field(..., min_length=16, max_length=255)
     password: str = Field(..., min_length=8, max_length=128)
 
 
 class OkMessage(BaseModel):
-    """Acquittement générique."""
+    """Generic acknowledgement."""
 
     message: str
 
@@ -78,7 +78,7 @@ _NEUTRAL_RESPONSE = OkMessage(
 
 
 def _utcnow() -> datetime.datetime:
-    """Horodatage UTC conscient du fuseau, comme le reste du schéma (timestamptz)."""
+    """Timezone-aware UTC timestamp, like the rest of the schema (timestamptz)."""
     return datetime.datetime.now(datetime.UTC)
 
 
@@ -113,7 +113,7 @@ async def forgot_password(
     session: SessionDep,
     request: Request,
 ) -> OkMessage:
-    """Envoyer un lien de réinitialisation, sans révéler si le compte existe."""
+    """Send a reset link, without revealing whether the account exists."""
     client_ip = get_client_ip(request)
     if await hit_rate_limit(
         f"password-reset:ip:{client_ip}",
@@ -156,7 +156,7 @@ async def reset_password(
     body: ResetPasswordRequest,
     session: SessionDep,
 ) -> OkMessage:
-    """Poser un nouveau mot de passe à partir du jeton reçu par email."""
+    """Set a new password from the token received by e-mail."""
     token_hash = hash_reset_token(body.token)
     result = await session.exec(
         select(User).where(col(User.password_reset_token) == token_hash)

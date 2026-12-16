@@ -1,22 +1,22 @@
-"""Convention temporelle du backend : UTC conscient du fuseau, partout.
+"""Time convention of the backend: timezone-aware UTC, everywhere.
 
-Depuis sqlmodel 0.0.45, les colonnes `datetime` sont des `timestamptz` : une
-valeur écrite doit porter un fuseau, une valeur lue revient en UTC conscient.
-Les datetimes naïfs qui entrent encore (paramètres de requête, charges utiles
-JSON sans fuseau, données antérieures à la migration) sont de l'UTC horloge
-murale : on les déclare tels quels plutôt que de les rejeter.
+Since sqlmodel 0.0.45, the `datetime` columns are `timestamptz`: a written
+value must carry a timezone, a read value comes back as aware UTC.
+The naive datetimes that still come in (query parameters, JSON payloads
+without a timezone, data older than the migration) are wall-clock UTC:
+they are declared as such rather than rejected.
 """
 
 from datetime import UTC, datetime
 
 
 def utcnow() -> datetime:
-    """Maintenant, en UTC conscient du fuseau."""
+    """Now, in timezone-aware UTC."""
     return datetime.now(UTC)
 
 
 def as_utc(value: datetime) -> datetime:
-    """Ramène `value` en UTC conscient ; une valeur naïve est lue comme UTC."""
+    """Brings `value` back to aware UTC; a naive value is read as UTC."""
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
