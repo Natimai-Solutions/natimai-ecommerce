@@ -4,9 +4,10 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import Column
 from sqlalchemy.dialects.postgresql import NUMERIC
-from sqlmodel import Field, Relationship, SQLModel
+from sqlmodel import Field, Relationship
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 if TYPE_CHECKING:
     from app.features.user.models.group_security import GroupSecurity
@@ -89,14 +90,5 @@ class GroupPublic(GroupBase, BasePublic):
     id: uuid.UUID
 
 
-class GroupsPublic(SQLModel):
+class GroupsPublic(Page[GroupPublic]):
     """Paginated list of groups"""
-
-    data: list[GroupPublic] = Field(
-        default_factory=list,
-        description="List of groups",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of groups",
-    )

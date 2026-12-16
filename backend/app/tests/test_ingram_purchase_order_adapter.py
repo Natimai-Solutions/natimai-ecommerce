@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.services.suppliers.base import PurchaseOrderLine, ShipTo
-from app.services.suppliers.ingram_micro import IngramMicroAdapter
+from app.features.integrations.suppliers.base import PurchaseOrderLine, ShipTo
+from app.features.integrations.suppliers.ingram_micro import IngramMicroAdapter
 
 
 @pytest.mark.asyncio

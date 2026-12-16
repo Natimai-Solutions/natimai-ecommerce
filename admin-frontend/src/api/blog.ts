@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import type { components } from '@app/api-types';
 
 /** The blog « Conseils » (chantier blog, lot 1): articles, their review. */
@@ -31,38 +31,31 @@ export async function listBlogPosts(filters: BlogPostFilters): Promise<AdminBlog
       ([, value]) => value !== null && value !== undefined && value !== '',
     ),
   );
-  const { data } = await api.get<AdminBlogPostList>('/admin/blog/posts', { params });
-  return data;
+  return http.get<AdminBlogPostList>('/admin/blog/posts', { params });
 }
 
 export async function listBlogAuthors(): Promise<AdminBlogAuthor[]> {
-  const { data } = await api.get<AdminBlogAuthor[]>('/admin/blog/authors');
-  return data;
+  return http.get<AdminBlogAuthor[]>('/admin/blog/authors');
 }
 
 export async function getBlogPost(id: string): Promise<AdminBlogPost> {
-  const { data } = await api.get<AdminBlogPost>(`/admin/blog/posts/${id}`);
-  return data;
+  return http.get<AdminBlogPost>(`/admin/blog/posts/${id}`);
 }
 
 export async function saveBlogPost(
   body: BlogPostWrite,
   id?: string | null,
 ): Promise<AdminBlogPost> {
-  const { data } = id
-    ? await api.put<AdminBlogPost>(`/admin/blog/posts/${id}`, body)
-    : await api.post<AdminBlogPost>('/admin/blog/posts', body);
-  return data;
+  return http.save<AdminBlogPost>('/admin/blog/posts', body, id);
 }
 
 export async function deleteBlogPost(id: string): Promise<void> {
-  await api.delete(`/admin/blog/posts/${id}`);
+  await http.delete(`/admin/blog/posts/${id}`);
 }
 
 /** Draft → in review (its author or an editor). */
 export async function submitBlogPost(id: string): Promise<AdminBlogPost> {
-  const { data } = await api.post<AdminBlogPost>(`/admin/blog/posts/${id}/submit`);
-  return data;
+  return http.post<AdminBlogPost>(`/admin/blog/posts/${id}/submit`);
 }
 
 /** Publish now, or schedule with a future date (editors only). */
@@ -70,30 +63,26 @@ export async function publishBlogPost(
   id: string,
   publishedAt: string | null,
 ): Promise<AdminBlogPost> {
-  const { data } = await api.post<AdminBlogPost>(`/admin/blog/posts/${id}/publish`, {
+  return http.post<AdminBlogPost>(`/admin/blog/posts/${id}/publish`, {
     published_at: publishedAt,
   });
-  return data;
 }
 
 /** In review → draft, with a comment to the author (editors only). */
 export async function returnBlogPost(id: string, comment: string): Promise<AdminBlogPost> {
-  const { data } = await api.post<AdminBlogPost>(`/admin/blog/posts/${id}/return-to-draft`, {
+  return http.post<AdminBlogPost>(`/admin/blog/posts/${id}/return-to-draft`, {
     comment,
   });
-  return data;
 }
 
 /** Published or scheduled → draft (editors only). */
 export async function unpublishBlogPost(id: string): Promise<AdminBlogPost> {
-  const { data } = await api.post<AdminBlogPost>(`/admin/blog/posts/${id}/unpublish`);
-  return data;
+  return http.post<AdminBlogPost>(`/admin/blog/posts/${id}/unpublish`);
 }
 
 /** A 15-minute link to see the article on the storefront, whatever its state. */
 export async function createBlogPreviewLink(id: string): Promise<BlogPreviewLink> {
-  const { data } = await api.post<BlogPreviewLink>(`/admin/blog/posts/${id}/preview-token`);
-  return data;
+  return http.post<BlogPreviewLink>(`/admin/blog/posts/${id}/preview-token`);
 }
 
 export interface BrandOption {
@@ -111,7 +100,7 @@ const BRAND_MAX_PAGES = 200;
 export async function listBrandOptions(): Promise<BrandOption[]> {
   const all: BrandOption[] = [];
   for (let page = 0; page < BRAND_MAX_PAGES; page += 1) {
-    const { data } = await api.get<{ data?: BrandOption[]; count?: number }>('/brand/', {
+    const data = await http.get<{ data?: BrandOption[]; count?: number }>('/brand/', {
       params: { skip: page * BRAND_PAGE, limit: BRAND_PAGE },
     });
     const rows = data.data ?? [];

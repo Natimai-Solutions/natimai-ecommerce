@@ -24,6 +24,7 @@ from app.core.content_i18n import (
     VARIANT_OPTION_VALUE_FIELDS,
     translation_status,
 )
+from app.features.base.page import Page
 
 #: « #1A2B3C »: the swatch of a colour value.
 SWATCH_PATTERN = r"^#[0-9A-Fa-f]{6}$"
@@ -119,9 +120,8 @@ class VariantOptionPublic(SQLModel):
         )
 
 
-class VariantOptionsPublic(SQLModel):
-    data: list[VariantOptionPublic] = Field(default_factory=list)
-    count: int = 0
+class VariantOptionsPublic(Page[VariantOptionPublic]):
+    """Every variant option with its values (no pagination)."""
 
 
 # -- storefront ----------------------------------------------------------------

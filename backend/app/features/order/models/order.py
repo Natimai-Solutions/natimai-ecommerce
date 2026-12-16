@@ -8,6 +8,7 @@ from sqlalchemy import Index, Sequence, text
 from sqlmodel import JSON, Column, Field, SQLModel
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 # Backs Order.order_number (M5). Attached to the metadata so it is created by
 # both Alembic (migration e4b1c7d9a250) and SQLModel.metadata.create_all —
@@ -325,14 +326,5 @@ class OrderPublic(OrderBase, BasePublic):
     customer_kind: str = CustomerKind.CONSUMER.value
 
 
-class OrdersPublic(SQLModel):
+class OrdersPublic(Page[OrderPublic]):
     """Represents orders public."""
-
-    data: list[OrderPublic] = Field(
-        default_factory=list,
-        description="Liste des commandes",
-    )
-    count: int = Field(
-        default=0,
-        description="Nombre total de commandes",
-    )

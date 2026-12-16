@@ -22,6 +22,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.errors import AppError
+from app.features.base.status import get_or_create_status
 from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine
 from app.features.order.models.order_status import OrderStatus
@@ -30,10 +31,7 @@ from app.features.payment.crud.payment import crud_payment
 from app.features.payment.crud.payment_attachment import crud_payment_attachment
 from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.models.payment import Payment
-from app.features.payment.models.payment_status import (
-    PaymentStatus,
-    PaymentStatusCreate,
-)
+from app.features.payment.models.payment_status import PaymentStatus
 from app.features.payment.services.receipts import order_payment_summary
 from app.features.payment.services.store_credit import (
     DEAD_PAYMENT_STATUSES,
@@ -98,23 +96,6 @@ async def cancellation_refusal(session: AsyncSession, order: Order) -> str | Non
     return None
 
 
-async def _cancelled_payment_status_id(session: AsyncSession) -> uuid.UUID:
-    status = await crud_payment_status.get_by_name(
-        session, name=PAYMENT_STATUS_CANCELLED
-    )
-    if status is None:
-        status = await crud_payment_status.create_draft(
-            session=session,
-            data=PaymentStatusCreate(
-                name=PAYMENT_STATUS_CANCELLED,
-                description="Order cancelled before any payment",
-            ),
-            user=None,
-        )
-        await session.flush()
-    return status.id
-
-
 async def cancel_order_by_customer(
     session: AsyncSession, *, order_id: uuid.UUID, user_id: uuid.UUID
 ) -> Order:
@@ -150,7 +131,10 @@ async def cancel_order_by_customer(
             details={"order_id": str(order_id), "reason": refusal},
         )
 
-    cancelled_id = await _cancelled_payment_status_id(session)
+    cancelled_status = await get_or_create_status(
+        session, crud_payment_status, PAYMENT_STATUS_CANCELLED
+    )
+    cancelled_id = cancelled_status.id
     for payment, status in await crud_payment.list_with_status_by_order_id(
         session, order_id=order.id
     ):

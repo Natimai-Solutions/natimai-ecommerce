@@ -9,6 +9,7 @@ from sqlalchemy import Index, text
 from sqlmodel import Field, SQLModel
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class ReviewStatus(StrEnum):
@@ -137,15 +138,9 @@ class ReviewAnonymousPublic(SQLModel):
     created_at: datetime.datetime | None = None
 
 
-class ReviewsAnonymousPublic(SQLModel):
-    data: list[ReviewAnonymousPublic] = Field(default_factory=list)
-    count: int = 0
+class ReviewsAnonymousPublic(Page[ReviewAnonymousPublic]):
+    """A page of a product's published reviews, without their authors."""
 
 
-class ReviewsPublic(SQLModel):
+class ReviewsPublic(Page[ReviewPublic]):
     """Represents reviews public."""
-
-    data: list[ReviewPublic] = Field(
-        default_factory=list, description="List of reviews"
-    )
-    count: int = Field(default=0, description="Total number of reviews")

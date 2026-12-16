@@ -32,6 +32,7 @@ from typing import Any, ClassVar
 from pydantic import BaseModel, ConfigDict
 from pydantic import Field as PydanticField
 
+from app.core.errors import AppError
 from app.features.integrations.services.supplier_data_normalization import (
     ProductFilterRule,
 )
@@ -92,12 +93,29 @@ class NormalizedPricing:
 
 @dataclass(slots=True)
 class SupplierHealth:
-    """Result of a supplier connectivity / configuration probe."""
+    """Result of a supplier connectivity / configuration probe.
+
+    ``message`` is English; a failed probe also says why with a ``code`` of
+    the shared catalogue ``apiErrors``, filled from ``details``, for the admin
+    to show it in its own language (:meth:`failed`).
+    """
 
     healthy: bool
     configured: bool
     message: str
     details: dict[str, Any] = field(default_factory=dict)
+    code: str | None = None
+
+    @classmethod
+    def failed(cls, error: AppError, *, configured: bool = True) -> SupplierHealth:
+        """A failed probe, said by a coded error (not raised)."""
+        return cls(
+            healthy=False,
+            configured=configured,
+            message=error.message,
+            details=error.details,
+            code=error.code,
+        )
 
 
 @dataclass(slots=True)
@@ -213,51 +231,52 @@ class SupplierSettings(BaseModel):
     origin_place_code: str | None = PydanticField(
         default=None,
         max_length=50,
-        title="Lieu d'origine (code)",
-        description="Code du lieu d'expédition, quand la colonne n'est pas renseignée.",
+        title="Origin place (code)",
+        description="Code of the shipping place, when the column is empty.",
     )
     subcategory_allowlist: list[str] | None = PydanticField(
         default=None,
-        title="Sous-catégories autorisées",
+        title="Allowed subcategories",
         description=(
-            "Seules ces sous-catégories du fournisseur sont publiées (les autres "
-            "sont créées désactivées). Vide : la liste de l'environnement "
-            "(SUPPLIER_SYNC_SUBCATEGORY_ALLOWLIST) ; [] : tout est autorisé."
+            "Only these supplier subcategories are published (the others are "
+            "created disabled). Empty: the environment's list "
+            "(SUPPLIER_SYNC_SUBCATEGORY_ALLOWLIST); []: everything is allowed."
         ),
     )
     filter_rules: list[ProductFilterRule] | None = PydanticField(
         default=None,
-        title="Règles de filtrage",
+        title="Filter rules",
         description=(
-            "Règles propres à ce fournisseur, à la place de celles de "
-            "l'environnement (SUPPLIER_PRODUCT_FILTER_RULES)."
+            "This supplier's own rules, instead of the environment's "
+            "(SUPPLIER_PRODUCT_FILTER_RULES)."
         ),
     )
     sync_min_quantity: Decimal | None = PydanticField(
         default=None,
         ge=0,
-        title="Quantité minimale (synchro de stock)",
+        title="Minimum quantity (stock sync)",
         description=(
-            "Sous ce stock fournisseur, l'article est retiré de la vente à la "
-            "synchro d'inventaire. Vide : SUPPLIER_SYNC_MIN_QUANTITY."
+            "Below this supplier stock, the inventory sync takes the item off "
+            "sale. Empty: SUPPLIER_SYNC_MIN_QUANTITY."
         ),
     )
     sync_min_price: Decimal | None = PydanticField(
         default=None,
         ge=0,
-        title="Prix minimal (synchro de stock, devise de référence)",
-        description="Vide : SUPPLIER_SYNC_MIN_PRICE.",
+        title="Minimum price (stock sync, reference currency)",
+        description="Empty: SUPPLIER_SYNC_MIN_PRICE.",
     )
 
 
 class SupplierAdapter(ABC):
     """Contract implemented by every supplier integration.
 
-    Concrete adapters are registered in :mod:`app.services.suppliers` under
-    :attr:`adapter_key` and instantiated per supplier row with a
-    :class:`SupplierConfig`. Instantiating without a config (``Adapter()``)
-    yields a stand-alone adapter whose code is its ``adapter_key`` — handy in
-    tests and for one-off scripts.
+    Concrete adapters are registered in
+    :mod:`app.features.integrations.suppliers` under :attr:`adapter_key` and
+    instantiated per supplier row with a :class:`SupplierConfig`.
+    Instantiating without a config (``Adapter()``) yields a stand-alone
+    adapter whose code is its ``adapter_key`` — handy in tests and for one-off
+    scripts.
     """
 
     #: Stable identifier of the *implementation*, e.g. ``"ingram_micro"``.

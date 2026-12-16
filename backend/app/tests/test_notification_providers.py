@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 
 from app.core.config import settings
@@ -19,11 +19,6 @@ from app.features.notification.providers.noop import NoopNotificationProvider
 from app.features.notification.providers.slack_webhook import (
     SlackWebhookNotificationProvider,
 )
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 def test_supported_notification_providers_contains_mailgun_noop_slack() -> None:
@@ -172,7 +167,7 @@ async def test_slack_provider_returns_error_when_webhook_missing(
 
 
 class _SlackClient:
-    """httpx.AsyncClient factice : ``post`` renvoie la réponse préparée."""
+    """httpx2.AsyncClient factice : ``post`` renvoie la réponse préparée."""
 
     response: Any = None
     calls: list[dict[str, Any]] = []
@@ -203,11 +198,11 @@ async def test_slack_provider_posts_the_message_and_reports_delivery(
         "https://hooks.slack.com/services/x",
     )
     _SlackClient.calls = []
-    _SlackClient.response = httpx.Response(
-        200, request=httpx.Request("POST", "https://hooks.slack.com/services/x")
+    _SlackClient.response = httpx2.Response(
+        200, request=httpx2.Request("POST", "https://hooks.slack.com/services/x")
     )
     monkeypatch.setattr(
-        "app.features.notification.providers.slack_webhook.httpx.AsyncClient",
+        "app.features.notification.providers.slack_webhook.httpx2.AsyncClient",
         _SlackClient,
     )
 
@@ -239,7 +234,7 @@ async def test_slack_provider_never_raises_on_transport_or_http_errors(
         "https://hooks.slack.com/services/x",
     )
     monkeypatch.setattr(
-        "app.features.notification.providers.slack_webhook.httpx.AsyncClient",
+        "app.features.notification.providers.slack_webhook.httpx2.AsyncClient",
         _SlackClient,
     )
     provider = SlackWebhookNotificationProvider()
@@ -247,13 +242,13 @@ async def test_slack_provider_never_raises_on_transport_or_http_errors(
         channel="slack", recipient="payment-alerts", subject="x", text="y"
     )
 
-    _SlackClient.response = httpx.Response(
-        500, request=httpx.Request("POST", "https://hooks.slack.com/services/x")
+    _SlackClient.response = httpx2.Response(
+        500, request=httpx2.Request("POST", "https://hooks.slack.com/services/x")
     )
     failed = await provider.send(message)
     assert failed.delivered is False and failed.error
 
-    _SlackClient.response = httpx.ConnectError("refused")
+    _SlackClient.response = httpx2.ConnectError("refused")
     down = await provider.send(message)
     assert down.delivered is False and "refused" in (down.error or "")
 
@@ -271,7 +266,7 @@ async def test_slack_provider_refuses_a_host_off_the_allow_list(
     )
     _SlackClient.calls = []
     monkeypatch.setattr(
-        "app.features.notification.providers.slack_webhook.httpx.AsyncClient",
+        "app.features.notification.providers.slack_webhook.httpx2.AsyncClient",
         _SlackClient,
     )
 

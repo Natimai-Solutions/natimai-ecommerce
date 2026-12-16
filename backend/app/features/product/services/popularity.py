@@ -44,7 +44,7 @@ async def record_product_view(
     session: AsyncSession, *, product_id: uuid.UUID, commit: bool = True
 ) -> None:
     """Count one view of ``product_id`` today."""
-    await session.execute(view_upsert_statement(product_id))
+    await session.exec(view_upsert_statement(product_id))
     if commit:
         await session.commit()
 

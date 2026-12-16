@@ -9,30 +9,39 @@ the admin uploaded):
   ``supplier_sku`` + ``supplier_name``)
 - transaction / commit strategy
 
-Each :class:`~app.services.suppliers.base.SupplierAdapter` provides the catalog
-and price/availability data; this class never talks to a vendor API directly.
+Each :class:`~app.features.integrations.suppliers.base.SupplierAdapter`
+provides the catalog and price/availability data; this class never talks to a
+vendor API directly.
 """
 
 import asyncio
 import logging
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.errors import AppError, fill_placeholders
 from app.features.integrations.crud.supplier_sync import supplier_product_mapping_crud
 from app.features.integrations.models.supplier_sync import SupplierProductMapping
 from app.features.integrations.services.category_mapping import CategoryMapper
+from app.features.integrations.services.icecat_enrichment import (
+    trigger_batch_enrichment,
+)
 from app.features.integrations.services.sku_allowlist import allowed_sku
 from app.features.integrations.services.supplier_data_normalization import (
     DEFAULT_CURRENCY,
     ProductFilterRule,
     evaluate_product_filters,
     normalize_supplier_snapshot,
+)
+from app.features.integrations.suppliers.base import (
+    NormalizedProductData,
+    SupplierAdapter,
 )
 from app.features.inventory.services.availability import net_supplier_quantity
 from app.features.place.crud import crud_place
@@ -45,8 +54,6 @@ from app.features.product.models.product import (
 )
 from app.features.product.services.overrides import merge_locks, strip_locked
 from app.features.system.modules import module_enabled
-from app.services.suppliers.base import NormalizedProductData, SupplierAdapter
-from app.tasks.icecat_tasks import trigger_batch_enrichment
 
 logger = logging.getLogger(__name__)
 
@@ -140,13 +147,87 @@ class ImportThresholds:
                 return "below"
         return "meets" if judged else None
 
-    def describe(self) -> str:
-        parts = []
+    def limits(self) -> dict[str, str]:
+        """The active minimums, as text (``min_quantity`` / ``min_price``)."""
+        found: dict[str, str] = {}
         if self.min_quantity:
-            parts.append(f"quantité < {self.min_quantity.normalize():f}")
+            found["min_quantity"] = f"{self.min_quantity.normalize():f}"
         if self.min_price:
-            parts.append(f"prix < {self.min_price.normalize():f}")
-        return " ou ".join(parts)
+            found["min_price"] = f"{self.min_price.normalize():f}"
+        return found
+
+
+class SyncError(TypedDict):
+    """A product the sync could not write, as recorded in the sync log.
+
+    ``code`` is a code of the shared catalogue ``apiErrors`` (the admin
+    translates it with ``details``); ``message`` is the English text, the
+    only text of an uncoded failure (``code`` None).
+    """
+
+    sku: str
+    code: str | None
+    message: str
+    details: dict[str, Any]
+
+
+def sync_error(sku: str, error: Exception) -> SyncError:
+    """How a product's failure is recorded: an :class:`AppError` keeps its
+    code and details, any other exception only its text."""
+    if isinstance(error, AppError):
+        return {
+            "sku": sku,
+            "code": error.code,
+            "message": error.message,
+            "details": error.details,
+        }
+    return {"sku": sku, "code": None, "message": str(error), "details": {}}
+
+
+def ambiguous_match_error(match_key: str, candidates: str) -> AppError:
+    """Why an ambiguous row was left untouched (recorded, not raised):
+    ``candidates`` lists the products claiming its identity."""
+    return AppError(
+        code="supplier.sync.ambiguous_match",
+        status_code=409,
+        message=(
+            "Several products of this supplier share the same identity "
+            "({match_key}): {candidates}."
+        ),
+        details={"match_key": match_key, "candidates": candidates},
+    )
+
+
+#: Why a dry-run row resolves as it does: a stable ``reason`` the admin
+#: translates (with ``reason_details``), and its English text, the row's
+#: ``message``.
+RESOLUTION_REASONS: dict[str, str] = {
+    "empty_identity": "Empty reference or name.",
+    "filtered": "Excluded by a filter rule or the allowlist.",
+    "category_skipped": "Category ignored by the category mapping.",
+    "ambiguous": "Several candidate products: {candidates}.",
+    "below_threshold": "Below the minimum ({limits}): not created.",
+    "below_threshold_hidden": (
+        "Below the minimum ({limits}): updated, then taken off the storefront."
+    ),
+    "hidden_by_mapping": "Imported off the storefront (category mapping).",
+    "disabled_by_filter": "Imported disabled (subcategory filter).",
+    "draft_by_mapping": "Created as a draft (category mapping).",
+}
+
+
+def _explain(row: dict[str, Any], reason: str, **details: str) -> None:
+    """Note on a dry-run row why it resolves as it does."""
+    row["reason"] = reason
+    row["reason_details"] = details
+    english = dict(details)
+    if "min_quantity" in details or "min_price" in details:
+        english["limits"] = " or ".join(
+            f"{label} < {details[key]}"
+            for key, label in (("min_quantity", "quantity"), ("min_price", "price"))
+            if key in details
+        )
+    row["message"] = fill_placeholders(RESOLUTION_REASONS[reason], english)
 
 
 @dataclass(slots=True)
@@ -240,6 +321,30 @@ def global_filter_action(
     )
 
 
+def global_filter_effect(
+    supplier_name: str, supplier_settings: dict[str, Any] | None = None
+) -> Callable[[str | None, str | None, bool], str | None]:
+    """The environment's filter rules for a couple (dry run, no I/O).
+
+    :func:`global_filter_action` bound to one supplier, in the shape
+    ``describe_pairs`` takes as ``global_effect``: ``(category, subcategory,
+    supplier_has_rules) -> "skip" | "deactivate" | None``.
+    """
+
+    def _effect(
+        category: str | None, subcategory: str | None, has_rules: bool
+    ) -> str | None:
+        return global_filter_action(
+            supplier_name,
+            category=category,
+            subcategory=subcategory,
+            supplier_has_rules=has_rules,
+            supplier_settings=supplier_settings,
+        )
+
+    return _effect
+
+
 class SupplierSyncOrchestrator:
     """Application-level orchestrator for one supplier's sync workflows."""
 
@@ -311,7 +416,10 @@ class SupplierSyncOrchestrator:
         cls, session: AsyncSession, supplier_name: str
     ) -> "SupplierSyncOrchestrator":
         """Build an orchestrator for the API-backed supplier ``supplier_name``."""
-        from app.services.suppliers import UnknownSupplierError, resolve_adapter
+        from app.features.integrations.suppliers import (
+            UnknownSupplierError,
+            resolve_adapter,
+        )
 
         adapter = await resolve_adapter(session, supplier_name)
         if adapter is None:
@@ -551,11 +659,7 @@ class SupplierSyncOrchestrator:
                 "action": "ambiguous",
                 "product_id": "",
                 "match_key": resolution.match_key or "",
-                "error": (
-                    f"plusieurs articles de ce fournisseur portent la même "
-                    f"identité ({resolution.match_key}) : "
-                    + ", ".join(resolution.candidates)
-                ),
+                "candidates": ", ".join(resolution.candidates),
             }
         existing_product = resolution.product
 
@@ -740,17 +844,19 @@ class SupplierSyncOrchestrator:
                 "product_id": None,
                 "product_name": None,
                 "message": None,
+                "reason": None,
+                "reason_details": {},
             }
             filter_action = (
                 self._filter_action(item) if item.supplier_sku and item.name else None
             )
             if not item.supplier_sku or not item.name:
                 row["action"] = "skipped"
-                row["message"] = "référence ou désignation vide"
+                _explain(row, "empty_identity")
                 counts["skipped"] += 1
             elif filter_action == "skip":
                 row["action"] = "filtered"
-                row["message"] = "écartée par un filtre ou la liste blanche"
+                _explain(row, "filtered")
                 counts["filtered"] += 1
             elif (
                 decision := await (self.category_mapper or CategoryMapper()).decide(
@@ -758,15 +864,15 @@ class SupplierSyncOrchestrator:
                 )
             ).action == "skip":
                 row["action"] = "filtered"
-                row["message"] = "catégorie ignorée par le mappage"
+                _explain(row, "category_skipped")
                 counts["filtered"] += 1
             else:
                 resolution = await self._resolve_existing_product(session, item)
                 if resolution.ambiguous:
                     row["action"] = "ambiguous"
                     row["match_key"] = resolution.match_key
-                    row["message"] = "plusieurs articles candidats : " + ", ".join(
-                        resolution.candidates
+                    _explain(
+                        row, "ambiguous", candidates=", ".join(resolution.candidates)
                     )
                     counts["ambiguous"] += 1
                 elif resolution.product is not None:
@@ -785,25 +891,25 @@ class SupplierSyncOrchestrator:
                     if row["action"] == "new":
                         counts["new"] -= 1
                         row["action"] = "below_threshold"
-                        row["message"] = (
-                            f"sous le seuil ({self.thresholds.describe()}) : non créée"
-                        )
+                        _explain(row, "below_threshold", **self.thresholds.limits())
                     elif row["action"] != "ambiguous":
-                        row["message"] = (
-                            f"sous le seuil ({self.thresholds.describe()}) : "
-                            "mise à jour puis retirée de la vitrine"
+                        _explain(
+                            row,
+                            "below_threshold_hidden",
+                            **self.thresholds.limits(),
                         )
                 elif (
                     filter_action == "deactivate" or decision.action == "deactivate"
                 ) and row["action"] != "ambiguous":
                     counts["deactivated"] += 1
-                    row["message"] = (
-                        "importée hors vitrine (mappage de catégorie)"
+                    _explain(
+                        row,
+                        "hidden_by_mapping"
                         if decision.action == "deactivate"
-                        else "importée désactivée (filtre de sous-catégorie)"
+                        else "disabled_by_filter",
                     )
                 elif decision.action == "draft" and row["action"] == "new":
-                    row["message"] = "créée en brouillon (mappage de catégorie)"
+                    _explain(row, "draft_by_mapping")
             if len(rows) < sample_size:
                 rows.append(row)
 
@@ -815,13 +921,14 @@ class SupplierSyncOrchestrator:
         items: Iterable[NormalizedProductData],
         *,
         stats: dict[str, int] | None = None,
-        errors: list[dict[str, str]] | None = None,
+        errors: list[SyncError] | None = None,
     ) -> dict[str, int]:
         """Upsert a batch of normalized products, one commit per product.
 
         Shared by the API catalog sync and the file import. A failure on one
         product is logged, counted and rolled back; the batch goes on. When
-        ``errors`` is given, each failure is appended as ``{sku, error}``.
+        ``errors`` is given, each failure and each ambiguous row is appended
+        (:func:`sync_error`).
         """
         if stats is None:
             stats = _empty_stats()
@@ -846,7 +953,12 @@ class SupplierSyncOrchestrator:
                     stats["ambiguous_products"] += 1
                     if errors is not None:
                         errors.append(
-                            {"sku": item.supplier_sku, "error": result["error"]}
+                            sync_error(
+                                item.supplier_sku,
+                                ambiguous_match_error(
+                                    result["match_key"], result["candidates"]
+                                ),
+                            )
                         )
                     continue
                 if action == "created":
@@ -868,7 +980,7 @@ class SupplierSyncOrchestrator:
                 )
                 stats["errors"] += 1
                 if errors is not None:
-                    errors.append({"sku": item.supplier_sku, "error": str(e)})
+                    errors.append(sync_error(item.supplier_sku, e))
                 await session.rollback()
                 continue
 
@@ -911,7 +1023,7 @@ class SupplierSyncOrchestrator:
         session: AsyncSession,
         items: list[NormalizedProductData],
         *,
-        errors: list[dict[str, str]] | None = None,
+        errors: list[SyncError] | None = None,
         publish_without_enrichment: bool = False,
         thresholds: ImportThresholds | None = None,
     ) -> dict[str, int]:

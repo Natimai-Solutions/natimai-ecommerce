@@ -181,9 +181,23 @@ docker compose exec redis redis-cli                                  # Redis CLI
   need into plain locals **before** committing (and before a loop that commits).
 - **Providers (plugin pattern)**: an abstract base in `<feature>/providers/base.py`
   plus a registry / `get_provider(code)` in `providers/__init__.py`, keyed by a
-  `code` string (payment providers, notification providers).
+  `code` string (payment providers, notification providers). Supplier
+  integrations follow it in `app/features/integrations/suppliers/`: the
+  `SupplierAdapter` contract in `base.py`, the `ADAPTERS` registry keyed by
+  `adapter_key` in `__init__.py`.
 - **Routes stay thin**: delegate to CRUD/services; use the shared dependencies
   `SessionDep`, `RedisDep`, `CurrentUser`, `CurrentSuperUser`.
+- **Lists**: the envelope subclasses `Page[T]` (`app/features/base/page.py`) once
+  per resource, so its OpenAPI name stays its own. A list route takes
+  `pagination(default=…, maximum=…)` (`skip` / `limit`) and
+  `sorting(fields, default=…, tiebreak=…)` (`sort_by` / `descending`, a column
+  outside `fields` → 400 `query.order_by_not_allowed`) from `app/api/pagination.py`
+  and runs its filtered statement through `fetch_page` (rows and total count).
+- **Generated CRUD routes** (`BaseRouter`): superusers only unless the router's
+  `Policy` (`app/api/policy.py`) opens an action — `PUBLIC`, `AUTHENTICATED` or
+  `roles(...)` — with who may pass `include_archived=true` and an optional row
+  `scope` for non-superusers. The list sorts on the router's `sortable_fields`,
+  the id breaking ties. `test_generated_routes_closed.py` lists the opened actions.
 
 ## Error handling
 
@@ -209,9 +223,11 @@ translate the code.
   Put in `details` every value a placeholder names.
 - **Frontends**: show `apiErrorMessage(err)` (storefront, `@/utils/errors`) or
   `extractApiError(err)` (admin, `@/api/errors`): the code translated in the
-  interface language, else the server's message. Never display
-  `error.message` directly, nor a success `message` of the API: success
-  texts live in the app's own i18n files.
+  interface language, else the server's message (both wrap
+  `apiErrorMessageIn` of `@app/utils`). Never display `error.message`
+  directly, nor a success `message` of the API: success texts live in the
+  app's own i18n files. To branch on an error, `apiErrorCode(err)` /
+  `apiErrorStatus(err)` (`@app/utils`), never a hand-read `err.response`.
 - **New error code**: add it to both catalogue files in the same change.
   `backend/app/tests/test_api_error_catalog.py` fails otherwise (it also checks
   that placeholders are details the raise provides, and that no message is
@@ -362,7 +378,8 @@ that produced the deployed commit.
   **under coverage** against a throwaway PostgreSQL service. Coverage config
   lives in [`backend/pyproject.toml`](../backend/pyproject.toml); `fail_under`
   gates the build.
-- **frontend**: `lint` + `typecheck` for both apps, unit tests of the shared
+- **frontend**: `lint` + `typecheck` for both apps, `typecheck` of each
+  shared package (`tsc`, tests included), unit tests of the shared
   engine (`@app/utils`) via **vitest**, under coverage; and the API types
   check: the committed `shared/api-types/src/schema.ts` is regenerated from the
   application and compared.
@@ -376,4 +393,6 @@ uv run coverage run -m pytest -n auto && uv run coverage combine && uv run cover
 
 # Frontend — shared engine (from the repo root)
 pnpm test:coverage
+# Three vitest projects (vitest.config.ts): shared, frontend, admin; each app's
+# tests resolve `@/…` to its own src. One project: npx vitest run --project admin
 ```

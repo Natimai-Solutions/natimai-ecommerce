@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from app.api.pagination import Pagination
 from app.api.routes import invoices_me
 from app.api.routes.invoices_me import (
     download_my_credit_note_pdf,
@@ -26,11 +27,6 @@ from app.api.routes.invoices_me import (
 from app.core.errors import AppError
 from app.features.invoice.models.credit_note import CreditNote
 from app.features.invoice.services.pdf import PdfRenderingUnavailableError
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 def _user() -> Any:
@@ -66,7 +62,9 @@ def _session_returning(notes: list[Any]) -> Any:
 async def test_a_customer_sees_their_credit_notes() -> None:
     user = _user()
     result = await list_my_credit_notes(
-        session=_session_returning([_note(user.id)]), current_user=user
+        session=_session_returning([_note(user.id)]),
+        current_user=user,
+        page=Pagination(skip=0, limit=50),
     )
 
     assert len(result) == 1

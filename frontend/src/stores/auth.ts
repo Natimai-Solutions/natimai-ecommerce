@@ -1,17 +1,21 @@
 import { defineStore } from 'pinia';
 import { apiErrorMessage } from '@/utils/errors';
 import { computed, ref, watch } from 'vue';
-import { accessToken, api } from '@/boot/api';
+import { apiErrorCode, parseApiError } from '@app/utils';
+import {
+  checkSignupCode,
+  createAccount,
+  openGuestAccount,
+  refreshAccessToken,
+  requestAccessToken,
+  requestSignupCode,
+  revokeSession,
+} from '@/api/auth';
+import { accessToken } from '@/boot/api';
 import { getMyProfile, type MyProfile } from '@/api/profile';
 import { gt } from '@/i18n/global';
-import { apiErrorCode } from '@/utils/errors';
 import { useCartStore } from '@/stores/cart';
 import { accountKey } from '@/utils/accountKey';
-
-interface AccessTokenResponse {
-  access_token: string;
-  expires_in: number;
-}
 
 export const useAuthStore = defineStore('auth', () => {
   const loginError = ref<string | null>(null);
@@ -66,13 +70,7 @@ export const useAuthStore = defineStore('auth', () => {
     loggingIn.value = true;
     loginError.value = null;
     try {
-      const form = new URLSearchParams();
-      form.set('username', email);
-      form.set('password', password);
-      if (totpCode) form.set('totp_code', totpCode.trim());
-      const { data } = await api.post<AccessTokenResponse>('/login/access-token', form, {
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      });
+      const data = await requestAccessToken(email, password, totpCode);
       accessToken.value = data.access_token;
       needsSecondFactor.value = false;
       return true;
@@ -112,7 +110,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
   async function restoreOnce(): Promise<boolean> {
     try {
-      const { data } = await api.post<AccessTokenResponse>('/login/refresh-token');
+      const data = await refreshAccessToken();
       accessToken.value = data.access_token;
       return true;
     } catch {
@@ -126,7 +124,7 @@ export const useAuthStore = defineStore('auth', () => {
     // The cart of the account stays on the server; this device forgets it.
     useCartStore().forgetLocalCart();
     try {
-      await api.post('/login/logout');
+      await revokeSession();
     } catch {
       // Best effort — local session already cleared.
     }
@@ -143,7 +141,7 @@ export const useAuthStore = defineStore('auth', () => {
     headers: Record<string, string> = {},
   ): Promise<StepResult> {
     try {
-      await api.post('/signup/send-otp', { email }, { headers });
+      await requestSignupCode(email, headers);
       return { ok: true };
     } catch (err) {
       return { ok: false, error: extractErrorMessage(err) ?? "Impossible d'envoyer le code." };
@@ -155,11 +153,7 @@ export const useAuthStore = defineStore('auth', () => {
     code: string,
   ): Promise<StepResult & { signupToken?: string }> {
     try {
-      const { data } = await api.post<{ signup_token: string }>('/signup/verify-otp', {
-        email,
-        code,
-      });
-      return { ok: true, signupToken: data.signup_token };
+      return { ok: true, signupToken: await checkSignupCode(email, code) };
     } catch (err) {
       return { ok: false, error: extractErrorMessage(err) ?? gt('stores.code_invalid') };
     }
@@ -172,11 +166,7 @@ export const useAuthStore = defineStore('auth', () => {
     fullName: string | null,
   ): Promise<StepResult> {
     try {
-      const { data } = await api.post<AccessTokenResponse>('/signup/complete', {
-        signup_token: signupToken,
-        password,
-        full_name: fullName,
-      });
+      const data = await createAccount(signupToken, password, fullName);
       accessToken.value = data.access_token;
       return { ok: true };
     } catch (err) {
@@ -195,7 +185,7 @@ export const useAuthStore = defineStore('auth', () => {
     headers: Record<string, string> = {},
   ): Promise<StepResult & { reason?: 'account' | 'guest' }> {
     try {
-      const { data } = await api.post<AccessTokenResponse>('/signup/guest', payload, { headers });
+      const data = await openGuestAccount(payload, headers);
       accessToken.value = data.access_token;
       return { ok: true };
     } catch (err) {
@@ -229,9 +219,7 @@ export const useAuthStore = defineStore('auth', () => {
 });
 
 function extractErrorReason(err: unknown): string | null {
-  const data = (err as { response?: { data?: { error?: { details?: { reason?: unknown } } } } })
-    ?.response?.data;
-  const reason = data?.error?.details?.reason;
+  const reason = parseApiError(err)?.details?.reason;
   return typeof reason === 'string' ? reason : null;
 }
 

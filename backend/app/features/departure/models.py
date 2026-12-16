@@ -20,6 +20,7 @@ from sqlmodel import Field, SQLModel
 
 from app.core.config import reference_currency
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 # Lifecycle, in order. ``open`` is the only status that accepts new orders.
 DEPARTURE_STATUSES: tuple[str, ...] = (
@@ -192,11 +193,8 @@ class GroupedDeparturePublic(GroupedDepartureBase, BasePublic):
     orders_updated: int = 0
 
 
-class GroupedDeparturesPublic(SQLModel):
+class GroupedDeparturesPublic(Page[GroupedDeparturePublic]):
     """Represents grouped departures public."""
-
-    data: list[GroupedDeparturePublic] = Field(default_factory=list)
-    count: int = 0
 
 
 class GroupedDepartureSummary(SQLModel):

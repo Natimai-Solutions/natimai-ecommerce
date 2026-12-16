@@ -10,7 +10,9 @@ import pytest
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes.cart import _resolve_tracking_address_for_checkout
+from app.features.shipping.services.order_journey import (
+    _resolve_tracking_address_for_checkout,
+)
 from app.features.user.models.address import Address
 from app.features.user.models.user import User
 

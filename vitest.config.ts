@@ -1,25 +1,32 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-// Unit tests + coverage for the shared engine (@app/utils: currency / format /
-// date helpers shared by the storefront and admin apps). The Quasar apps are
-// covered by typecheck + lint in CI; this is the "frontend" coverage badge.
+const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
+
+const ui = { "@app/ui": path("./shared/ui/src") };
+
+// Unit tests of the shared engine (@app/utils: currency / format / date
+// helpers, @app/ui guards) and the pure TS of both apps; the coverage badge
+// counts @app/utils only. One project per app: each resolves `@/…` to its own
+// `src`, so an admin module importing `@/composables/…` is the admin's, not
+// the storefront's.
 export default defineConfig({
-  resolve: {
-    alias: {
-      "@app/ui": fileURLToPath(new URL("./shared/ui/src", import.meta.url)),
-      // Les stores de la vitrine importent leurs voisins par `@/…` ; leurs
-      // tests remplacent (vi.mock) les modules qui touchent le réseau.
-      "@": fileURLToPath(new URL("./frontend/src", import.meta.url)),
-    },
-  },
   test: {
-    // Le moteur partagé, plus les tests unitaires purement TS de la vitrine
-    // (config légale…) : il n'existait aucun point d'entrée pour eux.
-    include: [
-      "shared/**/src/**/*.test.ts",
-      "frontend/src/**/*.test.ts",
-      "admin-frontend/src/**/*.test.ts",
+    projects: [
+      {
+        resolve: { alias: ui },
+        test: { name: "shared", include: ["shared/**/src/**/*.test.ts"] },
+      },
+      {
+        // The storefront stores import their neighbours by `@/…`; their tests
+        // replace (vi.mock) the modules that reach the network.
+        resolve: { alias: { ...ui, "@": path("./frontend/src") } },
+        test: { name: "frontend", include: ["frontend/src/**/*.test.ts"] },
+      },
+      {
+        resolve: { alias: { ...ui, "@": path("./admin-frontend/src") } },
+        test: { name: "admin", include: ["admin-frontend/src/**/*.test.ts"] },
+      },
     ],
     coverage: {
       provider: "v8",

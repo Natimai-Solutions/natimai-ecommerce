@@ -4,9 +4,10 @@ import uuid
 from decimal import Decimal
 
 from sqlalchemy import JSON, Column
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class AnalyticsUserBase(Base):
@@ -77,8 +78,5 @@ class AnalyticsUserPublic(AnalyticsUserBase, BasePublic):
     id: uuid.UUID
 
 
-class AnalyticsUsersPublic(SQLModel):
+class AnalyticsUsersPublic(Page[AnalyticsUserPublic]):
     """Represents analytics users public."""
-
-    data: list[AnalyticsUserPublic] = Field(default_factory=list)
-    count: int = Field(default=0, description="Total number of analytics users")

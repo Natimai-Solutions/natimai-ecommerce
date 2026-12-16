@@ -13,6 +13,7 @@ from typing import Any, cast
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
 from app.api.routes.admin_dashboard import build_dashboard, get_admin_dashboard
 from app.api.routes.admin_payments import list_pending_validation
 from app.api.routes.admin_quote_requests import list_quote_requests
@@ -217,7 +218,10 @@ async def test_todo_counters_match_their_screens(db_session: AsyncSession) -> No
     pending = await list_pending_validation(session=db_session, _admin=cast(Any, admin))
     assert len(pending) == todo.payments_to_validate
     open_quotes = await list_quote_requests(
-        session=db_session, _admin=cast(Any, admin), open_only=True
+        session=db_session,
+        _admin=cast(Any, admin),
+        page=Pagination(skip=0, limit=100),
+        open_only=True,
     )
     assert len(open_quotes) == todo.quote_requests_open
 

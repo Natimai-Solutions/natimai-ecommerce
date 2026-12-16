@@ -20,9 +20,10 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.api.routes.cart import _resolve_payment_fee, _revalidate_checkout_prices
 from app.core.errors import AppError
 from app.features.cart.models.cart import CartItem
+from app.features.order.services.checkout import _revalidate_checkout_prices
+from app.features.order.services.checkout_pricing import _resolve_payment_fee
 from app.features.product.models.product import Product
 
 

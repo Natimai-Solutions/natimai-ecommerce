@@ -1,13 +1,10 @@
 import { defineStore } from 'pinia';
+import { apiErrorCode } from '@app/utils';
 import { extractApiError } from '@/api/errors';
 import { computed, ref } from 'vue';
-import { accessToken, api } from '@/boot/api';
+import { refreshAccessToken, requestAccessToken, revokeSession } from '@/api/auth';
+import { accessToken } from '@/boot/api';
 import { gt } from '@/i18n/global';
-
-interface AccessTokenResponse {
-  access_token: string;
-  expires_in: number;
-}
 
 export const useAuthStore = defineStore('auth', () => {
   const loginError = ref<string | null>(null);
@@ -21,18 +18,12 @@ export const useAuthStore = defineStore('auth', () => {
     loggingIn.value = true;
     loginError.value = null;
     try {
-      const form = new URLSearchParams();
-      form.set('username', email);
-      form.set('password', password);
-      if (totpCode) form.set('totp_code', totpCode.trim());
-      const { data } = await api.post<AccessTokenResponse>('/login/access-token', form, {
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      });
+      const data = await requestAccessToken(email, password, totpCode);
       accessToken.value = data.access_token;
       needsSecondFactor.value = false;
       return true;
     } catch (err: unknown) {
-      const code = extractErrorCode(err);
+      const code = apiErrorCode(err);
       if (code === 'login.totp.required') {
         // Password accepted: the second factor is asked, not an error.
         needsSecondFactor.value = true;
@@ -56,7 +47,7 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function tryRestore(): Promise<void> {
     try {
-      const { data } = await api.post<AccessTokenResponse>('/login/refresh-token');
+      const data = await refreshAccessToken();
       accessToken.value = data.access_token;
     } catch {
       accessToken.value = null;
@@ -67,7 +58,7 @@ export const useAuthStore = defineStore('auth', () => {
     // Clear the in-memory token first so the UI reflects logout immediately.
     accessToken.value = null;
     try {
-      await api.post('/login/logout');
+      await revokeSession();
     } catch {
       // Best effort — the cookie is HttpOnly; server-side revocation may fail
       // offline but the local session is already cleared.
@@ -89,13 +80,4 @@ export const useAuthStore = defineStore('auth', () => {
 function extractErrorMessage(err: unknown): string | null {
   // The code translated from the shared catalogue, else the server's text.
   return extractApiError(err);
-}
-
-function extractErrorCode(err: unknown): string | null {
-  if (typeof err === 'object' && err !== null && 'response' in err) {
-    const data = (err as { response?: { data?: { error?: { code?: unknown } } } }).response?.data;
-    const code = data?.error?.code;
-    if (typeof code === 'string') return code;
-  }
-  return null;
 }

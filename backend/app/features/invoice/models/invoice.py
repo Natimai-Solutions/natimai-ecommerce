@@ -20,6 +20,8 @@ from typing import Any
 
 from sqlmodel import JSON, Column, Field, SQLModel
 
+from app.features.base.page import Page
+
 
 class Invoice(SQLModel, table=True):
     """An issued invoice, tied 1-to-1 to a paid order."""
@@ -150,8 +152,5 @@ class InvoicePublic(SQLModel):
     order_number: str | None = None
 
 
-class InvoicesPublic(SQLModel):
+class InvoicesPublic(Page[InvoicePublic]):
     """Paginated list of invoices."""
-
-    data: list[InvoicePublic] = Field(default_factory=list)
-    count: int = Field(default=0)

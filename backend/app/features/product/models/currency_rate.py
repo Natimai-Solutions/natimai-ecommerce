@@ -6,6 +6,7 @@ from enum import StrEnum
 from sqlmodel import Field, SQLModel
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class CurrencyRateSource(StrEnum):
@@ -78,13 +79,14 @@ class CurrencyDisplaySettings(SQLModel):
     hidden_display_currencies: list[str] = Field(default_factory=list)
 
 
-class CurrencyRatesPublic(CurrencyDisplaySettings):
-    """Represents currency rates public."""
+class CurrencyRatesPublic(Page[CurrencyRatePublic]):
+    """The currency rates, with the storefront's display settings."""
 
-    data: list[CurrencyRatePublic] = Field(default_factory=list)
-    count: int = Field(default=0)
+    # The fields of CurrencyDisplaySettings, redeclared: a Page cannot also
+    # subclass that SQLModel (their model configurations differ).
     reference_currency: str = ""
     default_display_currency: str = ""
+    hidden_display_currencies: list[str] = Field(default_factory=list)
 
 
 class CurrencyDisplayRequest(SQLModel):

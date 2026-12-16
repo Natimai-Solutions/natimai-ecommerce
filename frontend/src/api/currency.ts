@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export interface DisplayRate {
   currency_code: string;
@@ -15,6 +15,5 @@ export interface DisplayRatesResponse {
 }
 
 export async function getDisplayRates(): Promise<DisplayRatesResponse> {
-  const { data } = await api.get<DisplayRatesResponse>('/currency/display-rates');
-  return data;
+  return http.get<DisplayRatesResponse>('/currency/display-rates');
 }

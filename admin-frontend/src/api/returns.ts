@@ -1,7 +1,7 @@
 import type { components } from '@app/api-types';
 import type { StatusTone } from '@app/ui/statusTone';
 
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import { labels } from '@/i18n/global';
 
 /** Returns and withdrawals, back office (chantier « Retours », lot 3). */
@@ -64,73 +64,63 @@ export async function listReturns(
   if (filters.orderId) params.order_id = filters.orderId;
   if (filters.skip) params.skip = filters.skip;
   if (filters.limit) params.limit = filters.limit;
-  const { data } = await api.get<components['schemas']['AdminReturnsPage']>('/admin/returns', {
+  return http.get<components['schemas']['AdminReturnsPage']>('/admin/returns', {
     params,
   });
-  return data;
 }
 
 /** The work queues (menu badge): returns to decide, parcels to receive. */
 export async function countReturns(): Promise<AdminReturnCounts> {
-  const { data } = await api.get<AdminReturnCounts>('/admin/returns/count');
-  return data;
+  return http.get<AdminReturnCounts>('/admin/returns/count');
 }
 
 export async function getReturn(id: string): Promise<AdminReturnDetail> {
-  const { data } = await api.get<AdminReturnDetail>(`/admin/returns/${id}`);
-  return data;
+  return http.get<AdminReturnDetail>(`/admin/returns/${id}`);
 }
 
 export async function acceptReturn(id: string, message: string | null): Promise<AdminReturnDetail> {
-  const { data } = await api.post<AdminReturnDetail>(`/admin/returns/${id}/accept`, {
+  return http.post<AdminReturnDetail>(`/admin/returns/${id}/accept`, {
     message: message?.trim() || null,
   });
-  return data;
 }
 
 export async function rejectReturn(id: string, reason: string): Promise<AdminReturnDetail> {
-  const { data } = await api.post<AdminReturnDetail>(`/admin/returns/${id}/reject`, {
+  return http.post<AdminReturnDetail>(`/admin/returns/${id}/reject`, {
     reason: reason.trim(),
   });
-  return data;
 }
 
 export async function receiveReturn(
   id: string,
   lines: ReceivedLineIn[],
 ): Promise<AdminReturnDetail> {
-  const { data } = await api.post<AdminReturnDetail>(`/admin/returns/${id}/receive`, { lines });
-  return data;
+  return http.post<AdminReturnDetail>(`/admin/returns/${id}/receive`, { lines });
 }
 
 export async function closeReturn(id: string, note: string | null): Promise<AdminReturnDetail> {
-  const { data } = await api.post<AdminReturnDetail>(`/admin/returns/${id}/close`, {
+  return http.post<AdminReturnDetail>(`/admin/returns/${id}/close`, {
     note: note?.trim() || null,
   });
-  return data;
 }
 
 export async function updateReturnNote(
   id: string,
   staffNote: string | null,
 ): Promise<AdminReturnDetail> {
-  const { data } = await api.patch<AdminReturnDetail>(`/admin/returns/${id}`, {
+  return http.patch<AdminReturnDetail>(`/admin/returns/${id}`, {
     staff_note: staffNote?.trim() || null,
   });
-  return data;
 }
 
 /** What refunding the received return would give (lines, fees, payments,
  *  blockers as error codes); read only, accountant or administrator. */
 export async function getRefundProposal(id: string): Promise<AdminRefundProposal> {
-  const { data } = await api.get<AdminRefundProposal>(`/admin/returns/${id}/refund-proposal`);
-  return data;
+  return http.get<AdminRefundProposal>(`/admin/returns/${id}/refund-proposal`);
 }
 
 /** Refund the received return; answers the detail even when a provider failed. */
 export async function refundReturn(id: string, body: ReturnRefundIn): Promise<AdminReturnDetail> {
-  const { data } = await api.post<AdminReturnDetail>(`/admin/returns/${id}/refund`, body);
-  return data;
+  return http.post<AdminReturnDetail>(`/admin/returns/${id}/refund`, body);
 }
 
 /** How a retry gives the outstanding amount back: the order's payments
@@ -142,10 +132,9 @@ export async function retryReturnRefund(
   id: string,
   method: RetryRefundMethod = 'original',
 ): Promise<AdminReturnDetail> {
-  const { data } = await api.post<AdminReturnDetail>(`/admin/returns/${id}/refunds/retry`, {
+  return http.post<AdminReturnDetail>(`/admin/returns/${id}/refunds/retry`, {
     method,
   });
-  return data;
 }
 
 /** A pending refund that never happened (checked at the provider or the
@@ -154,16 +143,12 @@ export async function markReturnRefundFailed(
   id: string,
   refundId: string,
 ): Promise<AdminReturnDetail> {
-  const { data } = await api.post<AdminReturnDetail>(
-    `/admin/returns/${id}/refunds/${refundId}/mark-failed`,
-  );
-  return data;
+  return http.post<AdminReturnDetail>(`/admin/returns/${id}/refunds/${refundId}/mark-failed`);
 }
 
 /** The refunds the provider left pending were done in its back office. */
 export async function confirmReturnRefunds(id: string): Promise<AdminReturnDetail> {
-  const { data } = await api.post<AdminReturnDetail>(`/admin/returns/${id}/refunds/confirm`);
-  return data;
+  return http.post<AdminReturnDetail>(`/admin/returns/${id}/refunds/confirm`);
 }
 
 /** The team made the transfer: the credit note follows, the IBAN is erased. */
@@ -171,25 +156,29 @@ export async function confirmReturnTransfer(
   id: string,
   transferReference: string | null,
 ): Promise<AdminReturnDetail> {
-  const { data } = await api.post<AdminReturnDetail>(
-    `/admin/returns/${id}/refunds/confirm-transfer`,
-    { transfer_reference: transferReference?.trim() || null },
-  );
-  return data;
+  return http.post<AdminReturnDetail>(`/admin/returns/${id}/refunds/confirm-transfer`, {
+    transfer_reference: transferReference?.trim() || null,
+  });
 }
 
 /** The customer's IBAN in clear, to make the transfer (each reading is audited). */
 export async function revealReturnIban(id: string): Promise<ReturnIban> {
-  const { data } = await api.get<ReturnIban>(`/admin/returns/${id}/iban`);
-  return data;
+  return http.get<ReturnIban>(`/admin/returns/${id}/iban`);
 }
 
 /** One photo of the return, as a blob (the route needs the staff token). */
 export async function fetchReturnPhoto(returnId: string, photoId: string): Promise<Blob> {
-  const { data } = await api.get<Blob>(`/admin/returns/${returnId}/photos/${photoId}`, {
+  return http.get<Blob>(`/admin/returns/${returnId}/photos/${photoId}`, {
     responseType: 'blob',
   });
-  return data;
+}
+
+/** Save one photo of the return under its file name. */
+export async function downloadReturnPhoto(
+  returnId: string,
+  photo: Pick<AdminReturnPhoto, 'id' | 'filename'>,
+): Promise<void> {
+  await http.download(`/admin/returns/${returnId}/photos/${photo.id}`, photo.filename);
 }
 
 const STATUS_LABELS: Record<ReturnStatus, string> = labels({

@@ -4,7 +4,7 @@ outbound webhook)."""
 
 from __future__ import annotations
 
-import httpx
+import httpx2
 import pytest
 
 from app.core import ssrf
@@ -38,8 +38,8 @@ async def test_a_host_resolving_to_a_private_address_is_refused() -> None:
 
 @pytest.mark.asyncio
 async def test_the_feed_transport_never_dials_a_private_address() -> None:
-    async with httpx.AsyncClient(transport=ssrf.public_only_transport()) as client:
-        with pytest.raises(httpx.ConnectError, match="réseau privé"):
+    async with httpx2.AsyncClient(transport=ssrf.public_only_transport()) as client:
+        with pytest.raises(httpx2.ConnectError, match="réseau privé"):
             await client.get("https://localhost:9/feed.csv")
 
 

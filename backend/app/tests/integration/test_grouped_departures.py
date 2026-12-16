@@ -13,6 +13,7 @@ from typing import Any, cast
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
 from app.api.routes.admin_grouped_departures import (
     AssignOrdersRequest,
     assign_orders,
@@ -26,6 +27,7 @@ from app.api.routes.admin_orders import (
     _sku_summary_rows,
     export_orders_csv,
     list_orders,
+    order_sorting,
     sku_summary_csv,
 )
 from app.api.routes.grouped_departures import get_departure, next_departure
@@ -272,27 +274,21 @@ async def test_filtered_orders_export_and_sku_summary(db_session: AsyncSession) 
     )
 
     by_departure = await _list_order_rows(
-        db_session, **_filters(departure_id=departure_id), skip=0, limit=None
+        db_session, **_filters(departure_id=departure_id)
     )
     assert {r.order_id for r in by_departure} == set(seed.orders[:2])
     assert by_departure[0].order_number == "CMD-2026-00005"  # most recent first
 
-    unassigned = await _list_order_rows(
-        db_session, **_filters(unassigned=True), skip=0, limit=None
-    )
+    unassigned = await _list_order_rows(db_session, **_filters(unassigned=True))
     assert [r.order_id for r in unassigned] == [seed.orders[2]]
 
     by_period = await _list_order_rows(
         db_session,
         **_filters(date_from=datetime(2026, 10, 4), date_to=datetime(2026, 10, 10)),
-        skip=0,
-        limit=None,
     )
     assert {r.order_id for r in by_period} == set(seed.orders[1:])
 
-    by_status = await _list_order_rows(
-        db_session, **_filters(status="Pending"), skip=0, limit=None
-    )
+    by_status = await _list_order_rows(db_session, **_filters(status="Pending"))
     assert [r.order_id for r in by_status] == [seed.orders[2]]
 
     # SKU summary of the departure = the supplier purchase order.
@@ -332,17 +328,22 @@ async def test_the_order_list_pages_searches_and_sorts(
 ) -> None:
     seed = await _seed(db_session)
 
-    async def page(**query: Any) -> Any:
-        params: dict[str, Any] = {
-            **_filters(),
-            "skip": 0,
-            "limit": 50,
-            "q": None,
-            "sort_by": "created_at",
-            "descending": True,
-        }
-        params.update(query)
-        return await list_orders(db_session, seed.admin, **params)
+    async def page(
+        skip: int = 0,
+        limit: int = 50,
+        sort_by: str = "created_at",
+        descending: bool = True,
+        **query: Any,
+    ) -> Any:
+        params: dict[str, Any] = {**_filters(), "q": None, **query}
+        return await list_orders(
+            db_session,
+            seed.admin,
+            page=Pagination(skip=skip, limit=limit),
+            # The dependency checks the sort, as the route does.
+            order=order_sorting(sort_by=sort_by, descending=descending),
+            **params,
+        )
 
     # The count is the whole match, not the page: nothing hidden past it.
     first = await page(limit=2)

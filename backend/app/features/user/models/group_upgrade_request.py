@@ -4,6 +4,8 @@ from enum import StrEnum
 
 from sqlmodel import Field, SQLModel
 
+from app.features.base.page import Page
+
 
 class UpgradeRequestStatus(StrEnum):
     pending = "PENDING"
@@ -68,8 +70,5 @@ class GroupUpgradeRequestCreate(SQLModel):
     attestation_notes: str | None = Field(default=None, max_length=2000)
 
 
-class GroupUpgradeRequestsPublic(SQLModel):
+class GroupUpgradeRequestsPublic(Page[GroupUpgradeRequestPublic]):
     """Paginated list."""
-
-    data: list[GroupUpgradeRequestPublic] = Field(default_factory=list)
-    count: int = Field(default=0)

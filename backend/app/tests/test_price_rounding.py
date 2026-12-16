@@ -34,11 +34,6 @@ from app.tests.test_pricing_context import _product as _context_product
 from app.tests.test_product_pricing_modes import _group, _product, _route, _session
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.parametrize(
     ("price", "step", "mode", "expected"),
     [

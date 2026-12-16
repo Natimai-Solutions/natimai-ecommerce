@@ -3,9 +3,10 @@
 import uuid
 from decimal import Decimal
 
-from sqlmodel import JSON, Column, Field, SQLModel
+from sqlmodel import JSON, Column, Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class PaymentMethodBase(Base):
@@ -112,10 +113,5 @@ class PaymentMethodPublic(PaymentMethodBase, BasePublic):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, index=True)
 
 
-class PaymentMethodsPublic(SQLModel):
+class PaymentMethodsPublic(Page[PaymentMethodPublic]):
     """Represents payment methods public."""
-
-    data: list[PaymentMethodPublic] = Field(
-        default_factory=list, description="List of payment methods"
-    )
-    count: int = Field(default=0, description="Total number of payment methods")

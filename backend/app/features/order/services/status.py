@@ -18,9 +18,10 @@ from typing import Any
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.features.base.status import get_or_create_status
 from app.features.order.crud.order_status_crud import crud_order_status
 from app.features.order.models.order import Order
-from app.features.order.models.order_status import OrderStatus, OrderStatusCreate
+from app.features.order.models.order_status import OrderStatus
 from app.outbox.registry import outbox_registry
 
 logger = logging.getLogger(__name__)
@@ -105,18 +106,6 @@ DEPARTURE_TO_ORDER_STATUS: dict[str, str] = {
 }
 
 
-async def get_or_create_order_status(session: AsyncSession, name: str) -> OrderStatus:
-    """Statuses are rows created by name; a missing one is created on the fly."""
-    existing = await crud_order_status.get_by_name(session, name=name)
-    if existing is not None:
-        return existing
-    created = await crud_order_status.create_draft(
-        session=session, data=OrderStatusCreate(name=name), user=None
-    )
-    await session.flush()
-    return created
-
-
 ORDER_STATUS_CANCELLED = "Cancelled"
 ORDER_STATUS_DELIVERED = "Delivered"
 
@@ -161,7 +150,7 @@ async def release_cancelled_order_holds(
 
     released = await release_order_stock(session, order_id=order.id)
     if order.discount_id is not None:
-        await session.execute(
+        await session.exec(
             update(Discount)
             .where(
                 col(Discount.id) == order.discount_id, col(Discount.current_uses) > 0
@@ -191,7 +180,6 @@ async def _close_pending_payments(
     from app.features.payment.crud.payment import crud_payment
     from app.features.payment.crud.payment_status import crud_payment_status
     from app.features.payment.models.payment import Payment
-    from app.features.payment.models.payment_status import PaymentStatus
 
     pending = [
         payment
@@ -202,13 +190,7 @@ async def _close_pending_payments(
     ]
     if not pending:
         return
-    cancelled = await crud_payment_status.get_by_name(session, name="Cancelled")
-    if cancelled is None:
-        cancelled = PaymentStatus(
-            name="Cancelled", description="Order cancelled before any payment"
-        )
-        session.add(cancelled)
-        await session.flush()
+    cancelled = await get_or_create_status(session, crud_payment_status, "Cancelled")
     for payment in pending:
         locked = (
             await session.exec(
@@ -256,7 +238,7 @@ async def set_order_status(
             session, order=order, changed_by_id=changed_by_id
         )
 
-    target = await get_or_create_order_status(session, status_name)
+    target = await get_or_create_status(session, crud_order_status, status_name)
     order.order_status_id = target.id
     if status_name == ORDER_STATUS_DELIVERED:
         # The start of the withdrawal period: the last time it was delivered

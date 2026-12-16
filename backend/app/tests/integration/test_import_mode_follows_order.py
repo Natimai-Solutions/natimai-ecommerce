@@ -14,7 +14,6 @@ from typing import Any
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes import cart as cart_routes
 from app.api.routes.admin_orders import get_order_detail
 from app.api.routes.cart import reorder_into_cart
 from app.features.cart.models.cart import Cart
@@ -24,6 +23,7 @@ from app.features.cart.services.quote import (
     quoted_levels,
     quoted_prices,
 )
+from app.features.cart.services.quote_cart import install_quote_in_cart
 from app.features.departure.reception import customer_lines
 from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine
@@ -217,7 +217,7 @@ async def test_a_quote_carries_the_mode_back_into_the_cart(
     await db_session.flush()
     cart_id = cart.id
     await db_session.commit()
-    items = await cart_routes._install_quote_in_cart(
+    items = await install_quote_in_cart(
         db_session,
         cart_id=cart_id,
         prices=quoted_prices(quote),

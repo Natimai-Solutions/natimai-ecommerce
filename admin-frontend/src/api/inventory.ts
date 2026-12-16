@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export interface InventoryItem {
   product_id: string;
@@ -24,8 +24,7 @@ export async function listInventory(params: {
   skip?: number | undefined;
   limit?: number | undefined;
 }): Promise<InventoryListResponse> {
-  const { data } = await api.get<InventoryListResponse>('/admin/inventory', { params });
-  return data;
+  return http.get<InventoryListResponse>('/admin/inventory', { params });
 }
 
 export async function adjustInventory(payload: {
@@ -34,8 +33,7 @@ export async function adjustInventory(payload: {
   quantity: string;
   reason: string;
 }): Promise<InventoryItem> {
-  const { data } = await api.post<InventoryItem>('/admin/inventory/adjust', payload);
-  return data;
+  return http.post<InventoryItem>('/admin/inventory/adjust', payload);
 }
 
 /** A product whose local stock is at or below its restock threshold. */
@@ -68,12 +66,11 @@ export async function listRestock(params: {
   skip?: number | undefined;
   limit?: number | undefined;
 }): Promise<RestockListResponse> {
-  const { data } = await api.get<RestockListResponse>('/admin/inventory/restock', { params });
-  return data;
+  return http.get<RestockListResponse>('/admin/inventory/restock', { params });
 }
 
 /** How many products to restock (the menu badge). */
 export async function countRestock(): Promise<number> {
-  const { data } = await api.get<{ count: number }>('/admin/inventory/restock/count');
+  const data = await http.get<{ count: number }>('/admin/inventory/restock/count');
   return data.count;
 }

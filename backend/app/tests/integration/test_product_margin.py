@@ -18,6 +18,8 @@ from typing import Any, cast
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.base_router import ListQuery
+from app.api.pagination import Pagination
 from app.api.routes.admin_orders import get_order_detail
 from app.api.routes.admin_product import (
     MarginPreviewRequest,
@@ -25,13 +27,13 @@ from app.api.routes.admin_product import (
     admin_update_product,
     preview_margin,
 )
-from app.api.routes.cart import _unit_cost_snapshot
 from app.api.routes.product import router as product_router
 from app.core.config import settings
 from app.core.field_visibility import reveal_internal_fields
 from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine, OrderLinePublic
 from app.features.order.models.order_status import OrderStatus
+from app.features.order.services.checkout import _unit_cost_snapshot
 from app.features.product.models.currency_rate import CurrencyRate, CurrencyRateSource
 from app.features.product.models.product import (
     PricingMode,
@@ -44,21 +46,9 @@ from app.features.product.models.tax_rate import TaxRate
 from app.features.product.services.margin import compute_margin
 from app.features.product.services.pricing_parameters import PAYMENT_COMMISSION_KEY
 from app.features.system.models.system_setting import SystemSetting
-from app.features.user.models.user import User
+from app.tests.factories import make_admin
 
 TODAY = date.today()
-
-
-async def _admin(session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:6]}@t.local",
-        is_active=True,
-        is_superuser=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return admin
 
 
 async def _vat(session: AsyncSession, pct: str = "16") -> uuid.UUID:
@@ -106,7 +96,7 @@ def test_margin_figures() -> None:
 async def test_a_fixed_price_article_with_its_cost_shows_its_margin(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     vat = await _vat(db_session)
     created = await admin_create_product(
         session=db_session,
@@ -142,7 +132,7 @@ async def test_a_fixed_price_article_with_its_cost_shows_its_margin(
 async def test_an_imported_article_counts_customs_in_its_cost(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     vat = await _vat(db_session)
     db_session.add(
         CurrencyRate(
@@ -176,7 +166,7 @@ async def test_an_imported_article_counts_customs_in_its_cost(
 
 @pytest.mark.asyncio
 async def test_the_form_previews_unsaved_values(db_session: AsyncSession) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     vat = await _vat(db_session)
     await db_session.commit()
     preview = await preview_margin(
@@ -227,7 +217,7 @@ async def test_the_form_previews_unsaved_values(db_session: AsyncSession) -> Non
 
 @pytest.mark.asyncio
 async def test_the_admin_list_sorts_by_margin(db_session: AsyncSession) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     vat = await _vat(db_session)
     for name, price, cost in (
         ("Petite marge", "1160", "900"),
@@ -254,10 +244,7 @@ async def test_the_admin_list_sorts_by_margin(db_session: AsyncSession) -> None:
     )
     listing = await read_multi(
         session=db_session,
-        skip=0,
-        limit=10,
-        order_by=None,
-        include_archived=True,
+        query=ListQuery(page=Pagination(skip=0, limit=10), include_archived=True),
         status=None,
         search=None,
         sort="margin_desc",
@@ -274,7 +261,7 @@ async def test_the_admin_list_sorts_by_margin(db_session: AsyncSession) -> None:
 async def test_an_order_shows_the_margin_of_its_lines(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     vat = await _vat(db_session)
     status = OrderStatus(name="Paid")
     # A 2 % payment commission, grossed into the prices: the order's margin

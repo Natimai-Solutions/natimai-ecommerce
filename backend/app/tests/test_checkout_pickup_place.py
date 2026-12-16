@@ -6,7 +6,7 @@ shown — a geographic zone left as destination by an older setup is not an
 address the customer can go to.
 """
 
-from app.api.routes.cart import _pickup_place_info
+from app.features.order.services.checkout_shipping import _pickup_place_info
 from app.features.place.models import Place
 from app.features.shipping.models.route import ShippingRoute
 

@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** `GET /system/config` — territory profile and mode of this deployment (no secrets). */
 export interface ShopConfig {
@@ -25,6 +25,5 @@ export interface ShopConfig {
 }
 
 export async function getShopConfig(): Promise<ShopConfig> {
-  const { data } = await api.get<ShopConfig>('/system/config');
-  return data;
+  return http.get<ShopConfig>('/system/config');
 }

@@ -1,9 +1,11 @@
 # ── Build stage ────────────────────────────────────────────────────────────────
-FROM node:24-alpine AS builder
+FROM node:26-alpine AS builder
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+# Node 26 no longer ships corepack: pnpm comes from npm, at the version of
+# `packageManager` in the root package.json (keep the two in step).
+RUN npm install -g pnpm@10.0.0
 
 WORKDIR /workspace
 
@@ -16,7 +18,9 @@ COPY shared/api-client/package.json ./shared/api-client/
 COPY shared/utils/package.json      ./shared/utils/
 COPY shared/ui/package.json         ./shared/ui/
 
-# Full source only for what we're building
+# Full source only for what we're building, and the base tsconfig the shared/*
+# packages extend (Vite reads it when it compiles them).
+COPY tsconfig.base.json ./
 COPY shared/   ./shared/
 COPY frontend/ ./frontend/
 
@@ -52,11 +56,12 @@ RUN pnpm --filter frontend run build
 # `npm install` there resolved everything else afresh on every build. Here the
 # whole tree comes from pnpm-lock.yaml (--frozen-lockfile), production only,
 # with the hoisted linker: plain directories, copied as is to the runner.
-FROM node:24-alpine AS prod-deps
+FROM node:26-alpine AS prod-deps
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+# pnpm as in the builder stage (no corepack in Node 26).
+RUN npm install -g pnpm@10.0.0
 
 WORKDIR /workspace
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
@@ -76,7 +81,7 @@ RUN pnpm install --frozen-lockfile --prod --ignore-scripts \
     && rm -rf node_modules/@app
 
 # ── Production stage ────────────────────────────────────────────────────────────
-FROM node:24-alpine AS runner
+FROM node:26-alpine AS runner
 
 ENV NODE_ENV=production
 WORKDIR /app
@@ -84,17 +89,17 @@ WORKDIR /app
 COPY --from=builder /workspace/frontend/dist/ssr ./
 COPY --from=prod-deps /workspace/node_modules ./node_modules
 
-# Only `node index.js` runs here: npm and corepack (and npm's bundled
-# dependencies, which Trivy flags in security.yml) have no business in the
-# image. `apk upgrade` picks up the Alpine security fixes the base image lags.
+# Only `node index.js` runs here: npm (and its bundled dependencies, which
+# Trivy flags in security.yml) has no business in the image; the node:26
+# images ship neither corepack nor yarn. `apk upgrade` picks up the Alpine
+# security fixes the base image lags.
 # SECURITY_UPDATES_DATE (UTC day, passed by CI): without it, the GitHub
 # Actions layer cache would keep serving an older upgrade layer as long as the
 # base image does not change, and fixes published since would never land.
 ARG SECURITY_UPDATES_DATE=
 RUN echo "security updates: ${SECURITY_UPDATES_DATE:-local}" \
     && apk upgrade --no-cache \
-    && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
-              /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn*
+    && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx
 
 # The origins this build baked in, readable without running the image
 # (docker image inspect --format '{{index .Config.Labels "solutions.natimai.vite-api-url"}}').

@@ -1,4 +1,5 @@
 from app.api.base_router import BaseRouter
+from app.api.policy import Policy
 from app.features.payment.crud.payment import (
     PaymentCrud,
     crud_payment,
@@ -27,20 +28,8 @@ class PaymentRouter(
     pass
 
 
-class Auth:
-    """Superuser-only: raw payment records are financial data. Customers go
-    through the dedicated checkout/payments flows, never this CRUD."""
-
-    read: bool = True
-    create: bool = True
-    update: bool = True
-    delete: bool = True
-    read_superuser: bool = True
-    create_superuser: bool = True
-    update_superuser: bool = True
-    delete_superuser: bool = True
-
-
+# Superusers only: raw payment records are financial data. Customers go
+# through the dedicated checkout/payments flows, never this CRUD.
 router = PaymentRouter(
     name="payment",
     tags=["payment"],
@@ -49,6 +38,7 @@ router = PaymentRouter(
     schema_publics=PaymentsPublic,
     schema_create=PaymentCreate,
     schema_update=PaymentUpdate,
-    auth=Auth(),
+    policy=Policy(),
+    sortable_fields={"created_at": Payment.created_at, "amount": Payment.amount},
     auto=True,
 )

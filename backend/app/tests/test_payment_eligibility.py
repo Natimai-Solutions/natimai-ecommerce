@@ -30,11 +30,6 @@ from app.features.payment.services.eligibility import (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _method(
     *,
     sort_order: int = 0,

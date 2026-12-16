@@ -1,5 +1,5 @@
 import type { Composer } from 'vue-i18n';
-import type { FormatContext } from '@app/utils';
+import { defaultFormatContext, type FormatContext } from '@app/utils';
 
 /**
  * What belongs to one server render (audit 2026-11, F1).
@@ -42,7 +42,7 @@ export function currentRequestScope(): RequestScope | undefined {
 export function requestFormatContext(): FormatContext | undefined {
   const scope = currentRequestScope();
   if (!scope) return undefined;
-  scope.format ??= { locale: 'fr', timeZone: 'Pacific/Tahiti' };
+  scope.format ??= defaultFormatContext();
   return scope.format;
 }
 

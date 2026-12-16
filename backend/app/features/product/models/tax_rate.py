@@ -2,10 +2,11 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.core.config import settings
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class TaxRateBase(Base):
@@ -57,8 +58,5 @@ class TaxRatePublic(TaxRateBase, BasePublic):
     id: uuid.UUID
 
 
-class TaxRatesPublic(SQLModel):
+class TaxRatesPublic(Page[TaxRatePublic]):
     """Represents tax rates public."""
-
-    data: list[TaxRatePublic] = Field(default_factory=list)
-    count: int = Field(default=0)

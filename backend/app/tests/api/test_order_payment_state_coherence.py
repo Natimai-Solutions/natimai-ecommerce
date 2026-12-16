@@ -1,7 +1,7 @@
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import cast
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -16,11 +16,6 @@ from app.api.routes.payments import (
 from app.features.payment.crud.payment import crud_payment
 from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.models.payment import Payment
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 @pytest.fixture(autouse=True)
@@ -76,6 +71,7 @@ async def test_sync_payment_status_creates_missing_failed_status(
 ) -> None:
     session = AsyncMock()
     session.add = Mock()
+    session.begin_nested = MagicMock()  # the savepoint of the creation
 
     payment = cast(
         Payment,

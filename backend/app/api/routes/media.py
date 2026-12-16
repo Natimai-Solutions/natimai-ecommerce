@@ -18,14 +18,25 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+)
 from sqlalchemy import Text, cast, literal_column
 from sqlmodel import Field, SQLModel, col, func, or_, select
 
 from app.api.deps import CurrentEditorialStaff, CurrentSuperUser, SessionDep
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.core.datetimes import utcnow
 from app.core.errors import AppError
 from app.features.attachment.storage.factory import get_file_storage
+from app.features.base.page import Page
 from app.features.media.models import (
     EDITORIAL_MEDIA_KINDS,
     MediaAsset,
@@ -144,11 +155,8 @@ async def upload_media(
     return to_public(asset, public_base_url(request_origin(request)))
 
 
-class MediaAssetsPublic(SQLModel):
+class MediaAssetsPublic(Page[MediaAssetPublic]):
     """A page of the library and how many images match in all."""
-
-    data: list[MediaAssetPublic]
-    count: int
 
 
 #: The library's orders: newest first (the default), oldest, heaviest, name.
@@ -170,6 +178,7 @@ async def list_media(
     request: Request,
     session: SessionDep,
     admin: CurrentEditorialStaff,
+    page: Annotated[Pagination, Depends(pagination(default=60, maximum=200))],
     kind: str | None = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
     unused: bool = False,
@@ -177,8 +186,6 @@ async def list_media(
     sort: Annotated[Literal["newest", "oldest", "largest", "name"], Query()] = (
         "newest"
     ),
-    limit: Annotated[int, Query(ge=1, le=200)] = 60,
-    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> MediaAssetsPublic:
     """A page of images (newest first by default), optionally of one kind,
     matching ``q`` in the file name or the alternative text (any language),
@@ -213,20 +220,13 @@ async def list_media(
         used = await used_media_ids(session)
         if used:
             conditions.append(col(MediaAsset.id).not_in(used))
-    total = (
-        await session.exec(
-            select(func.count()).select_from(MediaAsset).where(*conditions)
-        )
-    ).one()
-    statement = (
-        select(MediaAsset)
-        .where(*conditions)
-        .order_by(*MEDIA_SORTS[sort], col(MediaAsset.id))
-        .offset(offset)
-        .limit(limit)
+    rows, total = await fetch_page(
+        session,
+        select(MediaAsset).where(*conditions),
+        page,
+        (*MEDIA_SORTS[sort], col(MediaAsset.id)),
     )
     base = public_base_url(request_origin(request))
-    rows = (await session.exec(statement)).all()
     return MediaAssetsPublic(data=[to_public(a, base) for a in rows], count=total)
 
 

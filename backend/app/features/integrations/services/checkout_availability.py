@@ -25,11 +25,11 @@ from decimal import Decimal
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.features.integrations.suppliers import resolve_adapter
 from app.features.inventory.services.availability import (
     outstanding_supplier_reservations,
 )
 from app.features.product.models.product import Product
-from app.services.suppliers import resolve_adapter
 
 logger = logging.getLogger(__name__)
 

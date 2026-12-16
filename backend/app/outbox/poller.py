@@ -168,7 +168,7 @@ async def enqueue_jobs_for_event(event: OutboxEvent) -> None:
 async def _release_stale_running(session: AsyncSession) -> None:
     """Put back to PENDING the events a dead poller left RUNNING."""
     cutoff = datetime.now(UTC) - timedelta(minutes=STALE_RUNNING_MINUTES)
-    result = await session.execute(
+    result = await session.exec(
         update(OutboxEvent)
         .where(
             col(OutboxEvent.status) == "RUNNING",
@@ -182,7 +182,7 @@ async def _release_stale_running(session: AsyncSession) -> None:
             attempts=OutboxEvent.attempts + 1,
         )
     )
-    await session.execute(
+    await session.exec(
         update(OutboxEvent)
         .where(
             col(OutboxEvent.status) == "PENDING",

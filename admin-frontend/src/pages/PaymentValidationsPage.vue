@@ -107,8 +107,7 @@ import { providerLabel } from '@/utils/payments';
 import { computed, onMounted, ref } from 'vue';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
-import { formatMoney as money } from '@app/utils';
-import { useShopConfigStore } from '@/stores/shopConfig';
+import { formatMoney } from '@app/utils';
 import PageHeader from '@/components/PageHeader.vue';
 import HelpPanel from '@/components/HelpPanel.vue';
 import { paymentHelp } from '@/utils/helpTopics';
@@ -137,13 +136,6 @@ const columns = computed<QTableColumn[]>(() => [
   { name: 'order_id', label: t('payments.col_order'), field: 'order_id', align: 'left' },
   { name: 'actions', label: '', field: 'payment_id', align: 'right' },
 ]);
-
-const shopConfig = useShopConfigStore();
-
-/** Amount in its own currency (the order's), else the reference currency. */
-function formatMoney(amount: number, currency?: string | null): string {
-  return Number.isFinite(amount) ? money(amount, currency || shopConfig.currency) : String(amount);
-}
 
 async function load() {
   loading.value = true;

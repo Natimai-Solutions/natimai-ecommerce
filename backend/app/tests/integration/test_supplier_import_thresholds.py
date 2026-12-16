@@ -20,11 +20,11 @@ from app.features.integrations.models.supplier import Supplier, SupplierUpdate
 from app.features.integrations.services.supplier_sync_orchestrator import (
     ImportThresholds,
 )
-from app.services.suppliers.base import NormalizedProductData
+from app.features.integrations.suppliers.base import NormalizedProductData
+from app.tests.factories import make_admin
 from app.tests.integration.test_suppliers_admin_and_file_import import (
     _fresh,
     _products_of,
-    _seed_admin,
     _seed_file_supplier,
     _seed_place,
     _upload,
@@ -54,7 +54,7 @@ def test_verdict_only_judges_what_the_row_carries() -> None:
 
 
 async def _setup(db_session: AsyncSession, code: str) -> tuple[Any, Supplier]:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code=f"P_{code}", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -117,6 +117,12 @@ async def test_supplier_minimum_applies_to_new_and_existing_rows(
     actions = {r.supplier_sku: r.action for r in preview.sample_resolutions}
     assert actions["S-3"] == "below_threshold"
     assert actions["S-1"] == "updated"
+    # Why: a key and the minimum it was judged on, for the admin to word.
+    reasons = {
+        r.supplier_sku: (r.reason, r.reason_details) for r in preview.sample_resolutions
+    }
+    assert reasons["S-3"] == ("below_threshold", {"min_quantity": "10"})
+    assert reasons["S-1"] == ("below_threshold_hidden", {"min_quantity": "10"})
 
     response = await _import(db_session, admin, row, second)
     assert response.statistics["below_threshold_skipped"] == 1

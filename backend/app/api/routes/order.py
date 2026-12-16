@@ -2,14 +2,22 @@ import uuid
 from collections.abc import Callable
 from typing import Annotated, Any
 
-from fastapi import Depends, Query
+from fastapi import Depends
+from sqlalchemy import false
+from sqlmodel import and_, col
 
 from app.api.base_router import BaseRouter
-from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
+from app.api.deps import (
+    CurrentSuperUser,
+    CurrentUser,
+    SessionDep,
+)
+from app.api.pagination import Pagination, pagination
+from app.api.policy import AUTHENTICATED, Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.inventory.services.stock_release import release_order_stock
-from app.features.order.crud.order_crud import OrderCrud, crud_order
+from app.features.order.crud.order_crud import NEWEST_FIRST, OrderCrud, crud_order
 from app.features.order.crud.order_status_crud import crud_order_status
 from app.features.order.models.order import (
     Order,
@@ -25,6 +33,14 @@ from app.features.order.services.status import (
     check_status_transition,
     set_order_status,
 )
+from app.features.user.models.user import User
+
+
+def _own_orders(user: User | None) -> Any:
+    """The orders a customer lists: their own, archived ones left out."""
+    if user is None:
+        return false()
+    return and_(col(Order.user_id) == user.id, col(Order.is_active).is_(True))
 
 
 class OrderRouter(
@@ -39,45 +55,15 @@ class OrderRouter(
 ):
     """Represents order router."""
 
-    def generate_read_multi_endpoint(self) -> Callable[..., Any]:
-        """Generate the list endpoint, scoped to the caller's own orders.
-
-        The base implementation returns every order to any authenticated
-        user; here non-superusers only ever see theirs.
-        """
-
-        async def read_multi(
-            session: SessionDep,
-            skip: Annotated[int, Query(ge=0)] = 0,
-            limit: Annotated[int, Query(ge=1, le=500)] = 100,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
-        ) -> Any:
-            """List orders (own orders unless superuser)."""
-            await self._check_auth(session, "read", current_user)
-            if current_user is not None and not current_user.is_superuser:
-                orders = await crud_order.get_by_user(
-                    session=session, user_id=current_user.id, skip=skip, limit=limit
-                )
-                data = [OrderPublic.model_validate(order) for order in orders]
-                return OrdersPublic(data=data, count=len(data))
-            result = await self.crud.read_multi(
-                session, skip=skip, limit=limit, filter=None, user=current_user
-            )
-            return result
-
-        read_multi.__name__ = f"get_multiple_{self.name}s"
-        return read_multi
-
     def generate_read_endpoint(self) -> Callable[..., Any]:
         """Generate read endpoint with order-specific error codes."""
 
         async def read(
             session: SessionDep,
             id: uuid.UUID,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("read")),
         ) -> OrderPublic:
             """Execute read."""
-            await self._check_auth(session, "read", current_user)
             try:
                 record = await self.crud.read(session, id=id, user=current_user)
             except RecordNotFoundError as exc:
@@ -139,10 +125,9 @@ class OrderRouter(
             session: SessionDep,
             id: uuid.UUID,
             data: OrderUpdate,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("update")),
         ) -> OrderPublic:
             """Execute update."""
-            await self._check_auth(session, "update", current_user)
             # A status written here went around ``set_order_status``: no
             # stock or coupon given back on « Cancelled », no event (audit
             # 2026-11, B1). The other fields are saved as before; the status
@@ -209,10 +194,9 @@ class OrderRouter(
         async def delete(
             session: SessionDep,
             id: uuid.UUID,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("delete")),
         ) -> dict[str, str]:
             """Execute delete."""
-            await self._check_auth(session, "delete", current_user)
             try:
                 await self.crud.delete(session, id=id, user=current_user)
             except RecordNotFoundError as exc:
@@ -231,20 +215,9 @@ class OrderRouter(
         return delete
 
 
-class Auth:
-    """Reads are ownership-scoped (see overrides); writes are superuser-only —
-    customer orders are created by the checkout flow, never by direct POST."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = False  # scoped to the caller by OrderRouter
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Reads: a customer lists their own active orders (the scope) and reads
+# their own ones (OrderRouter.read); writes are superuser-only — customer
+# orders are created by the checkout flow, never by direct POST.
 router = OrderRouter(
     name="order",
     tags=["order"],
@@ -253,7 +226,12 @@ router = OrderRouter(
     schema_publics=OrdersPublic,
     schema_create=OrderCreate,
     schema_update=OrderUpdate,
-    auth=Auth(),
+    policy=Policy(read=AUTHENTICATED, scope=_own_orders),
+    sortable_fields={
+        "created_at": Order.created_at,
+        "order_number": Order.order_number,
+        "total_amount": Order.total_amount,
+    },
     auto=True,
 )
 
@@ -263,8 +241,7 @@ async def get_user_orders(
     session: SessionDep,
     current_user: CurrentUser,
     user_id: uuid.UUID,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
 ) -> list[OrderPublic]:
     """Get user orders."""
     # Vérifier que l'utilisateur accède à ses propres commandes ou est admin
@@ -276,29 +253,19 @@ async def get_user_orders(
             details={"user_id": str(user_id)},
         )
 
-    orders = await crud_order.get_by_user(
-        session=session, user_id=user_id, skip=skip, limit=limit
-    )
+    statement = crud_order.by_user_statement(user_id=user_id)
+    orders = (await session.exec(page.apply(statement.order_by(*NEWEST_FIRST)))).all()
     return [OrderPublic.model_validate(order) for order in orders]
 
 
 @router.get("/status/{order_status_id}", response_model=list[OrderPublic])
 async def get_orders_by_status(
     session: SessionDep,
-    current_user: CurrentUser,
+    current_user: CurrentSuperUser,
     order_status_id: uuid.UUID,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
 ) -> list[OrderPublic]:
     """Get orders by status."""
-    if not current_user.is_superuser:
-        raise AppError(
-            code="order.admin_required",
-            status_code=403,
-            message="Administrator access required.",
-            details={"resource": "order.status"},
-        )
-
     try:
         await crud_order_status.read(
             session=session,
@@ -313,7 +280,6 @@ async def get_orders_by_status(
             details={"status_name": str(order_status_id)},
         ) from exc
 
-    orders = await crud_order.get_by_status(
-        session=session, order_status_id=order_status_id, skip=skip, limit=limit
-    )
+    statement = crud_order.by_status_statement(order_status_id=order_status_id)
+    orders = (await session.exec(page.apply(statement.order_by(*NEWEST_FIRST)))).all()
     return [OrderPublic.model_validate(order) for order in orders]

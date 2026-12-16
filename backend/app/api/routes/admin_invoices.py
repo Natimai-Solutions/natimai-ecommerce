@@ -13,11 +13,12 @@ from decimal import Decimal
 from typing import Annotated
 
 import anyio
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
 from sqlmodel import col, select
 
 from app.api.deps import CurrentAccountant, SessionDep
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.core.errors import AppError
 from app.features.invoice.models.invoice import (
     Invoice,
@@ -87,23 +88,18 @@ async def _load_invoice(session: SessionDep, invoice_id: uuid.UUID) -> Invoice:
 async def list_invoices(
     session: SessionDep,
     _current_user: CurrentAccountant,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
     fiscal_year: int | None = None,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> InvoicesPublic:
     """List issued invoices, most recent first (optionally one fiscal year)."""
     statement = select(Invoice)
     if fiscal_year is not None:
         statement = statement.where(Invoice.fiscal_year == fiscal_year)
-    statement = (
-        statement.order_by(col(Invoice.issued_at).desc()).offset(skip).limit(limit)
+    invoices, count = await fetch_page(
+        session, statement, page, (col(Invoice.issued_at).desc(), col(Invoice.id))
     )
-
-    result = await session.exec(statement)
-    invoices = list(result.all())
     return InvoicesPublic(
-        data=[_to_public(invoice) for invoice in invoices],
-        count=len(invoices),
+        data=[_to_public(invoice) for invoice in invoices], count=count
     )
 
 

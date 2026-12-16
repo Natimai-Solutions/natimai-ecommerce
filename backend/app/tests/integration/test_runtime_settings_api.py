@@ -22,7 +22,6 @@ from app.api.routes.system_settings import (
 )
 from app.core import runtime_settings as rs
 from app.core.errors import AppError
-from app.core.security import get_password_hash
 from app.features import initial_data as seed
 from app.features.system.models.audit_log import AdminAuditEntry
 from app.features.system.models.system_setting import (
@@ -31,6 +30,7 @@ from app.features.system.models.system_setting import (
 )
 from app.features.system.settings_service import MASK
 from app.features.user.models.user import User
+from app.tests.factories import make_admin
 
 
 def _cfg_request() -> Any:
@@ -41,15 +41,10 @@ def _cfg_request() -> Any:
 
 
 async def _admin(session: AsyncSession) -> User:
-    user = User(
-        email=f"admin-{uuid.uuid4().hex[:6]}@example.com",
-        hashed_password=get_password_hash("x" * 12),
-        is_superuser=True,
-    )
-    session.add(user)
+    admin = await make_admin(session)
     await session.commit()
-    await session.refresh(user)
-    return user
+    await session.refresh(admin)  # expired by the commit
+    return admin
 
 
 @pytest.mark.asyncio

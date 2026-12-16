@@ -375,7 +375,8 @@ export interface paths {
         };
         /**
          * Get Multiple Places
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["place-get_multiple_Places"];
         put?: never;
@@ -531,7 +532,8 @@ export interface paths {
         };
         /**
          * Get Multiple Payments
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["payment-get_multiple_Payments"];
         put?: never;
@@ -583,7 +585,8 @@ export interface paths {
         };
         /**
          * Get Multiple Payment Methods
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["payment-get_multiple_Payment_Methods"];
         put?: never;
@@ -5199,7 +5202,8 @@ export interface paths {
         };
         /**
          * Get Multiple Discounts
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["discount-get_multiple_Discounts"];
         put?: never;
@@ -5870,7 +5874,8 @@ export interface paths {
         };
         /**
          * Get Multiple Brands
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["brand-get_multiple_Brands"];
         put?: never;
@@ -7198,7 +7203,8 @@ export interface paths {
         };
         /**
          * Get Multiple Groups
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["group-get_multiple_Groups"];
         put?: never;
@@ -7334,7 +7340,8 @@ export interface paths {
         };
         /**
          * Get Multiple Group Securitys
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["group-security-get_multiple_Group_Securitys"];
         put?: never;
@@ -7446,7 +7453,8 @@ export interface paths {
         };
         /**
          * Get Multiple Order-Statuss
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["order-status-get_multiple_Order-statuss"];
         put?: never;
@@ -7498,7 +7506,8 @@ export interface paths {
         };
         /**
          * Get Multiple Orders
-         * @description List orders (own orders unless superuser).
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["order-get_multiple_Orders"];
         put?: never;
@@ -7590,7 +7599,7 @@ export interface paths {
         };
         /**
          * List my orders
-         * @description List the authenticated user's orders (most recent first).
+         * @description A page of the authenticated user's orders (most recent first).
          */
         get: operations["order-list_my_orders"];
         put?: never;
@@ -7954,7 +7963,8 @@ export interface paths {
         };
         /**
          * Get Multiple Order-Lines
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["order-line-get_multiple_Order-lines"];
         put?: never;
@@ -8026,7 +8036,7 @@ export interface paths {
         };
         /**
          * Get Product Order Lines
-         * @description Get product order lines.
+         * @description A page of a product's order lines, most recent first.
          */
         get: operations["order-line-get_product_order_lines"];
         put?: never;
@@ -8066,7 +8076,8 @@ export interface paths {
         };
         /**
          * Get Multiple Addresss
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["address-get_multiple_Addresss"];
         put?: never;
@@ -8118,7 +8129,7 @@ export interface paths {
         };
         /**
          * Get My Addresses
-         * @description List all addresses belonging to the authenticated user.
+         * @description A page of the authenticated user's addresses, oldest first.
          */
         get: operations["address-get_my_addresses"];
         put?: never;
@@ -8172,7 +8183,7 @@ export interface paths {
         };
         /**
          * Get User Addresses
-         * @description Get all addresses for a specific user.
+         * @description A page of a user's addresses, oldest first.
          */
         get: operations["address-get_user_addresses"];
         put?: never;
@@ -8247,7 +8258,8 @@ export interface paths {
         };
         /**
          * Admin List Addresses
-         * @description List addresses across all users for the admin validation screen.
+         * @description List addresses across all users for the admin validation screen,
+         *     newest first.
          */
         get: operations["address-admin_list_addresses"];
         put?: never;
@@ -8287,7 +8299,8 @@ export interface paths {
         };
         /**
          * Get Multiple Reviews
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["review-get_multiple_Reviews"];
         put?: never;
@@ -8339,7 +8352,7 @@ export interface paths {
         };
         /**
          * Get User Reviews
-         * @description Get all reviews for a specific user.
+         * @description A page of a user's reviews, newest first.
          */
         get: operations["review-get_user_reviews"];
         put?: never;
@@ -8391,7 +8404,8 @@ export interface paths {
         };
         /**
          * Get Product Reviews
-         * @description Get all reviews for a specific product (no account ids: public).
+         * @description A page of a product's approved reviews, newest first (no account ids:
+         *     public).
          */
         get: operations["review-get_product_reviews"];
         put?: never;
@@ -8451,7 +8465,8 @@ export interface paths {
         };
         /**
          * List Published Product Reviews
-         * @description The approved reviews of a product, newest first, with their summary.
+         * @description A page of the approved reviews of a product, newest first, with their
+         *     summary (``summary.count``: how many in all).
          */
         get: operations["review-list_published_product_reviews"];
         put?: never;
@@ -8595,7 +8610,7 @@ export interface paths {
         };
         /**
          * Get User Wishlists
-         * @description Get all wishlists for a specific user.
+         * @description A page of a user's wishlists, newest first.
          */
         get: operations["wishlist-get_user_wishlists"];
         put?: never;
@@ -8639,7 +8654,7 @@ export interface paths {
         };
         /**
          * Get Public Wishlists
-         * @description Get all public wishlists (no owner ids).
+         * @description A page of the public wishlists, newest first (no owner ids).
          */
         get: operations["wishlist-get_public_wishlists"];
         put?: never;
@@ -8659,7 +8674,8 @@ export interface paths {
         };
         /**
          * Get Multiple Wishlists
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["wishlist-get_multiple_Wishlists"];
         put?: never;
@@ -9894,7 +9910,8 @@ export interface paths {
         };
         /**
          * Get Multiple Routes
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Routes"];
         put?: never;
@@ -10050,7 +10067,8 @@ export interface paths {
         };
         /**
          * Get Multiple Status Definitions
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Status_Definitions"];
         put?: never;
@@ -10102,7 +10120,8 @@ export interface paths {
         };
         /**
          * Get Multiple Status Transitions
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Status_Transitions"];
         put?: never;
@@ -10154,7 +10173,8 @@ export interface paths {
         };
         /**
          * Get Multiple Delivery Tasks
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Delivery_Tasks"];
         put?: never;
@@ -10206,7 +10226,8 @@ export interface paths {
         };
         /**
          * Get Multiple Trackings
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Trackings"];
         put?: never;
@@ -10358,7 +10379,8 @@ export interface paths {
         };
         /**
          * Get Multiple Consolidations
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Consolidations"];
         put?: never;
@@ -10861,7 +10883,8 @@ export interface paths {
         };
         /**
          * Get Multiple Inventorys
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["inventory-get_multiple_Inventorys"];
         put?: never;
@@ -10910,13 +10933,16 @@ export interface components {
     schemas: {
         /**
          * AbandonedCartsResponse
-         * @description Open carts with their owner, plus the reminder counters.
+         * @description A page of the open carts with their owner, plus the reminder counters
+         *     (``counters.open`` is ``count``).
          */
         AbandonedCartsResponse: {
             /** Data */
-            data?: {
+            data: {
                 [key: string]: unknown;
             }[];
+            /** Count */
+            count: number;
             /** Counters */
             counters?: {
                 [key: string]: number;
@@ -11276,16 +11302,9 @@ export interface components {
          * @description Represents addresses public.
          */
         AddressesPublic: {
-            /**
-             * Data
-             * @description List of addresses
-             */
-            data?: components["schemas"]["AddressPublic"][];
-            /**
-             * Count
-             * @description Total number of addresses
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["AddressPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -11379,12 +11398,8 @@ export interface components {
          */
         AdminAddressesPublic: {
             /** Data */
-            data?: components["schemas"]["AdminAddressPublic"][];
-            /**
-             * Count
-             * @description Total number of addresses
-             * @default 0
-             */
+            data: components["schemas"]["AdminAddressPublic"][];
+            /** Count */
             count: number;
         };
         /** AdminAuditEntryPublic */
@@ -11420,7 +11435,10 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
-        /** AdminAuditPage */
+        /**
+         * AdminAuditPage
+         * @description One page of the audit trail and how many entries the filters match.
+         */
         AdminAuditPage: {
             /** Data */
             data: components["schemas"]["AdminAuditEntryPublic"][];
@@ -13268,6 +13286,25 @@ export interface components {
             ungroup: boolean;
         };
         /**
+         * AdvanceConsolidationResponse
+         * @description Outcome of advancing a consolidation: what the admin is told.
+         */
+        AdvanceConsolidationResponse: {
+            /** Message */
+            message: string;
+            /** Advanced */
+            advanced: number;
+            /** Total */
+            total: number;
+            /** Regrouped Into */
+            regrouped_into?: string | null;
+            /**
+             * Not Grouped
+             * @default false
+             */
+            not_grouped: boolean;
+        };
+        /**
          * AdvanceResponse
          * @description Result of advancing a parcel to the next leg of its journey.
          */
@@ -14732,16 +14769,9 @@ export interface components {
          * @description Represents brands public.
          */
         BrandsPublic: {
-            /**
-             * Data
-             * @description List of brands
-             */
-            data?: components["schemas"]["BrandPublic"][];
-            /**
-             * Count
-             * @description Total number of brands
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["BrandPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -15032,16 +15062,9 @@ export interface components {
          * @description Represents categories public.
          */
         CategoriesPublic: {
-            /**
-             * Data
-             * @description List of categories
-             */
-            data?: components["schemas"]["CategoryPublic"][];
-            /**
-             * Count
-             * @description Total number of categories
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["CategoryPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -16239,7 +16262,10 @@ export interface components {
              */
             messages: components["schemas"]["MessagePublic"][];
         };
-        /** ConversationPage */
+        /**
+         * ConversationPage
+         * @description One page of a tab of the queue and how many conversations it holds.
+         */
         ConversationPage: {
             /** Data */
             data: components["schemas"]["StaffConversation"][];
@@ -16471,9 +16497,13 @@ export interface components {
         };
         /**
          * CurrencyRatesPublic
-         * @description Represents currency rates public.
+         * @description The currency rates, with the storefront's display settings.
          */
         CurrencyRatesPublic: {
+            /** Data */
+            data: components["schemas"]["CurrencyRatePublic"][];
+            /** Count */
+            count: number;
             /**
              * Reference Currency
              * @default
@@ -16486,13 +16516,6 @@ export interface components {
             default_display_currency: string;
             /** Hidden Display Currencies */
             hidden_display_currencies?: string[];
-            /** Data */
-            data?: components["schemas"]["CurrencyRatePublic"][];
-            /**
-             * Count
-             * @default 0
-             */
-            count: number;
         };
         /**
          * CustomerOrderTrackingResponse
@@ -16680,6 +16703,16 @@ export interface components {
             returns_requested: number;
         };
         /**
+         * DeliverConsolidationResponse
+         * @description Outcome of delivering a consolidation.
+         */
+        DeliverConsolidationResponse: {
+            /** Message */
+            message: string;
+            /** Delivered */
+            delivered: number;
+        };
+        /**
          * DeliveryTaskCreate
          * @description Represents delivery task create.
          */
@@ -16849,16 +16882,9 @@ export interface components {
          * @description Represents delivery tasks public.
          */
         DeliveryTasksPublic: {
-            /**
-             * Data
-             * @description List of delivery tasks
-             */
-            data?: components["schemas"]["DeliveryTaskPublic"][];
-            /**
-             * Count
-             * @description Total number of delivery tasks
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["DeliveryTaskPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -17294,16 +17320,9 @@ export interface components {
          * @description Represents discounts public.
          */
         DiscountsPublic: {
-            /**
-             * Data
-             * @description Liste des réductions
-             */
-            data?: components["schemas"]["DiscountPublic"][];
-            /**
-             * Count
-             * @description Nombre total de réductions
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["DiscountPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -17634,6 +17653,12 @@ export interface components {
             product_id?: string | null;
             /** Product Name */
             product_name?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Reason Details */
+            reason_details?: {
+                [key: string]: string;
+            };
             /** Message */
             message?: string | null;
         };
@@ -17661,9 +17686,7 @@ export interface components {
                 [key: string]: number;
             };
             /** Sync Errors */
-            sync_errors?: {
-                [key: string]: string;
-            }[];
+            sync_errors?: components["schemas"]["FileImportSyncError"][];
             /** Sync Log Id */
             sync_log_id?: string | null;
             /**
@@ -17697,13 +17720,19 @@ export interface components {
         };
         /**
          * FileImportRowError
-         * @description A rejected row.
+         * @description A rejected row: why, as an API error (code, English text, details).
          */
         FileImportRowError: {
             /** Row Number */
             row_number: number;
+            /** Code */
+            code?: string | null;
             /** Message */
             message: string;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
         };
         /**
          * FileImportStatusResponse
@@ -17730,9 +17759,7 @@ export interface components {
                 [key: string]: number;
             };
             /** Sync Errors */
-            sync_errors?: {
-                [key: string]: string;
-            }[];
+            sync_errors?: components["schemas"]["FileImportSyncError"][];
             /**
              * Published New
              * @default false
@@ -17740,10 +17767,32 @@ export interface components {
             published_new: boolean;
             /** Error Message */
             error_message?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Details */
+            error_details?: {
+                [key: string]: unknown;
+            };
             /** Started At */
             started_at?: string | null;
             /** Completed At */
             completed_at?: string | null;
+        };
+        /**
+         * FileImportSyncError
+         * @description A product the import could not write: why, as an API error.
+         */
+        FileImportSyncError: {
+            /** Sku */
+            sku: string;
+            /** Code */
+            code?: string | null;
+            /** Message */
+            message: string;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
         };
         /**
          * FileInspectResponse
@@ -18154,16 +18203,9 @@ export interface components {
          * @description Paginated list of group security rules
          */
         GroupSecuritiesPublic: {
-            /**
-             * Data
-             * @description List of group security rules
-             */
-            data?: components["schemas"]["GroupSecurityPublic"][];
-            /**
-             * Count
-             * @description Total number of group security rules
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["GroupSecurityPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -18385,11 +18427,8 @@ export interface components {
          */
         GroupUpgradeRequestsPublic: {
             /** Data */
-            data?: components["schemas"]["GroupUpgradeRequestPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["GroupUpgradeRequestPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -18697,16 +18736,9 @@ export interface components {
          * @description Paginated list of groups
          */
         GroupsPublic: {
-            /**
-             * Data
-             * @description List of groups
-             */
-            data?: components["schemas"]["GroupPublic"][];
-            /**
-             * Count
-             * @description Total number of groups
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["GroupPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -18807,6 +18839,8 @@ export interface components {
             last_sync?: string | null;
             /** Message */
             message: string;
+            /** Code */
+            code?: string | null;
             /** Details */
             details?: {
                 [key: string]: unknown;
@@ -19195,16 +19229,9 @@ export interface components {
          * @description Represents inventories public.
          */
         InventoriesPublic: {
-            /**
-             * Data
-             * @description List of inventories
-             */
-            data?: components["schemas"]["InventoryPublic"][];
-            /**
-             * Count
-             * @description Total number of inventories
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["InventoryPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -19409,11 +19436,8 @@ export interface components {
          */
         InvoicesPublic: {
             /** Data */
-            data?: components["schemas"]["InvoicePublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["InvoicePublic"][];
+            /** Count */
             count: number;
         };
         /** KeptUntil */
@@ -20463,6 +20487,17 @@ export interface components {
             balance_due: boolean;
         };
         /**
+         * MyOrdersPage
+         * @description A page of the customer's orders, most recent first, and how many they
+         *     have in all.
+         */
+        MyOrdersPage: {
+            /** Data */
+            data: components["schemas"]["MyOrderPublic"][];
+            /** Count */
+            count: number;
+        };
+        /**
          * MyPasswordChange
          * @description Change the password while signed in: the current one is required.
          */
@@ -21097,16 +21132,9 @@ export interface components {
          * @description Represents order lines public.
          */
         OrderLinesPublic: {
-            /**
-             * Data
-             * @description Liste des lignes de commande
-             */
-            data?: components["schemas"]["OrderLinePublic"][];
-            /**
-             * Count
-             * @description Nombre total de lignes de commande
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["OrderLinePublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -21470,12 +21498,8 @@ export interface components {
          */
         OrderStatusesPublic: {
             /** Data */
-            data?: components["schemas"]["OrderStatusPublic"][];
-            /**
-             * Count
-             * @description Nombre total de statuts
-             * @default 0
-             */
+            data: components["schemas"]["OrderStatusPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -21558,16 +21582,9 @@ export interface components {
          * @description Represents orders public.
          */
         OrdersPublic: {
-            /**
-             * Data
-             * @description Liste des commandes
-             */
-            data?: components["schemas"]["OrderPublic"][];
-            /**
-             * Count
-             * @description Nombre total de commandes
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["OrderPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -22041,11 +22058,8 @@ export interface components {
          */
         PaymentListResponse: {
             /** Data */
-            data?: components["schemas"]["PaymentListItem"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["PaymentListItem"][];
+            /** Count */
             count: number;
             /** Statuses */
             statuses?: string[];
@@ -22291,16 +22305,9 @@ export interface components {
          * @description Represents payment methods public.
          */
         PaymentMethodsPublic: {
-            /**
-             * Data
-             * @description List of payment methods
-             */
-            data?: components["schemas"]["PaymentMethodPublic"][];
-            /**
-             * Count
-             * @description Total number of payment methods
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["PaymentMethodPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -22740,16 +22747,9 @@ export interface components {
          * @description Represents payments public.
          */
         PaymentsPublic: {
-            /**
-             * Data
-             * @description List of payments
-             */
-            data?: components["schemas"]["PaymentPublic"][];
-            /**
-             * Count
-             * @description Total number of payments
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["PaymentPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -23228,16 +23228,9 @@ export interface components {
          * @description Represents places public.
          */
         PlacesPublic: {
-            /**
-             * Data
-             * @description List of places
-             */
-            data?: components["schemas"]["PlacePublic"][];
-            /**
-             * Count
-             * @description Total number of places
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["PlacePublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -23456,11 +23449,8 @@ export interface components {
          */
         PriceGroupsPublic: {
             /** Data */
-            data?: components["schemas"]["PriceGroupPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["PriceGroupPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -24648,11 +24638,8 @@ export interface components {
          */
         ProductSearchResponse: {
             /** Data */
-            data?: components["schemas"]["ProductPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["ProductPublic"][];
+            /** Count */
             count: number;
             facets?: components["schemas"]["ProductSearchFacets"];
             /**
@@ -25001,16 +24988,9 @@ export interface components {
          * @description Represents products public.
          */
         ProductsPublic: {
-            /**
-             * Data
-             * @description List of products
-             */
-            data?: components["schemas"]["ProductPublic"][];
-            /**
-             * Count
-             * @description Total number of products
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["ProductPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -26240,14 +26220,14 @@ export interface components {
             /** Comment */
             comment?: string | null;
         };
-        /** ReviewsAnonymousPublic */
+        /**
+         * ReviewsAnonymousPublic
+         * @description A page of a product's published reviews, without their authors.
+         */
         ReviewsAnonymousPublic: {
             /** Data */
-            data?: components["schemas"]["ReviewAnonymousPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["ReviewAnonymousPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -26255,26 +26235,19 @@ export interface components {
          * @description Represents reviews public.
          */
         ReviewsPublic: {
-            /**
-             * Data
-             * @description List of reviews
-             */
-            data?: components["schemas"]["ReviewPublic"][];
-            /**
-             * Count
-             * @description Total number of reviews
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["ReviewPublic"][];
+            /** Count */
             count: number;
         };
-        /** ReviewsToModerate */
+        /**
+         * ReviewsToModerate
+         * @description One page of the reviews to moderate and how many the status matches.
+         */
         ReviewsToModerate: {
             /** Data */
-            data?: components["schemas"]["ReviewToModerate"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["ReviewToModerate"][];
+            /** Count */
             count: number;
         };
         /**
@@ -27206,16 +27179,9 @@ export interface components {
          * @description Represents shipping route tracking consolidations public.
          */
         ShippingRouteTrackingConsolidationsPublic: {
-            /**
-             * Data
-             * @description List of shipping route tracking consolidations
-             */
-            data?: components["schemas"]["ShippingRouteTrackingConsolidationPublic"][];
-            /**
-             * Count
-             * @description Total number of shipping route tracking consolidations
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["ShippingRouteTrackingConsolidationPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -27525,16 +27491,9 @@ export interface components {
          * @description Represents shipping route trackings public.
          */
         ShippingRouteTrackingsPublic: {
-            /**
-             * Data
-             * @description List of shipping route trackings
-             */
-            data?: components["schemas"]["ShippingRouteTrackingPublic"][];
-            /**
-             * Count
-             * @description Total number of shipping route trackings
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["ShippingRouteTrackingPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -27636,16 +27595,9 @@ export interface components {
          * @description Represents shipping routes public.
          */
         ShippingRoutesPublic: {
-            /**
-             * Data
-             * @description List of shipping routes
-             */
-            data?: components["schemas"]["ShippingRoutePublic"][];
-            /**
-             * Count
-             * @description Total number of shipping routes
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["ShippingRoutePublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -28063,14 +28015,14 @@ export interface components {
                 };
             } | null;
         };
-        /** SpecDefinitionsPublic */
+        /**
+         * SpecDefinitionsPublic
+         * @description Every spec definition (no pagination).
+         */
         SpecDefinitionsPublic: {
             /** Data */
-            data?: components["schemas"]["SpecDefinitionPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["SpecDefinitionPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -28540,16 +28492,9 @@ export interface components {
          * @description Represents status definitions public.
          */
         StatusDefinitionsPublic: {
-            /**
-             * Data
-             * @description List of status definitions
-             */
-            data?: components["schemas"]["StatusDefinitionPublic"][];
-            /**
-             * Count
-             * @description Total number of status definitions
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["StatusDefinitionPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -28724,16 +28669,9 @@ export interface components {
          * @description Represents status transitions public.
          */
         StatusTransitionsPublic: {
-            /**
-             * Data
-             * @description List of status transitions
-             */
-            data?: components["schemas"]["StatusTransitionPublic"][];
-            /**
-             * Count
-             * @description Total number of status transitions
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["StatusTransitionPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -29119,14 +29057,14 @@ export interface components {
          * @enum {string}
          */
         SupplierOrderStatus: "pending" | "submitted" | "error" | "skipped";
-        /** SupplierOrdersPublic */
+        /**
+         * SupplierOrdersPublic
+         * @description One page of the supplier orders and how many the filters match.
+         */
         SupplierOrdersPublic: {
             /** Data */
-            data?: components["schemas"]["SupplierOrderPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["SupplierOrderPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -29649,11 +29587,8 @@ export interface components {
          */
         TaxRatesPublic: {
             /** Data */
-            data?: components["schemas"]["TaxRatePublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["TaxRatePublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -30046,16 +29981,9 @@ export interface components {
          * @description List of user-group associations
          */
         UserGroupsPublic: {
-            /**
-             * Data
-             * @description List of user-group associations
-             */
-            data?: components["schemas"]["UserGroupPublic"][];
-            /**
-             * Count
-             * @description Total number of associations
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["UserGroupPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -30350,14 +30278,14 @@ export interface components {
                 };
             } | null;
         };
-        /** VariantOptionsPublic */
+        /**
+         * VariantOptionsPublic
+         * @description Every variant option with its values (no pagination).
+         */
         VariantOptionsPublic: {
             /** Data */
-            data?: components["schemas"]["VariantOptionPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["VariantOptionPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -30613,14 +30541,14 @@ export interface components {
             /** Is Public */
             is_public?: boolean | null;
         };
-        /** WishlistsAnonymousPublic */
+        /**
+         * WishlistsAnonymousPublic
+         * @description A page of public wishlists, without their owners.
+         */
         WishlistsAnonymousPublic: {
             /** Data */
-            data?: components["schemas"]["WishlistAnonymousPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["WishlistAnonymousPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -30628,16 +30556,9 @@ export interface components {
          * @description Represents wishlists public.
          */
         WishlistsPublic: {
-            /**
-             * Data
-             * @description List of wishlists
-             */
-            data?: components["schemas"]["WishlistPublic"][];
-            /**
-             * Count
-             * @description Total number of wishlists
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["WishlistPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -31162,11 +31083,18 @@ export interface operations {
     "place-get_multiple_Places": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "code" | "created_at" | "name" | "type";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "code" | "created_at" | "name" | "type";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -31519,11 +31447,18 @@ export interface operations {
     "payment-get_multiple_Payments": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "amount" | "created_at";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "amount" | "created_at";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -31684,11 +31619,18 @@ export interface operations {
     "payment-get_multiple_Payment_Methods": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name" | "sort_order";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name" | "sort_order";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -32907,12 +32849,12 @@ export interface operations {
     "admin-quote-requests-list_quote_requests": {
         parameters: {
             query?: {
-                skip?: number;
-                limit?: number;
                 status?: components["schemas"]["QuoteRequestStatus"] | null;
                 search?: string | null;
                 open_only?: boolean;
                 context_type?: components["schemas"]["QuoteContext"] | null;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -33109,13 +33051,13 @@ export interface operations {
     "admin-returns-list_returns": {
         parameters: {
             query?: {
-                skip?: number;
-                limit?: number;
                 status?: components["schemas"]["ReturnStatus"] | null;
                 reason?: components["schemas"]["ReturnReason"] | null;
                 order_id?: string | null;
                 search?: string | null;
-                sort_by?: string;
+                skip?: number;
+                limit?: number;
+                sort_by?: "decided_at" | "number" | "received_at" | "requested_at";
                 descending?: boolean;
             };
             header?: never;
@@ -33635,8 +33577,6 @@ export interface operations {
     "admin-order-list_orders": {
         parameters: {
             query?: {
-                skip?: number;
-                limit?: number;
                 /** @description Commandes rattachées à ce départ groupé */
                 departure_id?: string | null;
                 /** @description Commandes sans départ groupé */
@@ -33649,7 +33589,9 @@ export interface operations {
                 date_to?: string | null;
                 /** @description Numéro de commande, nom ou e-mail du client (contient) */
                 q?: string | null;
-                sort_by?: string;
+                skip?: number;
+                limit?: number;
+                sort_by?: "created_at" | "order_number" | "total_amount";
                 descending?: boolean;
             };
             header?: never;
@@ -35197,7 +35139,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkResponse"];
+                    "application/json": components["schemas"]["AdvanceConsolidationResponse"];
                 };
             };
             /** @description Validation Error */
@@ -35228,7 +35170,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkResponse"];
+                    "application/json": components["schemas"]["DeliverConsolidationResponse"];
                 };
             };
             /** @description Validation Error */
@@ -39502,17 +39444,25 @@ export interface operations {
     "product-get_multiple_products": {
         parameters: {
             query?: {
-                skip?: number;
-                limit?: number;
-                order_by?: string | null;
-                include_archived?: boolean;
                 status?: string | null;
                 search?: string | null;
-                sort?: string | null;
+                /** @description Admin only: a price, cost or margin order (products without the figure last) */
+                sort?: "cost_asc" | "cost_desc" | "margin_asc" | "margin_desc" | "margin_pct_asc" | "margin_pct_desc" | "price_asc" | "price_desc";
                 /** @description Admin only: direct sale or sold on quote, as the storefront applies it (a variant follows its parent) */
                 sale_mode?: components["schemas"]["SaleMode"] | null;
                 /** @description Admin only: content filters, combined — ai_draft (an AI draft waits for review), no_long_text, raw_title (supplier title as it came), no_icecat */
                 content?: string[] | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "modify_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "modify_at" | "name";
+                include_archived?: boolean;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -39673,11 +39623,18 @@ export interface operations {
     "discount-get_multiple_Discounts": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "code" | "created_at" | "current_uses" | "end_date" | "name" | "start_date";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "code" | "created_at" | "current_uses" | "end_date" | "name" | "start_date";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -40739,10 +40696,17 @@ export interface operations {
     "category-get_multiple_categorys": {
         parameters: {
             query?: {
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -40903,11 +40867,18 @@ export interface operations {
     "brand-get_multiple_Brands": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -43287,11 +43258,18 @@ export interface operations {
     "group-get_multiple_Groups": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name" | "priority";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name" | "priority";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -43615,11 +43593,18 @@ export interface operations {
     "group-security-get_multiple_Group_Securitys": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "table_name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "table_name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -43875,11 +43860,18 @@ export interface operations {
     "order-status-get_multiple_Order-statuss": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -44040,6 +44032,16 @@ export interface operations {
     "order-get_multiple_Orders": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "order_number" | "total_amount";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "order_number" | "total_amount";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
             };
@@ -44285,7 +44287,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MyOrderPublic"][];
+                    "application/json": components["schemas"]["MyOrdersPage"];
                 };
             };
             /** @description Validation Error */
@@ -44842,11 +44844,18 @@ export interface operations {
     "order-line-get_multiple_Order-lines": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "quantity" | "unit_price";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "quantity" | "unit_price";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -45105,11 +45114,18 @@ export interface operations {
     "address-get_multiple_Addresss": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "city" | "created_at" | "postal_code";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "city" | "created_at" | "postal_code";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -45430,9 +45446,7 @@ export interface operations {
     "address-get_user_addresses": {
         parameters: {
             query?: {
-                /** @description Number of addresses to skip */
                 skip?: number;
-                /** @description Number of addresses to return */
                 limit?: number;
             };
             header?: never;
@@ -45696,11 +45710,18 @@ export interface operations {
     "review-get_multiple_Reviews": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "moderated_at" | "rating" | "status";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "moderated_at" | "rating" | "status";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -45861,9 +45882,7 @@ export interface operations {
     "review-get_user_reviews": {
         parameters: {
             query?: {
-                /** @description Number of reviews to skip */
                 skip?: number;
-                /** @description Number of reviews to return */
                 limit?: number;
             };
             header?: never;
@@ -46030,9 +46049,7 @@ export interface operations {
     "review-get_product_reviews": {
         parameters: {
             query?: {
-                /** @description Number of reviews to skip */
                 skip?: number;
-                /** @description Number of reviews to return */
                 limit?: number;
             };
             header?: never;
@@ -46412,9 +46429,7 @@ export interface operations {
     "wishlist-get_user_wishlists": {
         parameters: {
             query?: {
-                /** @description Number of wishlists to skip */
                 skip?: number;
-                /** @description Number of wishlists to return */
                 limit?: number;
             };
             header?: never;
@@ -46515,9 +46530,7 @@ export interface operations {
     "wishlist-get_public_wishlists": {
         parameters: {
             query?: {
-                /** @description Number of wishlists to skip */
                 skip?: number;
-                /** @description Number of wishlists to return */
                 limit?: number;
             };
             header?: never;
@@ -46549,11 +46562,18 @@ export interface operations {
     "wishlist-get_multiple_Wishlists": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -47483,8 +47503,8 @@ export interface operations {
                 unused?: boolean;
                 since?: string | null;
                 sort?: "newest" | "oldest" | "largest" | "name";
+                skip?: number;
                 limit?: number;
-                offset?: number;
             };
             header?: never;
             path?: never;
@@ -48637,11 +48657,18 @@ export interface operations {
     "shipping-get_multiple_Routes": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name" | "priority";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name" | "priority";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -49018,11 +49045,18 @@ export interface operations {
     "shipping-get_multiple_Status_Definitions": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "code" | "entity" | "name" | "sequence_order";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "code" | "entity" | "name" | "sequence_order";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -49183,11 +49217,18 @@ export interface operations {
     "shipping-get_multiple_Status_Transitions": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "entity" | "from_code" | "to_code";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "entity" | "from_code" | "to_code";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -49348,11 +49389,18 @@ export interface operations {
     "shipping-get_multiple_Delivery_Tasks": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "delivered_at" | "scheduled_at";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "delivered_at" | "scheduled_at";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -49513,11 +49561,18 @@ export interface operations {
     "shipping-get_multiple_Trackings": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "estimated_delivery" | "last_status_update";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "estimated_delivery" | "last_status_update";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -49840,11 +49895,18 @@ export interface operations {
     "shipping-get_multiple_Consolidations": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "consolidation_code" | "created_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "consolidation_code" | "created_at" | "name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -50624,11 +50686,18 @@ export interface operations {
     "inventory-get_multiple_Inventorys": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "modify_at" | "quantity";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "modify_at" | "quantity";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;

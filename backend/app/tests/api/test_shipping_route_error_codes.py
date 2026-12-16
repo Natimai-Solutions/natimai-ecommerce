@@ -9,11 +9,6 @@ import app.api.routes.shipping.shipping_route as shipping_route_routes
 from app.core.errors import AppError
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def test_quote_shipping_paths_requires_at_least_one_path(client: TestClient) -> None:
     response = client.post(
         "/api/v1/shipping/route/quote",

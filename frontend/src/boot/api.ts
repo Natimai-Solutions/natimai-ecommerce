@@ -1,6 +1,6 @@
 import { ref } from 'vue';
-import { createApiClient } from '@app/api-client';
-import type { AxiosInstance } from '@app/api-client';
+import { createApiClient, createBaseApi } from '@app/api-client';
+import type { AxiosInstance, BaseApi } from '@app/api-client';
 
 import { currentRequestScope } from '@/ssr/requestScope';
 
@@ -27,3 +27,6 @@ export const api: AxiosInstance = createApiClient({
   // Server render: this request's language, not the last one set (F1).
   getLocale: () => currentRequestScope()?.locale ?? apiLocale.value,
 });
+
+/** The api modules' client: the response body, not axios' response. */
+export const http: BaseApi = createBaseApi(api);

@@ -2,7 +2,9 @@ import uuid
 
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import SelectOfScalar
 
+from app.core.datetimes import utcnow
 from app.features.base.crud import CrudBase
 from app.features.user.models.wishlist import (
     _DEFAULT_WISHLIST_NAME,
@@ -14,50 +16,28 @@ from app.features.user.models.wishlist import (
     WishlistUpdate,
 )
 
+#: The lists' order: newest first, the id settling equal dates.
+NEWEST_FIRST = (col(Wishlist.created_at).desc(), col(Wishlist.id))
+
 
 class WishlistCrud(CrudBase[Wishlist, WishlistCreate, WishlistUpdate]):
     """Represents wishlist crud."""
 
-    async def get_by_user_id(
-        self,
-        session: AsyncSession,
-        *,
-        user_id: uuid.UUID,
-        skip: int = 0,
-        limit: int = 100,
-    ) -> list[Wishlist]:
-        """Get by user id."""
-        statement = (
-            select(self.model)
-            .where(
-                self.model.user_id == user_id,
-                col(self.model.is_admin_active).is_(True),
-                col(self.model.is_active).is_(True),
-            )
-            .offset(skip)
-            .limit(limit)
-            .order_by(col(self.model.created_at).desc())
+    def by_user_statement(self, *, user_id: uuid.UUID) -> SelectOfScalar[Wishlist]:
+        """The wishlists of a user (not deleted), unordered."""
+        return select(self.model).where(
+            self.model.user_id == user_id,
+            col(self.model.is_admin_active).is_(True),
+            col(self.model.is_active).is_(True),
         )
-        exec_result = await session.exec(statement)
-        return list(exec_result.all())
 
-    async def get_public_wishlists(
-        self, session: AsyncSession, *, skip: int = 0, limit: int = 100
-    ) -> list[Wishlist]:
-        """Get public wishlists."""
-        statement = (
-            select(self.model)
-            .where(
-                col(self.model.is_public).is_(True),
-                col(self.model.is_admin_active).is_(True),
-                col(self.model.is_active).is_(True),
-            )
-            .offset(skip)
-            .limit(limit)
-            .order_by(col(self.model.created_at).desc())
+    def public_statement(self) -> SelectOfScalar[Wishlist]:
+        """The public wishlists (not deleted), unordered."""
+        return select(self.model).where(
+            col(self.model.is_public).is_(True),
+            col(self.model.is_admin_active).is_(True),
+            col(self.model.is_active).is_(True),
         )
-        exec_result = await session.exec(statement)
-        return list(exec_result.all())
 
     async def get_user_wishlist_by_id(
         self, session: AsyncSession, *, wishlist_id: uuid.UUID, user_id: uuid.UUID
@@ -83,21 +63,13 @@ class WishlistCrud(CrudBase[Wishlist, WishlistCreate, WishlistUpdate]):
         """Create for user."""
         obj_data = data.model_dump()
         obj_data["user_id"] = user_id
+        # The wishlists are listed newest first.
+        obj_data["created_at"] = utcnow()
         record = self.model(**obj_data)
         session.add(record)
         await session.commit()
         await session.refresh(record)
         return record
-
-    async def count_by_user(self, session: AsyncSession, *, user_id: uuid.UUID) -> int:
-        """Execute count by user."""
-        statement = select(self.model).where(
-            self.model.user_id == user_id,
-            col(self.model.is_admin_active).is_(True),
-            col(self.model.is_active).is_(True),
-        )
-        exec_result = await session.exec(statement)
-        return len(exec_result.all())
 
     async def get_or_create_default_for_user(
         self,
@@ -106,17 +78,26 @@ class WishlistCrud(CrudBase[Wishlist, WishlistCreate, WishlistUpdate]):
         user_id: uuid.UUID,
     ) -> Wishlist:
         """Get or create default for user."""
-        existing = await self.get_by_user_id(
-            session=session, user_id=user_id, skip=0, limit=1
-        )
-        if existing:
-            return existing[0]
+        # The default list is the first one made; undated lists predate the
+        # dating of new ones, so they come first.
+        existing = (
+            await session.exec(
+                self.by_user_statement(user_id=user_id)
+                .order_by(
+                    col(Wishlist.created_at).asc().nulls_first(), col(Wishlist.id)
+                )
+                .limit(1)
+            )
+        ).first()
+        if existing is not None:
+            return existing
 
         record = self.model(
             user_id=user_id,
             name=_DEFAULT_WISHLIST_NAME,
             description=None,
             is_public=False,
+            created_at=utcnow(),
         )
         session.add(record)
         await session.commit()

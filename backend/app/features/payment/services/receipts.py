@@ -35,11 +35,13 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.errors import AppError
+from app.features.base.status import get_or_create_status
 from app.features.inventory.services.stock_release import (
     reserve_released_order_stock,
 )
 from app.features.order.models.order_status import OrderStatus
 from app.features.payment.crud.payment import crud_payment
+from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.crud.payment_validation import crud_payment_validation
 from app.features.payment.models.payment import Payment
 from app.features.payment.models.payment_method import PaymentMethod
@@ -58,7 +60,6 @@ from app.features.payment.services.deposit import (
 )
 from app.features.payment.services.manual_payment import (
     ManualValidationOutcome,
-    _get_or_create_status,
     approve_manual_payment,
 )
 from app.features.payment.services.store_credit import (
@@ -490,8 +491,8 @@ async def record_counter_payment(
     else:
         currency = order.currency or (rows[0][0].currency if rows else "XPF")
         due = quantize_amount(remaining_amount(order, kind, settled), currency)
-        awaiting = await _get_or_create_status(
-            session, name=MANUAL_STATUS_AWAITING_VALIDATION
+        awaiting = await get_or_create_status(
+            session, crud_payment_status, MANUAL_STATUS_AWAITING_VALIDATION
         )
         method_row = (
             await session.exec(

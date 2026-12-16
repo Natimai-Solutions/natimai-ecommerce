@@ -11,9 +11,9 @@ suivi), son régime douanier et sa **méthode d'approvisionnement** :
   mapping de colonnes le traduit vers nos champs, l'orchestrateur fait le
   reste comme pour une API ;
 * ``api`` — une intégration existe dans le code
-  (:mod:`app.services.suppliers`, clé ``adapter_key``) ; la ligne porte la
-  configuration non secrète (catégories, cadence, environnement), les
-  identifiants restent dans l'environnement.
+  (:mod:`app.features.integrations.suppliers`, clé ``adapter_key``) ; la
+  ligne porte la configuration non secrète (catégories, cadence,
+  environnement), les identifiants restent dans l'environnement.
 
 ``code`` est la clé de rapprochement : c'est la valeur portée par
 ``Product.supplier_name``, ``SupplierProductMapping.supplier_name``,
@@ -36,6 +36,7 @@ from sqlalchemy import JSON, Column, Text
 from sqlalchemy import Enum as SAEnum
 from sqlmodel import Field, SQLModel
 
+from app.features.base.page import Page
 from app.features.integrations.models.supplier_category_mapping import (
     UnmappedCategoryAction,
 )
@@ -85,8 +86,8 @@ def validate_supplier_code(value: str) -> str:
     code = value.strip().lower()
     if not _CODE_RE.fullmatch(code):
         raise ValueError(
-            "Le code doit faire 2 à 50 caractères : lettres minuscules, "
-            "chiffres et « _ », et commencer par une lettre ou un chiffre"
+            "The code is 2 to 50 characters: lowercase letters, digits and "
+            "“_”, starting with a letter or a digit"
         )
     return code
 
@@ -348,11 +349,8 @@ class SupplierPublic(SupplierBase):
     products_withdrawn: int | None = None
 
 
-class SuppliersPublic(BaseModel):
+class SuppliersPublic(Page[SupplierPublic]):
     """Liste paginée."""
-
-    data: list[SupplierPublic]
-    count: int
 
 
 class AdapterDescriptor(BaseModel):

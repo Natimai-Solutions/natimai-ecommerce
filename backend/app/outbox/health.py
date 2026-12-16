@@ -200,7 +200,7 @@ class OutboxHealthChecker:
 
             ids = [UUID(missing["event_id"]) for missing in missing_jobs]
             async with AsyncSession(engine) as session:
-                result = await session.execute(
+                result = await session.exec(
                     update(OutboxEvent)
                     .where(
                         col(OutboxEvent.id).in_(ids),
@@ -222,7 +222,7 @@ class OutboxHealthChecker:
                 rows = result.all()
                 abandoned = [row[0] for row in rows if row[2] >= MAX_ATTEMPTS]
                 if abandoned:
-                    await session.execute(
+                    await session.exec(
                         update(OutboxEvent)
                         .where(
                             col(OutboxEvent.id).in_(abandoned),

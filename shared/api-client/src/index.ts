@@ -89,4 +89,6 @@ export function createApiClient(options: ApiClientOptions): AxiosInstance {
   return client
 }
 
+export { createBaseApi, saveBlob, verifyResult } from './baseApi'
+export type { BaseApi, Page } from './baseApi'
 export type { AxiosInstance }

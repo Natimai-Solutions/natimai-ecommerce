@@ -3,5 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Socle visuel « Précision » partagé par la vitrine et l'admin : jetons, icônes Phosphor, AppNotice, StatusTag."
+  "description": "Socle visuel « Précision » partagé par la vitrine et l'admin : jetons, icônes Phosphor, AppNotice, StatusTag.",
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
 }

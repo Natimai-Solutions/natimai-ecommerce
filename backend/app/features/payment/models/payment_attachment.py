@@ -2,9 +2,10 @@
 
 import uuid
 
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class PaymentAttachmentBase(Base):
@@ -98,8 +99,5 @@ class PaymentAttachmentPublic(PaymentAttachmentBase, BasePublic):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
 
 
-class PaymentAttachmentsPublic(SQLModel):
+class PaymentAttachmentsPublic(Page[PaymentAttachmentPublic]):
     """Represents payment attachments public."""
-
-    data: list[PaymentAttachmentPublic] = Field(default_factory=list)
-    count: int = Field(default=0)

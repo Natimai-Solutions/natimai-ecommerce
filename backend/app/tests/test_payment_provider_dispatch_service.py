@@ -44,11 +44,6 @@ class _FakeApiProvider(ApiPaymentProvider):
         )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def test_resolve_api_provider_returns_payzen_provider() -> None:
     provider = resolve_api_provider("payzen")
 

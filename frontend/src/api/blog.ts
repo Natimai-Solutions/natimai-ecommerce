@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import type { components } from '@app/api-types';
 
 /** An article on a card of the « Conseils » list. */
@@ -20,7 +20,7 @@ export async function listBlogPosts(
     size?: number;
   } = {},
 ): Promise<BlogPostList> {
-  const { data } = await api.get<BlogPostList>('/blog/posts', {
+  return http.get<BlogPostList>('/blog/posts', {
     params: {
       ...(params.kind ? { kind: params.kind } : {}),
       ...(params.brand_id ? { brand_id: params.brand_id } : {}),
@@ -29,22 +29,19 @@ export async function listBlogPosts(
       size: params.size ?? 12,
     },
   });
-  return data;
 }
 
 /** A visible article by its address (`/conseils/<slug>`). */
 export async function getBlogPost(slug: string): Promise<BlogPost> {
-  const { data } = await api.get<BlogPost>(`/blog/posts/${encodeURIComponent(slug)}`);
-  return data;
+  return http.get<BlogPost>(`/blog/posts/${encodeURIComponent(slug)}`);
 }
 
 /** An article as it will look, whatever its state, with the admin's preview
  *  token (header, never in a URL). Never rendered by the server. */
 export async function getBlogPostPreview(slug: string, token: string): Promise<BlogPost> {
-  const { data } = await api.get<BlogPost>(`/blog/preview/${encodeURIComponent(slug)}`, {
+  return http.get<BlogPost>(`/blog/preview/${encodeURIComponent(slug)}`, {
     headers: { 'X-Blog-Preview': token },
   });
-  return data;
 }
 
 /**
@@ -54,7 +51,7 @@ export async function getBlogPostPreview(slug: string, token: string): Promise<B
  */
 export async function trackBlogPostView(postId: string): Promise<void> {
   try {
-    await api.post(`/blog/posts/${encodeURIComponent(postId)}/view`);
+    await http.post(`/blog/posts/${encodeURIComponent(postId)}/view`);
   } catch {
     // ignored on purpose
   }

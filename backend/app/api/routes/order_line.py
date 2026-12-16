@@ -1,14 +1,20 @@
 import uuid
 from typing import Annotated
 
-from fastapi import Query
+from fastapi import Depends
 
 from app.api.base_router import BaseRouter
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import CurrentSuperUser, CurrentUser, SessionDep
+from app.api.pagination import Pagination, pagination
+from app.api.policy import Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.order.crud.order_crud import crud_order
-from app.features.order.crud.order_line_crud import OrderLineCrud, crud_order_line
+from app.features.order.crud.order_line_crud import (
+    NEWEST_FIRST,
+    OrderLineCrud,
+    crud_order_line,
+)
 from app.features.order.models.order_line import (
     OrderLine,
     OrderLineCreate,
@@ -33,21 +39,9 @@ class OrderLineRouter(
     pass
 
 
-class Auth:
-    """Superuser-only: order lines belong to other customers' orders and the
-    generic CRUD has no ownership check. Customers read their lines through
-    /orders/me; /order/{order_id} below checks ownership explicitly."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = True
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Superusers only: order lines belong to other customers' orders and the
+# generic CRUD has no ownership check. Customers read their lines through
+# /orders/me; /order/{order_id} below checks ownership explicitly.
 router = OrderLineRouter(
     name="order-line",
     tags=["order-line"],
@@ -56,7 +50,12 @@ router = OrderLineRouter(
     schema_publics=OrderLinesPublic,
     schema_create=OrderLineCreate,
     schema_update=OrderLineUpdate,
-    auth=Auth(),
+    policy=Policy(),
+    sortable_fields={
+        "created_at": OrderLine.created_at,
+        "quantity": OrderLine.quantity,
+        "unit_price": OrderLine.unit_price,
+    },
     auto=True,
 )
 
@@ -94,23 +93,13 @@ async def get_order_lines(
 @router.get("/product/{product_id}", response_model=list[OrderLinePublic])
 async def get_product_order_lines(
     session: SessionDep,
-    current_user: CurrentUser,
+    _current_user: CurrentSuperUser,
     product_id: uuid.UUID,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
 ) -> list[OrderLinePublic]:
-    """Get product order lines."""
-    if not current_user.is_superuser:
-        raise AppError(
-            code="order.admin_required",
-            status_code=403,
-            message="Administrator access required.",
-            details={"resource": "order_line.product"},
-        )
-
-    lines = await crud_order_line.get_by_product(
-        session=session, product_id=product_id, skip=skip, limit=limit
-    )
+    """A page of a product's order lines, most recent first."""
+    statement = crud_order_line.by_product_statement(product_id=product_id)
+    lines = (await session.exec(page.apply(statement.order_by(*NEWEST_FIRST)))).all()
     return [OrderLinePublic.model_validate(line) for line in lines]
 
 

@@ -11,9 +11,10 @@ import uuid
 
 from sqlalchemy import Column
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class CarrierBase(Base):
@@ -59,8 +60,5 @@ class CarrierPublic(CarrierBase, BasePublic):
     id: uuid.UUID
 
 
-class CarriersPublic(SQLModel):
+class CarriersPublic(Page[CarrierPublic]):
     """Paginated carrier list."""
-
-    data: list[CarrierPublic] = Field(default_factory=list)
-    count: int = Field(default=0)

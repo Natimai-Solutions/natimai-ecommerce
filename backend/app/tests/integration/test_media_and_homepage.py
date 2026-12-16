@@ -15,6 +15,7 @@ from PIL import Image
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.requests import Request
 
+from app.api.pagination import Pagination
 from app.api.routes.homepage import (
     create_block,
     delete_block,
@@ -30,6 +31,7 @@ from app.features.content.models import HomepageBlockPublic, HomepageBlockWrite
 from app.features.product.models.category import Category
 from app.features.product.models.product import Product
 from app.features.user.models.user import User
+from app.tests.factories import make_admin
 
 
 @pytest.fixture(autouse=True)
@@ -70,15 +72,9 @@ async def _fresh(db_session: AsyncSession, user: User) -> User:
 
 
 async def _admin(db_session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:8]}@test.local",
-        is_active=True,
-        is_superuser=True,
-        hashed_password="x",
-    )
-    db_session.add(admin)
+    admin = await make_admin(db_session)
     await db_session.commit()
-    await db_session.refresh(admin)
+    await db_session.refresh(admin)  # expired by the commit
     return admin
 
 
@@ -119,6 +115,7 @@ async def test_upload_serve_and_list(
         _request(),
         db_session,
         await _fresh(db_session, admin),
+        Pagination(skip=0, limit=60),
         kind="homepage",
     )
     assert [m.id for m in listed.data] == [asset.id]
@@ -127,6 +124,7 @@ async def test_upload_serve_and_list(
             _request(),
             db_session,
             await _fresh(db_session, admin),
+            Pagination(skip=0, limit=60),
             kind="product",
         )
     ).data == []

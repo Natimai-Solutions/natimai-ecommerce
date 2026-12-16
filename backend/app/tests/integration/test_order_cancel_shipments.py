@@ -60,7 +60,7 @@ from app.features.shipping.services.cancellation import (
 from app.handlers.payment import on_payment_refunded
 from app.handlers.shipping import on_order_cancelled_alert_parcels
 from app.outbox.models import OutboxEvent
-from app.tests.integration.factories import seed_shipping_scenario
+from app.tests.factories import seed_shipping_scenario
 
 
 async def _status(session: AsyncSession, entity: str, code: str) -> StatusDefinition:
@@ -613,7 +613,8 @@ async def test_advancing_reads_the_leg_fresh(db_session: AsyncSession) -> None:
     cached = await db_session.get(ShippingRouteTracking, seed_leg_id)
     assert cached is not None  # in the identity map, still « pending »
     # Another transaction cancels it (no ORM synchronisation).
-    await db_session.execute(
+    connection = await db_session.connection()
+    await connection.execute(
         text("UPDATE shipping_route_trackings SET status_id = :s WHERE id = :i"),
         {"s": cancelled_id, "i": seed_leg_id},
     )

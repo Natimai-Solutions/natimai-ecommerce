@@ -30,6 +30,9 @@ from app.features.product.services.spec_definition_update import (
     apply_spec_definition_update,
     spec_translations,
 )
+from app.features.product.services.spec_projection import (
+    enqueue_reproject_product_specs,
+)
 
 router = APIRouter(
     prefix="/admin/spec-definitions",
@@ -41,8 +44,6 @@ router = APIRouter(
 async def _trigger_reproject(category_id: str | None = None) -> None:
     """Fire-and-forget: enqueue a spec re-projection ARQ job."""
     try:
-        from app.tasks.icecat_tasks import enqueue_reproject_product_specs
-
         await enqueue_reproject_product_specs(category_id=category_id)
     except Exception:
         pass  # Reproject can be triggered manually; don't fail the admin request

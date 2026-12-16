@@ -48,18 +48,7 @@ from app.features.product.models.product import (
 )
 from app.features.product.models.variant_option import VariantOptionPublic
 from app.features.user.models.user import User
-
-
-async def _admin(session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:6]}@test.local",
-        is_active=True,
-        is_superuser=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return admin
+from app.tests.factories import make_admin
 
 
 async def _fresh(session: AsyncSession, user: User) -> User:
@@ -128,7 +117,7 @@ async def _product(session: AsyncSession, product_id: uuid.UUID) -> Product:
 async def test_a_variant_takes_the_referentials_spelling_and_order(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     await _option(db_session, admin, "Couleur", ["Noir", "Blanc"], is_color=True)
     await _option(db_session, admin, "Taille", ["S", "M"])
     parent_id = await _parent(db_session, admin, "Tee")
@@ -160,7 +149,7 @@ async def test_a_variant_takes_the_referentials_spelling_and_order(
 async def test_editing_a_variants_options_recomposes_its_name(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     await _option(db_session, admin, "Taille", ["S", "M", "L"])
     parent_id = await _parent(db_session, admin, "Tee")
     small_id = await _variant(db_session, admin, parent_id, {"Taille": "S"})
@@ -191,7 +180,7 @@ async def test_editing_a_variants_options_recomposes_its_name(
 async def test_renaming_an_option_or_a_value_rewrites_the_variants(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     option = await _option(db_session, admin, "Couleur", ["Noir", "Blanc"])
     noir = next(v for v in option.values if v.value == "Noir")
     parent_id = await _parent(db_session, admin, "Tee")
@@ -237,7 +226,7 @@ async def test_renaming_an_option_or_a_value_rewrites_the_variants(
 async def test_merging_spellings_migrates_the_variants(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     target = await _option(db_session, admin, "Couleur", ["Noir"])
     source = await _option(db_session, admin, "Couleurs", ["noir ", "Rouge"])
     parent_id = await _parent(db_session, admin, "Tee")
@@ -268,7 +257,7 @@ async def test_merging_spellings_migrates_the_variants(
 async def test_a_merge_that_would_make_two_variants_alike_changes_nothing(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     option = await _option(db_session, admin, "Couleur", ["Noir", "Anthracite"])
     by_value = {v.value: v.id for v in option.values}
     parent_id = await _parent(db_session, admin, "Tee")
@@ -305,7 +294,7 @@ async def test_a_merge_that_would_make_two_variants_alike_changes_nothing(
 async def test_an_option_or_a_value_in_use_cannot_be_deleted(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     option = await _option(db_session, admin, "Taille", ["S", "XXL"])
     by_value = {v.value: v.id for v in option.values}
     parent_id = await _parent(db_session, admin, "Tee")
@@ -344,7 +333,7 @@ async def test_an_option_or_a_value_in_use_cannot_be_deleted(
 async def test_the_product_page_reads_the_referential(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     size = await _option(db_session, admin, "Taille", ["S", "M"])
     colour = await _option(db_session, admin, "Couleur", ["Noir"], is_color=True)
     await update_variant_option(
@@ -397,7 +386,7 @@ async def test_the_name_sent_back_unchanged_still_follows_the_options(
 ) -> None:
     """The variant form sends its name with every save: unchanged, it is no
     edit, and a composed name follows the new options."""
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     await _option(db_session, admin, "Taille", ["M", "L"])
     parent_id = await _parent(db_session, admin, "Tee")
     variant_id = await _variant(db_session, admin, parent_id, {"Taille": "M"})
@@ -418,7 +407,7 @@ async def test_a_duplicate_elsewhere_does_not_block_a_rename(
 ) -> None:
     """Two alike variants left by older data on one product do not stop the
     referential's renames of the others; a clash the rename makes does."""
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     option = await _option(db_session, admin, "Taille", ["S", "M", "L"])
     by_value = {v.value: v.id for v in option.values}
     old_id = await _parent(db_session, admin, "Ancien")

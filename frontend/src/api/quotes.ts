@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import type { CartDetailPublic } from '@/api/cart';
 
 /** A quote request / issued quote of the customer (`MyQuoteItem`). */
@@ -21,29 +21,17 @@ export interface MyQuote {
 }
 
 export async function listMyQuotes(): Promise<MyQuote[]> {
-  const { data } = await api.get<MyQuote[]>('/cart/quote-requests/me');
-  return data;
+  return http.get<MyQuote[]>('/cart/quote-requests/me');
 }
 
 export async function downloadMyQuotePdf(quote: MyQuote): Promise<void> {
-  const response = await api.get<Blob>(`/cart/quote-requests/me/${quote.id}/pdf`, {
-    responseType: 'blob',
-  });
-  const url = URL.createObjectURL(response.data);
-  try {
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${quote.quote_number ?? 'devis'}.pdf`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  await http.download(
+    `/cart/quote-requests/me/${quote.id}/pdf`,
+    `${quote.quote_number ?? 'devis'}.pdf`,
+  );
 }
 
 /** Load the quote into the backend cart at the quoted prices. */
 export async function acceptMyQuote(quoteId: string): Promise<CartDetailPublic> {
-  const { data } = await api.post<CartDetailPublic>(`/cart/quote-requests/me/${quoteId}/accept`);
-  return data;
+  return http.post<CartDetailPublic>(`/cart/quote-requests/me/${quoteId}/accept`);
 }

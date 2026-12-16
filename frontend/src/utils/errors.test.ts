@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { apiErrorCode, apiErrorMessage } from './errors';
+import { apiErrorMessage } from './errors';
 
 describe('apiErrorMessage', () => {
   it("lit le message d'une AppError", () => {
     const err = { response: { status: 400, data: { error: { code: 'x.y', message: 'Refusé' } } } };
     expect(apiErrorMessage(err)).toBe('Refusé');
-    expect(apiErrorCode(err)).toBe('x.y');
   });
 
   it('lit le detail FastAPI', () => {
@@ -21,6 +20,5 @@ describe('apiErrorMessage', () => {
 
   it("ignore ce qui n'est pas une erreur HTTP", () => {
     expect(apiErrorMessage(new Error('réseau'))).toBeNull();
-    expect(apiErrorCode(null)).toBeNull();
   });
 });

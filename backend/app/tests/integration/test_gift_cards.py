@@ -15,6 +15,7 @@ import pytest
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
 from app.api.routes.gift_cards import (
     cancel_gift_card,
     issue_gift_cards,
@@ -134,13 +135,22 @@ async def test_admin_issues_and_customer_redeems_into_store_credit(
     with pytest.raises(AppError):
         await cancel_gift_card(cards[0].id, db_session, await _fresh(db_session, admin))
 
+    first_page = Pagination(skip=0, limit=50)
     listed = await list_gift_cards(
-        db_session, await _fresh(db_session, admin), q="Noël", state="redeemed"
+        db_session,
+        await _fresh(db_session, admin),
+        page=first_page,
+        q="Noël",
+        state="redeemed",
     )
     assert listed.count == 1 and listed.data[0].redeemed_by_email == buyer_email
     assert (
         await list_gift_cards(
-            db_session, await _fresh(db_session, admin), q="Noël", state="active"
+            db_session,
+            await _fresh(db_session, admin),
+            page=first_page,
+            q="Noël",
+            state="active",
         )
     ).count == 1
 

@@ -261,6 +261,7 @@ async def test_the_filter_queries_do_not_grow_with_the_sheets(
     fixed number of queries, whatever the number of sheets."""
     await _catalogue(db_session)
     statements: list[str] = []
+    assert db_session.bind is not None
     engine = db_session.bind.sync_engine
 
     def count(*args: Any) -> None:

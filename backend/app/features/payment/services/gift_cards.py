@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import SelectOfScalar
 
 from app.core import runtime_settings
 from app.core.config import settings
@@ -213,16 +214,18 @@ async def redeem(session: AsyncSession, *, code: str, user: User) -> GiftCard:
     return card
 
 
-async def list_cards(
-    session: AsyncSession,
+#: The admin list's order: newest first, the id settling equal dates.
+LIST_ORDER = (col(GiftCard.created_at).desc(), col(GiftCard.id))
+
+
+def listed_cards(
     *,
     q: str | None = None,
     kind: str | None = None,
     state: str | None = None,
-    skip: int = 0,
-    limit: int = 50,
-) -> tuple[list[GiftCardPublic], int]:
-    """Admin listing, newest first. ``state`` filters on the computed state."""
+) -> SelectOfScalar[GiftCard]:
+    """The cards the admin list's filters match. ``state`` filters on the
+    computed state."""
     stmt = select(GiftCard)
     if kind:
         stmt = stmt.where(col(GiftCard.kind) == kind)
@@ -252,15 +255,15 @@ async def list_cards(
             col(GiftCard.is_active).is_(True),
             (col(GiftCard.expires_at).is_(None)) | (col(GiftCard.expires_at) > now),
         )
-    count = (
-        await session.exec(select(func.count()).select_from(stmt.subquery()))
-    ).one()
-    rows = (
-        await session.exec(
-            stmt.order_by(col(GiftCard.created_at).desc()).offset(skip).limit(limit)
-        )
-    ).all()
-    redeemer_ids = {c.redeemed_by_id for c in rows if c.redeemed_by_id}
+    return stmt
+
+
+async def to_public_listed(
+    session: AsyncSession, cards: list[GiftCard]
+) -> list[GiftCardPublic]:
+    """``cards`` as the admin list shows them: with the e-mail of the
+    customer who redeemed each."""
+    redeemer_ids = {c.redeemed_by_id for c in cards if c.redeemed_by_id}
     emails: dict[uuid.UUID, str] = {}
     if redeemer_ids:
         for user_id, email in (
@@ -271,8 +274,8 @@ async def list_cards(
             emails[user_id] = email
     return [
         to_public(c, redeemed_by_email=emails.get(c.redeemed_by_id or uuid.UUID(int=0)))
-        for c in rows
-    ], int(count)
+        for c in cards
+    ]
 
 
 async def set_active(

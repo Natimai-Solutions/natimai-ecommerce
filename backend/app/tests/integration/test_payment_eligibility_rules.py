@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import uuid
 from decimal import Decimal
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -33,7 +33,7 @@ from app.features.payment.services.eligibility import (
     get_eligible_payment_methods,
 )
 from app.features.product.models.price_group import PriceGroup
-from app.features.user.models.user import User
+from app.tests.factories import make_admin
 
 
 @pytest.fixture(autouse=True)
@@ -175,23 +175,12 @@ async def test_nothing_active_means_nothing_eligible(db_session: AsyncSession) -
     assert await get_eligible_payment_methods(db_session, price_group_id=None) == []
 
 
-async def _admin(session: AsyncSession) -> Any:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:8]}@test.local",
-        is_superuser=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return cast(Any, admin)
-
-
 @pytest.mark.asyncio
 async def test_admin_can_open_and_close_a_method_to_a_group(
     db_session: AsyncSession,
 ) -> None:
     ids = await _seed(db_session)
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
 
     # Le moyen ouvert n'a aucune restriction : liste vide.
     assert await list_eligible_groups(ids["open"], db_session, admin) == []
@@ -213,7 +202,7 @@ async def test_admin_can_open_and_close_a_method_to_a_group(
 @pytest.mark.asyncio
 async def test_admin_eligibility_rejects_unknown_ids(db_session: AsyncSession) -> None:
     ids = await _seed(db_session)
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
 
     with pytest.raises(AppError) as exc:
         await list_eligible_groups(uuid.uuid4(), db_session, admin)

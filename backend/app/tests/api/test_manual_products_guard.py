@@ -19,12 +19,12 @@ from app.features.integrations.crud.supplier_sync import supplier_product_mappin
 from app.features.integrations.services.supplier_sync_orchestrator import (
     SupplierSyncOrchestrator,
 )
+from app.features.integrations.suppliers import NormalizedProductData
+from app.features.integrations.suppliers.ingram_micro import IngramMicroAdapter
 from app.features.place.crud import crud_place
 from app.features.product.crud.category import crud_category
 from app.features.product.crud.product import crud_product
 from app.features.product.models.product import PricingMode
-from app.services.suppliers import NormalizedProductData
-from app.services.suppliers.ingram_micro import IngramMicroAdapter
 
 SUPPLIER_NAME = IngramMicroAdapter.adapter_key
 
@@ -42,11 +42,6 @@ def _no_open_reservations(monkeypatch: pytest.MonkeyPatch) -> None:
         "app.features.integrations.services.supplier_sync_orchestrator.net_supplier_quantity",
         _same,
     )
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 def _item() -> NormalizedProductData:

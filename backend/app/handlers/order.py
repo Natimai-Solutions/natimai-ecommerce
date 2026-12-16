@@ -30,6 +30,7 @@ from app.features.invoice.models.credit_note import CreditNote
 from app.features.invoice.models.invoice import Invoice
 from app.features.notification.email_renderer import render_email
 from app.features.notification.mailer import send_email
+from app.features.order.events import EVENT_ORDER_CREATED
 from app.features.order.models.order import Order
 from app.features.order.services.order_number import resolve_order_ref
 from app.features.order.services.tracking_link import tracking_url_from_payload
@@ -48,7 +49,6 @@ logger = logging.getLogger(__name__)
 #: Order status at which the balance of a deposit order is asked for.
 BALANCE_TRIGGER_STATUS = "Received"
 
-EVENT_ORDER_CREATED = "order.created"
 EVENT_PAYMENT_CAPTURED = "payment.captured"
 EVENT_PAYMENT_REJECTED = "payment.rejected"
 EVENT_PAYMENT_PARTIALLY_RECEIVED = "payment.partially_received"

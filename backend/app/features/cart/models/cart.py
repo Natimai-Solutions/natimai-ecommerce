@@ -10,6 +10,7 @@ from sqlmodel import Field, SQLModel, UniqueConstraint
 
 from app.core.config import reference_currency
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class CartBase(Base):
@@ -102,14 +103,8 @@ class CartPublic(CartBase, BasePublic):
     id: uuid.UUID
 
 
-class CartsPublic(SQLModel):
+class CartsPublic(Page[CartPublic]):
     """Represents carts public."""
-
-    data: list[CartPublic] = Field(
-        default_factory=list,
-        description="List of carts",
-    )
-    count: int = Field(default=0, description="Total number of carts")
 
 
 class CartItemBase(Base):
@@ -191,14 +186,8 @@ class CartItemPublic(CartItemBase, BasePublic):
     id: uuid.UUID
 
 
-class CartItemsPublic(SQLModel):
+class CartItemsPublic(Page[CartItemPublic]):
     """Represents cart items public."""
-
-    data: list[CartItemPublic] = Field(
-        default_factory=list,
-        description="List of cart items",
-    )
-    count: int = Field(default=0, description="Total number of cart items")
 
 
 #: Units of one product per cart line (audit 2026-11): an unbounded quantity

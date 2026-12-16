@@ -21,17 +21,19 @@ import pytest
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes.cart import (
-    _link_fulfillment_segments_to_tracking,
-    _select_checkout_routes_by_preference,
-)
 from app.features.cart.models.cart import CheckoutShippingPreference
 from app.features.order.models.order import Order
 from app.features.order.models.order_status import OrderStatus
+from app.features.order.services.checkout_shipping import (
+    select_checkout_routes_by_preference,
+)
 from app.features.order.services.fulfillment import FulfillmentSegment
 from app.features.place.models import Place
 from app.features.shipping.models.route import ShippingRoute
 from app.features.shipping.models.route_tracking import ShippingRouteTracking
+from app.features.shipping.services.order_journey import (
+    link_fulfillment_segments_to_tracking,
+)
 from app.features.user.models.user import User
 
 
@@ -126,7 +128,7 @@ async def test_preference_never_adds_a_second_last_leg(
 
     # With a delivery_type in the checkout, the preference must leave the
     # customer routes alone: only the upstream (non-customer) leg is picked.
-    selected = await _select_checkout_routes_by_preference(
+    selected = await select_checkout_routes_by_preference(
         session=db_session,
         preference=CheckoutShippingPreference.FASTEST,
         total_weight_kg=Decimal("1"),
@@ -139,7 +141,7 @@ async def test_preference_never_adds_a_second_last_leg(
     assert not any(r.is_to_customer for r in selected)
 
     # Legacy callers without delivery_type keep the fastest customer route.
-    legacy = await _select_checkout_routes_by_preference(
+    legacy = await select_checkout_routes_by_preference(
         session=db_session,
         preference=CheckoutShippingPreference.FASTEST,
         total_weight_kg=Decimal("1"),
@@ -158,7 +160,7 @@ async def test_local_stock_gets_one_leg_on_the_chosen_carrier(
 
     # The customer picked the slower carrier: it must be the ONLY leg, not the
     # "fastest" one the heuristic would have chosen.
-    await _link_fulfillment_segments_to_tracking(
+    await link_fulfillment_segments_to_tracking(
         session=db_session,
         order_id=shop.order_id,
         current_user=shop.user,
@@ -176,7 +178,7 @@ async def test_supplier_goods_travel_to_warehouse_then_to_customer(
 ) -> None:
     shop = await _seed_shop(db_session)
 
-    await _link_fulfillment_segments_to_tracking(
+    await link_fulfillment_segments_to_tracking(
         session=db_session,
         order_id=shop.order_id,
         current_user=shop.user,
@@ -206,7 +208,7 @@ async def test_dropship_goods_go_straight_from_supplier_to_customer(
 
     # A dropshipping supplier with no customer route of its own: the parcel
     # travels on the delivery mode the customer chose — as the ONLY leg.
-    await _link_fulfillment_segments_to_tracking(
+    await link_fulfillment_segments_to_tracking(
         session=db_session,
         order_id=shop.order_id,
         current_user=shop.user,
@@ -238,7 +240,7 @@ async def test_dropship_uses_the_supplier_customer_route_when_configured(
 
     # Mixed order: local stock takes the chosen carrier, the dropshipped item
     # its supplier's own route — two parallel final legs, no warehouse hop.
-    await _link_fulfillment_segments_to_tracking(
+    await link_fulfillment_segments_to_tracking(
         session=db_session,
         order_id=shop.order_id,
         current_user=shop.user,
@@ -261,7 +263,7 @@ async def test_consolidated_supplier_goods_keep_their_lot_upstream_only(
 ) -> None:
     shop = await _seed_shop(db_session)
 
-    await _link_fulfillment_segments_to_tracking(
+    await link_fulfillment_segments_to_tracking(
         session=db_session,
         order_id=shop.order_id,
         current_user=shop.user,
@@ -288,7 +290,7 @@ async def test_without_delivery_type_legacy_heuristic_is_unchanged(
 ) -> None:
     shop = await _seed_shop(db_session)
 
-    await _link_fulfillment_segments_to_tracking(
+    await link_fulfillment_segments_to_tracking(
         session=db_session,
         order_id=shop.order_id,
         current_user=shop.user,
@@ -307,9 +309,9 @@ async def test_a_delivery_mode_is_required_when_one_is_offered(
     """Functional audit, November 2026: when the storefront failed to load
     the delivery modes, the order left with none (no last leg billed). The
     checkout now refuses it whenever a mode is offered."""
-    from app.api.routes.cart import _delivery_modes_offered
+    from app.features.order.services.checkout_shipping import delivery_modes_offered
 
     shop = await _seed_shop(db_session)
-    assert await _delivery_modes_offered(
+    assert await delivery_modes_offered(
         db_session, user_id=shop.user.id, address_id=None
     )

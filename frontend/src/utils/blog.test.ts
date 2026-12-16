@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { configureFormatting } from '@app/utils';
 
 import {
   blogKindFromQuery,
@@ -16,7 +15,6 @@ import {
   blogShowsDate,
   blogShowsQuote,
   citedProducts,
-  formatArticleDate,
 } from './blog';
 
 describe('blog list address', () => {
@@ -64,17 +62,6 @@ describe('blog article', () => {
     expect(blogShowsDate('guide')).toBe(false);
     expect(blogShowsDate('comparatif')).toBe(false);
     expect(blogShowsDate('cas_client')).toBe(false);
-  });
-
-  it('formats the date in the shop time zone', () => {
-    configureFormatting({ locale: 'en', timeZone: 'Pacific/Tahiti' });
-    // 1 December 05:00 UTC is still 30 November in Tahiti.
-    const shown = formatArticleDate('2026-12-01T05:00:00Z');
-    expect(shown).toContain('30');
-    expect(shown).toContain('November');
-    expect(shown).toContain('2026');
-    expect(formatArticleDate(null)).toBe('');
-    configureFormatting({ locale: 'fr' });
   });
 
   it('reads the preview token from the fragment', () => {

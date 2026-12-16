@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** `GET /users/me` — identité de la personne connectée (en-tête de l'admin). */
 export interface Me {
@@ -11,6 +11,5 @@ export interface Me {
 }
 
 export async function getMe(): Promise<Me> {
-  const { data } = await api.get<Me>('/users/me');
-  return data;
+  return http.get<Me>('/users/me');
 }

@@ -17,12 +17,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.api.routes.cart import _customs_declaration_fees
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
+from app.features.order.services.checkout_shipping import customs_declaration_fees
 
 
 def _place(*, name: str, fee: str | None) -> Any:
@@ -49,7 +44,7 @@ def _session(places: list[Any]) -> Any:
 async def test_returns_one_fee_per_customs_place() -> None:
     papeete = _place(name="Papeete", fee="3500")
 
-    fees = await _customs_declaration_fees(_session([papeete]))
+    fees = await customs_declaration_fees(_session([papeete]))
 
     assert len(fees) == 1
     assert fees[0].place_id == papeete.id
@@ -60,7 +55,7 @@ async def test_returns_one_fee_per_customs_place() -> None:
 @pytest.mark.anyio
 async def test_two_borders_mean_two_declarations() -> None:
     """Distinct customs places are distinct declarations — one fee each."""
-    fees = await _customs_declaration_fees(
+    fees = await customs_declaration_fees(
         _session(
             [_place(name="Papeete", fee="3500"), _place(name="Nouméa", fee="2000")]
         )
@@ -72,4 +67,4 @@ async def test_two_borders_mean_two_declarations() -> None:
 @pytest.mark.anyio
 async def test_nothing_is_billed_when_no_fee_is_configured() -> None:
     """The amount is a deployment parameter: unset bills nothing (like F1's rates)."""
-    assert await _customs_declaration_fees(_session([])) == []
+    assert await customs_declaration_fees(_session([])) == []

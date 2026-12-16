@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlmodel import Field, SQLModel
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 # Zone géographique de desserte, du plus large au plus fin. La chaîne de
 # destination d'une adresse remonte parent par parent (commune → île →
@@ -217,17 +218,8 @@ class PlacePublic(PlaceBase, BasePublic):
     id: uuid.UUID
 
 
-class PlacesPublic(SQLModel):
+class PlacesPublic(Page[PlacePublic]):
     """Represents places public."""
-
-    data: list[PlacePublic] = Field(
-        default_factory=list,
-        description="List of places",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of places",
-    )
 
 
 class PlacePostalCode(SQLModel, table=True):

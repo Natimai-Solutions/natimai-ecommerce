@@ -48,7 +48,7 @@
           <td v-for="axis in axes" :key="axis">{{ v.variant_options?.[axis] ?? '—' }}</td>
           <td class="font-mono">{{ v.supplier_sku || v.vendor_part_number || '—' }}</td>
           <td class="text-right">
-            <span class="font-mono">{{ money(v.sale_price_cached ?? v.base_price) }}</span>
+            <span class="font-mono">{{ formatMoney(v.sale_price_cached ?? v.base_price) }}</span>
             <span
               v-if="v.pricing_mode !== parentMode"
               class="text-caption text-muted block"
@@ -58,7 +58,7 @@
             </span>
           </td>
           <td class="text-right font-mono text-muted">
-            {{ v.price_extra != null ? `+ ${money(v.price_extra)}` : '—' }}
+            {{ v.price_extra != null ? `+ ${formatMoney(v.price_extra)}` : '—' }}
           </td>
           <td class="text-right">
             <span class="font-mono">{{ qty(v.available_quantity) }}</span>
@@ -282,7 +282,7 @@
               v-if="showExtra"
               v-model="form.price_extra"
               :label="$t('variants.extra')"
-              :hint="$t('variants.extra_hint', { price: money(parentPrice) })"
+              :hint="$t('variants.extra_hint', { price: formatMoney(parentPrice) })"
               type="number"
               step="1"
               outlined
@@ -466,7 +466,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { intlLocale } from '@app/utils';
+import { apiErrorCode, formatMoney, parseApiError } from '@app/utils';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
@@ -481,7 +481,7 @@ import {
 } from '@/api/variants';
 import { adjustInventory } from '@/api/inventory';
 import { getSpecForm, setProductSpecs, type SpecFormRow } from '@/api/productSpecs';
-import { apiErrorCode, extractApiError } from '@/api/errors';
+import { extractApiError } from '@/api/errors';
 import {
   createVariantOption,
   createVariantOptionValue,
@@ -492,7 +492,7 @@ import { useConfirm } from '@/composables/useConfirm';
 import ImageDropTarget from '@/components/ImageDropTarget.vue';
 import MediaPicker from '@/components/MediaPicker.vue';
 import type { MediaAsset } from '@/api/media';
-import type { ProductPublic } from '@/stores/products';
+import type { ProductPublic } from '@/api/products';
 import { useShopConfigStore } from '@/stores/shopConfig';
 
 const { t } = useI18n();
@@ -524,10 +524,6 @@ const loading = ref(false);
 const error = ref<string | null>(null);
 const busyId = ref<string | null>(null);
 
-function money(value: unknown): string {
-  const n = Number(value);
-  return Number.isFinite(n) ? `${n.toLocaleString(intlLocale())} ${shopConfig.currency}` : '—';
-}
 function qty(value: unknown): string {
   const n = Number(value);
   return Number.isFinite(n) ? String(Math.round(n)) : '0';
@@ -1015,9 +1011,7 @@ async function onReactivate(variant: ProductPublic) {
 
 /** Why the server kept a variant (`details.reasons` of the refusal). */
 function blockedReasons(err: unknown): string[] {
-  const details = (err as { response?: { data?: { error?: { details?: unknown } } } }).response
-    ?.data?.error?.details;
-  const reasons = (details as { reasons?: unknown } | undefined)?.reasons;
+  const reasons = parseApiError(err)?.details?.reasons;
   return Array.isArray(reasons) ? reasons.filter((r): r is string => typeof r === 'string') : [];
 }
 

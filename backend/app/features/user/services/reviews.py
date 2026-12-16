@@ -19,6 +19,7 @@ from typing import Any
 from sqlalchemy import func, or_
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import SelectOfScalar
 
 from app.core.errors import AppError
 from app.features.order.models.order import Order
@@ -192,20 +193,14 @@ async def review_summary(session: AsyncSession, product_id: uuid.UUID) -> Review
     return summary
 
 
-async def published_reviews(
-    session: AsyncSession, product_id: uuid.UUID, *, skip: int = 0, limit: int = 10
-) -> list[Review]:
-    return list(
-        (
-            await session.exec(
-                select(Review)
-                .where(*_published(product_id))
-                .order_by(col(Review.created_at).desc().nulls_last())
-                .offset(skip)
-                .limit(limit)
-            )
-        ).all()
-    )
+#: The storefront's order of the reviews: newest first, the id settling
+#: equal dates.
+PUBLISHED_ORDER = (col(Review.created_at).desc().nulls_last(), col(Review.id))
+
+
+def published_reviews(product_id: uuid.UUID) -> SelectOfScalar[Review]:
+    """The approved reviews of a product, unordered."""
+    return select(Review).where(*_published(product_id))
 
 
 async def moderate_review(

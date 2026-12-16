@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { ref } from 'vue';
 
 const { post } = vi.hoisted(() => ({ post: vi.fn() }));
-vi.mock('@/boot/api', () => ({ accessToken: ref<string | null>(null), api: { post } }));
+vi.mock('@/boot/api', () => ({ accessToken: ref<string | null>(null), http: { post } }));
 vi.mock('@/api/profile', () => ({ getMyProfile: vi.fn(() => Promise.reject(new Error('n/a'))) }));
 vi.mock('@/i18n/global', () => ({ gt: (key: string) => key, currentLocale: () => 'fr' }));
 
@@ -36,7 +36,7 @@ describe('storefront sign-in with a second factor', () => {
 
   it('sends the code with the password and opens the session', async () => {
     post.mockRejectedValueOnce(apiError('login.totp.required', 'code ?'));
-    post.mockResolvedValueOnce({ data: { access_token: 'jwt', expires_in: 900 } });
+    post.mockResolvedValueOnce({ access_token: 'jwt', expires_in: 900 });
     const store = useAuthStore();
     await store.login('admin@example.com', 'secret');
 

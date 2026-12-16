@@ -190,7 +190,7 @@ import { computed, onMounted, ref } from 'vue';
 
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
-import { formatDate, formatDateTime, formatMoney, intlLocale } from '@app/utils';
+import { formatDate, formatDateTime, formatLongDate, formatMoney, formatPercent } from '@app/utils';
 import PageHeader from '@/components/PageHeader.vue';
 import { extractApiError } from '@/api/errors';
 import {
@@ -240,12 +240,7 @@ const SETUP_TONES: Record<SetupChecklistItem['status'], 'ok' | 'warn' | 'danger'
   check: 'warn',
 };
 
-const today = new Intl.DateTimeFormat(intlLocale(), {
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-}).format(new Date());
+const today = formatLongDate(new Date().toISOString(), { weekday: true });
 
 interface TodoItem {
   key: keyof DashboardTodo;
@@ -345,8 +340,7 @@ const kpis = computed<Kpi[]>(() => {
   const activity = data.value?.activity;
   const stock = data.value?.stock;
   if (!activity || !stock) return [];
-  const money = (value: string) => formatMoney(value, activity.currency);
-  const percent = new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 1 });
+  const money = (value: string | null | undefined) => formatMoney(value, activity.currency);
   return [
     { label: t('dashboard.k_today'), value: String(activity.orders_today) },
     { label: t('dashboard.k_7d'), value: String(activity.orders_7d) },
@@ -356,14 +350,11 @@ const kpis = computed<Kpi[]>(() => {
     { label: t('dashboard.k_30d'), value: String(activity.orders_30d) },
     {
       label: t('dashboard.k_basket'),
-      value: activity.average_basket_30d != null ? money(activity.average_basket_30d) : '—',
+      value: money(activity.average_basket_30d),
     },
     {
       label: t('dashboard.k_conversion'),
-      value:
-        activity.conversion_30d_pct != null
-          ? `${percent.format(Number(activity.conversion_30d_pct))} %`
-          : '—',
+      value: formatPercent(activity.conversion_30d_pct, 1),
       hint: t('dashboard.k_conversion_hint', {
         ordered: activity.carts_ordered_30d,
         carts: activity.carts_30d,

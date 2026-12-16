@@ -186,12 +186,12 @@ async def store(
 ) -> ConversationAttachment:
     """Store a prepared file and record it (no commit)."""
     count = (
-        await session.execute(
+        await session.exec(
             select(func.count())
             .select_from(ConversationAttachment)
             .where(col(ConversationAttachment.conversation_id) == conversation.id)
         )
-    ).scalar_one()
+    ).one()
     if int(count) >= MAX_PER_CONVERSATION:
         raise AppError(
             code="messaging.attachment.too_many",

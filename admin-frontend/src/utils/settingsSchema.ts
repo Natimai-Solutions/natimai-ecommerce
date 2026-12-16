@@ -1,11 +1,14 @@
 /**
- * Champs d'un formulaire construits depuis un schéma JSON Pydantic (R5 / C4) :
- * les réglages propres à un fournisseur (`Supplier.settings`) sont décrits par
- * l'intégration elle-même, l'admin n'a plus de liste de clés en dur.
+ * Form fields built from a Pydantic JSON schema (R5 / C4): a supplier's own
+ * settings (`Supplier.settings`) are described by the integration itself,
+ * the admin keeps no hard-coded list of keys.
  *
- * Le formulaire garde chaque valeur en texte ; `fromFormValue` la retype avant
- * l'envoi (liste, nombre, JSON). Une valeur vide est omise : l'environnement
- * (ou le défaut) s'applique.
+ * The schema's titles and descriptions are English fallbacks: the labels and
+ * hints the admin shows come from its own i18n (`labels` / `hints`, by key).
+ *
+ * The form keeps each value as text; `fromFormValue` types it back before
+ * sending (list, number, JSON). An empty value is left out: the environment
+ * (or the default) applies.
  */
 
 export type SchemaFieldKind = 'text' | 'choice' | 'list' | 'number' | 'json';
@@ -32,7 +35,18 @@ interface JsonSchemaObject {
   properties?: Record<string, JsonSchemaNode>;
 }
 
-/** Les variantes non nulles d'un `X | None` Pydantic. */
+/** A field's text is not valid JSON: the caller says so in its language. */
+export class InvalidJsonFieldError extends Error {
+  readonly field: SchemaField;
+
+  constructor(field: SchemaField) {
+    super(`${field.key}: invalid JSON`);
+    this.name = 'InvalidJsonFieldError';
+    this.field = field;
+  }
+}
+
+/** The non-null variants of a Pydantic `X | None`. */
 function variants(node: JsonSchemaNode): JsonSchemaNode[] {
   const list = node.anyOf ?? [node];
   return list.filter((v) => v.type !== 'null');
@@ -52,20 +66,25 @@ function kindOf(node: JsonSchemaNode): Pick<SchemaField, 'kind' | 'choices'> {
   return { kind: 'text' };
 }
 
+/**
+ * The schema's fields; `labels` and `hints` (by key) win over its English
+ * `title` and `description`.
+ */
 export function fieldsFromSchema(
   schema: unknown,
   labels: Record<string, string> = {},
+  hints: Record<string, string> = {},
 ): SchemaField[] {
   const properties = (schema as JsonSchemaObject | null)?.properties ?? {};
   return Object.entries(properties).map(([key, node]) => ({
     key,
     label: labels[key] ?? node.title ?? key,
-    hint: node.description ?? '',
+    hint: hints[key] ?? node.description ?? '',
     ...kindOf(node),
   }));
 }
 
-/** Valeur stockée → texte du formulaire. */
+/** Stored value → form text. */
 export function toFormValue(field: SchemaField | undefined, value: unknown): string {
   if (value === null || value === undefined) return '';
   if (field?.kind === 'list' && Array.isArray(value)) return value.map(String).join(', ');
@@ -75,15 +94,15 @@ export function toFormValue(field: SchemaField | undefined, value: unknown): str
 }
 
 /**
- * Texte du formulaire → valeur envoyée ; `undefined` : champ omis.
- * Lève une `Error` (message en français) sur un JSON illisible.
+ * Form text → value sent; `undefined`: field left out.
+ * Throws an `InvalidJsonFieldError` on unreadable JSON.
  */
 export function fromFormValue(field: SchemaField | undefined, text: string): unknown {
   const raw = text.trim();
   if (!raw) return undefined;
   switch (field?.kind) {
     case 'list':
-      // « [] » : liste vide explicite (tout est autorisé).
+      // "[]": an explicit empty list (everything is allowed).
       if (raw === '[]') return [];
       return raw
         .split(/[,\n]/)
@@ -93,7 +112,7 @@ export function fromFormValue(field: SchemaField | undefined, text: string): unk
       try {
         return JSON.parse(raw) as unknown;
       } catch {
-        throw new Error(`${field.label} : JSON invalide`);
+        throw new InvalidJsonFieldError(field);
       }
     default:
       return raw;

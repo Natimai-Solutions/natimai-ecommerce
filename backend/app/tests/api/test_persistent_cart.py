@@ -23,11 +23,6 @@ from app.features.cart.models.cart import (
 from app.features.user.models.user import User
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_get_my_cart_returns_detail_payload(
     monkeypatch: pytest.MonkeyPatch,
@@ -96,7 +91,8 @@ async def test_add_cart_item_increments_and_recomputes_total(
     )
     # No import route in this fake database: the line has no mode.
     monkeypatch.setattr(
-        "app.api.routes.cart.import_route_for_level", AsyncMock(return_value=None)
+        "app.features.cart.services.line_pricing.import_route_for_level",
+        AsyncMock(return_value=None),
     )
 
     session = AsyncMock()
@@ -113,7 +109,7 @@ async def test_add_cart_item_increments_and_recomputes_total(
     monkeypatch.setattr(crud_cart, "sync_total", sync_total_mock)
     monkeypatch.setattr(crud_cart_item, "get_by_cart_id", get_items_mock)
     monkeypatch.setattr(
-        "app.api.routes.cart._get_active_product_or_404", get_product_mock
+        "app.api.routes.cart.get_active_product_or_404", get_product_mock
     )
 
     result = await add_cart_item(

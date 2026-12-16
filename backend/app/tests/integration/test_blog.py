@@ -22,6 +22,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.requests import Request
 
 from app.api import deps
+from app.api.pagination import Pagination
 from app.api.routes import blog as blog_routes
 from app.api.routes import media as media_routes
 from app.api.routes import packs as pack_routes
@@ -509,12 +510,19 @@ async def test_media_library_for_the_editorial_roles(db_session: AsyncSession) -
     assert other_kind.value.code == "media.kind.forbidden"
 
     seen = await media_routes.list_media(
-        _request(), db_session, await _get(db_session, writer_id)
+        _request(),
+        db_session,
+        await _get(db_session, writer_id),
+        Pagination(skip=0, limit=60),
     )
     assert {m.id for m in seen.data} == {uploaded.id, page_image}
     assert (
         await media_routes.list_media(
-            _request(), db_session, await _get(db_session, writer_id), kind="product"
+            _request(),
+            db_session,
+            await _get(db_session, writer_id),
+            Pagination(skip=0, limit=60),
+            kind="product",
         )
     ).data == []
     with pytest.raises(AppError):
@@ -527,7 +535,10 @@ async def test_media_library_for_the_editorial_roles(db_session: AsyncSession) -
     assert page.id == page_image
     # The administrator sees everything; deleting stays with them.
     everything = await media_routes.list_media(
-        _request(), db_session, await _get(db_session, admin_id)
+        _request(),
+        db_session,
+        await _get(db_session, admin_id),
+        Pagination(skip=0, limit=60),
     )
     assert product_image in {m.id for m in everything.data}
     with pytest.raises(AppError):

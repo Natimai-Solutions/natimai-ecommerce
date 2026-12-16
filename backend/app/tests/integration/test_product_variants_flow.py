@@ -25,9 +25,9 @@ from app.api.routes.admin_product import (
     admin_realign_variants,
     admin_update_product,
 )
-from app.api.routes.cart import _get_active_product_or_404
 from app.api.routes.product_catalog import get_product_variants
 from app.core.errors import AppError
+from app.features.cart.services.line_pricing import get_active_product_or_404
 from app.features.inventory.models.inventory import Inventory
 from app.features.inventory.services.availability import publish_with_availability
 from app.features.product.crud.product import crud_product
@@ -41,6 +41,7 @@ from app.features.product.services.variant_options import register_options
 from app.features.product.services.variants import list_variants
 from app.features.user.models.user import User
 from app.tasks.pricing_tasks import refresh_sale_prices
+from app.tests.factories import make_admin
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -59,18 +60,6 @@ async def _referential(db_session: AsyncSession) -> None:
         {"Durée": "1 h"},
     ):
         await register_options(db_session, options)
-
-
-async def _admin(session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:6]}@test.local",
-        is_active=True,
-        is_superuser=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return admin
 
 
 async def _fresh(session: AsyncSession, user: User) -> User:
@@ -94,7 +83,7 @@ async def admin_update_variant_cost(
 async def test_variants_are_sold_and_listed_through_their_parent(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     parent = await admin_create_product(
         session=db_session,
         current_user=admin,
@@ -205,9 +194,9 @@ async def test_variants_are_sold_and_listed_through_their_parent(
 
     # The cart refuses the parent, accepts a variant.
     with pytest.raises(AppError) as refused:
-        await _get_active_product_or_404(db_session, product_id=parent_id)
+        await get_active_product_or_404(db_session, product_id=parent_id)
     assert refused.value.code == "cart.product.has_variants"
-    sellable = await _get_active_product_or_404(db_session, product_id=medium.id)
+    sellable = await get_active_product_or_404(db_session, product_id=medium.id)
     assert sellable.base_price == Decimal("2900.00")
 
     # Retiring the cheapest variant moves the parent's price to the next one.
@@ -248,7 +237,7 @@ async def test_a_variant_supplement_follows_the_parent_price(
     """R9 / T6: « i5 à 30 000, i7 à + 10 000 » — the i7 price is derived from
     the parent's and recomputed when the parent price changes; the parent
     keeps its reference price instead of the cheapest variant."""
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     parent = await admin_create_product(
         session=db_session,
         current_user=admin,
@@ -352,7 +341,7 @@ async def test_optional_variants_keep_the_base_product_sellable(
     parent keeps its own price and stock, the cart accepts it, and the
     variant is an option on top. Switching the rule off brings the entry-only
     behaviour back (cheapest variant, variants' stock, cart refusal)."""
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     parent = await admin_create_product(
         session=db_session,
         current_user=admin,
@@ -399,7 +388,7 @@ async def test_optional_variants_keep_the_base_product_sellable(
     assert parent_row.sale_price_cached == Decimal("18000.00")
 
     # Sold as is, with its own stock (the one the checkout reserves).
-    sold = await _get_active_product_or_404(db_session, product_id=parent_id)
+    sold = await get_active_product_or_404(db_session, product_id=parent_id)
     assert sold.base_price == Decimal("18000.00")
     (published,) = await publish_with_availability(db_session, [parent_row])
     assert published.variants_count == 1
@@ -423,7 +412,7 @@ async def test_optional_variants_keep_the_base_product_sellable(
     (published,) = await publish_with_availability(db_session, [parent_row])
     assert published.available_quantity == Decimal("3")
     with pytest.raises(AppError) as refused:
-        await _get_active_product_or_404(db_session, product_id=parent_id)
+        await get_active_product_or_404(db_session, product_id=parent_id)
     assert refused.value.code == "cart.product.has_variants"
 
 
@@ -433,7 +422,7 @@ async def test_the_create_form_choice_on_optional_variants_is_kept(
 ) -> None:
     """The product form sends ``variants_optional`` on create: both choices
     are stored as sent, and leaving it out keeps the default (on)."""
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     stored: dict[str, bool] = {}
     for label, payload in (
         ("off", ProductCreate(name="Entrée seule", variants_optional=False)),
@@ -458,7 +447,7 @@ async def test_a_retired_variant_can_be_put_back_on_sale(
     """Removing a variant is a soft retirement: it must be undoable, and the
     parent's « à partir de » follows both ways. Refused once another active
     variant carries the same options."""
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     parent = await admin_create_product(
         session=db_session,
         current_user=admin,
@@ -536,7 +525,7 @@ async def test_variants_follow_their_parent_pricing_mode_and_category(
     — and on the old category's characteristics."""
     from app.features.product.models.category import Category
 
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     old_cat = Category(name="Textile", is_active=True)
     new_cat = Category(name="T-shirts", is_active=True)
     db_session.add_all([old_cat, new_cat])
@@ -624,7 +613,7 @@ async def test_a_variant_keeps_its_computed_price_when_its_article_goes_fixed(
     """Created under a computed price, a variant has a cost and no typed
     price: following its article to a fixed price, it keeps the price it was
     sold at instead of falling to 0 (« on quote »)."""
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     parent = await admin_create_product(
         session=db_session,
         current_user=admin,
@@ -672,7 +661,7 @@ async def test_the_kept_price_is_the_variants_own_not_the_article_price_copied(
     """A variant created without a typed price stores the article's price
     of the moment as ``base_price`` (ignored while its price is computed).
     Going fixed, it keeps the price it was sold at, not that copy."""
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     parent = await admin_create_product(
         session=db_session,
         current_user=admin,
@@ -720,7 +709,7 @@ async def test_retired_variants_follow_their_article_too(
     """With every variant retired the article no longer « has variants »;
     a change made then still reaches them, so one put back on sale is not
     left on the old pricing mode."""
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     parent = await admin_create_product(
         session=db_session,
         current_user=admin,
@@ -773,7 +762,7 @@ async def test_a_supplement_counts_again_when_the_article_goes_back_to_fixed(
     """A supplement over the article's price is kept while the price is
     computed; back under a fixed article, the variant is article +
     supplement again."""
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     parent = await admin_create_product(
         session=db_session,
         current_user=admin,
@@ -834,7 +823,7 @@ async def test_a_supplement_needs_an_article_price_to_count(
     """An article brought from a computed price to a fixed one without a
     price typed (API, AI apply) has 0 as reference: its variants with a
     supplement keep the price they were sold at, not the bare supplement."""
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     parent = await admin_create_product(
         session=db_session,
         current_user=admin,
@@ -886,7 +875,7 @@ async def test_retired_variants_follow_a_switch_to_a_service(
 ) -> None:
     """Every variant retired, the article becomes a service: a variant put
     back on sale must not be weighed, reserved or ordered from a supplier."""
-    admin = await _admin(db_session)
+    admin = await make_admin(db_session)
     parent = await admin_create_product(
         session=db_session,
         current_user=admin,

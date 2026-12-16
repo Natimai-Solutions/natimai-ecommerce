@@ -4,7 +4,8 @@ from typing import Any
 from fastapi import Depends
 
 from app.api.base_router import BaseRouter
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import CurrentSuperUser, CurrentUser, SessionDep
+from app.api.policy import Policy
 from app.core.errors import AppError
 from app.core.rate_limit import rate_limited
 from app.features.discount.crud import DiscountCrud, crud_discount
@@ -37,21 +38,10 @@ class DiscountRouter(
         await ensure_not_mirror(session, getattr(data, "category_id", None))
 
 
-class Auth:
-    """Superuser-only CRUD: public read allowed enumerating every coupon code.
-    Public flows use the dedicated endpoints (/validate-coupon, /promotions/…)
-    which only reveal an already-known code or active promotions."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = True
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Superusers only: a public read would enumerate every coupon code. The
+# public flows use the dedicated endpoints (/validate-coupon,
+# /promotions/…), which only reveal an already-known code or active
+# promotions.
 router = DiscountRouter(
     name="discount",
     tags=["discount"],
@@ -60,7 +50,15 @@ router = DiscountRouter(
     schema_publics=DiscountsPublic,
     schema_create=DiscountCreate,
     schema_update=DiscountUpdate,
-    auth=Auth(),
+    policy=Policy(),
+    sortable_fields={
+        "name": Discount.name,
+        "code": Discount.code,
+        "start_date": Discount.start_date,
+        "end_date": Discount.end_date,
+        "current_uses": Discount.current_uses,
+        "created_at": Discount.created_at,
+    },
     auto=True,
 )
 
@@ -126,19 +124,12 @@ async def get_category_promotions(
 async def use_discount(
     session: SessionDep,
     discount_id: uuid.UUID,
-    current_user: CurrentUser,
+    _current_user: CurrentSuperUser,
 ) -> DiscountPublic:
     """Increment a discount's usage counter (admin/server flows only).
 
     Left open, any customer could exhaust a coupon's max_uses on purpose.
     """
-    if not current_user.is_superuser:
-        raise AppError(
-            code="discount.admin_required",
-            status_code=403,
-            message="Administrator access required.",
-            details={"discount_id": str(discount_id)},
-        )
     discount = await crud_discount.increment_usage(session, discount_id)
     if not discount:
         raise AppError(

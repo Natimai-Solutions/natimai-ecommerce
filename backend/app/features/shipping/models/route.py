@@ -12,9 +12,10 @@ from typing import TYPE_CHECKING, Any, Optional
 from pydantic import field_validator
 from sqlalchemy.dialects.postgresql import NUMERIC
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlmodel import JSON, Column, Field, Relationship, SQLModel
+from sqlmodel import JSON, Column, Field, Relationship
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 if TYPE_CHECKING:
     from app.features.partner.models import Partner
@@ -325,14 +326,5 @@ class ShippingRoutePublic(ShippingRouteBase, BasePublic):
     id: uuid.UUID
 
 
-class ShippingRoutesPublic(SQLModel):
+class ShippingRoutesPublic(Page[ShippingRoutePublic]):
     """Represents shipping routes public."""
-
-    data: list[ShippingRoutePublic] = Field(
-        default_factory=list,
-        description="List of shipping routes",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of shipping routes",
-    )

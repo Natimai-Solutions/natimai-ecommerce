@@ -32,22 +32,16 @@ from app.features.payment.services.payment_initiation import (
 )
 from app.features.system.models.system_setting import SystemSetting
 from app.features.user.models.user import User
+from app.tests.factories import actor, make_admin
 
 BNP_IBAN = "Virement BNP Paribas NC — IBAN FR76 1234 5678 9012 3456 7890 123"
 BDT_IBAN = "Virement Banque de Tahiti — IBAN FR76 9999 8888 7777 6666 5555 444"
 
 
 async def _admin(session: AsyncSession) -> Any:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:6]}@t.local",
-        is_superuser=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    snapshot = SimpleNamespace(id=admin.id, is_superuser=True)
+    admin = actor(await make_admin(session))
     await session.commit()
-    return snapshot
+    return admin
 
 
 async def _customer(session: AsyncSession) -> Any:

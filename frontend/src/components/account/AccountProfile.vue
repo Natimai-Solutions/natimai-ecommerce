@@ -213,7 +213,7 @@
 import { useI18n } from 'vue-i18n';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { formatDate } from '@app/utils';
+import { apiErrorCode, formatDate } from '@app/utils';
 
 import AppNotice from '@app/ui/AppNotice.vue';
 import {
@@ -225,7 +225,7 @@ import {
   type MyProfile,
 } from '@/api/profile';
 import { useAuthStore } from '@/stores/auth';
-import { apiErrorCode, apiErrorMessage } from '@/utils/errors';
+import { apiErrorMessage } from '@/utils/errors';
 
 const { t } = useI18n();
 

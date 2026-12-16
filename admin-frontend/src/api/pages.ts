@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** Editable storefront page (`ContentPagePublic`). */
 export interface ContentPage {
@@ -21,18 +21,16 @@ export interface ContentPageWrite {
 }
 
 export async function listPages(): Promise<ContentPage[]> {
-  const { data } = await api.get<ContentPage[]>('/admin/pages');
-  return data;
+  return http.get<ContentPage[]>('/admin/pages');
 }
 
 /** Create or replace the page `slug`. */
 export async function savePage(slug: string, payload: ContentPageWrite): Promise<ContentPage> {
-  const { data } = await api.put<ContentPage>(`/admin/pages/${slug}`, payload);
-  return data;
+  return http.put<ContentPage>(`/admin/pages/${slug}`, payload);
 }
 
 export async function deletePage(slug: string): Promise<void> {
-  await api.delete(`/admin/pages/${slug}`);
+  await http.delete(`/admin/pages/${slug}`);
 }
 
 /** A built-in legal page a page can be started from (R9 / T1). */
@@ -50,12 +48,10 @@ export interface ContentPageTemplate {
 }
 
 export async function listPageTemplates(): Promise<ContentPageTemplateSummary[]> {
-  const { data } = await api.get<ContentPageTemplateSummary[]>('/admin/pages/templates');
-  return data;
+  return http.get<ContentPageTemplateSummary[]>('/admin/pages/templates');
 }
 
 /** The template text with the seller identity already substituted. */
 export async function getPageTemplate(slug: string): Promise<ContentPageTemplate> {
-  const { data } = await api.get<ContentPageTemplate>(`/admin/pages/templates/${slug}`);
-  return data;
+  return http.get<ContentPageTemplate>(`/admin/pages/templates/${slug}`);
 }

@@ -4,8 +4,9 @@ Supplier adapter registry and runtime resolution.
 Two levels:
 
 * **implementations** — ``ADAPTERS`` maps an ``adapter_key`` to a
-  :class:`~app.services.suppliers.base.SupplierAdapter` subclass. Add a new
-  distributor API by implementing the contract and registering the class here.
+  :class:`~app.features.integrations.suppliers.base.SupplierAdapter`
+  subclass. Add a new distributor API by implementing the contract and
+  registering the class here.
 * **suppliers** — rows of the ``suppliers`` table. Only a row of kind ``api``
   whose ``adapter_key`` is registered yields a live adapter
   (:func:`resolve_adapter`); manual and file suppliers have none, their
@@ -29,15 +30,15 @@ from app.features.integrations.models.supplier import (
     Supplier,
     SupplierKind,
 )
-from app.services.suppliers.base import (
+from app.features.integrations.suppliers.base import (
     NormalizedPricing,
     NormalizedProductData,
     SupplierAdapter,
     SupplierConfig,
     SupplierHealth,
 )
-from app.services.suppliers.file_feed import FileFeedAdapter
-from app.services.suppliers.ingram_micro import IngramMicroAdapter
+from app.features.integrations.suppliers.file_feed import FileFeedAdapter
+from app.features.integrations.suppliers.ingram_micro import IngramMicroAdapter
 
 # Registered implementations keyed by their stable adapter key.
 ADAPTERS: dict[str, type[SupplierAdapter]] = {

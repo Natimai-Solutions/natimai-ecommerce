@@ -21,11 +21,6 @@ from app.features.payment.models.payment import Payment
 from app.features.payment.models.payment_attachment import PaymentAttachment
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _make_payment(provider_code: str = "po_public", user_id: Any = None) -> Payment:
     return cast(
         Payment,

@@ -80,12 +80,12 @@ async def store_photo(
     return locked (:func:`lock_return`). If the commit then fails, delete
     ``photo.object_key`` (:func:`delete_photo_files`)."""
     count = (
-        await session.execute(
+        await session.exec(
             select(func.count())
             .select_from(ReturnRequestPhoto)
             .where(col(ReturnRequestPhoto.return_request_id) == request.id)
         )
-    ).scalar_one()
+    ).one()
     if int(count) >= MAX_PHOTOS:
         raise AppError(
             code="return.photo_too_many",

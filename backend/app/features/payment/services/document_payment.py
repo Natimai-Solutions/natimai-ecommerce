@@ -14,14 +14,11 @@ from typing import Any
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.features.base.status import get_or_create_status
 from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.crud.payment_validation import crud_payment_validation
 from app.features.payment.models.payment import Payment
 from app.features.payment.models.payment_attachment import PaymentAttachment
-from app.features.payment.models.payment_status import (
-    PaymentStatus,
-    PaymentStatusCreate,
-)
 from app.features.payment.models.payment_validation import (
     PaymentValidation,
     PaymentValidationCreate,
@@ -89,22 +86,6 @@ class DocumentValidationOutcome:
     validation: PaymentValidation
 
 
-async def _get_or_create_status(session: AsyncSession, *, name: str) -> PaymentStatus:
-    """Get or create status."""
-    status = await crud_payment_status.get_by_name(session, name=name)
-    if status is not None:
-        return status
-
-    return await crud_payment_status.create_draft(
-        session=session,
-        data=PaymentStatusCreate(
-            name=name,
-            description=f"Auto-created for document payment workflow: {name}",
-        ),
-        user=None,
-    )
-
-
 def _build_event_payload(
     *,
     payment: Payment,
@@ -137,8 +118,8 @@ async def register_intent(
     user: User | None,
 ) -> Payment:
     """Execute register intent."""
-    status = await _get_or_create_status(
-        session, name=DOCUMENT_STATUS_DOCUMENT_REQUIRED
+    status = await get_or_create_status(
+        session, crud_payment_status, DOCUMENT_STATUS_DOCUMENT_REQUIRED
     )
     payment.payment_status_id = status.id
     session.add(payment)
@@ -183,8 +164,8 @@ async def mark_document_uploaded(
             f"Payment {payment.id} provider '{payment.provider_code}' is not document-validated"
         )
 
-    status = await _get_or_create_status(
-        session, name=DOCUMENT_STATUS_DOCUMENT_UPLOADED
+    status = await get_or_create_status(
+        session, crud_payment_status, DOCUMENT_STATUS_DOCUMENT_UPLOADED
     )
     payment.payment_status_id = status.id
     session.add(payment)
@@ -244,7 +225,9 @@ async def approve_document_payment(
             f"Payment {payment.id} has no uploaded document to approve"
         )
 
-    status = await _get_or_create_status(session, name=DOCUMENT_STATUS_APPROVED)
+    status = await get_or_create_status(
+        session, crud_payment_status, DOCUMENT_STATUS_APPROVED
+    )
     payment.payment_status_id = status.id
     session.add(payment)
 
@@ -289,7 +272,9 @@ async def reject_document_payment(
             f"Payment {payment.id} provider '{payment.provider_code}' is not document-validated"
         )
 
-    status = await _get_or_create_status(session, name=DOCUMENT_STATUS_REJECTED)
+    status = await get_or_create_status(
+        session, crud_payment_status, DOCUMENT_STATUS_REJECTED
+    )
     payment.payment_status_id = status.id
     session.add(payment)
 
@@ -329,7 +314,9 @@ async def mark_document_infected(
     signature: str | None,
 ) -> Payment:
     """Execute mark document infected."""
-    status = await _get_or_create_status(session, name=DOCUMENT_STATUS_REJECTED)
+    status = await get_or_create_status(
+        session, crud_payment_status, DOCUMENT_STATUS_REJECTED
+    )
     payment.payment_status_id = status.id
     session.add(payment)
 

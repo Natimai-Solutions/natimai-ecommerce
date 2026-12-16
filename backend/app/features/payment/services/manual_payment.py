@@ -6,13 +6,11 @@ from typing import Any
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.features.base.status import get_or_create_status
 from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.crud.payment_validation import crud_payment_validation
 from app.features.payment.models.payment import Payment
-from app.features.payment.models.payment_status import (
-    PaymentStatus,
-    PaymentStatusCreate,
-)
+from app.features.payment.models.payment_status import PaymentStatus
 from app.features.payment.models.payment_validation import (
     PaymentValidation,
     PaymentValidationCreate,
@@ -55,22 +53,6 @@ class ManualValidationOutcome:
     validation: PaymentValidation
 
 
-async def _get_or_create_status(session: AsyncSession, *, name: str) -> PaymentStatus:
-    """Get or create status."""
-    status = await crud_payment_status.get_by_name(session, name=name)
-    if status is not None:
-        return status
-
-    return await crud_payment_status.create_draft(
-        session=session,
-        data=PaymentStatusCreate(
-            name=name,
-            description=f"Auto-created for manual payment workflow: {name}",
-        ),
-        user=None,
-    )
-
-
 def _build_event_payload(
     *,
     payment: Payment,
@@ -106,9 +88,8 @@ async def register_intent(
     user: User | None,
 ) -> Payment:
     """Execute register intent."""
-    awaiting_status = await _get_or_create_status(
-        session,
-        name=MANUAL_STATUS_AWAITING_VALIDATION,
+    awaiting_status = await get_or_create_status(
+        session, crud_payment_status, MANUAL_STATUS_AWAITING_VALIDATION
     )
     payment.payment_status_id = awaiting_status.id
     session.add(payment)
@@ -154,9 +135,8 @@ async def approve_manual_payment(
             f"Payment {payment.id} provider '{payment.provider_code}' is not manual"
         )
 
-    completed_status = await _get_or_create_status(
-        session,
-        name=MANUAL_STATUS_COMPLETED,
+    completed_status = await get_or_create_status(
+        session, crud_payment_status, MANUAL_STATUS_COMPLETED
     )
     payment.payment_status_id = completed_status.id
     if reference is not None:
@@ -217,9 +197,8 @@ async def reject_manual_payment(
             f"Payment {payment.id} is '{current.name}', not awaiting validation"
         )
 
-    failed_status = await _get_or_create_status(
-        session,
-        name=MANUAL_STATUS_FAILED,
+    failed_status = await get_or_create_status(
+        session, crud_payment_status, MANUAL_STATUS_FAILED
     )
     payment.payment_status_id = failed_status.id
     session.add(payment)

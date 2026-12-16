@@ -10,6 +10,7 @@ from typing import Any, cast
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
 from app.api.routes.admin_payments import list_payments as _list_payments
 from app.features.order.models.order import Order
 from app.features.order.models.order_status import OrderStatus
@@ -28,8 +29,7 @@ async def list_payments(session: AsyncSession, admin: Any, **filters: Any) -> An
         "provider_code": None,
         "date_from": None,
         "date_to": None,
-        "skip": 0,
-        "limit": 50,
+        "page": Pagination(skip=0, limit=50),
     }
     params.update(filters)
     return await _list_payments(session, admin, **params)
@@ -124,5 +124,7 @@ async def test_payments_list_filters_and_pages(db_session: AsyncSession) -> None
     )
     assert [p.amount for p in recent.data] == [1000.0, 500.0]
 
-    page_two = await list_payments(db_session, admin_view, skip=1, limit=1)
+    page_two = await list_payments(
+        db_session, admin_view, page=Pagination(skip=1, limit=1)
+    )
     assert page_two.count == 3 and [p.amount for p in page_two.data] == [500.0]

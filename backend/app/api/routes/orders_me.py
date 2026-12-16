@@ -7,14 +7,15 @@ from __future__ import annotations
 
 import uuid
 from decimal import Decimal
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi import status as http_status
 from pydantic import field_validator
 from sqlmodel import Field, SQLModel, col, select
 
 from app.api.deps import CurrentUser, SessionDep
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.api.routes.shipping.tracking import (
     _derive_order_exception_scenarios,
     _derive_order_overall_status,
@@ -22,8 +23,9 @@ from app.api.routes.shipping.tracking import (
 from app.core.errors import AppError
 from app.core.i18n import request_locale
 from app.features.base.crud import RecordNotFoundError
+from app.features.base.page import Page
 from app.features.departure.reception import MyOrderLine, customer_lines
-from app.features.order.crud.order_crud import crud_order
+from app.features.order.crud.order_crud import NEWEST_FIRST, crud_order
 from app.features.order.models.order import Order, OrderPublic
 from app.features.order.models.order_status import OrderStatus
 from app.features.order.services.customer_actions import (
@@ -122,20 +124,27 @@ def _to_customer_segment(
     return segment
 
 
+class MyOrdersPage(Page[MyOrderPublic]):
+    """A page of the customer's orders, most recent first, and how many they
+    have in all."""
+
+
 @router.get(
     "/me",
-    response_model=list[MyOrderPublic],
+    response_model=MyOrdersPage,
     summary="List my orders",
 )
 async def list_my_orders(
     session: SessionDep,
     current_user: CurrentUser,
-    skip: int = 0,
-    limit: int = 100,
-) -> list[MyOrderPublic]:
-    """List the authenticated user's orders (most recent first)."""
-    orders = await crud_order.get_by_user(
-        session=session, user_id=current_user.id, skip=skip, limit=limit
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=200))],
+) -> MyOrdersPage:
+    """A page of the authenticated user's orders (most recent first)."""
+    orders, count = await fetch_page(
+        session,
+        crud_order.by_user_statement(user_id=current_user.id),
+        page,
+        NEWEST_FIRST,
     )
 
     # Resolve the order-status names in one query so the customer sees a readable
@@ -155,7 +164,7 @@ async def list_my_orders(
         item.balance_amount = balance_amount(order)
         item.balance_due = balance_due(order)
         items.append(item)
-    return items
+    return MyOrdersPage(data=items, count=count)
 
 
 async def _my_order_or_error(

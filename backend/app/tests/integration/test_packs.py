@@ -242,7 +242,7 @@ async def test_a_quote_request_names_the_configuration(
         mailed.append(kwargs)
         return True
 
-    monkeypatch.setattr(quote_direct, "_send_quote_support_email", _deliver)
+    monkeypatch.setattr(quote_direct, "send_quote_support_email", _deliver)
     seed = await _seed(db_session)
     created = await _create(db_session, seed)
     buyer = User(

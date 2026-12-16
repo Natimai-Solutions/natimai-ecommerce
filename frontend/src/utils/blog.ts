@@ -3,7 +3,6 @@
  * (section and page in the query), the preview token of the admin's link,
  * the SEO texts and the JSON-LD of an article.
  */
-import { formatContext, intlLocale } from '@app/utils';
 import type { LocationQuery } from 'vue-router';
 
 import type { BlogPost, BlogPostKind } from '@/api/blog';
@@ -83,21 +82,6 @@ export function blogPageCount(total: number, size: number = BLOG_PAGE_SIZE): num
 /** Only the news show their date (decision of 01/12/2026: a guide is timeless). */
 export function blogShowsDate(kind: BlogPostKind): boolean {
   return kind === 'actualite';
-}
-
-/** `1 décembre 2026` in the interface's language and the shop's time zone. */
-export function formatArticleDate(iso: string | null | undefined): string {
-  if (!iso) return '';
-  try {
-    return new Intl.DateTimeFormat(intlLocale(), {
-      timeZone: formatContext().timeZone,
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    }).format(new Date(iso));
-  } catch {
-    return iso.slice(0, 10);
-  }
 }
 
 /**

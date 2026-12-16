@@ -16,11 +16,6 @@ from app.features.payment.providers.manual import (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _make_initiation_request(order_id: str = "order-123") -> InitiationRequest:
     return InitiationRequest(
         amount=1500,

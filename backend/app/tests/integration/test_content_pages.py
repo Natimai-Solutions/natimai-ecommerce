@@ -3,10 +3,6 @@ read of published pages only, idempotent seed."""
 
 from __future__ import annotations
 
-import uuid
-from types import SimpleNamespace
-from typing import cast
-
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -20,19 +16,7 @@ from app.core.errors import AppError
 from app.features.content.crud import crud_content_page, is_valid_slug
 from app.features.content.models import ContentPageWrite
 from app.features.initial_data import _seed_content_pages
-from app.features.user.models.user import User
-
-
-async def _admin(session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:8]}@test.local",
-        is_superuser=True,
-        is_active=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return cast(User, SimpleNamespace(id=admin.id))
+from app.tests.factories import actor, make_admin
 
 
 def test_slug_rule() -> None:
@@ -44,7 +28,7 @@ def test_slug_rule() -> None:
 
 @pytest.mark.asyncio
 async def test_upsert_publish_and_public_read(db_session: AsyncSession) -> None:
-    admin = await _admin(db_session)
+    admin = actor(await make_admin(db_session))
 
     with pytest.raises(AppError) as bad:
         await upsert_page("Not a slug", ContentPageWrite(title="x"), db_session, admin)
@@ -114,7 +98,7 @@ async def test_legal_templates_are_listed_and_rendered_with_identity(
     from app.api.routes.content_pages import get_page_template, list_page_templates
     from app.features.system.models.system_setting import SystemSetting
 
-    admin = await _admin(db_session)
+    admin = actor(await make_admin(db_session))
 
     templates = await list_page_templates(db_session, admin)
     assert [t.slug for t in templates] == ["cgv", "mentions-legales", "confidentialite"]

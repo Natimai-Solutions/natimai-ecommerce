@@ -14,6 +14,8 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel
 from sqlmodel import JSON, Column, Field, SQLModel, UniqueConstraint
 
+from app.features.base.page import Page
+
 
 class SyncStatus(StrEnum):
     """Synchronization status enum"""
@@ -116,11 +118,8 @@ class SupplierSyncLogPublic(SupplierSyncLogBase):
     updated_at: datetime
 
 
-class SupplierSyncLogCollection(BaseModel):
+class SupplierSyncLogCollection(Page[SupplierSyncLogPublic]):
     """Collection response for sync logs"""
-
-    data: list[SupplierSyncLogPublic]
-    count: int
 
 
 class SupplierProductSyncStatus(BaseModel):

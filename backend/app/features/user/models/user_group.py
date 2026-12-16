@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING
 
 from sqlmodel import Field, Relationship, SQLModel
 
+from app.features.base.page import Page
+
 if TYPE_CHECKING:
     from app.features.user.models.group import Group
     from app.features.user.models.user import User
@@ -58,14 +60,5 @@ class UserGroupPublic(UserGroupBase):
     pass
 
 
-class UserGroupsPublic(SQLModel):
+class UserGroupsPublic(Page[UserGroupPublic]):
     """List of user-group associations"""
-
-    data: list[UserGroupPublic] = Field(
-        default_factory=list,
-        description="List of user-group associations",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of associations",
-    )

@@ -16,11 +16,6 @@ from app.features.product.models.product import PricingMode, Product
 pytestmark = pytest.mark.anyio
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _product(name: str, category: Category, **overrides: object) -> Product:
     values: dict[str, object] = {
         "name": name,

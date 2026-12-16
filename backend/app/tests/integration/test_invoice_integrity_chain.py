@@ -69,7 +69,8 @@ async def test_editing_an_issued_invoice_breaks_the_chain(
     await _issue(db_session)
 
     # Straight in the database, as someone bypassing the application would.
-    await db_session.execute(
+    connection = await db_session.connection()
+    await connection.execute(
         text("UPDATE invoices SET total_incl_tax = total_incl_tax - 1 WHERE id = :id"),
         {"id": first_id},
     )
@@ -92,7 +93,8 @@ async def test_deleting_an_invoice_is_seen_as_a_gap_and_a_relink(
     last_id = await _issue(db_session)
     middle = await _reload(db_session, middle_id)
     middle_number = middle.invoice_number
-    await db_session.execute(
+    connection = await db_session.connection()
+    await connection.execute(
         text("DELETE FROM invoices WHERE id = :id"), {"id": middle_id}
     )
     await db_session.commit()

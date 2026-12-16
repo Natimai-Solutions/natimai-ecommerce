@@ -77,7 +77,6 @@ app/
 ├── features/      # one self-contained domain per folder: models/, crud/, services/
 ├── handlers/      # outbox event handlers (emails, status syncs…)
 ├── outbox/        # transactional outbox: poller, loader, health
-├── services/      # cross-domain services
 ├── tasks/         # ARQ tasks (supplier sync, enrichment)
 ├── templates/     # transactional e-mail templates, per language
 ├── utils/         # helpers shared across features

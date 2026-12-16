@@ -5,10 +5,11 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import JSON, Column
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.core.config import reference_currency
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class PaymentBase(Base):
@@ -134,10 +135,5 @@ class PaymentPublic(PaymentBase, BasePublic):
     provider_data: dict[str, Any] | None = None
 
 
-class PaymentsPublic(SQLModel):
+class PaymentsPublic(Page[PaymentPublic]):
     """Represents payments public."""
-
-    data: list[PaymentPublic] = Field(
-        default_factory=list, description="List of payments"
-    )
-    count: int = Field(default=0, description="Total number of payments")

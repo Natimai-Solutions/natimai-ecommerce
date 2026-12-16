@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** One characteristic of the product form (R9 / T4): definition and current value. */
 export interface SpecFormRow {
@@ -25,13 +25,12 @@ export async function getSpecForm(params: {
   productId?: string | null;
   categoryId?: string | null;
 }): Promise<SpecFormResponse> {
-  const { data } = await api.get<SpecFormResponse>('/admin/products/specs-form', {
+  return http.get<SpecFormResponse>('/admin/products/specs-form', {
     params: {
       product_id: params.productId ?? undefined,
       category_id: params.categoryId ?? undefined,
     },
   });
-  return data;
 }
 
 /** Write typed values (blank removes the value); they are never rewritten by Icecat. */
@@ -39,6 +38,5 @@ export async function setProductSpecs(
   productId: string,
   values: { key: string; value: string | null }[],
 ): Promise<SpecFormResponse> {
-  const { data } = await api.put<SpecFormResponse>(`/admin/products/${productId}/specs`, values);
-  return data;
+  return http.put<SpecFormResponse>(`/admin/products/${productId}/specs`, values);
 }

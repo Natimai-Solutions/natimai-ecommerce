@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import SelectOfScalar
 
 from app.features.base.crud import CrudBase
 from app.features.order.models.order_line import (
@@ -28,26 +29,14 @@ class OrderLineCrud(CrudBase[OrderLine, OrderLineCreate, OrderLineUpdate]):
         result = await session.exec(statement)
         return list(result.all())
 
-    async def get_by_product(
-        self,
-        session: AsyncSession,
-        product_id: uuid.UUID,
-        skip: int = 0,
-        limit: int = 100,
-    ) -> list[OrderLine]:
-        """Get by product."""
-        statement = (
-            select(OrderLine)
-            .where(
-                OrderLine.product_id == product_id,
-                col(OrderLine.is_active).is_(True),
-            )
-            .offset(skip)
-            .limit(limit)
-            .order_by(col(OrderLine.created_at).desc())
+    def by_product_statement(
+        self, *, product_id: uuid.UUID
+    ) -> SelectOfScalar[OrderLine]:
+        """The order lines of a product (not deleted), unordered."""
+        return select(OrderLine).where(
+            OrderLine.product_id == product_id,
+            col(OrderLine.is_active).is_(True),
         )
-        result = await session.exec(statement)
-        return list(result.all())
 
     async def calculate_order_total(
         self,
@@ -65,6 +54,10 @@ class OrderLineCrud(CrudBase[OrderLine, OrderLineCreate, OrderLineUpdate]):
         )
         return total
 
+
+#: The order lines of a product: most recent first, the id settling equal
+#: dates.
+NEWEST_FIRST = (col(OrderLine.created_at).desc(), col(OrderLine.id))
 
 crud_order_line = OrderLineCrud(
     model=OrderLine,

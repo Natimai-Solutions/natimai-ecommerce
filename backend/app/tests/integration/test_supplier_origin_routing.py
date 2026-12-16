@@ -5,13 +5,13 @@ from types import SimpleNamespace
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes.cart import (
-    _get_main_warehouse_place_id,
-    _resolve_tracking_route_for_segment,
-)
 from app.features.order.services.fulfillment import FulfillmentSegment
 from app.features.place.models import Place
 from app.features.shipping.models.route import ShippingRoute
+from app.features.shipping.services.order_journey import (
+    _get_main_warehouse_place_id,
+    _resolve_tracking_route_for_segment,
+)
 
 
 async def _seed_corridor(session: AsyncSession) -> SimpleNamespace:

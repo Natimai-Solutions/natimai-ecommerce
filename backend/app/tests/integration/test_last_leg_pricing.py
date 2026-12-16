@@ -10,7 +10,7 @@ from decimal import Decimal
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes.cart import _resolve_last_leg_route
+from app.features.order.services.checkout_shipping import resolve_last_leg_route
 from app.features.place.models import Place
 from app.features.shipping.models.route import ShippingRoute
 from app.features.shipping.services.pricing import calculate_shipping_for_routes
@@ -49,12 +49,10 @@ async def test_resolve_last_leg_route_matches_delivery_type(
     await db_session.flush()
     home_id, air_id = home.id, air.id
 
-    resolved_home = await _resolve_last_leg_route(
+    resolved_home = await resolve_last_leg_route(
         db_session, delivery_type="home_delivery"
     )
-    resolved_air = await _resolve_last_leg_route(
-        db_session, delivery_type="air_freight"
-    )
+    resolved_air = await resolve_last_leg_route(db_session, delivery_type="air_freight")
     assert resolved_home is not None and resolved_home.id == home_id
     assert resolved_air is not None and resolved_air.id == air_id
 
@@ -77,9 +75,9 @@ async def test_resolve_last_leg_route_none_when_untyped_or_missing(
     )
     await db_session.flush()
 
-    assert await _resolve_last_leg_route(db_session, delivery_type=None) is None
+    assert await resolve_last_leg_route(db_session, delivery_type=None) is None
     assert (
-        await _resolve_last_leg_route(db_session, delivery_type="home_delivery") is None
+        await resolve_last_leg_route(db_session, delivery_type="home_delivery") is None
     )
 
 
@@ -110,7 +108,7 @@ async def test_resolve_last_leg_route_prefers_lowest_priority(
     await db_session.flush()
     low_id = low.id
 
-    resolved = await _resolve_last_leg_route(db_session, delivery_type="home_delivery")
+    resolved = await resolve_last_leg_route(db_session, delivery_type="home_delivery")
     assert resolved is not None and resolved.id == low_id
 
 
@@ -157,5 +155,5 @@ async def test_resolve_custom_delivery_mode(db_session: AsyncSession) -> None:
     await db_session.flush()
     route_id = route.id
 
-    resolved = await _resolve_last_leg_route(db_session, delivery_type="sea_freight")
+    resolved = await resolve_last_leg_route(db_session, delivery_type="sea_freight")
     assert resolved is not None and resolved.id == route_id

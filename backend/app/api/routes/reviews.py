@@ -8,13 +8,16 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi import status as http_status
-from sqlmodel import Field, SQLModel, col, func, select
+from sqlmodel import Field, SQLModel, col, select
 
 from app.api.deps import CurrentUser, SessionDep, get_current_active_superuser
+from app.api.pagination import Pagination, fetch_page, pagination
+from app.features.base.page import Page
 from app.features.product.models.product import Product
 from app.features.user.models.review import Review, ReviewStatus
 from app.features.user.models.user import User
 from app.features.user.services.reviews import (
+    PUBLISHED_ORDER,
     has_bought,
     moderate_review,
     my_review,
@@ -96,12 +99,13 @@ def _mine(review: Review | None) -> MyReview | None:
 async def list_published_product_reviews(
     product_id: uuid.UUID,
     session: SessionDep,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    page: Annotated[Pagination, Depends(pagination(default=10, maximum=50))],
 ) -> ProductReviewsResponse:
-    """The approved reviews of a product, newest first, with their summary."""
+    """A page of the approved reviews of a product, newest first, with their
+    summary (``summary.count``: how many in all)."""
     summary = await review_summary(session, product_id)
-    reviews = await published_reviews(session, product_id, skip=skip, limit=limit)
+    statement = published_reviews(product_id).order_by(*PUBLISHED_ORDER)
+    reviews = (await session.exec(page.apply(statement))).all()
     return ProductReviewsResponse(
         summary=_summary_public(summary),
         data=[PublishedReview.model_validate(r, from_attributes=True) for r in reviews],
@@ -166,9 +170,8 @@ class ReviewToModerate(SQLModel):
     moderation_note: str | None = None
 
 
-class ReviewsToModerate(SQLModel):
-    data: list[ReviewToModerate] = Field(default_factory=list)
-    count: int = 0
+class ReviewsToModerate(Page[ReviewToModerate]):
+    """One page of the reviews to moderate and how many the status matches."""
 
 
 class ModerationDecision(SQLModel):
@@ -183,9 +186,8 @@ class ModerationDecision(SQLModel):
 )
 async def list_reviews_to_moderate(
     session: SessionDep,
+    page: Annotated[Pagination, Depends(pagination(default=50, maximum=100))],
     status: Annotated[ReviewStatus | None, Query()] = ReviewStatus.PENDING,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> ReviewsToModerate:
     """Reviews by moderation status (pending by default), oldest first for
     the pending ones, newest first otherwise."""
@@ -197,22 +199,17 @@ async def list_reviews_to_moderate(
         if status == ReviewStatus.PENDING
         else col(Review.created_at).desc().nulls_last()
     )
-    total = (
-        await session.exec(select(func.count()).select_from(Review).where(*conditions))
-    ).one()
-    rows = (
-        await session.exec(
-            select(Review, Product.name, User.email)
-            .join(Product, col(Product.id) == col(Review.product_id))
-            .join(User, col(User.id) == col(Review.user_id))
-            .where(*conditions)
-            .order_by(order)
-            .offset(skip)
-            .limit(limit)
-        )
-    ).all()
+    rows, total = await fetch_page(
+        session,
+        select(Review, Product.name, User.email)
+        .join(Product, col(Product.id) == col(Review.product_id))
+        .join(User, col(User.id) == col(Review.user_id))
+        .where(*conditions),
+        page,
+        (order, col(Review.id)),
+    )
     return ReviewsToModerate(
-        count=int(total),
+        count=total,
         data=[
             ReviewToModerate(
                 **review.model_dump(

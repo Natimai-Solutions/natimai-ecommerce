@@ -1,5 +1,5 @@
 import { labels } from '@/i18n/global';
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export type DiscountType = 'coupon' | 'promotion';
 export type DiscountTarget = 'product' | 'category' | 'order';
@@ -56,20 +56,15 @@ export interface DiscountCreate {
 export type DiscountUpdate = Partial<DiscountCreate> & { is_active?: boolean };
 
 export async function listDiscounts(): Promise<Discount[]> {
-  const { data } = await api.get<{ data: Discount[]; count: number }>('/discount/', {
-    params: { limit: 500, include_archived: true },
-  });
-  return data.data ?? [];
+  return http.list<Discount>('/discount/', { params: { limit: 500, include_archived: true } });
 }
 
 export async function createDiscount(payload: DiscountCreate): Promise<Discount> {
-  const { data } = await api.post<Discount>('/discount/', payload);
-  return data;
+  return http.post<Discount>('/discount/', payload);
 }
 
 export async function updateDiscount(id: string, payload: DiscountUpdate): Promise<Discount> {
-  const { data } = await api.put<Discount>(`/discount/${id}`, payload);
-  return data;
+  return http.put<Discount>(`/discount/${id}`, payload);
 }
 
 /** Un article trouvé par la recherche (nom, SKU, MPN) pour cibler une promotion. */
@@ -81,16 +76,16 @@ export interface ProductChoice {
 }
 
 export async function searchProducts(term: string): Promise<ProductChoice[]> {
-  const { data } = await api.get<{ data: ProductChoice[] }>('/product/', {
+  return http.list<ProductChoice>('/product/', {
     params: { search: term, limit: 20, include_archived: true },
   });
-  return data.data ?? [];
 }
 
+/** The name of a targeted product, for its label: best effort, any failure leaves it unnamed. */
 export async function getProductName(id: string): Promise<string | null> {
   try {
-    const { data } = await api.get<ProductChoice>(`/product/${id}`);
-    return data.name;
+    const product = await http.get<ProductChoice>(`/product/${id}`);
+    return product.name;
   } catch {
     return null;
   }

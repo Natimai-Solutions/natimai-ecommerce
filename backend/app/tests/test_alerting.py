@@ -9,11 +9,6 @@ from app.core import alerting
 from app.core.config import settings
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_send_alert_noop_without_url(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "ALERT_WEBHOOK_URL", None)

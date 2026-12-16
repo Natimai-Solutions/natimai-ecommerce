@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export type UpgradeRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
@@ -15,38 +15,26 @@ export interface GroupUpgradeRequest {
   created_at: string;
 }
 
-interface GroupUpgradeRequestsResponse {
-  data: GroupUpgradeRequest[];
-  count: number;
-}
-
 export async function listGroupUpgradeRequests(params?: {
   pending_only?: boolean;
 }): Promise<GroupUpgradeRequest[]> {
-  const { data } = await api.get<GroupUpgradeRequestsResponse>('/admin/group-upgrade-requests', {
-    params,
-  });
-  return data.data;
+  return http.list<GroupUpgradeRequest>('/admin/group-upgrade-requests', { params });
 }
 
 export async function approveGroupUpgradeRequest(
   id: string,
   comment?: string | null,
 ): Promise<GroupUpgradeRequest> {
-  const { data } = await api.post<GroupUpgradeRequest>(
-    `/admin/group-upgrade-requests/${id}/approve`,
-    { comment: comment ?? null },
-  );
-  return data;
+  return http.post<GroupUpgradeRequest>(`/admin/group-upgrade-requests/${id}/approve`, {
+    comment: comment ?? null,
+  });
 }
 
 export async function rejectGroupUpgradeRequest(
   id: string,
   comment?: string | null,
 ): Promise<GroupUpgradeRequest> {
-  const { data } = await api.post<GroupUpgradeRequest>(
-    `/admin/group-upgrade-requests/${id}/reject`,
-    { comment: comment ?? null },
-  );
-  return data;
+  return http.post<GroupUpgradeRequest>(`/admin/group-upgrade-requests/${id}/reject`, {
+    comment: comment ?? null,
+  });
 }

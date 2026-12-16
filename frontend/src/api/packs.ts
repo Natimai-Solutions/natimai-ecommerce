@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import type { components } from '@app/api-types';
 
 /** A configuration on a card (lot D1). */
@@ -11,17 +11,15 @@ export type PackPage = components['schemas']['PackPagePublic'];
 export async function listPacks(
   params: { brand_id?: string; product_id?: string; limit?: number; ids?: string[] } = {},
 ): Promise<PackSummary[]> {
-  const { data } = await api.get<PackSummary[]>('/packs', {
+  return http.get<PackSummary[]>('/packs', {
     params,
     paramsSerializer: { indexes: null },
   });
-  return data;
 }
 
 /** A published configuration by its address (`/configuration/<slug>`). */
 export async function getPackPage(slug: string): Promise<PackPage> {
-  const { data } = await api.get<PackPage>(`/packs/page/${encodeURIComponent(slug)}`);
-  return data;
+  return http.get<PackPage>(`/packs/page/${encodeURIComponent(slug)}`);
 }
 
 export type PackCartCheck = components['schemas']['CartCheckResponse'];
@@ -31,6 +29,5 @@ export type PackCartCheck = components['schemas']['CartCheckResponse'];
 export async function checkCartPacks(
   items: { product_id: string; quantity: number; import_service_level?: string | null }[],
 ): Promise<PackCartCheck> {
-  const { data } = await api.post<PackCartCheck>('/packs/cart-check', { items });
-  return data;
+  return http.post<PackCartCheck>('/packs/cart-check', { items });
 }

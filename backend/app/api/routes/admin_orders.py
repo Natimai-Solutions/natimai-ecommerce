@@ -14,7 +14,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy import select as sa_select
@@ -27,11 +27,13 @@ from app.api.deps import (
     CurrentSuperUser,
     SessionDep,
 )
+from app.api.pagination import Pagination, fetch_page, pagination, sorting
 from app.api.routes.admin_payments import ReceiptResult, receipt_result
 from app.core.datetimes import as_utc
 from app.core.errors import AppError
 from app.core.i18n import request_locale
 from app.features.base.crud import RecordNotFoundError
+from app.features.base.page import Page
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_line_crud import crud_order_line
 from app.features.order.models.order import Order
@@ -86,11 +88,8 @@ class AdminOrderListItem(BaseModel):
     grouped_departure_id: uuid.UUID | None = None
 
 
-class AdminOrdersPage(BaseModel):
+class AdminOrdersPage(Page[AdminOrderListItem]):
     """One page of the order list and the number of orders the filters match."""
-
-    data: list[AdminOrderListItem]
-    count: int
 
 
 #: Columns the list may be sorted on (``sort_by``); anything else is refused.
@@ -99,6 +98,9 @@ ORDER_SORTS: dict[str, Any] = {
     "order_number": Order.order_number,
     "total_amount": Order.total_amount,
 }
+
+#: The list's ``sort_by`` / ``descending``: most recent first by default.
+order_sorting = sorting(ORDER_SORTS, default="created_at", tiebreak=col(Order.id))
 
 
 class SkuSummaryRow(BaseModel):
@@ -316,37 +318,10 @@ def _order_filters(
     return statement
 
 
-async def _list_order_rows(
-    session: SessionDep,
-    *,
-    departure_id: uuid.UUID | None,
-    unassigned: bool,
-    status: str | None,
-    date_from: datetime | None,
-    date_to: datetime | None,
-    skip: int,
-    limit: int | None,
-    q: str | None = None,
-    sort_by: str = "created_at",
-    descending: bool = True,
+async def _list_items(
+    session: SessionDep, orders: list[Order]
 ) -> list[AdminOrderListItem]:
-    sort_column = col(ORDER_SORTS[sort_by])
-    statement = _order_filters(
-        select(Order),
-        departure_id=departure_id,
-        unassigned=unassigned,
-        status=status,
-        date_from=date_from,
-        date_to=date_to,
-        q=q,
-    ).order_by(
-        sort_column.desc().nulls_last() if descending else sort_column.asc(),
-        col(Order.id),
-    )
-    if limit is not None:
-        statement = statement.offset(skip).limit(limit)
-    orders = list((await session.exec(statement)).all())
-
+    """``orders`` as list rows, with their customer's and status's names."""
     user_ids = {o.user_id for o in orders}
     status_ids = {o.order_status_id for o in orders if o.order_status_id}
 
@@ -382,6 +357,30 @@ async def _list_order_rows(
     return items
 
 
+async def _list_order_rows(
+    session: SessionDep,
+    *,
+    departure_id: uuid.UUID | None,
+    unassigned: bool,
+    status: str | None,
+    date_from: datetime | None,
+    date_to: datetime | None,
+    q: str | None = None,
+) -> list[AdminOrderListItem]:
+    """Every order the filters match, in the list's default order (the CSV
+    export)."""
+    statement = _order_filters(
+        select(Order),
+        departure_id=departure_id,
+        unassigned=unassigned,
+        status=status,
+        date_from=date_from,
+        date_to=date_to,
+        q=q,
+    ).order_by(*order_sorting())
+    return await _list_items(session, list((await session.exec(statement)).all()))
+
+
 # Query parameters shared by the three filtered endpoints.
 _DepartureQ = Query(default=None, description="Commandes rattachées à ce départ groupé")
 _UnassignedQ = Query(default=False, description="Commandes sans départ groupé")
@@ -399,48 +398,28 @@ _SearchQ = Query(
 async def list_orders(
     session: SessionDep,
     _admin: CurrentOrderReader,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    page: Annotated[Pagination, Depends(pagination(default=50, maximum=200))],
+    order: Annotated[list[Any], Depends(order_sorting)],
     departure_id: uuid.UUID | None = _DepartureQ,
     unassigned: bool = _UnassignedQ,
     status: str | None = _StatusQ,
     date_from: datetime | None = _FromQ,
     date_to: datetime | None = _ToQ,
     q: str | None = _SearchQ,
-    sort_by: str = Query(default="created_at"),
-    descending: bool = Query(default=True),
 ) -> AdminOrdersPage:
     """One page of the customer orders with client and status names, and the
     number of orders the filters match (most recent first by default)."""
-    if sort_by not in ORDER_SORTS:
-        raise AppError(
-            code="query.order_by_not_allowed",
-            status_code=400,
-            message="Sorting not allowed on this field.",
-            details={"sort_by": sort_by, "allowed": sorted(ORDER_SORTS)},
-        )
-    filters: dict[str, Any] = {
-        "departure_id": departure_id,
-        "unassigned": unassigned,
-        "status": status,
-        "date_from": date_from,
-        "date_to": date_to,
-        "q": q,
-    }
-    count = (
-        await session.exec(
-            _order_filters(select(func.count()).select_from(Order), **filters)
-        )
-    ).one()
-    data = await _list_order_rows(
-        session,
-        **filters,
-        skip=skip,
-        limit=limit,
-        sort_by=sort_by,
-        descending=descending,
+    statement = _order_filters(
+        select(Order),
+        departure_id=departure_id,
+        unassigned=unassigned,
+        status=status,
+        date_from=date_from,
+        date_to=date_to,
+        q=q,
     )
-    return AdminOrdersPage(data=data, count=int(count))
+    orders, count = await fetch_page(session, statement, page, order)
+    return AdminOrdersPage(data=await _list_items(session, orders), count=count)
 
 
 @router.get("/export.csv")
@@ -464,8 +443,6 @@ async def export_orders_csv(
         date_from=date_from,
         date_to=date_to,
         q=q,
-        skip=0,
-        limit=None,
     )
     return csv_response(
         ["Numéro", "Date", "Client", "E-mail", "Statut", "Départ", "Devise", "Total"],
@@ -529,7 +506,8 @@ async def _sku_summary_rows(
     """
     statement = (
         _order_filters(
-            # sqlalchemy.select: sqlmodel's typed select stops at four columns.
+            # sqlalchemy.select: sqlmodel's typed select stops at four columns,
+            # so it runs on the session's connection (same transaction).
             sa_select(
                 col(Product.id),
                 col(Product.supplier_name),
@@ -559,7 +537,8 @@ async def _sku_summary_rows(
         # Products in purchase-order order; first appearance fixes the row order.
         .order_by(Product.supplier_name, Product.supplier_sku, Product.name, Product.id)
     )
-    rows = (await session.execute(statement)).all()
+    connection = await session.connection()
+    rows = (await connection.execute(statement)).all()
     groups: dict[uuid.UUID, _SkuAccumulator] = {}
     for (
         pid,

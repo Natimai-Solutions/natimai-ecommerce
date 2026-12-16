@@ -9,8 +9,8 @@ from app.api.deps import get_current_active_superuser
 from app.api.routes import icecat as icecat_routes
 from app.core.config import settings
 from app.core.db import get_db
+from app.features.integrations.services.icecat_service import icecat_service
 from app.main import app
-from app.services.icecat_service import icecat_service
 
 
 @pytest.fixture

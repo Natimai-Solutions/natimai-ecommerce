@@ -1,5 +1,7 @@
 import dataclasses
+import sys
 from collections.abc import AsyncGenerator, Generator
+from typing import Any
 
 import pytest
 import pytest_asyncio
@@ -12,6 +14,35 @@ from app.main import app
 from app.tests.utils.fake_arq import FakeArqRedis
 from app.tests.utils.user import authentication_token_from_email
 from app.tests.utils.utils import get_superuser_token_headers
+
+
+@pytest.fixture(scope="session")
+def anyio_backend() -> str:
+    """The event loop of the ``@pytest.mark.anyio`` tests: asyncio only (the
+    application's database driver and Redis client run on it)."""
+    return "asyncio"
+
+
+@pytest.fixture
+def no_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No rate limit: every hit is under its limit, without Redis.
+
+    Patches ``hit_rate_limit`` where the limiter looks it up
+    (``rate_limited`` routes) and in every module that imported it by name.
+    """
+    from app.core import rate_limit
+
+    original = rate_limit.hit_rate_limit
+
+    async def never(*_args: Any, **_kwargs: Any) -> bool:
+        return False
+
+    for name, module in list(sys.modules.items()):
+        if (
+            name.startswith("app.")
+            and getattr(module, "hit_rate_limit", None) is original
+        ):
+            monkeypatch.setattr(module, "hit_rate_limit", never)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -125,7 +156,9 @@ def _price_rounding_off_by_default(
     )
 
 
-@pytest_asyncio.fixture(scope="session")
+# Long-lived fixtures run on a loop of their own scope (the suite's default
+# loop scope is "function").
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def db() -> AsyncGenerator[AsyncSession, None]:
     async with AsyncSession(engine) as session:
         yield session
@@ -143,7 +176,7 @@ def superuser_token_headers(client: TestClient) -> dict[str, str]:
     return get_superuser_token_headers(client)
 
 
-@pytest_asyncio.fixture(scope="module")
+@pytest_asyncio.fixture(scope="module", loop_scope="module")
 async def normal_user_token_headers(
     client: TestClient, db: AsyncSession
 ) -> dict[str, str]:

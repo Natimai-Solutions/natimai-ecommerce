@@ -119,7 +119,7 @@ async def order_blocker(session: AsyncSession, product_id: uuid.UUID) -> str | N
     the error code the cart would raise (``cart.product.not_found``,
     ``cart.product.has_variants``, ``cart.product.not_purchasable``) — or
     ``None``. The same rules as the cart rebuilt from an accepted quote
-    (``_get_active_product_or_404(allow_quote_only=True)``), without pricing."""
+    (``get_active_product_or_404(allow_quote_only=True)``), without pricing."""
     product = await session.get(Product, product_id)
     if product is None or not product.is_active or not product.is_admin_active:
         return "cart.product.not_found"

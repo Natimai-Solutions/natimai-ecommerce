@@ -1,4 +1,5 @@
 from app.api.base_router import BaseRouter
+from app.api.policy import Policy
 from app.features.inventory.crud import InventoryCrud, crud_inventory
 from app.features.inventory.models import (
     InventoriesPublic,
@@ -24,19 +25,7 @@ class InventoryRouter(
     pass
 
 
-class Auth:
-    """Represents auth."""
-
-    read = True  # Admin only - gestion stock
-    create = True  # Admin only
-    update = True  # Admin only
-    delete = True  # Admin only
-    read_superuser = True
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Stock management: superusers only.
 router = InventoryRouter(
     name="inventory",
     tags=["inventory"],
@@ -45,6 +34,11 @@ router = InventoryRouter(
     schema_publics=InventoriesPublic,
     schema_create=InventoryCreate,
     schema_update=InventoryUpdate,
-    auth=Auth(),
+    policy=Policy(),
+    sortable_fields={
+        "quantity": Inventory.quantity,
+        "created_at": Inventory.created_at,
+        "modify_at": Inventory.modify_at,
+    },
     auto=True,
 )

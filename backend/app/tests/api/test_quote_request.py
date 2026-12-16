@@ -6,21 +6,14 @@ from uuid import uuid4
 
 import pytest
 
-from app.api.routes.cart import (
-    _format_guest_quote_support_email,
-    create_quote_request,
-)
+from app.api.routes.cart import create_quote_request
 from app.core.config import settings
 from app.core.errors import AppError
 from app.features.cart.crud.cart import crud_cart, crud_cart_item
 from app.features.cart.crud.quote_request import crud_quote_request
 from app.features.cart.models.quote_request import QuoteRequestSubmit
+from app.features.cart.services.quote_email import format_guest_quote_support_email
 from app.features.user.models.user import User
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 @pytest.mark.anyio
@@ -94,7 +87,7 @@ async def test_quote_request_persists_and_notifies_support(
         AsyncMock(return_value=[item]),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._resolve_product",
+        "app.api.routes.cart.resolve_product",
         AsyncMock(return_value=(product, False)),
     )
     monkeypatch.setattr(
@@ -103,7 +96,7 @@ async def test_quote_request_persists_and_notifies_support(
         AsyncMock(return_value=quote_request),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._send_quote_support_email",
+        "app.api.routes.cart.send_quote_support_email",
         AsyncMock(return_value=True),
     )
     # The request's conversation (messaging) is covered by the integration
@@ -126,7 +119,7 @@ async def test_quote_request_persists_and_notifies_support(
 
 
 def test_guest_quote_email_html_contains_image_line_items() -> None:
-    subject, text_body, html_body = _format_guest_quote_support_email(
+    subject, text_body, html_body = format_guest_quote_support_email(
         customer_email="client@example.com",
         customer_name="Client Test",
         customer_phone="000000",

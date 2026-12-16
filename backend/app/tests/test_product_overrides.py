@@ -12,13 +12,13 @@ from types import SimpleNamespace
 from typing import Any
 
 from app.features.integrations.models.icecat_sync import IcecatProductData
+from app.features.integrations.services.icecat_enrichment import enrichment_payload
 from app.features.product.models.category import CategoryPublic
 from app.features.product.services.overrides import (
     merge_locks,
     release_lock,
     strip_locked,
 )
-from app.tasks.icecat_tasks import enrichment_payload
 
 
 def test_strip_locked_leaves_the_locked_keys_out() -> None:

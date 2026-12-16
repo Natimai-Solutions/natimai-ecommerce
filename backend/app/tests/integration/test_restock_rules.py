@@ -18,6 +18,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import get_current_logistics_admin
+from app.api.pagination import Pagination
 from app.api.routes import admin_inventory
 from app.core import runtime_settings
 from app.core.errors import AppError
@@ -124,8 +125,7 @@ async def _user(
 
 
 async def _names(session: AsyncSession) -> dict[str, restock.RestockLine]:
-    lines, total = await restock.list_restock(session, now=NOW)
-    assert total == len(lines)
+    lines = await restock.list_restock(session, now=NOW)
     return {line.product_name: line for line in lines}
 
 
@@ -229,11 +229,8 @@ async def test_shop_default_scope_and_overrides(db_session: AsyncSession) -> Non
     assert await restock.count_restock(db_session) == 6
 
     # Search narrows the list (name or supplier).
-    found, total = await restock.list_restock(db_session, search="acme")
-    assert total == 2 and {line.product_name for line in found} == {
-        "Hybrid",
-        "Dropship own",
-    }
+    found = await restock.list_restock(db_session, search="acme")
+    assert sorted(line.product_name for line in found) == ["Dropship own", "Hybrid"]
 
 
 async def test_sales_count_only_sold_orders_of_the_window(
@@ -457,7 +454,7 @@ async def test_access_and_no_internal_figures(db_session: AsyncSession) -> None:
     )
     await db_session.refresh(preparer)
     listed = await admin_inventory.list_restock_items(
-        db_session, preparer, search=None, skip=0, limit=50
+        db_session, preparer, page=Pagination(skip=0, limit=50), search=None
     )
     assert listed.count == 1
     item = listed.data[0].model_dump()

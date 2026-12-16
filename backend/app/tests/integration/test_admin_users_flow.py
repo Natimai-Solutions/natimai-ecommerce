@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
 from app.api.routes import admin_users as module
 from app.api.routes.admin_users import (
     AdminUserCreate,
@@ -28,19 +29,7 @@ from app.core.errors import AppError
 from app.features.product.models.price_group import PriceGroup
 from app.features.user.crud.user import crud_user
 from app.features.user.models.user import User
-
-
-async def _seed_admin(session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:8]}@test.local",
-        is_superuser=True,
-        is_active=True,
-        is_verified=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return admin
+from app.tests.factories import make_admin
 
 
 async def _seed_group(session: AsyncSession) -> PriceGroup:
@@ -71,8 +60,7 @@ async def _listed(session: AsyncSession, admin: Any, **params: Any) -> list[Any]
         price_group_id=params.get("price_group_id"),
         is_active=params.get("is_active"),
         pending=params.get("pending"),
-        skip=0,
-        limit=50,
+        page=Pagination(skip=0, limit=50),
     )
     return page.data
 
@@ -81,7 +69,7 @@ async def _listed(session: AsyncSession, admin: Any, **params: Any) -> list[Any]
 async def test_invited_account_activates_through_the_reset_link(
     db_session: AsyncSession, sent: AsyncMock
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     group = await _seed_group(db_session)
     admin_id, group_id = admin.id, group.id
     email = f"invite+{uuid.uuid4().hex[:8]}@example.pf"
@@ -141,7 +129,7 @@ async def test_invited_account_activates_through_the_reset_link(
 async def test_resent_invitation_invalidates_the_first_link(
     db_session: AsyncSession, sent: AsyncMock
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     admin_id = admin.id
     email = f"invite+{uuid.uuid4().hex[:8]}@example.pf"
 
@@ -174,7 +162,7 @@ async def test_resent_invitation_invalidates_the_first_link(
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("sent")
 async def test_list_filters_by_group_and_activity(db_session: AsyncSession) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     group = await _seed_group(db_session)
     admin_id, group_id = admin.id, group.id
     tag = uuid.uuid4().hex[:6]
@@ -216,8 +204,7 @@ async def test_list_filters_by_group_and_activity(db_session: AsyncSession) -> N
         price_group_id=None,
         is_active=None,
         pending=None,
-        skip=1,
-        limit=1,
+        page=Pagination(skip=1, limit=1),
     )
     assert page.count == 2
     assert len(page.data) == 1

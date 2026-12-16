@@ -83,11 +83,6 @@ def _no_open_reservations(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("app.tasks.supplier_tasks.net_supplier_quantity", _same)
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.fixture(autouse=True)
 def _fake_session(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(supplier_tasks, "AsyncSession", _FakeAsyncSession)

@@ -7,11 +7,16 @@ Flexible status and transition system.
 
 import uuid
 
-from sqlalchemy import Column
+from sqlalchemy import Column, Index, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
+
+#: One active status per entity and code (:mod:`app.features.base.status`);
+#: a status an admin deactivated keeps its code beside the active one.
+STATUS_DEFINITION_KEY_INDEX = "ux_status_definitions_entity_code_active"
 
 
 class StatusDefinitionBase(Base):
@@ -52,6 +57,15 @@ class StatusDefinition(StatusDefinitionBase, table=True):
     """Status catalog by entity type (flexible, extensible)"""
 
     __tablename__ = "status_definitions"
+    __table_args__ = (
+        Index(
+            STATUS_DEFINITION_KEY_INDEX,
+            "entity",
+            "code",
+            unique=True,
+            postgresql_where=text("is_active"),
+        ),
+    )
 
     id: uuid.UUID = Field(
         default_factory=uuid.uuid4,
@@ -138,27 +152,9 @@ class StatusTransitionPublic(StatusTransitionBase, BasePublic):
     id: uuid.UUID
 
 
-class StatusDefinitionsPublic(SQLModel):
+class StatusDefinitionsPublic(Page[StatusDefinitionPublic]):
     """Represents status definitions public."""
 
-    data: list[StatusDefinitionPublic] = Field(
-        default_factory=list,
-        description="List of status definitions",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of status definitions",
-    )
 
-
-class StatusTransitionsPublic(SQLModel):
+class StatusTransitionsPublic(Page[StatusTransitionPublic]):
     """Represents status transitions public."""
-
-    data: list[StatusTransitionPublic] = Field(
-        default_factory=list,
-        description="List of status transitions",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of status transitions",
-    )

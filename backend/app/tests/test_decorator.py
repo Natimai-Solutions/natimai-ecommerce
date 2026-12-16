@@ -5,11 +5,6 @@ import pytest
 from app.features.base.crud import CrudOperationError, track_crud_operation
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @track_crud_operation
 async def _method_no_args(session: object, *, data: object, user: object = None) -> str:
     _ = (session, data, user)

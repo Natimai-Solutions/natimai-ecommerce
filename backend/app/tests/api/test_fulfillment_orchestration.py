@@ -6,22 +6,24 @@ from uuid import uuid4
 
 import pytest
 
-from app.api.routes.cart import (
-    _format_fulfillment_segments_note,
-    _plan_checkout_fulfillment_segments,
-    _reserve_stock_for_checkout,
-    checkout_my_cart,
-)
+from app.api.routes.cart import checkout_my_cart
 from app.features.cart.crud.cart import crud_cart, crud_cart_item
 from app.features.cart.models.cart import CheckoutRequest
 from app.features.inventory.crud import crud_inventory, crud_stock_movement
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_line_crud import crud_order_line
+from app.features.order.crud.order_status_crud import crud_order_status
 from app.features.order.services.fulfillment import (
     FulfillmentAllocation,
     FulfillmentSegment,
+    format_fulfillment_segments_note,
+)
+from app.features.order.services.stock_reservation import (
+    _plan_checkout_fulfillment_segments,
+    reserve_stock_for_checkout,
 )
 from app.features.payment.crud.payment import crud_payment
+from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.product.models.product import Product
 from app.features.user.models.user import User
 
@@ -30,10 +32,13 @@ from app.features.user.models.user import User
 def _no_delivery_mode_offered(monkeypatch: pytest.MonkeyPatch) -> None:
     """These mock sessions serve no shipping route: no mode to require."""
     monkeypatch.setattr(
-        "app.api.routes.cart._delivery_modes_offered", AsyncMock(return_value=False)
+        "app.features.order.services.checkout.delivery_modes_offered",
+        AsyncMock(return_value=False),
     )
     # …nor any import route: the mode recorded on the order line is none.
-    monkeypatch.setattr("app.api.routes.cart._line_level", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.line_level", AsyncMock(return_value=None)
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -45,14 +50,9 @@ def _stub_order_number(monkeypatch: pytest.MonkeyPatch) -> None:
     the integration suite.
     """
     monkeypatch.setattr(
-        "app.api.routes.cart.allocate_order_number",
+        "app.features.order.services.checkout.allocate_order_number",
         AsyncMock(return_value="CMD-2026-00001"),
     )
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 def test_plan_segments_uses_local_then_main_warehouse() -> None:
@@ -127,7 +127,7 @@ async def test_reserve_stock_tags_supplier_movement_as_pf_consolidation(
     )
     monkeypatch.setattr(crud_stock_movement, "create_draft", movement_mock)
 
-    segments = await _reserve_stock_for_checkout(
+    segments = await reserve_stock_for_checkout(
         session=session,
         order_id=uuid4(),
         product=product,
@@ -208,19 +208,18 @@ async def test_checkout_persists_segment_note_from_orchestration(
         AsyncMock(return_value=[item]),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_order_pending_status",
-        AsyncMock(return_value=order_status),
+        crud_order_status, "get_by_name", AsyncMock(return_value=order_status)
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_active_product_or_404",
+        "app.features.order.services.checkout.get_active_product_or_404",
         AsyncMock(return_value=product),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._reserve_stock_for_checkout",
+        "app.features.order.services.checkout.reserve_stock_for_checkout",
         reserve_mock,
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._link_fulfillment_segments_to_tracking",
+        "app.features.order.services.checkout.link_fulfillment_segments_to_tracking",
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
@@ -230,8 +229,7 @@ async def test_checkout_persists_segment_note_from_orchestration(
     )
     monkeypatch.setattr(crud_order_line, "create_draft", create_order_line_mock)
     monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_payment_pending_status",
-        AsyncMock(return_value=payment_status),
+        crud_payment_status, "get_by_name", AsyncMock(return_value=payment_status)
     )
     monkeypatch.setattr(
         crud_payment,
@@ -241,19 +239,19 @@ async def test_checkout_persists_segment_note_from_orchestration(
     # resolve_default_price_group queries through the raw session, which an
     # AsyncMock cannot serve (result.first() would be a stray coroutine).
     monkeypatch.setattr(
-        "app.api.routes.cart.resolve_default_price_group",
+        "app.features.order.services.checkout.resolve_default_price_group",
         AsyncMock(return_value=None),
     )
     # Same for the grouped-departure attachment (real queries live in
     # tests/integration/test_grouped_departures.py).
     monkeypatch.setattr(
-        "app.api.routes.cart.crud_grouped_departure.get_next_open",
+        "app.features.order.services.checkout.crud_grouped_departure.get_next_open",
         AsyncMock(return_value=None),
     )
     # Same for the per-declaration customs fees (F3) — covered on their own in
     # test_checkout_customs_declaration_fee.py.
     monkeypatch.setattr(
-        "app.api.routes.cart._customs_declaration_fees",
+        "app.features.order.services.checkout_pricing.customs_declaration_fees",
         AsyncMock(return_value=[]),
     )
 
@@ -271,7 +269,7 @@ async def test_checkout_persists_segment_note_from_orchestration(
 
 
 def test_format_fulfillment_segments_note_is_stable() -> None:
-    note = _format_fulfillment_segments_note(
+    note = format_fulfillment_segments_note(
         [
             FulfillmentAllocation(
                 segment=FulfillmentSegment.LOCAL,

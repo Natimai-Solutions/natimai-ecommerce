@@ -21,8 +21,6 @@ from app.features.product.models.product import PricingMode, Product
 from app.features.product.services import brand_names, brands
 from app.tasks.pricing_tasks import refresh_sale_prices
 
-pytestmark = pytest.mark.asyncio
-
 
 class _Request:
     class url:  # noqa: N801 - mimics starlette's request.url
@@ -59,6 +57,7 @@ async def _brand_of(session: AsyncSession, product_id: uuid.UUID) -> Brand | Non
     return await session.get(Brand, product.brand_id) if product.brand_id else None
 
 
+@pytest.mark.asyncio
 async def test_spellings_link_merge_and_search(db_session: AsyncSession) -> None:
     rows = [
         _product("Portable", "HP"),
@@ -154,6 +153,7 @@ async def test_spellings_link_merge_and_search(db_session: AsyncSession) -> None
     assert hidden.value.status_code == 404
 
 
+@pytest.mark.asyncio
 async def test_slug_and_name_are_unique(db_session: AsyncSession) -> None:
     created = await brand_pages.admin_create_brand(
         brand_pages.BrandWrite(name="Dell"),
@@ -176,6 +176,7 @@ async def test_slug_and_name_are_unique(db_session: AsyncSession) -> None:
         assert refused.value.code == code
 
 
+@pytest.mark.asyncio
 async def test_hiding_renaming_and_merging_keep_the_products(
     db_session: AsyncSession,
 ) -> None:
@@ -259,6 +260,7 @@ async def test_hiding_renaming_and_merging_keep_the_products(
     assert [t.brand_id for t in tiles] == [hp_id]
 
 
+@pytest.mark.asyncio
 async def test_the_brand_filter_is_exact_for_a_sheet_and_literal_otherwise(
     db_session: AsyncSession,
 ) -> None:
@@ -295,6 +297,7 @@ async def test_the_brand_filter_is_exact_for_a_sheet_and_literal_otherwise(
     assert await names("HP") == {"A", "E"}
 
 
+@pytest.mark.asyncio
 async def test_saving_aliases_leaves_another_sheets_spelling_alone(
     db_session: AsyncSession,
 ) -> None:
@@ -323,6 +326,7 @@ async def test_saving_aliases_leaves_another_sheets_spelling_alone(
     assert row.brand_id == hpe_id
 
 
+@pytest.mark.asyncio
 async def test_a_sheet_saved_under_its_own_name_beside_a_hidden_namesake(
     db_session: AsyncSession,
 ) -> None:
@@ -342,6 +346,7 @@ async def test_a_sheet_saved_under_its_own_name_beside_a_hidden_namesake(
         assert saved.description == "Portables"
 
 
+@pytest.mark.asyncio
 async def test_brand_page_language_sitemap_and_product_link(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -383,6 +388,7 @@ async def test_brand_page_language_sitemap_and_product_link(
     assert hidden_brand.brand_slug is None
 
 
+@pytest.mark.asyncio
 async def test_a_brand_selection_follows_a_merge_and_blocks_a_delete(
     db_session: AsyncSession,
 ) -> None:
@@ -420,6 +426,7 @@ async def test_a_brand_selection_follows_a_merge_and_blocks_a_delete(
     assert row.config == {"source": "brand", "brand_id": str(target_id), "limit": 8}
 
 
+@pytest.mark.asyncio
 async def test_brand_index_strip_status_and_quote_block(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -514,6 +521,7 @@ async def test_brand_index_strip_status_and_quote_block(
     assert (cleared.quote_title, cleared.quote_text) == (None, None)
 
 
+@pytest.mark.asyncio
 async def test_a_manufacturer_filter_leads_to_its_brand_page(
     db_session: AsyncSession,
 ) -> None:
@@ -567,6 +575,7 @@ async def test_a_manufacturer_filter_leads_to_its_brand_page(
     assert await page_of(None) is None
 
 
+@pytest.mark.asyncio
 async def test_an_unknown_manufacturer_filter_reads_only_the_listed_sheets(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:

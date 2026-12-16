@@ -18,11 +18,6 @@ from app.features.payment.models.payment import Payment, PaymentBase
 from app.features.payment.models.payment_log import PaymentLogBase
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def test_payment_base_amount_is_decimal() -> None:
     field = PaymentBase.model_fields["amount"]
     assert field.annotation is Decimal

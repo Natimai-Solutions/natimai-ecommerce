@@ -10,11 +10,6 @@ from app.outbox.poller import MAX_ATTEMPTS, poll_outbox_once
 from app.outbox.registry import outbox_registry
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_registry_publish_creates_pending_event_with_payload() -> None:
     session = AsyncMock()

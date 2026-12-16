@@ -25,6 +25,7 @@ from app.features.payment.services import authorizations
 from app.features.user.models.user import User
 from app.handlers.payment import on_order_status_changed_capture_or_void
 from app.outbox.models import OutboxEvent
+from app.tests import factories
 
 _CAPTURE_UTIL = "app.features.payment.providers.payzen.capture_payzen_transaction"
 _CANCEL_UTIL = "app.features.payment.providers.payzen.refund_payzen_transaction"
@@ -40,11 +41,10 @@ async def _seed(
     )
     session.add(customer)
     await session.flush()
-    authorized = PaymentStatus(name="Authorized")
-    completed = PaymentStatus(name="Completed")
-    paid = OrderStatus(name="Paid")
-    session.add_all([authorized, completed, paid])
-    await session.flush()
+    # Through the get-or-create: a second seed reuses them.
+    authorized = await factories.payment_status(session, "Authorized")
+    completed = await factories.payment_status(session, "Completed")
+    paid = await factories.order_status(session, "Paid")
     order = Order(
         user_id=customer.id,
         order_status_id=paid.id,

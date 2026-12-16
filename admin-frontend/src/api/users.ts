@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** Un compte tel que le back-office le voit (A15) — jamais d'empreinte ni de jeton. */
 export interface AdminUser {
@@ -67,21 +67,17 @@ export async function listUsers(params: {
   if (params.price_group_id) query.price_group_id = params.price_group_id;
   if (params.is_active != null) query.is_active = params.is_active;
   if (params.invitation_pending != null) query.invitation_pending = params.invitation_pending;
-  const { data } = await api.get<AdminUsersPage>('/admin/users', { params: query });
-  return data;
+  return http.get<AdminUsersPage>('/admin/users', { params: query });
 }
 
 export async function createUser(payload: AdminUserCreate): Promise<InvitationResult> {
-  const { data } = await api.post<InvitationResult>('/admin/users', payload);
-  return data;
+  return http.post<InvitationResult>('/admin/users', payload);
 }
 
 export async function updateUser(id: string, payload: AdminUserUpdate): Promise<AdminUser> {
-  const { data } = await api.patch<AdminUser>(`/admin/users/${id}`, payload);
-  return data;
+  return http.patch<AdminUser>(`/admin/users/${id}`, payload);
 }
 
 export async function resendInvitation(id: string): Promise<InvitationResult> {
-  const { data } = await api.post<InvitationResult>(`/admin/users/${id}/resend-invitation`);
-  return data;
+  return http.post<InvitationResult>(`/admin/users/${id}/resend-invitation`);
 }

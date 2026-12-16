@@ -17,6 +17,7 @@ from app.api.routes import cart as cart_routes
 from app.core.errors import AppError
 from app.features.cart.models.quote_request import QuoteRequest, QuoteRequestStatus
 from app.features.cart.services.quote import check_convertible
+from app.features.cart.services.quote_cart import my_quote_or_404
 from app.features.user.models.user import User
 
 pytestmark = pytest.mark.asyncio
@@ -66,7 +67,7 @@ async def test_an_unproven_address_does_not_reach_a_visitor_quote(
 
     assert await cart_routes.list_my_quotes(db_session, intruder) == []
     with pytest.raises(AppError) as read:
-        await cart_routes._my_quote_or_404(db_session, quote.id, intruder)
+        await my_quote_or_404(db_session, quote.id, intruder)
     assert read.value.status_code == 404
     with pytest.raises(AppError) as order:
         check_convertible(quote, user=intruder)
@@ -82,9 +83,7 @@ async def test_a_proven_address_finds_the_quote_it_made_before_signing_up(
 
     listed = await cart_routes.list_my_quotes(db_session, owner)
     assert [item.id for item in listed] == [quote.id]
-    assert (await cart_routes._my_quote_or_404(db_session, quote.id, owner)).id == (
-        quote.id
-    )
+    assert (await my_quote_or_404(db_session, quote.id, owner)).id == quote.id
 
 
 async def test_a_quote_of_another_account_never_matches_by_email(
@@ -105,4 +104,4 @@ async def test_a_quote_of_another_account_never_matches_by_email(
 
     assert await cart_routes.list_my_quotes(db_session, other) == []
     with pytest.raises(AppError):
-        await cart_routes._my_quote_or_404(db_session, quote.id, other)
+        await my_quote_or_404(db_session, quote.id, other)

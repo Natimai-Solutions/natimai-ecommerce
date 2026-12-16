@@ -4,16 +4,18 @@ import logging
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlmodel import col, func, or_, select
+from sqlmodel import col, or_, select
 
 from app.api.deps import CurrentAccountant, SessionDep
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.core.errors import AppError
 from app.features.attachment.service import issue_download_url
 from app.features.base.crud import RecordNotFoundError
+from app.features.base.page import Page
 from app.features.order.models.order import Order
 from app.features.payment.crud.payment import crud_payment
 from app.features.payment.crud.payment_attachment import crud_payment_attachment
@@ -181,11 +183,9 @@ class PaymentListItem(BaseModel):
     received_amount: float = 0
 
 
-class PaymentListResponse(BaseModel):
+class PaymentListResponse(Page[PaymentListItem]):
     """A page of payments, the total and the filter values in use."""
 
-    data: list[PaymentListItem] = Field(default_factory=list)
-    count: int = 0
     statuses: list[str] = Field(default_factory=list)
     provider_codes: list[str] = Field(default_factory=list)
 
@@ -194,13 +194,12 @@ class PaymentListResponse(BaseModel):
 async def list_payments(
     session: SessionDep,
     _admin: CurrentAccountant,
+    page: Annotated[Pagination, Depends(pagination(default=50, maximum=200))],
     q: str | None = Query(default=None, max_length=100),
     status: str | None = Query(default=None, max_length=50),
     provider_code: str | None = Query(default=None, max_length=50),
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=50, ge=1, le=200),
 ) -> PaymentListResponse:
     """Every payment, newest first, with its status, method, customer and order (A19).
 
@@ -241,25 +240,12 @@ async def list_payments(
                 col(User.full_name).ilike(like),
             )
         )
-    count_statement = (
-        select(func.count())
-        .select_from(Payment)
-        .outerjoin(
-            PaymentStatus, col(PaymentStatus.id) == col(Payment.payment_status_id)
-        )
-        .outerjoin(User, col(User.id) == col(Payment.user_id))
-        .outerjoin(Order, col(Order.id) == col(Payment.order_id))
-        .where(*conditions)
+    rows, count = await fetch_page(
+        session,
+        joins.where(*conditions),
+        page,
+        (col(Payment.created_at).desc().nulls_last(), col(Payment.id)),
     )
-    count = int((await session.exec(count_statement)).one())
-    rows = (
-        await session.exec(
-            joins.where(*conditions)
-            .order_by(col(Payment.created_at).desc().nulls_last(), col(Payment.id))
-            .offset(skip)
-            .limit(limit)
-        )
-    ).all()
     received = await received_by_payment(session, [row[0].id for row in rows])
     method_ids = {row[0].payment_method_id for row in rows if row[0].payment_method_id}
     method_names: dict[uuid.UUID, str | None] = {}

@@ -37,11 +37,6 @@ from app.features.user.services.invitation import (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _admin() -> Any:
     return SimpleNamespace(id=uuid.uuid4(), is_superuser=True)
 

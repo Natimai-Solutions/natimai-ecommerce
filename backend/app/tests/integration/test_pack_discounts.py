@@ -19,7 +19,6 @@ from fastapi import Response
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes import cart as cart_routes
 from app.api.routes import packs as pack_routes
 from app.api.routes.admin_orders import _pack_discounts
 from app.api.routes.cart import (
@@ -53,15 +52,15 @@ from app.features.product.services.pack_discounts import (
 from app.features.product.services.pack_update import PackItemWrite, PackWrite
 from app.features.user.models.user import User
 
-pytestmark = pytest.mark.asyncio
-
 
 @pytest.fixture(autouse=True)
 def _no_supplier_call(monkeypatch: pytest.MonkeyPatch) -> None:
     async def nothing(*_args: Any, **_kwargs: Any) -> dict[Any, Any]:
         return {}
 
-    monkeypatch.setattr(cart_routes, "refresh_supplier_availability", nothing)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.refresh_supplier_availability", nothing
+    )
 
 
 class _Request:
@@ -141,6 +140,7 @@ def _lines(**quantities: Any) -> list[SimpleNamespace]:
     ]
 
 
+@pytest.mark.asyncio
 async def test_the_whole_configuration_is_discounted_options_apart(
     db_session: AsyncSession,
 ) -> None:
@@ -173,6 +173,7 @@ async def test_the_whole_configuration_is_discounted_options_apart(
     assert double.amount == Decimal("32400")
 
 
+@pytest.mark.asyncio
 async def test_a_unit_counts_for_one_configuration_the_best_first(
     db_session: AsyncSession,
 ) -> None:
@@ -214,6 +215,7 @@ def test_a_promo_code_and_a_configuration_never_stack() -> None:
     assert combined == {a: Decimal("9800"), b: Decimal("100")}
 
 
+@pytest.mark.asyncio
 async def test_the_order_carries_the_discount_line_by_line(
     db_session: AsyncSession,
 ) -> None:
@@ -284,6 +286,7 @@ async def test_the_order_carries_the_discount_line_by_line(
     assert "-9\u202f800\u00a0XPF" in html
 
 
+@pytest.mark.asyncio
 async def test_the_cart_page_estimate_matches(db_session: AsyncSession) -> None:
     seed = await _seed(db_session)
     await _pack(db_session, name="NAS PME", pct="10", items=_standard(seed))
@@ -392,6 +395,7 @@ def test_each_line_goes_to_the_discount_that_wins_it() -> None:
     assert settled is not None and settled.packs == [] and settled.amount == 0
 
 
+@pytest.mark.asyncio
 async def test_a_code_beaten_on_every_line_is_neither_recorded_nor_consumed(
     db_session: AsyncSession,
 ) -> None:
@@ -448,6 +452,7 @@ async def test_a_code_beaten_on_every_line_is_neither_recorded_nor_consumed(
     assert "Remise — code" not in html
 
 
+@pytest.mark.asyncio
 async def test_a_code_winning_some_lines_is_credited_with_those_only(
     db_session: AsyncSession,
 ) -> None:
@@ -474,6 +479,7 @@ async def test_a_code_winning_some_lines_is_credited_with_those_only(
     assert [p.amount for p in quote.packs] == [Decimal("9800")]
 
 
+@pytest.mark.asyncio
 async def test_a_gift_card_completes_a_configuration_at_its_face_value(
     db_session: AsyncSession,
 ) -> None:
@@ -516,6 +522,7 @@ async def test_a_gift_card_completes_a_configuration_at_its_face_value(
     assert [p.amount for p in found.packs] == [Decimal("9800")]
 
 
+@pytest.mark.asyncio
 async def test_configuration_names_follow_the_language(
     db_session: AsyncSession,
 ) -> None:

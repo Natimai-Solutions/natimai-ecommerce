@@ -53,3 +53,87 @@ export function apiErrorText(
 
 /** Every catalogued code (tests). */
 export const API_ERROR_CODES: readonly string[] = Object.keys(en);
+
+/** What an API error carries, read from an axios-like error (`err.response`). */
+export interface ParsedApiError {
+  /** HTTP status of the response, null when it has none. */
+  status: number | null;
+  /** Stable code of an `AppError` (`cart.empty`…), null for other shapes. */
+  code: string | null;
+  /** The `AppError`'s `details` (placeholders, `reason`…), null if none. */
+  details: Record<string, unknown> | null;
+  /**
+   * The server's own text: the `AppError`'s `message`, else FastAPI's
+   * `detail`, else a bare `message` (the first non-blank string). English:
+   * only a fallback for a code the catalogue does not know.
+   */
+  message: string | null;
+}
+
+/** Status fallbacks of `apiErrorMessageIn`, for a response without a text. */
+export interface ApiErrorFallbacks {
+  /** Text for a 404. */
+  notFound?: string;
+  /** Text for a 403. */
+  forbidden?: string;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function text(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value : null;
+}
+
+/**
+ * The parts of an API error (`{ error: { code, message, details } }` of an
+ * `AppError`, `{ detail }` of FastAPI), or null when `err` carries no HTTP
+ * response (network failure, programming error). Duck-typed on
+ * `err.response`: no dependency on axios.
+ */
+export function parseApiError(err: unknown): ParsedApiError | null {
+  const response = asRecord(asRecord(err)?.response);
+  if (!response) return null;
+  const status = typeof response.status === "number" ? response.status : null;
+  const data = asRecord(response.data);
+  const error = asRecord(data?.error);
+  return {
+    status,
+    code: typeof error?.code === "string" ? error.code : null,
+    details: asRecord(error?.details),
+    message: text(error?.message) ?? text(data?.detail) ?? text(data?.message),
+  };
+}
+
+/** The stable `code` of an API error (`ai.draft.conflict`…), if any. */
+export function apiErrorCode(err: unknown): string | null {
+  return parseApiError(err)?.code ?? null;
+}
+
+/** The HTTP status of an API error, null without a response. */
+export function apiErrorStatus(err: unknown): number | null {
+  return parseApiError(err)?.status ?? null;
+}
+
+/**
+ * Readable text of an API error in `locale`: the catalogue's text of its
+ * code, else the server's text, else the fallback of its status (404, 403).
+ * Null when there is nothing to say: the caller shows its own message.
+ */
+export function apiErrorMessageIn(
+  err: unknown,
+  locale: string | null | undefined,
+  fallbacks: ApiErrorFallbacks = {},
+): string | null {
+  const parsed = parseApiError(err);
+  if (!parsed) return null;
+  const translated = apiErrorText(parsed.code, parsed.details, locale);
+  if (translated) return translated;
+  if (parsed.message) return parsed.message;
+  if (parsed.status === 404 && fallbacks.notFound) return fallbacks.notFound;
+  if (parsed.status === 403 && fallbacks.forbidden) return fallbacks.forbidden;
+  return null;
+}

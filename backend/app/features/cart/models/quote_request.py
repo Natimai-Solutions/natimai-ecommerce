@@ -9,6 +9,7 @@ from sqlmodel import Field, SQLModel
 
 from app.core.config import reference_currency
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class QuoteRequestStatus(StrEnum):
@@ -136,11 +137,8 @@ class QuoteRequestPublic(QuoteRequestBase, BasePublic):
     id: uuid.UUID
 
 
-class QuoteRequestsPublic(SQLModel):
+class QuoteRequestsPublic(Page[QuoteRequestPublic]):
     """Represents quote requests public."""
-
-    data: list[QuoteRequestPublic] = Field(default_factory=list)
-    count: int = Field(default=0)
 
 
 class QuoteRequestResponse(SQLModel):

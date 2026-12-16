@@ -186,7 +186,7 @@ const shortcuts = computed(() => [
 onMounted(async () => {
   try {
     // Les commandes récentes suffisent : un solde demandé est toujours récent.
-    orders.value = await listMyOrders({ limit: 5 });
+    orders.value = (await listMyOrders({ limit: 5 })).data;
   } catch (err) {
     error.value = apiErrorMessage(err) ?? t('overview.load_failed');
   } finally {

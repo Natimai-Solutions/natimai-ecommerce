@@ -7,9 +7,18 @@ sent carries no personal data (see the options of :func:`init_sentry`).
 
 from __future__ import annotations
 
+import logging
+
 import sentry_sdk
+from sentry_sdk.integrations.logging import LoggingIntegration
 
 from app.core.config import settings
+
+# Headers and query parameters whose name contains one of these are replaced
+# by "[Filtered]", on top of the SDK's own list (auth, token, password,
+# session…): they carry the client's address (X-Forwarded-For, X-Real-IP,
+# CF-Connecting-IP…). Sentry's documented equivalent of the 2.x default.
+_CLIENT_ADDRESS_TERMS = ["forwarded", "-ip", "remote-", "via", "-user"]
 
 
 def init_sentry(component: str) -> bool:
@@ -22,12 +31,30 @@ def init_sentry(component: str) -> bool:
         # Sans ça staging et production se mélangent dans la même vue.
         environment=settings.ENVIRONMENT,
         release=settings.APP_RELEASE or None,
-        # No personal data leaves for Sentry: no IP, cookies or user (the
-        # SDK default, made explicit), no request body (addresses, codes,
-        # passwords), no local variables of the frames (the same values).
-        send_default_pii=False,
-        max_request_body_size="never",
-        include_local_variables=False,
+        # No personal data leaves for Sentry. The SDK collects most of it by
+        # default: no user or IP, no cookies, no request or response body
+        # (addresses, codes, passwords; incoming and outgoing calls alike), no
+        # AI prompt or answer, no SQL or Redis parameters, no job arguments,
+        # no local variables of the frames (the same values).
+        data_collection={
+            "user_info": False,
+            "cookies": {"mode": "off"},
+            "http_headers": {
+                "request": {"mode": "denylist", "terms": _CLIENT_ADDRESS_TERMS}
+            },
+            "url_query_params": {"mode": "denylist", "terms": _CLIENT_ADDRESS_TERMS},
+            "http_bodies": [],
+            "gen_ai": {"inputs": False, "outputs": False},
+            "database_query_data": False,
+            "queues": False,
+            "stack_frame_variables": False,
+        },
+        integrations=[
+            # No longer enabled by default: a record logged at ERROR (the
+            # handlers' logger.error / logger.exception) becomes an event, the
+            # INFO and WARNING ones its breadcrumbs. No Sentry Logs (level=None).
+            LoggingIntegration(level=None, event_level=logging.ERROR),
+        ],
     )
     sentry_sdk.set_tag("component", component)
     return True

@@ -26,11 +26,6 @@ from app.features.payment.utils.payzen import (
 _HMAC_KEY = "test-hmac-key"
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.fixture(autouse=True)
 def _payzen_test_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "PAYZEN_MODE", "TEST")
@@ -186,7 +181,7 @@ async def test_capture_returns_the_gateway_answer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient",
+        "app.features.payment.utils.payzen.httpx2.AsyncClient",
         lambda *a, **k: _FakeClient({"status": "SUCCESS", "answer": {"uuid": "t-1"}}),
     )
 
@@ -200,7 +195,7 @@ async def test_a_gateway_refusal_surfaces_as_a_typed_error(
     """The caller marks the capture failed on AppError; a bare exception would
     leave the payment in limbo."""
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient",
+        "app.features.payment.utils.payzen.httpx2.AsyncClient",
         lambda *a, **k: _FakeClient(
             {
                 "status": "ERROR",
@@ -221,14 +216,14 @@ async def test_a_gateway_refusal_surfaces_as_a_typed_error(
 async def test_a_transport_failure_is_reported_as_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import httpx
+    import httpx2
 
     class _Failing(_FakeClient):
         async def post(self, *_: object, **__: object) -> _FakeResponse:
-            raise httpx.ConnectError("no route to host")
+            raise httpx2.ConnectError("no route to host")
 
     monkeypatch.setattr(
-        "app.features.payment.utils.payzen.httpx.AsyncClient",
+        "app.features.payment.utils.payzen.httpx2.AsyncClient",
         lambda *a, **k: _Failing({}),
     )
 

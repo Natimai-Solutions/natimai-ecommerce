@@ -4,17 +4,16 @@ back-office keeps the source language and stamps what it saves."""
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Iterator
 from datetime import UTC
 from decimal import Decimal
-from types import SimpleNamespace
-from typing import cast
 
 import pytest
 from fastapi import Request
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.base_router import ListQuery
+from app.api.pagination import Pagination
 from app.api.routes.admin_categories import AdminCategoryUpdate, update_category
 from app.api.routes.admin_product import admin_create_product, admin_update_product
 from app.api.routes.content_pages import get_public_page, upsert_page
@@ -30,7 +29,7 @@ from app.features.product.models.product import (
     ProductSearchRequest,
     ProductUpdate,
 )
-from app.features.user.models.user import User
+from app.tests.factories import actor, make_admin
 
 
 @pytest.fixture
@@ -41,20 +40,6 @@ def english() -> Iterator[None]:
         yield
     finally:
         i18n.reset_request_locale(token)
-
-
-async def _admin(session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:8]}@test.local",
-        is_superuser=True,
-        is_active=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return cast(
-        User, SimpleNamespace(id=admin.id, email=admin.email, is_superuser=True)
-    )
 
 
 def _request() -> Request:
@@ -75,7 +60,7 @@ def _request() -> Request:
 async def test_products_are_served_in_the_visitor_language_and_stay_source_for_admins(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _admin(db_session)
+    admin = actor(await make_admin(db_session))
     created = await admin_create_product(
         db_session,
         admin,
@@ -151,7 +136,7 @@ async def test_categories_pages_blocks_and_spec_labels_follow_the_language(
         get_effective_spec_definitions,
     )
 
-    admin = await _admin(db_session)
+    admin = actor(await make_admin(db_session))
 
     # Category: translated display_name drives the storefront title.
     category = Category(name="Portables", display_name="Ordinateurs portables")
@@ -166,10 +151,11 @@ async def test_categories_pages_blocks_and_spec_labels_follow_the_language(
     assert item.title == "Ordinateurs portables"
     assert item.translation_status == {"en": "ok"}
     read_multi = category_router.generate_read_multi_endpoint()
-    visitor_view = await read_multi(db_session, current_user=None)
+    first_page = ListQuery(page=Pagination(skip=0, limit=100))
+    visitor_view = await read_multi(db_session, first_page, current_user=None)
     titles = {c.id: c.title for c in visitor_view.data}
     assert titles[category.id] == "Laptops"
-    admin_view = await read_multi(db_session, current_user=admin)
+    admin_view = await read_multi(db_session, first_page, current_user=admin)
     assert {c.id: c.title for c in admin_view.data}[
         category.id
     ] == "Ordinateurs portables"

@@ -19,7 +19,6 @@ import pytest
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes import cart as cart_routes
 from app.api.routes.admin_orders import _sku_summary_rows
 from app.api.routes.cart import checkout_my_cart, replace_my_cart_items
 from app.features.cart.models.cart import CartReplaceRequest, CheckoutRequest
@@ -52,7 +51,9 @@ def _quiet(monkeypatch: pytest.MonkeyPatch) -> None:
     async def _nothing(*_args: Any, **_kwargs: Any) -> dict[Any, Any]:
         return {}
 
-    monkeypatch.setattr(cart_routes, "refresh_supplier_availability", _nothing)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.refresh_supplier_availability", _nothing
+    )
 
 
 # --- Through the real checkout ----------------------------------------------

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/boot/api', () => ({ api: {} }));
+vi.mock('@/boot/api', () => ({ http: {} }));
 
 import { previewUrl } from './homepage';
 

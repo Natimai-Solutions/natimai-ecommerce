@@ -1,6 +1,6 @@
 import { labels } from '@/i18n/global';
 import type { PaymentReceipt } from '@/api/paymentValidations';
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import type { StatusTone } from '@app/ui/statusTone';
 
 export interface AdminOrderListItem {
@@ -185,10 +185,9 @@ export interface AdminOrderDetail {
 export async function requestBalance(
   orderId: string,
 ): Promise<{ order_id: string; balance_amount: number; sent: boolean }> {
-  const { data } = await api.post<{ order_id: string; balance_amount: number; sent: boolean }>(
+  return http.post<{ order_id: string; balance_amount: number; sent: boolean }>(
     `/admin/orders/${orderId}/request-balance`,
   );
-  return data;
 }
 
 function cleanFilters(filters: OrderFilters): Record<string, string | number | boolean> {
@@ -199,10 +198,9 @@ function cleanFilters(filters: OrderFilters): Record<string, string | number | b
 
 /** One page of the filtered orders and their total count. */
 export async function listOrdersPage(query: OrderPageQuery): Promise<OrdersPage> {
-  const { data } = await api.get<OrdersPage>('/admin/orders', {
+  return http.get<OrdersPage>('/admin/orders', {
     params: cleanFilters(query),
   });
-  return data;
 }
 
 /** Every filtered order, page after page (a grouped departure, a selection). */
@@ -217,24 +215,14 @@ export async function listOrders(filters: OrderFilters = {}): Promise<AdminOrder
 }
 
 export async function skuSummary(filters: OrderFilters = {}): Promise<SkuSummaryRow[]> {
-  const { data } = await api.get<SkuSummaryRow[]>('/admin/orders/sku-summary', {
+  return http.get<SkuSummaryRow[]>('/admin/orders/sku-summary', {
     params: cleanFilters(filters),
   });
-  return data;
 }
 
 /** Download an authenticated CSV (the API needs the bearer token, so no plain link). */
-async function downloadCsv(path: string, filters: OrderFilters, filename: string): Promise<void> {
-  const { data } = await api.get<Blob>(path, {
-    params: cleanFilters(filters),
-    responseType: 'blob',
-  });
-  const url = URL.createObjectURL(data);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
+function downloadCsv(path: string, filters: OrderFilters, filename: string): Promise<void> {
+  return http.download(path, filename, { params: cleanFilters(filters) });
 }
 
 export function downloadOrdersCsv(filters: OrderFilters = {}): Promise<void> {
@@ -246,8 +234,7 @@ export function downloadSkuSummaryCsv(filters: OrderFilters = {}): Promise<void>
 }
 
 export async function getOrder(orderId: string): Promise<AdminOrderDetail> {
-  const { data } = await api.get<AdminOrderDetail>(`/admin/orders/${orderId}`);
-  return data;
+  return http.get<AdminOrderDetail>(`/admin/orders/${orderId}`);
 }
 
 const ORDER_STATUS_LABELS: Record<string, string> = labels({
@@ -295,8 +282,7 @@ export function orderStatusTone(name: string | null): StatusTone {
 
 /** Every status name the backend accepts (payment ones first, then fulfilment). */
 export async function listOrderStatuses(): Promise<string[]> {
-  const { data } = await api.get<string[]>('/admin/orders/statuses');
-  return data;
+  return http.get<string[]>('/admin/orders/statuses');
 }
 
 export async function setOrderStatus(
@@ -304,9 +290,8 @@ export async function setOrderStatus(
   status: string,
   reason?: string,
 ): Promise<{ order_id: string; status: string; changed: boolean }> {
-  const { data } = await api.post<{ order_id: string; status: string; changed: boolean }>(
+  return http.post<{ order_id: string; status: string; changed: boolean }>(
     `/admin/orders/${orderId}/status`,
     { status, reason: reason || null },
   );
-  return data;
 }

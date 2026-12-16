@@ -52,6 +52,7 @@ from app.core.content_i18n import (
     translation_status,
 )
 from app.core.errors import AppError
+from app.features.base.page import Page
 from app.features.blog.models import BlogPost
 from app.features.content.models import HomepageBlock, HomepageBlockItem
 from app.features.discount.models import Discount
@@ -141,11 +142,8 @@ class AdminCategoryItem(BaseModel):
     supplier_sources: list[str] = Field(default_factory=list)
 
 
-class AdminCategoriesPublic(BaseModel):
+class AdminCategoriesPublic(Page[AdminCategoryItem]):
     """Liste complète (pas de pagination : quelques dizaines de lignes)."""
-
-    data: list[AdminCategoryItem]
-    count: int
 
 
 class AdminCategoryUpdate(BaseModel):

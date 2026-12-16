@@ -2,7 +2,7 @@
 
 Monorepo: `backend/` (FastAPI, Python, `uv`), `frontend/` (storefront, Quasar),
 `admin-frontend/` (back office, Quasar), `shared/` (`@app/api-types`,
-`@app/utils`, `@app/ui`). Day-to-day details: `docs/DEVELOPMENT.md`;
+`@app/api-client`, `@app/utils`, `@app/ui`). Day-to-day details: `docs/DEVELOPMENT.md`;
 operations: `docs/DEPLOYMENT.md`; what is left to do: `docs/internal/ecommerce/PLAN_DE_TRAVAIL.md`.
 
 `docs/internal/` (work plan, audits, chantier documents) is **not in this

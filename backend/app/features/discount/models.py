@@ -3,9 +3,10 @@ import uuid
 from decimal import Decimal
 from enum import StrEnum
 
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class DiscountType(StrEnum):
@@ -158,14 +159,5 @@ class DiscountPublic(DiscountBase, BasePublic):
     id: uuid.UUID
 
 
-class DiscountsPublic(SQLModel):
+class DiscountsPublic(Page[DiscountPublic]):
     """Represents discounts public."""
-
-    data: list[DiscountPublic] = Field(
-        default_factory=list,
-        description="Liste des réductions",
-    )
-    count: int = Field(
-        default=0,
-        description="Nombre total de réductions",
-    )

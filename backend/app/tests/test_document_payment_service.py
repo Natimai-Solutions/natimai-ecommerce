@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.models.payment import Payment
 from app.features.payment.models.payment_attachment import PaymentAttachment
 from app.features.payment.models.payment_status import PaymentStatus
@@ -17,11 +18,6 @@ from app.features.payment.providers.document_validated import (
     DOCUMENT_STATUS_REJECTED,
 )
 from app.features.payment.services import document_payment as dp
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 def _make_payment(provider_code: str = "po_public") -> Payment:
@@ -75,8 +71,7 @@ async def test_register_intent_publishes_document_required_event(
     session.add = Mock()
     status = _make_status(DOCUMENT_STATUS_DOCUMENT_REQUIRED)
     monkeypatch.setattr(
-        "app.features.payment.services.document_payment.crud_payment_status.get_by_name",
-        AsyncMock(return_value=status),
+        crud_payment_status, "get_by_name", AsyncMock(return_value=status)
     )
     _patch_validation_factory(monkeypatch)
 
@@ -108,8 +103,7 @@ async def test_mark_document_uploaded_publishes_event(
     session.add = Mock()
     status = _make_status(DOCUMENT_STATUS_DOCUMENT_UPLOADED)
     monkeypatch.setattr(
-        "app.features.payment.services.document_payment.crud_payment_status.get_by_name",
-        AsyncMock(return_value=status),
+        crud_payment_status, "get_by_name", AsyncMock(return_value=status)
     )
     _patch_validation_factory(monkeypatch)
 
@@ -154,8 +148,7 @@ async def test_approve_document_payment_publishes_captured_event(
     session.add = Mock()
     status = _make_status(DOCUMENT_STATUS_APPROVED)
     monkeypatch.setattr(
-        "app.features.payment.services.document_payment.crud_payment_status.get_by_name",
-        AsyncMock(return_value=status),
+        crud_payment_status, "get_by_name", AsyncMock(return_value=status)
     )
     _patch_validation_factory(monkeypatch)
 
@@ -215,8 +208,7 @@ async def test_reject_document_payment_publishes_rejected_event(
     session.add = Mock()
     status = _make_status(DOCUMENT_STATUS_REJECTED)
     monkeypatch.setattr(
-        "app.features.payment.services.document_payment.crud_payment_status.get_by_name",
-        AsyncMock(return_value=status),
+        crud_payment_status, "get_by_name", AsyncMock(return_value=status)
     )
     _patch_validation_factory(monkeypatch)
 
@@ -247,8 +239,7 @@ async def test_mark_document_infected_publishes_event(
     session.add = Mock()
     status = _make_status(DOCUMENT_STATUS_REJECTED)
     monkeypatch.setattr(
-        "app.features.payment.services.document_payment.crud_payment_status.get_by_name",
-        AsyncMock(return_value=status),
+        crud_payment_status, "get_by_name", AsyncMock(return_value=status)
     )
     _patch_validation_factory(monkeypatch)
 

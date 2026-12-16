@@ -29,6 +29,7 @@ from app.features.integrations.services import supplier_sync_orchestrator
 from app.features.integrations.services.supplier_sync_orchestrator import (
     SupplierSyncOrchestrator,
 )
+from app.features.integrations.suppliers.ingram_micro import IngramMicroAdapter
 from app.features.product.models.product import Product
 from app.features.system.models.system_setting import SystemSetting
 from app.features.system.modules import (
@@ -37,7 +38,6 @@ from app.features.system.modules import (
     set_module,
 )
 from app.features.user.models.user import User
-from app.services.suppliers.ingram_micro import IngramMicroAdapter
 
 ADMIN = cast(User, SimpleNamespace(id=uuid.uuid4(), is_superuser=True))
 

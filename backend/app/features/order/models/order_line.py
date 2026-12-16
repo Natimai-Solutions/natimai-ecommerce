@@ -2,10 +2,11 @@ import uuid
 from decimal import Decimal
 
 from pydantic import SerializerFunctionWrapHandler, model_serializer
-from sqlmodel import JSON, Column, Field, SQLModel
+from sqlmodel import JSON, Column, Field
 
 from app.core.field_visibility import redact
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class OrderLineBase(Base):
@@ -167,14 +168,5 @@ class OrderLinePublic(OrderLineBase, BasePublic):
         return redact(handler(self), ORDER_LINE_INTERNAL_FIELDS)
 
 
-class OrderLinesPublic(SQLModel):
+class OrderLinesPublic(Page[OrderLinePublic]):
     """Represents order lines public."""
-
-    data: list[OrderLinePublic] = Field(
-        default_factory=list,
-        description="Liste des lignes de commande",
-    )
-    count: int = Field(
-        default=0,
-        description="Nombre total de lignes de commande",
-    )

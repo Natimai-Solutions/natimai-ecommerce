@@ -3,12 +3,13 @@ import uuid
 from collections.abc import Callable
 from typing import Annotated, Any
 
-from fastapi import Depends, Query
+from fastapi import Depends
 from pydantic import BaseModel
 from sqlmodel import col, func, select
 
-from app.api.base_router import BaseRouter, Routes
-from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
+from app.api.base_router import BaseRouter, ListQuery, Routes
+from app.api.deps import SessionDep
+from app.api.policy import PUBLIC, Policy
 from app.core.content_i18n import CATEGORY_FIELDS, localize_all
 from app.core.errors import AppError
 from app.core.i18n import request_locale
@@ -25,6 +26,7 @@ from app.features.product.models.category import (
 )
 from app.features.product.models.product import Product
 from app.features.product.services.category_guard import ensure_not_mirror
+from app.features.user.models.user import User
 
 
 async def _fill_image_alts(
@@ -70,22 +72,10 @@ class CategoryRouter(
 
         async def read_multi(
             session: SessionDep,
-            skip: Annotated[int, Query(ge=0)] = 0,
-            limit: Annotated[int, Query(ge=1, le=500)] = 100,
-            order_by: str | None = None,
-            include_archived: bool = False,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            query: Annotated[ListQuery, Depends(self.list_query())],
+            current_user: User | None = Depends(self.caller("read")),
         ) -> CategoriesPublic:
-            await self._check_auth(session, "read", current_user)
-            result = await self.crud.read_multi(
-                session,
-                skip=skip,
-                limit=limit,
-                filter=None,
-                order_by=order_by,
-                include_archived=include_archived,
-                user=current_user,
-            )
+            result = await self.read_list(session, query, current_user)
             publics = [CategoryPublic.model_validate(c) for c in result["data"]]
             localized = current_user is None or not current_user.is_superuser
             if localized:
@@ -102,9 +92,8 @@ class CategoryRouter(
         async def read(
             session: SessionDep,
             id: uuid.UUID,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("read")),
         ) -> CategoryPublic:
-            await self._check_auth(session, "read", current_user)
             try:
                 record = await self.crud.read(session, id=id, user=current_user)
             except RecordNotFoundError:
@@ -214,19 +203,7 @@ async def category_sitemap(session: SessionDep) -> list[CategorySitemapEntry]:
     return entries
 
 
-class Auth:
-    """Represents auth."""
-
-    read = False  # Lecture publique des catégories
-    create = True  # Création réservée aux admins
-    update = True  # Modification réservée aux admins
-    delete = True  # Suppression réservée aux admins
-    read_superuser = False  # public catalogue
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Public catalogue; writes are superuser-only.
 router = CategoryRouter(
     name="category",
     tags=["category"],
@@ -235,7 +212,8 @@ router = CategoryRouter(
     schema_publics=CategoriesPublic,
     schema_create=CategoryCreate,
     schema_update=CategoryUpdate,
-    auth=Auth(),
+    policy=Policy(read=PUBLIC),
+    sortable_fields={"name": Category.name, "created_at": Category.created_at},
     # Before ``/{id}``: « sitemap » is never read as a category id.
     routes_before=[
         Routes(

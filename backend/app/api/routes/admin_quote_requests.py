@@ -27,7 +27,7 @@ from app.api.deps import (
     SessionDep,
     module_required,
 )
-from app.api.routes.cart import _get_active_product_or_404
+from app.api.pagination import Pagination, pagination
 from app.core.config import settings
 from app.core.errors import AppError
 from app.features.blog.models import BlogPost
@@ -37,6 +37,7 @@ from app.features.cart.models.quote_request import (
     QuoteRequest,
     QuoteRequestStatus,
 )
+from app.features.cart.services.line_pricing import get_active_product_or_404
 from app.features.cart.services.quote import (
     QUOTE_VALIDITY_DAYS,
     QuoteIssueBody,
@@ -316,8 +317,7 @@ async def _read_quote(session: SessionDep, quote_id: uuid.UUID) -> QuoteRequest:
 async def list_quote_requests(
     session: SessionDep,
     _admin: CurrentQuoteReader,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
     status: QuoteRequestStatus | None = None,
     search: str | None = None,
     open_only: bool = False,
@@ -348,12 +348,10 @@ async def list_quote_requests(
                 col(QuoteRequest.full_name).ilike(pattern),
             )
         )
-    statement = (
-        statement.order_by(col(QuoteRequest.created_at).desc())
-        .offset(skip)
-        .limit(limit)
+    statement = statement.order_by(
+        col(QuoteRequest.created_at).desc(), col(QuoteRequest.id)
     )
-    quotes = list((await session.exec(statement)).all())
+    quotes = list((await session.exec(page.apply(statement))).all())
     names = await context_names(session, quotes)
     return [_to_list_item(quote, names) for quote in quotes]
 
@@ -430,7 +428,7 @@ async def search_quote_catalogue(
         )
         for candidate_id in candidate_ids:
             try:
-                product = await _get_active_product_or_404(
+                product = await get_active_product_or_404(
                     session,
                     product_id=candidate_id,
                     user=requester,

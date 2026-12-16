@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.models.payment import Payment
 from app.features.payment.models.payment_status import PaymentStatus
 from app.features.payment.models.payment_validation import PaymentValidation
@@ -15,11 +16,6 @@ from app.features.payment.providers.manual import (
     MANUAL_STATUS_FAILED,
 )
 from app.features.payment.services import manual_payment as mp
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 def _make_payment(provider_code: str = "manual_check") -> Payment:
@@ -55,8 +51,7 @@ async def test_register_intent_publishes_outbox_and_sets_awaiting_status(
 
     awaiting_status = _make_status(MANUAL_STATUS_AWAITING_VALIDATION)
     monkeypatch.setattr(
-        "app.features.payment.services.manual_payment.crud_payment_status.get_by_name",
-        AsyncMock(return_value=awaiting_status),
+        crud_payment_status, "get_by_name", AsyncMock(return_value=awaiting_status)
     )
 
     validation = cast(PaymentValidation, SimpleNamespace(id=uuid4()))
@@ -99,8 +94,7 @@ async def test_approve_manual_payment_publishes_captured_event(
 
     completed_status = _make_status(MANUAL_STATUS_COMPLETED)
     monkeypatch.setattr(
-        "app.features.payment.services.manual_payment.crud_payment_status.get_by_name",
-        AsyncMock(return_value=completed_status),
+        crud_payment_status, "get_by_name", AsyncMock(return_value=completed_status)
     )
 
     validation = cast(PaymentValidation, SimpleNamespace(id=uuid4()))
@@ -147,8 +141,7 @@ async def test_reject_manual_payment_publishes_rejected_event(
 
     failed_status = _make_status(MANUAL_STATUS_FAILED)
     monkeypatch.setattr(
-        "app.features.payment.services.manual_payment.crud_payment_status.get_by_name",
-        AsyncMock(return_value=failed_status),
+        crud_payment_status, "get_by_name", AsyncMock(return_value=failed_status)
     )
 
     validation = cast(PaymentValidation, SimpleNamespace(id=uuid4()))

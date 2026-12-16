@@ -26,6 +26,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.features.base.status import get_or_create_status
 from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.models.payment import Payment
 from app.features.payment.models.payment_status import PaymentStatus
@@ -376,13 +377,7 @@ async def apply_provider_outcome(
     if outcome.transaction_id:
         provider_data["transaction_id"] = outcome.transaction_id
     payment.provider_data = provider_data
-    status_record = await crud_payment_status.get_by_name(session, name=target)
-    if status_record is None:
-        status_record = PaymentStatus(
-            name=target, description=f"Auto-created by provider webhook: {target}"
-        )
-        session.add(status_record)
-        await session.flush()
+    status_record = await get_or_create_status(session, crud_payment_status, target)
     payment.payment_status_id = status_record.id
     session.add(payment)
 

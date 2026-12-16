@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes.cart import _customs_declaration_fees
+from app.features.order.services.checkout_shipping import customs_declaration_fees
 from app.features.place.models import Place
 from app.features.product.models.category import Category
 from app.features.product.models.product import Product
@@ -231,12 +231,12 @@ async def test_declaration_fee_only_when_an_item_crosses_customs(
     db_session.add_all([local_product, foreign_product, orphan_product])
     await db_session.flush()
 
-    assert await _customs_declaration_fees(db_session, [local_product]) == []
-    billed = await _customs_declaration_fees(
+    assert await customs_declaration_fees(db_session, [local_product]) == []
+    billed = await customs_declaration_fees(
         db_session, [local_product, foreign_product]
     )
     assert [fee.amount for fee in billed] == [Decimal("1500")]
     # Unconfigured origin keeps the historical behaviour: billed.
-    assert len(await _customs_declaration_fees(db_session, [orphan_product])) == 1
+    assert len(await customs_declaration_fees(db_session, [orphan_product])) == 1
     # No products given (legacy callers): billed as before.
-    assert len(await _customs_declaration_fees(db_session)) == 1
+    assert len(await customs_declaration_fees(db_session)) == 1

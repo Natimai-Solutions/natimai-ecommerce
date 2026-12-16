@@ -341,9 +341,11 @@ async def storefront_blockers(
         if currencies is not None
         else false()
     )
-    # sqlalchemy.select: sqlmodel's typed select stops at four columns.
+    # sqlalchemy.select: sqlmodel's typed select stops at four columns, so it
+    # runs on the session's connection (same transaction).
+    connection = await session.connection()
     rows = (
-        await session.execute(
+        await connection.execute(
             sa_select(
                 col(Product.id),
                 quote_condition().label("on_quote"),

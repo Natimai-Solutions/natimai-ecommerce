@@ -7,16 +7,16 @@ from decimal import Decimal
 from typing import Any
 from unittest.mock import AsyncMock
 
-import httpx
+import httpx2
 import pytest
 from cryptography.fernet import Fernet
 
 from app.core import secrets_box
 from app.core.config import settings
 from app.core.errors import AppError
-from app.services.suppliers import file_feed
-from app.services.suppliers.base import SupplierConfig
-from app.services.suppliers.file_feed import FeedError, FileFeedAdapter
+from app.features.integrations.suppliers import file_feed
+from app.features.integrations.suppliers.base import SupplierConfig
+from app.features.integrations.suppliers.file_feed import FeedError, FileFeedAdapter
 
 CSV = "ref;nom;prix;stock\nF-1;Téléphone A;150,00;4\nF-2;Téléphone B;200;0\n"
 MAPPING = {"supplier_sku": "ref", "name": "nom", "price": "prix", "quantity": "stock"}
@@ -28,12 +28,13 @@ def _adapter(
     auth_mode: str = "none",
     credentials: dict[str, str] | None = None,
     extra: dict[str, str] | None = None,
+    mapping: dict[str, str] | None = None,
 ) -> FileFeedAdapter:
     config = SupplierConfig(
         code="foxway",
         display_name="Foxway",
         adapter_key="file_feed",
-        column_mapping=MAPPING,
+        column_mapping=MAPPING if mapping is None else mapping,
         price_currency="EUR",
         settings={
             "feed_url": "https://feed.example/stock.csv",
@@ -43,7 +44,7 @@ def _adapter(
         credentials=credentials or {},
     )
     adapter = FileFeedAdapter(config)
-    adapter.transport = httpx.MockTransport(handler)
+    adapter.transport = httpx2.MockTransport(handler)
     return adapter
 
 
@@ -87,25 +88,42 @@ def test_no_key_refuses_to_store(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("url", "resolved"),
+    ("url", "resolved", "code"),
     [
-        ("http://feed.example/x.csv", "93.184.216.34"),
-        ("https://localhost/x.csv", "127.0.0.1"),
-        ("https://intranet.example/x.csv", "10.0.0.5"),
-        ("https://meta.example/x.csv", "169.254.169.254"),
-        ("https://v6.example/x.csv", "::1"),
+        ("http://feed.example/x.csv", "93.184.216.34", "address_not_https"),
+        ("https://localhost/x.csv", "127.0.0.1", "address_private"),
+        ("https://intranet.example/x.csv", "10.0.0.5", "address_private"),
+        ("https://meta.example/x.csv", "169.254.169.254", "address_private"),
+        ("https://v6.example/x.csv", "::1", "address_private"),
     ],
 )
 async def test_guard_refuses_plain_http_and_private_networks(
-    monkeypatch: pytest.MonkeyPatch, url: str, resolved: str
+    monkeypatch: pytest.MonkeyPatch, url: str, resolved: str, code: str
 ) -> None:
     async def fake_resolve(*_args: Any, **_kwargs: Any) -> list[Any]:
         return [(socket.AF_INET, socket.SOCK_STREAM, 0, "", (resolved, 443))]
 
     loop = __import__("asyncio").get_running_loop()
     monkeypatch.setattr(loop, "getaddrinfo", fake_resolve)
-    with pytest.raises(FeedError):
+    with pytest.raises(FeedError) as refused:
         await _real_guard(url)
+    assert refused.value.code == f"supplier.feed.{code}"
+
+
+@pytest.mark.asyncio
+async def test_guard_refuses_a_host_that_does_not_resolve(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_resolve(*_args: Any, **_kwargs: Any) -> list[Any]:
+        raise socket.gaierror("Name or service not known")
+
+    loop = __import__("asyncio").get_running_loop()
+    monkeypatch.setattr(loop, "getaddrinfo", fake_resolve)
+    with pytest.raises(FeedError) as refused:
+        await _real_guard("https://nowhere.example/x.csv")
+    assert refused.value.code == "supplier.feed.host_not_found"
+    assert refused.value.details == {"host": "nowhere.example"}
+    assert str(refused.value) == "Host not found: nowhere.example."
 
 
 @pytest.mark.asyncio
@@ -132,7 +150,7 @@ async def _real_guard(url: str) -> None:
 
 @pytest.mark.asyncio
 async def test_catalogue_is_read_through_the_mapping() -> None:
-    adapter = _adapter(lambda request: httpx.Response(200, text=CSV))
+    adapter = _adapter(lambda request: httpx2.Response(200, text=CSV))
     pages = [page async for page in adapter.fetch_catalog("feed")]
     (products,) = pages
     assert [p.supplier_sku for p in products] == ["F-1", "F-2"]
@@ -147,9 +165,9 @@ async def test_catalogue_is_read_through_the_mapping() -> None:
 async def test_basic_auth_is_sent() -> None:
     seen: list[str] = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         seen.append(request.headers.get("authorization", ""))
-        return httpx.Response(200, text=CSV)
+        return httpx2.Response(200, text=CSV)
 
     adapter = _adapter(
         handler, auth_mode="basic", credentials={"username": "u", "password": "p"}
@@ -160,22 +178,22 @@ async def test_basic_auth_is_sent() -> None:
 
 @pytest.mark.asyncio
 async def test_form_login_then_download_with_its_cookie() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         if request.url.path == "/login":
             assert b"email=u" in request.content
-            return httpx.Response(
+            return httpx2.Response(
                 302,
                 headers={"location": "/home", "set-cookie": "session=ok; Path=/"},
             )
         if request.url.path == "/home":
-            return httpx.Response(200, text="welcome")
+            return httpx2.Response(200, text="welcome")
         if request.headers.get("cookie") != "session=ok":
-            return httpx.Response(403)
-        return httpx.Response(302, headers={"location": "/files/stock.csv"})
+            return httpx2.Response(403)
+        return httpx2.Response(302, headers={"location": "/files/stock.csv"})
 
-    def final(request: httpx.Request) -> httpx.Response:
+    def final(request: httpx2.Request) -> httpx2.Response:
         if request.url.path == "/files/stock.csv":
-            return httpx.Response(200, text=CSV)
+            return httpx2.Response(200, text=CSV)
         return handler(request)
 
     adapter = _adapter(
@@ -195,34 +213,88 @@ async def test_form_login_then_download_with_its_cookie() -> None:
 
 @pytest.mark.asyncio
 async def test_errors_are_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
-    denied = _adapter(lambda request: httpx.Response(401))
-    with pytest.raises(FeedError, match="HTTP 401"):
+    denied = _adapter(lambda request: httpx2.Response(401))
+    with pytest.raises(FeedError) as refused:
         await denied.download()
+    assert refused.value.code == "supplier.feed.http_error"
+    assert refused.value.details == {"status": 401}
+    assert str(refused.value) == "The server answered HTTP 401."
+    assert refused.value.status_code == 502
 
     monkeypatch.setattr(settings, "SUPPLIER_FEED_MAX_BYTES", 10)
-    big = _adapter(lambda request: httpx.Response(200, text=CSV))
-    with pytest.raises(FeedError, match="volumineux"):
+    big = _adapter(lambda request: httpx2.Response(200, text=CSV))
+    with pytest.raises(FeedError) as refused:
         await big.download()
+    assert refused.value.code == "supplier.feed.too_large"
+    assert refused.value.details == {"max_mb": 0}
 
-    no_login = _adapter(lambda request: httpx.Response(200), auth_mode="basic")
-    assert "identifiants manquants" in no_login.configuration_problems()
-    with pytest.raises(FeedError, match="identifiants"):
+    no_login = _adapter(lambda request: httpx2.Response(200), auth_mode="basic")
+    assert "credentials missing" in no_login.configuration_problems()
+    with pytest.raises(FeedError) as refused:
         await no_login.download()
+    assert refused.value.code == "supplier.feed.misconfigured"
+    assert refused.value.details == {"problems": "credentials missing"}
+    assert str(refused.value) == "Feed misconfigured: credentials missing."
 
 
 @pytest.mark.asyncio
 async def test_xls_is_refused_with_a_clear_message() -> None:
     adapter = _adapter(
-        lambda request: httpx.Response(200, content=b"\xd0\xcf\x11\xe0"),
+        lambda request: httpx2.Response(200, content=b"\xd0\xcf\x11\xe0"),
         extra={"feed_url": "https://feed.example/stock.xls"},
     )
-    with pytest.raises(FeedError, match="xls"):
+    with pytest.raises(FeedError) as refused:
         [page async for page in adapter.fetch_catalog("feed")]
+    # The reader's own code, for the admin to say why in its language.
+    assert refused.value.code == "supplier.import.xls_unsupported"
+    assert ".xls" in str(refused.value)
+
+
+@pytest.mark.asyncio
+async def test_an_incomplete_mapping_does_not_stop_the_download() -> None:
+    """The file is still read for its headers (to fix the mapping); only the
+    import refuses it, with the mapping's problems."""
+    adapter = _adapter(
+        lambda request: httpx2.Response(200, text=CSV),
+        mapping={"supplier_sku": "ref", "price": "prix"},
+    )
+    assert adapter.configuration_problems() == ["Required field “name” is not mapped"]
+    assert adapter.is_configured() is False
+
+    headers, _rows, total = await adapter.inspect()
+    assert headers == ["ref", "nom", "prix", "stock"]
+    assert total == 2
+
+    with pytest.raises(FeedError) as refused:
+        [page async for page in adapter.fetch_catalog("feed")]
+    assert refused.value.code == "supplier.feed.mapping_mismatch"
+    assert refused.value.details == {"problems": "Required field “name” is not mapped"}
+    assert refused.value.status_code == 502
+
+    health = await adapter.health_check()
+    assert health.healthy is False
+    assert health.configured is False
+    # Coded, for the admin to say it in its own language.
+    assert health.code == "supplier.feed.misconfigured"
+    assert health.details == {"problems": "Required field “name” is not mapped"}
+    assert health.message == "Feed misconfigured: Required field “name” is not mapped."
 
 
 @pytest.mark.asyncio
 async def test_health_probe_reads_only_the_start() -> None:
-    adapter = _adapter(lambda request: httpx.Response(200, text=CSV * 5000))
+    adapter = _adapter(lambda request: httpx2.Response(200, text=CSV * 5000))
     health = await adapter.health_check()
     assert health.healthy is True
+    assert health.code is None
     assert health.details["probe_bytes"] <= file_feed.HEALTH_PROBE_BYTES
+
+
+@pytest.mark.asyncio
+async def test_failed_health_probe_keeps_the_feed_error_code() -> None:
+    adapter = _adapter(lambda request: httpx2.Response(503))
+    health = await adapter.health_check()
+    assert health.healthy is False
+    assert health.configured is True
+    assert health.code == "supplier.feed.http_error"
+    assert health.details == {"status": 503}
+    assert health.message == "The server answered HTTP 503."

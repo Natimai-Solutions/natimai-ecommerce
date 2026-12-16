@@ -12,13 +12,13 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi.routing import APIRoute
 from pydantic import ValidationError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import deps
 from app.api.deps import module_required
+from app.api.pagination import Pagination
 from app.api.routes import admin_returns as admin
 from app.api.routes import returns_me
 from app.core.errors import AppError
@@ -51,6 +51,7 @@ from app.tests.integration.test_return_requests import (
     _product,
     _user,
 )
+from app.tests.utils.routes import find_route, guard_names
 
 
 async def _staff(session: AsyncSession, role: str | None) -> User:
@@ -112,27 +113,6 @@ def _last(mock: AsyncMock) -> dict[str, Any]:
     return dict(mock.await_args.kwargs)
 
 
-def _route(path: str, method: str) -> APIRoute:
-    for route in admin.router.routes:
-        if (
-            isinstance(route, APIRoute)
-            and route.path == path
-            and method in (route.methods or set())
-        ):
-            return route
-    raise AssertionError(f"{method} {path} not found")
-
-
-def _guards(route: APIRoute) -> set[str]:
-    names: set[str] = set()
-    stack = list(route.dependant.dependencies)
-    while stack:
-        dep = stack.pop()
-        names.add(getattr(dep.call, "__name__", ""))
-        stack.extend(dep.dependencies)
-    return names
-
-
 @pytest.mark.asyncio
 async def test_each_role_does_its_part(db_session: AsyncSession) -> None:
     support = await _staff(db_session, "customer_service")
@@ -182,7 +162,9 @@ async def test_each_role_does_its_part(db_session: AsyncSession) -> None:
         ("/{return_id}/receive", "POST"): "get_current_returns_receiver",
     }
     for (suffix, method), guard in expected.items():
-        assert guard in _guards(_route(f"/admin/returns{suffix}", method))
+        assert guard in guard_names(
+            find_route(admin.router, f"/admin/returns{suffix}", method)
+        )
     assert any(
         getattr(dep.dependency, "__name__", "") == "module_required_returns"
         for dep in admin.router.dependencies
@@ -207,7 +189,11 @@ async def test_accept_receive_and_stock(
 
     # The list and the count.
     page = await admin.list_returns(
-        db_session, await _fresh(db_session, support), search="Client Test"
+        db_session,
+        await _fresh(db_session, support),
+        page=Pagination(skip=0, limit=50),
+        order=admin.return_sorting(),
+        search="Client Test",
     )
     assert page.count == 1 and page.data[0].units == 2
     assert page.data[0].status == ReturnStatus.REQUESTED.value
@@ -794,10 +780,9 @@ async def test_the_inventory_list_ignores_the_after_sales_place(
     listed = await list_inventory(
         db_session,
         await _fresh(db_session, superuser),
+        page=Pagination(skip=0, limit=50),
         search="Ecran",
         only_local=False,
-        skip=0,
-        limit=50,
     )
     assert listed.count == 1
     assert [item.local_quantity for item in listed.data] == [Decimal(4)]
