@@ -27,6 +27,7 @@ from app.api.routes.admin_grouped_departures import (
     update_departure,
 )
 from app.core.errors import AppError
+from app.core.webhook import WebhookOutcome
 from app.features.departure import services
 from app.features.departure.models import (
     DepartureReminder,
@@ -294,15 +295,16 @@ async def test_reminders_are_scheduled_rendered_and_published(
     # Publish now: no webhook configured → failed with a clear reason.
     failed = await publish_reminder_now(custom.id, db_session, seed.admin)
     assert failed.status == "failed" and "webhook" in (failed.error or "").lower()
+    assert failed.error_code == "departure.reminder.no_webhook_url"
 
     # With a webhook: posted, recorded as sent.
     db_session.add(SystemSetting(key="social_webhook_url", value="https://hook.test/x"))
     await db_session.commit()
     posted: list[dict[str, Any]] = []
 
-    async def fake_post(url: str, payload: dict[str, Any]) -> tuple[bool, str | None]:
+    async def fake_post(url: str, payload: dict[str, Any]) -> WebhookOutcome:
         posted.append({"url": url, **payload})
-        return True, None
+        return WebhookOutcome(True)
 
     monkeypatch.setattr(services, "post_json", fake_post)
     sent = await publish_reminder_now(custom.id, db_session, seed.admin)
@@ -334,7 +336,9 @@ async def test_due_reminders_post_and_closed_departures_are_cancelled(
     db_session.add_all([due, later])
     db_session.add(SystemSetting(key="social_webhook_url", value="https://hook.test/x"))
     await db_session.commit()
-    monkeypatch.setattr(services, "post_json", AsyncMock(return_value=(True, None)))
+    monkeypatch.setattr(
+        services, "post_json", AsyncMock(return_value=WebhookOutcome(True))
+    )
 
     assert await services.publish_due_reminders(db_session, now=NOW) == {
         "sent": 1,

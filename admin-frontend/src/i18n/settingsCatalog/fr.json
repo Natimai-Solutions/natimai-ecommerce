@@ -1,0 +1,600 @@
+{
+  "categories": {
+    "shop": {
+      "label": "Boutique",
+      "hint": "Nom, adresses de contact, version des CGV."
+    },
+    "legal": {
+      "label": "Identité légale",
+      "hint": "Publiée sur la vitrine (mentions légales, CGV) et figée sur chaque facture."
+    },
+    "local": {
+      "label": "Boutique physique et référencement local",
+      "hint": "Adresse, horaires et zone desservie de la boutique : données structurées de la vitrine (moteurs de recherche), pied de page et mention du lieu dans les titres. À garder identiques, mot pour mot, à la fiche Google Business Profile. Un champ vide n'est pas affiché."
+    },
+    "pricing": {
+      "label": "Prix",
+      "hint": "Paramètres de la formule de prix : une modification recalcule le catalogue."
+    },
+    "tax": {
+      "label": "Taxes",
+      "hint": "Taux appliqués par défaut (codes des taux de TVA)."
+    },
+    "invoice": {
+      "label": "Factures",
+      "hint": "Mentions imprimées sur les factures."
+    },
+    "payment": {
+      "label": "Paiement",
+      "hint": "Prestataires activés et instructions des paiements manuels."
+    },
+    "notifications": {
+      "label": "Notifications",
+      "hint": "E-mails et alertes envoyés par la boutique."
+    },
+    "messaging": {
+      "label": "Messagerie",
+      "hint": "Horaires, délai de réponse affiché et conservation des conversations."
+    },
+    "orders": {
+      "label": "Commandes et stock",
+      "hint": "Réservations, paniers abandonnés, vérifications."
+    },
+    "suppliers": {
+      "label": "Fournisseurs",
+      "hint": "Synchronisation et import des catalogues."
+    },
+    "icecat": {
+      "label": "Icecat",
+      "hint": "Enrichissement des fiches produit."
+    },
+    "ai": {
+      "label": "IA",
+      "hint": "Rédaction IA (module « Rédaction IA ») : modèle, effort, plafond mensuel. La clé d'API reste dans l'environnement du serveur."
+    },
+    "logistics": {
+      "label": "Logistique",
+      "hint": "Douane et départs groupés."
+    },
+    "display": {
+      "label": "Affichage",
+      "hint": "Langues et devises proposées au visiteur de la vitrine."
+    },
+    "security": {
+      "label": "Sécurité",
+      "hint": "Permissions et conservation du journal d'audit."
+    },
+    "loyalty": {
+      "label": "Cartes cadeaux et fidélité",
+      "hint": "Validité des cartes cadeaux et bons d'achat, points de fidélité."
+    }
+  },
+  "settings": {
+    "shop_name": {
+      "label": "Nom de la boutique",
+      "description": "Affiché dans les e-mails, l'en-tête de la vitrine et l'application d'authentification des administrateurs."
+    },
+    "shop_logo_media_id": {
+      "label": "Logo",
+      "description": "Image de la médiathèque (usage « Identité visuelle ») affichée dans l'en-tête de la vitrine, les e-mails et les PDF. Vide = le nom de la boutique en texte. Se règle depuis Système → Identité visuelle."
+    },
+    "shop_icon_media_id": {
+      "label": "Icône du site",
+      "description": "Image carrée de la médiathèque : favicon et icône d'écran d'accueil de la vitrine (tailles dérivées automatiquement). Vide = icône par défaut. Se règle depuis Système → Identité visuelle."
+    },
+    "shop_social_links": {
+      "label": "Réseaux sociaux",
+      "description": "Adresses https des pages de la boutique (Facebook, Instagram…), une par ligne : les moteurs de recherche les relient à la boutique (données structurées de l'accueil)."
+    },
+    "email_support": {
+      "label": "E-mail du service client",
+      "description": "Adresse indiquée aux clients dans les e-mails (devis, paiement). Vide = aucune adresse affichée."
+    },
+    "email_contact": {
+      "label": "E-mail de contact",
+      "description": "Adresse affichée sur la page de contact ; reçoit les alertes du canal commercial de la messagerie."
+    },
+    "cgv_version": {
+      "label": "Version des CGV",
+      "description": "Version acceptée par le client et enregistrée sur chaque commande. À changer à chaque nouvelle version des conditions générales."
+    },
+    "legal_trading_name": {
+      "label": "Nom commercial affiché sur le site et les factures"
+    },
+    "legal_form": {
+      "label": "Forme juridique (SARL, SAS…)"
+    },
+    "legal_share_capital": {
+      "label": "Capital social (montant seul, dans la devise de référence)"
+    },
+    "legal_head_office_address": {
+      "label": "Adresse complète du siège social"
+    },
+    "legal_rc_number.PF": {
+      "label": "Numéro au Registre du commerce de Papeete"
+    },
+    "legal_rc_number.FR": {
+      "label": "Numéro RCS (registre du commerce et des sociétés)"
+    },
+    "legal_tahiti_number.PF": {
+      "label": "Numéro TAHITI (équivalent local du SIRET)"
+    },
+    "legal_tahiti_number.FR": {
+      "label": "Numéro SIRET"
+    },
+    "legal_tax_id": {
+      "label": "Identifiant fiscal"
+    },
+    "legal_contact_email": {
+      "label": "Email de contact général"
+    },
+    "legal_contact_phone": {
+      "label": "Téléphone de contact affiché sur le site et les factures, au format international (+indicatif du pays, puis le numéro)"
+    },
+    "legal_publication_director": {
+      "label": "Directeur de la publication (personne physique responsable du contenu)"
+    },
+    "legal_host_name": {
+      "label": "Raison sociale de l'hébergeur du site"
+    },
+    "legal_host_address": {
+      "label": "Adresse de l'hébergeur"
+    },
+    "legal_host_contact": {
+      "label": "Site web ou téléphone de l'hébergeur"
+    },
+    "legal_support_email": {
+      "label": "Email du service après-vente"
+    },
+    "legal_cgv_version_date": {
+      "label": "Date de mise en vigueur de la version des CGV"
+    },
+    "legal_privacy_updated_date": {
+      "label": "Date de dernière mise à jour de la politique de confidentialité"
+    },
+    "legal_delivery_reservation_delay": {
+      "label": "Délai pour formuler une réserve à la livraison (ex. 3 jours ouvrés)"
+    },
+    "legal_withdrawal_regime": {
+      "label": "Régime de rétractation applicable à la vente à distance en Polynésie française — À FAIRE VALIDER PAR UN CONSEIL JURIDIQUE"
+    },
+    "legal_mediation_scheme": {
+      "label": "Dispositif de médiation de la consommation applicable — À VALIDER"
+    },
+    "legal_invoice_retention": {
+      "label": "Durée de conservation des données de facturation (ex. 10 ans)"
+    },
+    "legal_technical_log_retention": {
+      "label": "Durée de conservation des journaux techniques (ex. 12 mois)"
+    },
+    "legal_payment_terms": {
+      "label": "Conditions de règlement affichées en bas de facture"
+    },
+    "legal_late_penalty_terms": {
+      "label": "Pénalités de retard affichées en bas de facture"
+    },
+    "shop_store_type": {
+      "label": "Type de commerce",
+      "description": "Type schema.org annoncé aux moteurs de recherche quand une adresse est renseignée : Store (commerce), ComputerStore (informatique), ElectronicsStore (électronique)."
+    },
+    "shop_street_address": {
+      "label": "Adresse (rue)",
+      "description": "Numéro, rue, bâtiment de la boutique ou du point de retrait, tel qu'écrit sur la fiche Google Business Profile. Vide = aucune adresse publiée (boutique en ligne seulement)."
+    },
+    "shop_postal_code": {
+      "label": "Code postal",
+      "description": "Code postal de la boutique."
+    },
+    "shop_locality": {
+      "label": "Ville",
+      "description": "Commune de la boutique : adresse publiée et « Retrait en boutique : … » du pied de page."
+    },
+    "shop_region": {
+      "label": "Île ou région",
+      "description": "Île ou région de la boutique. C'est aussi le lieu cité dans les titres et descriptions de la vitrine (accueil, catégories, marques) ; vide = le nom du pays de la boutique."
+    },
+    "shop_latitude": {
+      "label": "Latitude",
+      "description": "Position de la boutique en degrés décimaux (ex. 48.8566), relevée sur la carte de la fiche Google. Publiée seulement avec la longitude."
+    },
+    "shop_longitude": {
+      "label": "Longitude",
+      "description": "Position de la boutique en degrés décimaux (ex. 2.3522). Publiée seulement avec la latitude."
+    },
+    "shop_opening_hours": {
+      "label": "Horaires d'ouverture",
+      "description": "Une ligne par groupe de jours : les jours puis une ou plusieurs plages, ex. « lun-ven 07:30-11:30 13:00-17:00 » et « sam 08:00-12:00 » (ou « Lundi au vendredi : 8h - 17h »). Jours en français ou en anglais (lun, mar… ou Mon, Tue…), « - » ou « au » pour une suite de jours, « , » pour une liste. Un jour absent est fermé. Les mêmes que sur la fiche Google."
+    },
+    "shop_areas_served": {
+      "label": "Zones desservies",
+      "description": "Îles, communes ou régions livrées, une par ligne : pied de page et données structurées (areaServed)."
+    },
+    "shop_in_store_pickup": {
+      "label": "Retrait en boutique",
+      "description": "Les clients peuvent retirer leur commande à la boutique : le pied de page affiche « Retrait en boutique : » suivi de la ville."
+    },
+    "shop_google_business_url": {
+      "label": "Fiche Google Business Profile",
+      "description": "Adresse https de la fiche Google de la boutique : reliée à la boutique dans les données structurées (sameAs), comme les réseaux sociaux."
+    },
+    "pricing_payment_commission_pct": {
+      "label": "Commission de paiement (%)",
+      "description": "Commission de paiement (CB / prestataire) en % du prix payé, intégrée dans le prix de vente : prix = prix hors commission ÷ (1 − c). 0 = aucune. Modifier cette valeur recalcule tous les prix."
+    },
+    "pricing_fx_safety_margin_pct": {
+      "label": "Marge de sécurité sur le change (%)",
+      "description": "Marge de sécurité sur le change en % : les coûts fournisseur en devise étrangère (USD, EUR…) sont majorés de ce pourcentage après conversion, avant le calcul du prix. 0 = aucune. Modifier cette valeur recalcule tous les prix."
+    },
+    "insurance_rate_pct": {
+      "label": "Assurance transport (%)",
+      "description": "Taux d'assurance du fret import, en % de la valeur des marchandises (entre dans l'assiette CAF de la douane). 0 = non facturée. Modifier cette valeur recalcule tous les prix."
+    },
+    "pricing_rounding_step": {
+      "label": "Arrondi des prix calculés (pas)",
+      "description": "Arrondit le prix TTC des produits au prix calculé (import, local) à un multiple de ce pas, en unités de la devise de référence (ex. pas 100 : 163 754 → 163 800). 0 = pas d'arrondi. Les prix fixes saisis à la main ne sont jamais arrondis ; les remises de groupe et promotions s'appliquent ensuite au prix arrondi. Garde-fou : le pas utilisé ne dépasse pas 1 % du prix (un article à 4 990 est arrondi à 10, un article à 150 ne l'est pas). Un pas s'applique à partir de 100 fois sa valeur : 10 dès 1 000, 50 dès 5 000, 100 dès 10 000, 500 dès 50 000, 1000 dès 100 000 ; en dessous, le plus grand pas permis est utilisé. Modifier cette valeur recalcule tous les prix."
+    },
+    "pricing_rounding_mode": {
+      "label": "Sens de l'arrondi",
+      "description": "up = au-dessus (le prix n'est jamais inférieur au prix calculé : la marge est préservée, recommandé) ; nearest = au plus proche (peut baisser le prix d'un demi-pas au plus). Sans effet si le pas est 0. Modifier cette valeur recalcule tous les prix."
+    },
+    "tax_default_code": {
+      "label": "Taux par défaut des articles",
+      "description": "Code du taux de TVA appliqué quand ni l'article ni sa catégorie n'en précisent. Modifier cette valeur recalcule tous les prix."
+    },
+    "tax_fees_code": {
+      "label": "Taux des frais",
+      "description": "Code du taux de TVA des frais (livraison, paiement, acompte) sur les factures."
+    },
+    "invoice_legal_footer": {
+      "label": "Pied de facture",
+      "description": "Mentions libres ajoutées en bas de chaque facture."
+    },
+    "payment_provider_payzen_enabled": {
+      "label": "PayZen (carte bancaire) activé",
+      "description": "Les identifiants restent dans l'environnement : un prestataire activé sans identifiants reste indisponible."
+    },
+    "payment_provider_paypal_enabled": {
+      "label": "PayPal activé",
+      "description": "Les identifiants restent dans l'environnement : un prestataire activé sans identifiants reste indisponible."
+    },
+    "payment_provider_stripe_enabled": {
+      "label": "Stripe activé",
+      "description": "Les identifiants restent dans l'environnement : un prestataire activé sans identifiants reste indisponible."
+    },
+    "payment_instructions_manual_cash": {
+      "label": "Instructions — espèces",
+      "description": "Instructions du paiement en espèces (adresse du bureau, horaires). Vide = texte par défaut"
+    },
+    "payment_instructions_manual_check": {
+      "label": "Instructions — chèque",
+      "description": "Instructions du paiement par chèque (ordre, adresse d'envoi). Vide = texte par défaut"
+    },
+    "payment_instructions_manual_transfer": {
+      "label": "Instructions — virement",
+      "description": "Instructions du virement (titulaire, IBAN, BIC, référence à indiquer). Vide = texte par défaut"
+    },
+    "payment_auto_capture_status": {
+      "label": "Capture automatique des autorisations carte",
+      "description": "Avec la validation manuelle PayZen, la carte est seulement autorisée au checkout : le débit (capture) part de lui-même quand la commande atteint cette étape. Vide = capture à la main depuis Paiements."
+    },
+    "payment_void_on_cancel": {
+      "label": "Libérer l'autorisation carte à l'annulation",
+      "description": "Une commande annulée avant capture libère la réservation sur la carte du client (annulation de l'autorisation chez le prestataire)."
+    },
+    "payment_authorization_validity_days": {
+      "label": "Durée de validité d'une autorisation carte (jours)",
+      "description": "Au-delà, la banque du client libère la réservation et la capture échoue. La veille, une alerte part vers le webhook d'exploitation pour chaque autorisation non capturée. 0 = pas d'alerte."
+    },
+    "notifications_email_enabled": {
+      "label": "E-mails aux clients",
+      "description": "Confirmations de commande, de paiement, d'expédition, devis, alertes de stock. Désactivé : aucun e-mail client n'est envoyé."
+    },
+    "notifications_slack_enabled": {
+      "label": "Alertes Slack",
+      "description": "Message Slack à chaque paiement (adresse du webhook ci-dessous)."
+    },
+    "notifications_slack_webhook_url": {
+      "label": "Webhook Slack",
+      "description": "Adresse https du webhook entrant Slack."
+    },
+    "messaging_hours_start": {
+      "label": "Début des horaires",
+      "description": "Heure à laquelle l'équipe commence à répondre (HH:MM, heure de la boutique). Affichée sur la page de contact et dans la messagerie."
+    },
+    "messaging_hours_end": {
+      "label": "Fin des horaires",
+      "description": "Heure à laquelle l'équipe s'arrête (HH:MM, heure de la boutique), après le début : sinon les horaires 08:00–17:00 s'appliquent."
+    },
+    "messaging_days": {
+      "label": "Jours ouvrés",
+      "description": "Jours où l'équipe répond (1 = lundi … 7 = dimanche)."
+    },
+    "messaging_response_time_mode": {
+      "label": "Délai de réponse affiché",
+      "description": "« fixed » : le délai réglé ci-dessous. « measured » : le délai tenu dans 80 % des cas sur 90 jours, en heures ouvrées, dès 20 conversations — jamais mieux que le délai réglé."
+    },
+    "messaging_response_time_hours": {
+      "label": "Délai de réponse (heures)",
+      "description": "Délai annoncé au client, et plafond du délai mesuré."
+    },
+    "messaging_release_after_days": {
+      "label": "Libération automatique (jours)",
+      "description": "Une conversation prise en charge sans réponse depuis ce nombre de jours retourne dans « À traiter »."
+    },
+    "messaging_retention_customer_days": {
+      "label": "Conservation — clients (jours)",
+      "description": "Durée de conservation d'une conversation réglée d'un client, après son dernier message (5 ans par défaut : prescription de droit commun, à confirmer par la relecture juridique)."
+    },
+    "messaging_retention_guest_days": {
+      "label": "Conservation — visiteurs (jours)",
+      "description": "Durée de conservation d'une conversation d'un visiteur sans compte, après son dernier message."
+    },
+    "stock_reservation_ttl_hours": {
+      "label": "Durée de réservation du stock (heures)",
+      "description": "Le stock réservé par une commande sans issue de paiement est libéré après ce délai. 0 = jamais."
+    },
+    "dashboard_low_stock_threshold": {
+      "label": "Seuil de stock bas (tableau de bord)",
+      "description": "Un produit vendu sur stock dont il reste au plus ce nombre d'unités vendables compte dans « Stocks bas » sur le tableau de bord."
+    },
+    "restock_default_threshold": {
+      "label": "Seuil de réassort par défaut (stock local)",
+      "description": "Un article tenu en stock à l'entrepôt est à réapprovisionner quand son stock local descend à ce nombre d'unités ou moins (liste « À réapprovisionner » de l'inventaire, e-mail quotidien aux préparateurs). Le seuil saisi sur un article l'emporte. 0 = aucune règle par défaut."
+    },
+    "cart_abandonment_reminder_delay_hours": {
+      "label": "Relance des paniers abandonnés (heures)",
+      "description": "Délai d'inactivité avant l'e-mail de relance. 0 = pas de relance."
+    },
+    "cart_abandonment_max_age_days": {
+      "label": "Âge maximal d'un panier relancé (jours)",
+      "description": "Un panier plus ancien n'est plus relancé."
+    },
+    "checkout_supplier_availability_check": {
+      "label": "Vérifier la disponibilité fournisseur au paiement",
+      "description": "Interroge le fournisseur avant le paiement des articles sans stock propre."
+    },
+    "checkout_supplier_check_timeout_seconds": {
+      "label": "Délai maximal de cette vérification (secondes)",
+      "description": "Au-delà, la commande continue sans réponse du fournisseur."
+    },
+    "quote_validity_days": {
+      "label": "Validité d'un devis (jours)",
+      "description": "Durée proposée à l'émission d'un devis (modifiable devis par devis). Les prix fournisseur et le change bougent : 15 jours par défaut."
+    },
+    "return_withdrawal_days": {
+      "label": "Délai de rétractation (jours)",
+      "description": "Un particulier peut se rétracter pendant ce nombre de jours après la livraison (passage de la commande à « Livrée »). Régime à faire valider par le conseil juridique. 0 = pas de rétractation (seuls les retours pour défaut ou erreur de livraison restent ouverts)."
+    },
+    "return_address": {
+      "label": "Adresse de retour",
+      "description": "Où le client renvoie ou dépose le colis ; donnée dans l'e-mail d'acceptation du retour."
+    },
+    "return_instructions": {
+      "label": "Consignes de retour",
+      "description": "Emballage, accessoires, numéro de retour à écrire sur le colis… Données dans l'e-mail d'acceptation du retour."
+    },
+    "supplier_delisting_grace_hours": {
+      "label": "Délai avant retrait d'un article disparu (heures)",
+      "description": "Un article absent du catalogue fournisseur depuis ce délai est désactivé."
+    },
+    "supplier_file_import_inline_max_rows": {
+      "label": "Import immédiat jusqu'à (lignes)",
+      "description": "Au-delà, l'import de fichier passe en tâche de fond."
+    },
+    "supplier_file_import_max_rows": {
+      "label": "Taille maximale d'un fichier importé (lignes)",
+      "description": "Un fichier plus long est refusé."
+    },
+    "icecat_use_open": {
+      "label": "Open Icecat (gratuit)",
+      "description": "Désactivé : Full Icecat (abonnement, identifiants requis)."
+    },
+    "icecat_language": {
+      "label": "Langue des fiches",
+      "description": "Code de langue Icecat des descriptions importées."
+    },
+    "icecat_enrichment_interval_hours": {
+      "label": "Enrichissement automatique toutes les (heures)",
+      "description": "Fréquence du traitement des articles non enrichis. 0 = jamais."
+    },
+    "icecat_batch_enrich_limit": {
+      "label": "Articles par lot",
+      "description": "Nombre d'articles enrichis par passage."
+    },
+    "icecat_enrichment_retry_cooldown_days": {
+      "label": "Nouvel essai après (jours)",
+      "description": "Un article sans correspondance Icecat n'est réessayé qu'après ce délai."
+    },
+    "ai_model": {
+      "label": "Modèle, fiche par fiche",
+      "description": "claude-opus-5-5 : meilleur français ; claude-sonnet-5-5 : moitié prix ; claude-haiku-5-5 : très bon marché, français à vérifier."
+    },
+    "ai_effort": {
+      "label": "Effort, fiche par fiche",
+      "description": "Profondeur de réflexion : low, medium ou high (plus cher)."
+    },
+    "ai_batch_model": {
+      "label": "Modèle des lots",
+      "description": "Modèle des traitements par lot (moitié prix)."
+    },
+    "ai_batch_effort": {
+      "label": "Effort des lots",
+      "description": "Profondeur de réflexion des traitements par lot."
+    },
+    "ai_monthly_budget_usd": {
+      "label": "Plafond mensuel (USD)",
+      "description": "Dépense maximale par mois civil, fiche par fiche et lots compris : au-delà, les demandes sont refusées. Le journal est en dollars, comme la facture Anthropic."
+    },
+    "ai_budget_alert_pct": {
+      "label": "Alerte à (% du plafond)",
+      "description": "Une alerte est envoyée une fois par mois quand la dépense atteint ce pourcentage du plafond."
+    },
+    "ai_batch_max_items": {
+      "label": "Taille maximale d'un lot",
+      "description": "Nombre maximal de fiches proposées en un seul lot."
+    },
+    "ai_min_facts": {
+      "label": "Faits minimum sans Icecat",
+      "description": "Sous ce nombre de faits, un produit sans fiche Icecat n'est pas envoyé (« données insuffisantes ») ; l'admin peut forcer un titre et un résumé."
+    },
+    "ai_web_research": {
+      "label": "Lire le site officiel des marques",
+      "description": "Avant de rédiger la page d'une marque dont le site officiel est renseigné, Claude lit ce site et seulement lui ; chaque fait retenu est cité avec sa page. Environ 0,05 à 0,30 USD de plus par page."
+    },
+    "ai_web_model": {
+      "label": "Modèle de la lecture du site",
+      "description": "Modèle qui lit le site officiel de la marque avant la rédaction (claude-sonnet-5-5 : bon compromis)."
+    },
+    "ai_style_notes": {
+      "label": "Ton de la maison",
+      "description": "Consignes de style ajoutées au prompt (vouvoiement, mentions propres à la Polynésie, expressions à éviter…). Ni prix ni coordonnées."
+    },
+    "customs_free_countries": {
+      "label": "Pays sans douane",
+      "description": "Codes pays ISO (séparés par des virgules) dont les fournisseurs sont traités comme locaux : ni douane ni fret d'import dans le prix, même s'ils ne sont pas dans le pays de l'entrepôt principal (ex. union douanière). Vide = seul le pays de l'entrepôt principal est local. Modifier cette valeur recalcule tous les prix."
+    },
+    "social_webhook_url": {
+      "label": "Webhook des rappels de départs",
+      "description": "URL https d'un webhook (Make, Zapier, Slack, IFTTT…) recevant les rappels des départs groupés : {text, link, image_url, departure}. Seuls les hôtes de OUTBOUND_WEBHOOK_ALLOWED_HOSTS sont acceptés."
+    },
+    "shop_default_locale": {
+      "label": "Langue par défaut",
+      "description": "Langue de la vitrine, des e-mails et des documents quand le visiteur n'en a pas choisi (ni préférence enregistrée, ni langue du navigateur proposée)."
+    },
+    "shop_locales": {
+      "label": "Langues proposées",
+      "description": "Langues offertes au visiteur dans le sélecteur de la vitrine, parmi celles livrées avec l'interface (fr, en). La langue par défaut est toujours proposée. Ajouter une nouvelle langue reste un travail de traduction de l'interface (fichiers i18n, modèles d'e-mails)."
+    },
+    "operator_locale": {
+      "label": "Langue de l'exploitant",
+      "description": "Langue des alertes (webhook) et des notifications envoyées à l'équipe de la boutique. Vide : la langue par défaut de la boutique."
+    },
+    "default_display_currency": {
+      "label": "Devise d'affichage par défaut",
+      "description": "Devise proposée au visiteur qui n'en a pas choisi (code ISO, ex. XPF, EUR) : la devise de référence ou une devise proposée au visiteur (écran Taux de change)."
+    },
+    "hidden_display_currencies": {
+      "label": "Devises non proposées au visiteur",
+      "description": "Codes ISO des devises qui ont un taux de change (utile au calcul des prix fournisseurs) mais que la vitrine ne propose pas comme devise d'affichage. Géré depuis l'écran Taux de change (« Désactiver »)."
+    },
+    "captcha_turnstile_site_key": {
+      "label": "Turnstile — clé de site",
+      "description": "Clé publique du widget Cloudflare Turnstile affiché sur les formulaires publics de la vitrine (inscription, alerte de stock d'un visiteur, devis sans compte). Vide = pas de captcha."
+    },
+    "captcha_turnstile_secret": {
+      "label": "Turnstile — clé secrète",
+      "description": "Clé secrète vérifiée auprès de Cloudflare à chaque envoi d'un formulaire public. Vide = aucune vérification (les limites de fréquence restent)."
+    },
+    "enable_group_permissions": {
+      "label": "Permissions par groupe",
+      "description": "Applique les droits des groupes d'utilisateurs aux écrans CRUD génériques (sinon : administrateur seulement)."
+    },
+    "audit_log_retention_days": {
+      "label": "Conservation du journal d'audit (jours)",
+      "description": "Les entrées plus anciennes sont supprimées chaque nuit. 0 = conserver tout."
+    },
+    "gift_card_validity_months": {
+      "label": "Validité d'une carte cadeau (mois)",
+      "description": "Durée pendant laquelle un code acheté en boutique ou émis sans date depuis l'admin peut être crédité sur un compte. 0 = sans limite."
+    },
+    "loyalty_enabled": {
+      "label": "Programme de fidélité",
+      "description": "Chaque commande encaissée rapporte des points (cartes cadeaux et frais exclus), repris au prorata d'un remboursement ; le client les convertit en avoir depuis son compte. Désactivé : rien n'est gagné, les soldes existants restent convertibles plus tard."
+    },
+    "loyalty_amount_per_point": {
+      "label": "Montant d'achat pour 1 point",
+      "description": "1 point par tranche de ce montant (marchandises TTC, remises déduites)."
+    },
+    "loyalty_point_value": {
+      "label": "Valeur d'un point en avoir",
+      "description": "Ce que vaut un point une fois converti en avoir."
+    },
+    "loyalty_min_points_to_convert": {
+      "label": "Minimum de points pour convertir"
+    }
+  },
+  "modules": {
+    "suppliers": {
+      "label": "Fournisseurs et synchronisations",
+      "description": "Déclarer des fournisseurs, synchroniser leurs catalogues et rattacher des articles à leurs références. Éteint : écran Fournisseurs et bloc Approvisionnement masqués, synchronisations planifiées en pause."
+    },
+    "file_import": {
+      "label": "Import de catalogue (CSV / Excel)",
+      "description": "Importer le catalogue d'un fournisseur depuis un fichier."
+    },
+    "supplier_orders": {
+      "label": "Commandes fournisseurs",
+      "description": "Commandes passées automatiquement aux fournisseurs à l'encaissement, et leur suivi."
+    },
+    "icecat": {
+      "label": "Enrichissement Icecat",
+      "description": "Fiches techniques, images et caractéristiques récupérées chez Icecat pour les articles des fournisseurs. Éteint : aucun appel à Icecat, les articles importés gardent le contenu du fournisseur."
+    },
+    "specs": {
+      "label": "Caractéristiques filtrables",
+      "description": "Caractéristiques techniques (processeur, mémoire…) comme filtres du catalogue, et leur écran de réglage."
+    },
+    "quotes": {
+      "label": "Devis",
+      "description": "Demandes de devis des clients, devis émis et commande au prix du devis. Éteint : plus de nouvelle demande, onglet Devis masqué."
+    },
+    "messaging": {
+      "label": "Messagerie",
+      "description": "Les clients écrivent au service client, au support technique ou au service commercial depuis leur compte, et l'équipe leur répond dans l'administration. Éteint : onglet Messages et bouton « Nous écrire » masqués, écran Messagerie fermé."
+    },
+    "deposits": {
+      "label": "Acompte à la commande",
+      "description": "Paiement d'un acompte à la commande et du solde à réception, selon le groupe tarifaire. Éteint : tout est payé à la commande."
+    },
+    "returns": {
+      "label": "Retours et rétractation",
+      "description": "Demande de retour depuis « Mes commandes » (rétractation des particuliers, défaut, erreur de livraison), traitement dans l'écran Retours, remboursement et avoir. Régler d'abord le délai et l'adresse de retour (Réglages → Commandes et stock)."
+    },
+    "abandoned_carts": {
+      "label": "Relance des paniers abandonnés",
+      "description": "Suivi des paniers abandonnés et e-mail de relance."
+    },
+    "price_groups": {
+      "label": "Groupes tarifaires côté client",
+      "description": "Onglet « Groupe tarifaire » du compte client et demandes de changement de groupe. Les groupes et leurs prix restent actifs."
+    },
+    "customs": {
+      "label": "Douane par catégorie",
+      "description": "Taux de douane par catégorie pour les articles importés."
+    },
+    "currencies": {
+      "label": "Devises et taux de change",
+      "description": "Écran des taux de change (prix fournisseurs en devises)."
+    },
+    "logistics_multileg": {
+      "label": "Trajets et lieux",
+      "description": "Logistique à plusieurs étapes : lieux, trajets, tronçons d'acheminement. Éteint : écran masqué (la livraison continue)."
+    },
+    "grouped_departures": {
+      "label": "Départs groupés",
+      "description": "Départs groupés : commandes rattachées à un départ, bandeau du prochain départ en vitrine, rappels. Éteint : plus de rattachement ni de bandeau."
+    },
+    "blog": {
+      "label": "Conseils",
+      "description": "Articles de conseil (guides, comparatifs, actualités, cas clients) à /conseils, qui citent des produits et des configurations ; rôles Rédacteur et Responsable éditorial. Éteint : pages Conseils et écran d'administration fermés."
+    },
+    "ai_writing": {
+      "label": "Rédaction IA",
+      "description": "Brouillons de fiches produit proposés par Claude à partir des seules données de la base (fournisseur, Icecat, caractéristiques), relus et acceptés champ par champ : rien n'est publié sans un clic. Nécessite la clé ANTHROPIC_API_KEY ; chaque appel est payant (plafond mensuel dans Réglages → IA)."
+    }
+  },
+  "module_groups": {
+    "supply": "Approvisionnement",
+    "catalogue": "Catalogue",
+    "sales": "Ventes",
+    "pricing": "Tarifs",
+    "logistics": "Logistique",
+    "storefront": "Vitrine",
+    "integrations": "Intégrations"
+  },
+  "units": {
+    "days": "j",
+    "months": "mois",
+    "units": "unités"
+  }
+}

@@ -476,6 +476,7 @@ async def update_reminder(
     if reminder.status != "sent":
         reminder.status = "scheduled"
         reminder.error = None
+        reminder.error_code = None
     session.add(reminder)
     await session.commit()
     reminder, departure = await _reminder_or_404(session, reminder_id)

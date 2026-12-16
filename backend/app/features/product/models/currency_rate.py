@@ -3,6 +3,8 @@ from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 
+from sqlalchemy import Enum as SAEnum
+from sqlalchemy import Index
 from sqlmodel import Field, SQLModel
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
@@ -35,12 +37,14 @@ class CurrencyRateBase(Base):
     valid_until: date | None = Field(default=None, description="Optional end date")
     source: CurrencyRateSource = Field(
         default=CurrencyRateSource.manual,
+        # A plain VARCHAR, not a PostgreSQL enum type: that is what the
+        # migrations created.
+        sa_type=SAEnum(CurrencyRateSource, native_enum=False, length=16),
         description="Origin of the rate (manual entry or automatic update)",
     )
     updated_by_user_id: uuid.UUID | None = Field(
         default=None,
         foreign_key="users.id",
-        index=True,
         description="Admin who last updated this rate",
     )
 
@@ -61,6 +65,15 @@ class CurrencyRate(CurrencyRateBase, table=True):
     """Represents currency rate."""
 
     __tablename__ = "currency_rates"
+    __table_args__ = (
+        # The rate in force on a date: one currency, a validity window.
+        Index(
+            "ix_currency_rates_code_active",
+            "currency_code",
+            "valid_from",
+            "valid_until",
+        ),
+    )
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, index=True)
 
 

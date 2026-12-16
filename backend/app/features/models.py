@@ -61,12 +61,14 @@ from app.features.payment.models.store_credit import StoreCreditEntry
 from app.features.place.models import Place, PlacePostalCode
 from app.features.product.models.brand import Brand, BrandAlias, BrandHighlight
 from app.features.product.models.category import Category
+from app.features.product.models.currency_rate import CurrencyRate
 from app.features.product.models.pack import Pack, PackItem
 from app.features.product.models.price_group import PriceGroup
 from app.features.product.models.price_history import ProductPriceEntry
 from app.features.product.models.product import Product
 from app.features.product.models.product_group_price import ProductGroupPrice
 from app.features.product.models.product_link import CategoryLink, ProductLink
+from app.features.product.models.product_spec import ProductSpec
 from app.features.product.models.product_view import ProductViewDaily
 from app.features.product.models.spec_definition import SpecDefinition
 from app.features.product.models.stock_alert import StockAlert
@@ -193,6 +195,8 @@ __all__ = [
     "QuoteRequest",
     "PaymentMethodEligibility",
     "SpecDefinition",
+    "ProductSpec",
+    "CurrencyRate",
     "SystemSetting",
     "CreditNote",
     "CreditNoteCounter",

@@ -53,7 +53,7 @@ async def public_addresses(host: str, port: int) -> list[str]:
     addresses = list(dict.fromkeys(str(info[4][0]) for info in infos))
     if not addresses or not all(is_public_address(a) for a in addresses):
         raise PrivateAddressError(
-            errno.EACCES, f"Adresse refusée (réseau privé) : {host}"
+            errno.EACCES, f"Address refused (private network): {host}"
         )
     return addresses
 

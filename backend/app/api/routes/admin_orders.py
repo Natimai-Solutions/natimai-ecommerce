@@ -72,6 +72,61 @@ from app.utils.csv_export import csv_amount, csv_response
 
 router = APIRouter(prefix="/admin/orders", tags=["admin-order"])
 
+#: Column titles of the CSV exports: a document, so in the language of the
+#: administrator who downloads it (``Accept-Language``).
+_ORDERS_CSV_HEADERS: dict[str, list[str]] = {
+    "en": [
+        "Number",
+        "Date",
+        "Customer",
+        "E-mail",
+        "Status",
+        "Departure",
+        "Currency",
+        "Total",
+    ],
+    "fr": [
+        "Numéro",
+        "Date",
+        "Client",
+        "E-mail",
+        "Statut",
+        "Départ",
+        "Devise",
+        "Total",
+    ],
+}
+_SKU_SUMMARY_CSV_HEADERS: dict[str, list[str]] = {
+    "en": [
+        "Supplier",
+        "Supplier SKU",
+        "Manufacturer ref.",
+        "Product",
+        "Quantity",
+        "Orders",
+        "Unit cost",
+        "Cost currency",
+        "Unit weight (kg)",
+        "Total weight (kg)",
+    ],
+    "fr": [
+        "Fournisseur",
+        "SKU fournisseur",
+        "Réf. fabricant",
+        "Produit",
+        "Quantité",
+        "Commandes",
+        "Coût unitaire",
+        "Devise coût",
+        "Poids unitaire (kg)",
+        "Poids total (kg)",
+    ],
+}
+
+
+def _csv_headers(titles: dict[str, list[str]]) -> list[str]:
+    return titles.get(request_locale(), titles["en"])
+
 
 class AdminOrderListItem(BaseModel):
     """Represents an admin order list row."""
@@ -382,15 +437,17 @@ async def _list_order_rows(
 
 
 # Query parameters shared by the three filtered endpoints.
-_DepartureQ = Query(default=None, description="Commandes rattachées à ce départ groupé")
-_UnassignedQ = Query(default=False, description="Commandes sans départ groupé")
-_StatusQ = Query(default=None, description="Nom du statut de commande (ex. Paid)")
-_FromQ = Query(default=None, description="Commandes créées à partir de cette date")
-_ToQ = Query(default=None, description="Commandes créées jusqu'à cette date")
+_DepartureQ = Query(
+    default=None, description="Orders attached to this grouped departure"
+)
+_UnassignedQ = Query(default=False, description="Orders without a grouped departure")
+_StatusQ = Query(default=None, description="Name of the order status (e.g. Paid)")
+_FromQ = Query(default=None, description="Orders created from this date onwards")
+_ToQ = Query(default=None, description="Orders created up to this date")
 _SearchQ = Query(
     default=None,
     max_length=120,
-    description="Numéro de commande, nom ou e-mail du client (contient)",
+    description="Order number, customer name or e-mail (contains)",
 )
 
 
@@ -445,7 +502,7 @@ async def export_orders_csv(
         q=q,
     )
     return csv_response(
-        ["Numéro", "Date", "Client", "E-mail", "Statut", "Départ", "Devise", "Total"],
+        _csv_headers(_ORDERS_CSV_HEADERS),
         (
             [
                 r.order_number or str(r.order_id),
@@ -641,18 +698,7 @@ async def sku_summary_csv(
     if not _admin.is_superuser:
         rows = _without_costs(rows)
     return csv_response(
-        [
-            "Fournisseur",
-            "SKU fournisseur",
-            "Réf. fabricant",
-            "Produit",
-            "Quantité",
-            "Commandes",
-            "Coût unitaire",
-            "Devise coût",
-            "Poids unitaire (kg)",
-            "Poids total (kg)",
-        ],
+        _csv_headers(_SKU_SUMMARY_CSV_HEADERS),
         (
             [
                 r.supplier_name or "",

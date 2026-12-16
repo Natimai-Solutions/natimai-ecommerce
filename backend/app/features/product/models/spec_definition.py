@@ -15,7 +15,9 @@ from app.features.base.page import Page
 class SpecDefinitionBase(SQLModel):
     """Shared fields for SpecDefinition."""
 
-    key: str = Field(max_length=50, description="Canonical spec key, e.g. memory_gb")
+    key: str = Field(
+        max_length=50, unique=True, description="Canonical spec key, e.g. memory_gb"
+    )
     label_fr: str = Field(max_length=200, description="French display label")
     type: str = Field(max_length=10, description="Value type: numeric | enum")
     unit: str | None = Field(
@@ -31,7 +33,7 @@ class SpecDefinitionBase(SQLModel):
     )
     categories: list[str] = Field(
         default_factory=list,
-        sa_column=Column(JSON),
+        sa_column=Column(JSON, nullable=False, server_default="[]"),
         description=(
             "Supplier category keywords (Ingram, Icecat) this spec also applies "
             "to, matched case-insensitively in the product's supplier category"
@@ -39,10 +41,10 @@ class SpecDefinitionBase(SQLModel):
     )
     aliases: list[str] = Field(
         default_factory=list,
-        sa_column=Column(JSON),
+        sa_column=Column(JSON, nullable=False, server_default="[]"),
         description="Icecat field name aliases (case-insensitive matching)",
     )
-    is_active: bool = Field(default=True)
+    is_active: bool = Field(default=True, index=True)
     highlight_rank: int | None = Field(
         default=None,
         ge=1,
@@ -81,7 +83,7 @@ class SpecDefinition(SpecDefinitionBase, table=True):
 
     __tablename__ = "spec_definitions"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, index=True)
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 

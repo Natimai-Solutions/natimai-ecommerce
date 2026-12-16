@@ -21,6 +21,8 @@ class ProductViewDaily(SQLModel, table=True):
     __table_args__ = (UniqueConstraint("product_id", "day"),)
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    product_id: uuid.UUID = Field(foreign_key="products.id", index=True)
+    product_id: uuid.UUID = Field(
+        foreign_key="products.id", ondelete="CASCADE", index=True
+    )
     day: date = Field(index=True)
     views: int = Field(default=0, ge=0)

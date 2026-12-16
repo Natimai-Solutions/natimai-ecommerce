@@ -1,5 +1,5 @@
 """
-Regroupement de toutes les routes shipping pour faciliter l'importation.
+Grouping of all the shipping routes to make importing easier.
 """
 
 from fastapi import APIRouter

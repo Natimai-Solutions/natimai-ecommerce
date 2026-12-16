@@ -164,50 +164,50 @@ def _derive_order_exception_scenarios(
 class UpdateStatusRequest(SQLModel):
     """Request payload for updating tracking status."""
 
-    new_status_id: uuid.UUID = Field(description="Nouveau statut")
-    reason: str | None = Field(default=None, description="Raison du changement")
+    new_status_id: uuid.UUID = Field(description="New status")
+    reason: str | None = Field(default=None, description="Reason for the change")
 
 
 # Modèles de réponse pour les endpoints spécialisés
 class TrackingStatusResponse(SQLModel):
     """Current status snapshot for a tracking record."""
 
-    tracking_id: uuid.UUID = Field(description="ID du tracking")
-    order_id: uuid.UUID = Field(description="ID de la commande")
-    current_status: str = Field(description="Statut actuel")
-    current_status_name: str = Field(description="Nom du statut actuel")
-    sequence_order: int = Field(description="Ordre dans la séquence")
-    estimated_arrival: str | None = Field(default=None, description="Arrivée estimée")
-    tracking_ref: str | None = Field(default=None, description="Référence de suivi")
+    tracking_id: uuid.UUID = Field(description="Tracking ID")
+    order_id: uuid.UUID = Field(description="Order ID")
+    current_status: str = Field(description="Current status")
+    current_status_name: str = Field(description="Name of the current status")
+    sequence_order: int = Field(description="Order in the sequence")
+    estimated_arrival: str | None = Field(default=None, description="Estimated arrival")
+    tracking_ref: str | None = Field(default=None, description="Tracking reference")
 
 
 class TrackingHistoryResponse(SQLModel):
     """Historical status changes for a tracking record."""
 
-    tracking_id: uuid.UUID = Field(description="ID du tracking")
+    tracking_id: uuid.UUID = Field(description="Tracking ID")
     history: list[ShippingRouteTrackingLogsPublic] = Field(
-        description="Historique des changements de statut"
+        description="History of the status changes"
     )
-    total_changes: int = Field(description="Nombre total de changements")
+    total_changes: int = Field(description="Total number of changes")
 
 
 class OrderTrackingResponse(SQLModel):
     """Aggregated tracking view for an order."""
 
-    order_id: uuid.UUID = Field(description="ID de la commande")
+    order_id: uuid.UUID = Field(description="Order ID")
     trackings: list[ShippingRouteTrackingPublic] = Field(
-        description="Liste des trackings pour cette commande"
+        description="List of the trackings for this order"
     )
     current_route_sequence: int | None = Field(
-        default=None, description="Séquence de route actuelle"
+        default=None, description="Current route sequence"
     )
-    overall_status: str = Field(description="Statut global de la commande")
+    overall_status: str = Field(description="Overall status of the order")
     exception_scenarios: list[str] = Field(
         default_factory=list,
-        description="Scenarios d'exception detectes pour la commande",
+        description="Exception scenarios detected for the order",
     )
     consolidations: list[ShippingRouteTrackingConsolidationPublic] = Field(
-        default_factory=list, description="Consolidations associées"
+        default_factory=list, description="Associated consolidations"
     )
 
 
@@ -236,7 +236,9 @@ class ShippingRouteTrackingRouter(
             "/order/{order_id}",
             response_model=OrderTrackingResponse,
             summary="Get order tracking",
-            description="Récupère le suivi complet d'une commande avec tous ses trackings",
+            description=(
+                "Retrieves the full tracking of an order with all its trackings"
+            ),
         )
         async def get_order_tracking(
             order_id: uuid.UUID,
@@ -305,7 +307,7 @@ class ShippingRouteTrackingRouter(
             "/{tracking_id}/status",
             response_model=TrackingStatusResponse,
             summary="Get tracking status",
-            description="Récupère le statut actuel d'un tracking",
+            description="Retrieves the current status of a tracking",
         )
         async def get_tracking_status(
             tracking_id: uuid.UUID,
@@ -344,7 +346,9 @@ class ShippingRouteTrackingRouter(
             "/{tracking_id}/update-status",
             response_model=ShippingRouteTrackingPublic,
             summary="Update tracking status",
-            description="Met à jour le statut d'un tracking avec validation des transitions",
+            description=(
+                "Updates the status of a tracking, validating the transitions"
+            ),
         )
         async def update_tracking_status(
             tracking_id: uuid.UUID,
@@ -421,14 +425,14 @@ class ShippingRouteTrackingRouter(
             "/{tracking_id}/history",
             response_model=TrackingHistoryResponse,
             summary="Get tracking history",
-            description="Récupère l'historique complet des changements de statut",
+            description="Retrieves the full history of the status changes",
         )
         async def get_tracking_history(
             tracking_id: uuid.UUID,
             session: SessionDep,
             _current_user: CurrentSuperUser,
             limit: int = Query(
-                default=100, le=500, description="Nombre maximum d'entrées"
+                default=100, le=500, description="Maximum number of entries"
             ),
         ):
             """Return tracking status-change history."""
@@ -459,7 +463,9 @@ class ShippingRouteTrackingRouter(
             "/{tracking_id}/activate-next-route",
             response_model=ShippingRouteTrackingPublic | None,
             summary="Activate next route",
-            description="Active la prochaine route dans la séquence pour progression multi-hop",
+            description=(
+                "Activates the next route in the sequence for multi-hop progression"
+            ),
         )
         async def activate_next_route(
             tracking_id: uuid.UUID,
@@ -540,7 +546,7 @@ logs_router = APIRouter(
     "/tracking/{tracking_id}",
     response_model=list[ShippingRouteTrackingLogsPublic],
     summary="Get tracking logs",
-    description="Récupère les logs pour un tracking spécifique",
+    description="Retrieves the logs for a specific tracking",
 )
 async def get_tracking_logs(
     tracking_id: uuid.UUID,

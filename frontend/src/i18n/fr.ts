@@ -423,6 +423,7 @@ const fr = {
   stores: {
     login_failed: 'Échec de connexion',
     code_invalid: 'Code invalide.',
+    code_send_failed: "Impossible d'envoyer le code.",
     signup_failed: 'Création du compte impossible.',
     cart_load: 'Impossible de charger le panier',
     cart_item_missing: 'Article introuvable dans le panier',

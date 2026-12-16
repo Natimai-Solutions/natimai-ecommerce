@@ -170,10 +170,10 @@ def _typed_value(
             number = Decimal(text)
         except InvalidOperation as exc:
             raise ValueError(
-                f"{definition['label_fr']} : « {raw} » n'est pas un nombre"
+                f"{definition['label_fr']}: “{raw}” is not a number"
             ) from exc
         if not number.is_finite():
-            raise ValueError(f"{definition['label_fr']} : nombre invalide")
+            raise ValueError(f"{definition['label_fr']}: invalid number")
         return None, number
     # Same normalisation as the Icecat projection, so facets merge.
     value_text, _ = _project_spec_value({**definition, "type": "enum"}, raw)

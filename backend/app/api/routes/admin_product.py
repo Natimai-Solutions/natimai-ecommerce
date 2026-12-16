@@ -410,7 +410,11 @@ class MarginPreview(BaseModel):
     #: Margin / cost (taux de marge).
     markup_pct: Decimal | None
     currency: str
-    #: Why a figure is missing (no cost, no exchange rate…).
+    #: Why a figure is missing or worth a look: ``no_exchange_rate`` (with
+    #: ``note_details.currency``), ``no_cost``, ``sold_at_loss``. The back
+    #: office words the code; ``note`` is its English text.
+    note_code: str | None = None
+    note_details: dict[str, str] = {}
     note: str | None = None
     #: The computed price before the owner's rounding (setting
     #: ``pricing_rounding_step``), when the rounding changed it. Only for the
@@ -492,7 +496,7 @@ async def preview_margin(
     fields.update(payload.model_dump(exclude={"product_id"}, exclude_unset=True))
     fields["category_id"] = await main_category_id(session, fields.get("category_id"))
     fields.pop("id", None)
-    fields.setdefault("name", "aperçu")
+    fields.setdefault("name", "preview")
     # A transient row, never added to the session.
     draft = Product.model_validate(fields)
     if draft.cost_currency is None:
@@ -527,7 +531,9 @@ async def preview_margin(
     except CurrencyRateMissing as exc:
         return empty.model_copy(
             update={
-                "note": f"Pas de taux de change pour {exc}",
+                "note_code": "no_exchange_rate",
+                "note_details": {"currency": exc.currency_code},
+                "note": f"No exchange rate for {exc.currency_code}.",
                 "groups": _group_lines(
                     groups, typed, reference=None, context=context, product=draft
                 ),
@@ -553,7 +559,8 @@ async def preview_margin(
                 "tax_amount": split.tax_amount if split else None,
                 "commission_amount": split.commission_amount if split else None,
                 "price_before_rounding": before_rounding,
-                "note": "Saisissez le coût d'achat pour voir la marge.",
+                "note_code": "no_cost",
+                "note": "Enter the purchase cost to see the margin.",
                 "groups": lines,
             }
         )
@@ -569,8 +576,9 @@ async def preview_margin(
         markup_pct=figures.markup_pct,
         currency=settings.REFERENCE_CURRENCY,
         price_before_rounding=before_rounding,
+        note_code="sold_at_loss" if figures.margin_amount < 0 else None,
         note=(
-            "Vendu à perte : le prix HT ne couvre pas le coût de revient."
+            "Sold at a loss: the price excluding tax does not cover the cost price."
             if figures.margin_amount < 0
             else None
         ),

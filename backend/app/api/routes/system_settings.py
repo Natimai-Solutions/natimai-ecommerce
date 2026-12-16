@@ -96,8 +96,12 @@ class RuntimeSettingPublic(BaseModel):
 
     key: str
     category: str
+    #: English wording: the back office translates it from its settings
+    #: catalogue, entry ``text_key``.
     label: str
     description: str
+    #: ``key``, or the entry of a wording that depends on the territory.
+    text_key: str
     #: ``bool``, ``int``, ``float``, ``decimal``, ``str``, ``text`` or ``list``.
     type: str
     #: Effective value as text (masked for a secret).
@@ -144,6 +148,7 @@ def _public(row: SettingRow) -> RuntimeSettingPublic:
         category=spec.category,
         label=spec.label,
         description=spec.description,
+        text_key=spec.text_key or spec.key,
         type=spec.kind,
         value=shown(spec, r.text) or "",
         source=r.source,

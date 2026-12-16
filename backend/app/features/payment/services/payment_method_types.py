@@ -24,20 +24,25 @@ from app.features.payment.providers.base import (
     DocumentValidatedProvider,
     ManualPaymentProvider,
 )
-from app.features.system.payment_instructions import load_payment_instructions
+from app.features.system.payment_instructions import (
+    default_instructions,
+    load_payment_instructions,
+)
 
 FAMILY_CARD = "card"
 FAMILY_WALLET = "wallet"
 FAMILY_MANUAL = "manual"
 FAMILY_DOCUMENT = "document"
 
+#: English name of each type: the fallback of the back-office, which words
+#: the types it knows in its own language (``method.type_labels``).
 _LABELS: dict[str, str] = {
-    "payzen": "Carte bancaire (PayZen)",
+    "payzen": "Bank card (PayZen)",
     "paypal": "PayPal",
-    "manual_cash": "Espèces",
-    "manual_check": "Chèque",
-    "manual_transfer": "Virement bancaire",
-    "po_public": "Bon de commande",
+    "manual_cash": "Cash",
+    "manual_check": "Cheque",
+    "manual_transfer": "Bank transfer",
+    "po_public": "Purchase order",
 }
 _API_FAMILIES: dict[str, str] = {"paypal": FAMILY_WALLET}
 
@@ -71,7 +76,6 @@ def method_types() -> list[PaymentMethodType]:
     for code, provider_class in SUPPORTED_PROVIDERS.items():
         family = _family(code, provider_class)
         offline = family in (FAMILY_MANUAL, FAMILY_DOCUMENT)
-        default = getattr(provider_class, "instructions", None)
         types.append(
             PaymentMethodType(
                 code=code,
@@ -80,8 +84,10 @@ def method_types() -> list[PaymentMethodType]:
                 requires_admin_validation=offline,
                 requires_document_upload=family == FAMILY_DOCUMENT,
                 supports_instructions=offline,
-                default_instructions=default.strip()
-                if isinstance(default, str) and default.strip()
+                # In the language of the request: what a customer reading the
+                # shop in that language receives.
+                default_instructions=(default_instructions(code) or None)
+                if offline
                 else None,
             )
         )

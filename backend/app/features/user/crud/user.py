@@ -7,7 +7,12 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
-from app.core.security import averify_password, get_password_hash
+from app.core.security import (
+    aget_password_hash,
+    averify_password,
+    get_password_hash,
+    password_hash_is_outdated,
+)
 from app.features.base.crud import CrudBase
 from app.features.user.models.user import User, UserCreate, UserUpdate
 
@@ -107,12 +112,12 @@ async def _clear_pair(user_id: uuid.UUID, client_ip: str | None) -> None:
 
 
 def mark_logged_in(user: User) -> None:
-    """Horodater une connexion réussie (mot de passe, OAuth, inscription).
+    """Timestamp a successful sign-in (password, OAuth, sign-up).
 
-    Ne commit pas : l'appelant enchaîne sur l'émission du refresh token, dont
-    la création commit déjà. ``last_login`` existait en colonne sans jamais
-    être écrit ; le back-office (A15) s'appuie dessus pour savoir si un compte
-    invité a été ouvert.
+    Does not commit: the caller goes on to issue the refresh token, whose
+    creation already commits. ``last_login`` existed as a column without ever
+    being written; the back office (A15) relies on it to know whether an
+    invited account has been opened.
     """
     user.last_login = _utcnow()
 
@@ -202,9 +207,17 @@ class CrudUser(CrudBase[User, UserCreate, UserUpdate]):
         # expires the instance, so refresh before handing it to the caller
         # (post-commit attribute reads would MissingGreenlet).
         await _clear_pair(user.id, client_ip)
+        changed = False
         if user.failed_login_attempts or user.locked_until is not None:
             user.failed_login_attempts = 0
             user.locked_until = None
+            changed = True
+        if password_hash_is_outdated(user.hashed_password):
+            # A hash from before the pre-hashing, where bcrypt only read the
+            # first 72 bytes: the password is known here, and nowhere else.
+            user.hashed_password = await aget_password_hash(password)
+            changed = True
+        if changed:
             session.add(user)
             await session.commit()
             await session.refresh(user)

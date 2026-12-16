@@ -76,8 +76,8 @@ async def validate_coupon(
     code: str,
 ) -> dict[str, object]:
     """
-    Valider un code coupon.
-    Retourne les informations du coupon si valide.
+    Validate a coupon code.
+    Returns the coupon's information if valid.
     """
     is_valid, reason, discount = await crud_discount.validate_coupon(session, code)
 

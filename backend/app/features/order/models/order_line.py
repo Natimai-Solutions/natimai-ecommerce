@@ -15,40 +15,40 @@ class OrderLineBase(Base):
     order_id: uuid.UUID = Field(
         foreign_key="orders.id",
         index=True,
-        description="ID de la commande",
+        description="ID of the order",
     )
     product_id: uuid.UUID = Field(
         foreign_key="products.id",
         index=True,
-        description="ID du produit",
+        description="ID of the product",
     )
     quantity: int = Field(
         ge=1,
-        description="Quantité du produit",
+        description="Quantity of the product",
     )
     unit_price: Decimal = Field(
         ge=0,
         max_digits=10,
         decimal_places=2,
-        description="Prix unitaire au moment de la commande",
+        description="Unit price at the time of the order",
     )
     discount_amount: Decimal = Field(
         default=Decimal("0.00"),
         ge=0,
         max_digits=10,
         decimal_places=2,
-        description="Montant de la réduction appliquée",
+        description="Amount of the discount applied",
     )
     notes: str | None = Field(
         default=None,
         max_length=500,
-        description="Notes sur cette ligne de commande",
+        description="Notes on this order line",
     )
     tax_rate_id: uuid.UUID | None = Field(
         default=None,
         foreign_key="tax_rates.id",
         index=True,
-        description="Snapshot du taux de taxe applique a la ligne",
+        description="Snapshot of the tax rate applied to the line",
     )
     import_service_level: str | None = Field(
         default=None,
@@ -63,36 +63,36 @@ class OrderLineBase(Base):
         ge=0,
         max_digits=12,
         decimal_places=2,
-        description="Snapshot du coût produit au moment de la commande",
+        description="Snapshot of the product cost at the time of the order",
     )
     cost_currency_snapshot: str | None = Field(
         default=None,
         max_length=8,
-        description="Devise du coût fournisseur au moment de la commande",
+        description="Currency of the supplier cost at the time of the order",
     )
     fx_rate_used: Decimal | None = Field(
         default=None,
         decimal_places=6,
         max_digits=16,
-        description="Taux FX utilisé pour la conversion en XPF. Null si déjà en XPF.",
+        description="FX rate used for the conversion to XPF. Null if already in XPF.",
     )
     customs_rate_pct_snapshot: Decimal | None = Field(
         default=None,
         ge=0,
         max_digits=8,
         decimal_places=2,
-        description="Snapshot du taux de douane appliqué",
+        description="Snapshot of the customs rate applied",
     )
     margin_rate_pct_snapshot: Decimal | None = Field(
         default=None,
         ge=0,
         max_digits=8,
         decimal_places=2,
-        description="Snapshot du taux de marge appliqué",
+        description="Snapshot of the margin rate applied",
     )
     price_group_id_snapshot: uuid.UUID | None = Field(
         default=None,
-        description="Snapshot de l'ID du groupe de prix appliqué",
+        description="Snapshot of the ID of the price group applied",
     )
     unit_cost_snapshot: Decimal | None = Field(
         default=None,
@@ -100,15 +100,15 @@ class OrderLineBase(Base):
         max_digits=14,
         decimal_places=2,
         description=(
-            "Coût de revient unitaire HT au moment de la commande, en devise de "
-            "référence (coût converti, assurance et douane en import). Base de "
-            "la marge de la ligne ; None = coût inconnu."
+            "Unit cost price excluding tax at the time of the order, in the "
+            "reference currency (converted cost, insurance and customs on "
+            "import). Basis of the margin of the line; None = unknown cost."
         ),
     )
     serial_numbers: list[str] | None = Field(
         default=None,
         sa_column=Column(JSON),
-        description="Numéros de série des exemplaires remis au client",
+        description="Serial numbers of the units handed over to the customer",
     )
 
 
@@ -138,7 +138,7 @@ class OrderLine(OrderLineBase, table=True):
         default_factory=uuid.uuid4,
         primary_key=True,
         index=True,
-        description="Identifiant unique de la ligne de commande",
+        description="Unique identifier of the order line",
     )
 
 

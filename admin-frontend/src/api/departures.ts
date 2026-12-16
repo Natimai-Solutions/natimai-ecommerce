@@ -138,7 +138,10 @@ export interface Reminder {
   status: string;
   scheduled_at: string;
   sent_at: string | null;
+  /** English diagnostic of a reminder that did not go. */
   error: string | null;
+  /** Its code in the API error catalogue, when the cause is a known one. */
+  error_code?: string | null;
   /** The message as it will be posted (template filled in). */
   rendered_text: string;
 }

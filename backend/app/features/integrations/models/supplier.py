@@ -1,24 +1,24 @@
-"""Fournisseurs déclarés en base (table ``suppliers``).
+"""Suppliers declared in the database (``suppliers`` table).
 
-Un fournisseur n'est plus une classe Python câblée dans le code plus un jeu de
-variables ``.env`` : c'est une ligne que l'admin crée, avec son entrepôt
-d'origine (un ``Place``, utilisé pour le premier tronçon logistique et le
-suivi), son régime douanier et sa **méthode d'approvisionnement** :
+A supplier is no longer a Python class wired into the code plus a set of
+``.env`` variables: it is a row the admin creates, with its origin
+warehouse (a ``Place``, used for the first logistics leg and the
+tracking), its customs regime and its **sourcing method**:
 
-* ``manual`` — fournisseur générique : les articles sont créés à la main
-  (ou importés une fois), rien n'est synchronisé ;
-* ``file`` — le fournisseur envoie un CSV / Excel : l'admin le téléverse, un
-  mapping de colonnes le traduit vers nos champs, l'orchestrateur fait le
-  reste comme pour une API ;
-* ``api`` — une intégration existe dans le code
-  (:mod:`app.features.integrations.suppliers`, clé ``adapter_key``) ; la
-  ligne porte la configuration non secrète (catégories, cadence,
-  environnement), les identifiants restent dans l'environnement.
+* ``manual`` — generic supplier: the items are created by hand
+  (or imported once), nothing is synchronised;
+* ``file`` — the supplier sends a CSV / Excel: the admin uploads it, a
+  column mapping translates it to our fields, the orchestrator does the
+  rest as for an API;
+* ``api`` — an integration exists in the code
+  (:mod:`app.features.integrations.suppliers`, key ``adapter_key``); the
+  row carries the non-secret configuration (categories, frequency,
+  environment), the credentials stay in the environment.
 
-``code`` est la clé de rapprochement : c'est la valeur portée par
+``code`` is the matching key: it is the value carried by
 ``Product.supplier_name``, ``SupplierProductMapping.supplier_name``,
-``SupplierSyncLog.supplier_name`` et ``SupplierOrder.supplier_name``. Il est
-immuable après création (pas dans le schéma de mise à jour).
+``SupplierSyncLog.supplier_name`` and ``SupplierOrder.supplier_name``. It is
+immutable after creation (not in the update schema).
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ _CODE_RE = re.compile(r"^[a-z0-9][a-z0-9_]{1,49}$")
 
 
 class SupplierKind(StrEnum):
-    """Méthode d'approvisionnement d'un fournisseur."""
+    """Sourcing method of a supplier."""
 
     MANUAL = "manual"
     FILE = "file"
@@ -82,7 +82,7 @@ FILE_MAPPING_REQUIRED: tuple[str, ...] = ("supplier_sku", "name")
 
 
 def validate_supplier_code(value: str) -> str:
-    """Normaliser et valider un code fournisseur (minuscules, ``[a-z0-9_]``)."""
+    """Normalise and validate a supplier code (lowercase, ``[a-z0-9_]``)."""
     code = value.strip().lower()
     if not _CODE_RE.fullmatch(code):
         raise ValueError(
@@ -93,12 +93,12 @@ def validate_supplier_code(value: str) -> str:
 
 
 class SupplierBase(SQLModel):
-    """Champs communs des schémas fournisseur."""
+    """Fields common to the supplier schemas."""
 
-    name: str = Field(max_length=150, description="Nom affiché du fournisseur")
+    name: str = Field(max_length=150, description="Displayed name of the supplier")
     kind: SupplierKind = Field(
         default=SupplierKind.MANUAL,
-        # Stockée par sa valeur ('api'), pas par son nom, dans un VARCHAR.
+        # Stored as its value ('api'), not its name, in a VARCHAR.
         sa_column=Column(
             SAEnum(
                 SupplierKind,
@@ -109,14 +109,14 @@ class SupplierBase(SQLModel):
             nullable=False,
             server_default=SupplierKind.MANUAL.value,
         ),
-        description="Méthode d'approvisionnement : manual | file | api",
+        description="Sourcing method: manual | file | api",
     )
     adapter_key: str | None = Field(
         default=None,
         max_length=50,
         description=(
-            "Pour kind=api : clé de l'intégration enregistrée dans le code "
-            "(ex. 'ingram_micro'). Ignoré pour les autres méthodes."
+            "For kind=api: key of the integration registered in the code "
+            "(e.g. 'ingram_micro'). Ignored for the other methods."
         ),
     )
     origin_place_id: uuid.UUID | None = Field(
@@ -124,76 +124,76 @@ class SupplierBase(SQLModel):
         foreign_key="places.id",
         index=True,
         description=(
-            "Entrepôt d'expédition du fournisseur (Place). Recopié sur "
-            "Product.supplier_place_id à la création des articles : il pilote "
-            "le premier tronçon logistique et le suivi."
+            "Warehouse the supplier ships from (Place). Copied to "
+            "Product.supplier_place_id when products are created: it drives "
+            "the first logistics leg and the tracking."
         ),
     )
     is_domestic: bool = Field(
         default=False,
         description=(
-            "Fournisseur du même territoire douanier que notre entrepôt : ni "
-            "droits de douane ni fret import dans le prix. Les articles créés "
-            "depuis ce fournisseur prennent le mode de prix 'domestic'."
+            "Supplier of the same customs territory as our warehouse: no "
+            "customs duties and no import freight in the price. Products "
+            "created from this supplier take the 'domestic' pricing mode."
         ),
     )
     sync_enabled: bool = Field(
         default=True,
-        description="Autorise les synchronisations (planifiées et manuelles)",
+        description="Allows synchronisations (scheduled and manual)",
     )
     lead_time_days: int | None = Field(
         default=None,
         ge=0,
         le=365,
         description=(
-            "Délai d'approvisionnement (jours) avant le départ, ajouté au délai "
-            "affiché d'un article qui n'est pas en stock local"
+            "Sourcing lead time (days) before departure, added to the delay "
+            "shown for a product that is not in local stock"
         ),
     )
     sync_interval_hours: int = Field(
         default=0,
         ge=0,
         description=(
-            "Cadence de la synchronisation catalogue planifiée, en heures "
-            "(kind=api uniquement ; 0 = jamais planifiée, manuelle seulement)"
+            "Interval of the scheduled catalogue synchronisation, in hours "
+            "(kind=api only; 0 = never scheduled, manual only)"
         ),
     )
     default_categories: list[str] | None = Field(
         default=None,
         sa_column=Column(JSON),
-        description="Catégories fournisseur synchronisées par défaut (kind=api)",
+        description="Supplier categories synchronised by default (kind=api)",
     )
     price_currency: str | None = Field(
         default=None,
         max_length=3,
         description=(
-            "Devise des prix du fournisseur quand la source ne la précise pas "
-            "(fichier sans colonne devise, prix saisis à la main)"
+            "Currency of the supplier's prices when the source does not say "
+            "(file without a currency column, prices typed by hand)"
         ),
     )
     column_mapping: dict[str, str] | None = Field(
         default=None,
         sa_column=Column(JSON),
         description=(
-            "kind=file : mapping {champ interne: en-tête de colonne du "
-            "fichier}. Champs internes possibles : FILE_MAPPING_TARGETS."
+            "kind=file: mapping {internal field: column header of the "
+            "file}. Possible internal fields: FILE_MAPPING_TARGETS."
         ),
     )
     auto_purchase_order: bool = Field(
         default=False,
         description=(
-            "kind=api, intégration qui sait commander : la commande fournisseur "
-            "est passée automatiquement à l'encaissement d'une commande client "
-            "(hors départ groupé), livrée à l'entrepôt principal."
+            "kind=api, integration able to order: the purchase order is "
+            "placed automatically when a customer order is paid (grouped "
+            "departures excepted), delivered to the main warehouse."
         ),
     )
     import_as_draft: bool = Field(
         default=False,
         description=(
-            "Les articles créés par une synchronisation ou un import de ce "
-            "fournisseur arrivent en brouillon (Product.is_draft) : enrichis "
-            "et rafraîchis, mais invisibles en vitrine tant que l'admin ne "
-            "les publie pas. Les articles existants ne sont pas concernés."
+            "Products created by a synchronisation or an import of this "
+            "supplier arrive as drafts (Product.is_draft): enriched and "
+            "refreshed, but hidden from the storefront until the admin "
+            "publishes them. Existing products are not concerned."
         ),
     )
     unmapped_category_action: UnmappedCategoryAction = Field(
@@ -209,9 +209,9 @@ class SupplierBase(SQLModel):
             server_default=UnmappedCategoryAction.AUTO.value,
         ),
         description=(
-            "Sort d'un article dont la catégorie fournisseur n'a pas de mappage : "
-            "auto (catégorie au nom de la sous-catégorie, comportement historique) "
-            "| draft | deactivate | skip"
+            "What happens to a product whose supplier category has no mapping: "
+            "auto (a category named after the subcategory, the historical "
+            "behaviour) | draft | deactivate | skip"
         ),
     )
     min_quantity: Decimal | None = Field(
@@ -220,10 +220,10 @@ class SupplierBase(SQLModel):
         max_digits=12,
         decimal_places=2,
         description=(
-            "Import fichier : quantité minimale d'une ligne. En dessous, une "
-            "référence nouvelle n'est pas créée et un article existant est mis "
-            "à jour puis retiré de la vitrine (is_active=False). Une ligne sans "
-            "quantité n'est pas jugée. Vide = pas de seuil."
+            "File import: minimum quantity of a row. Below it, a new "
+            "reference is not created and an existing product is updated, "
+            "then taken off the storefront (is_active=False). A row without "
+            "a quantity is not judged. Empty = no threshold."
         ),
     )
     min_price: Decimal | None = Field(
@@ -232,27 +232,27 @@ class SupplierBase(SQLModel):
         max_digits=14,
         decimal_places=2,
         description=(
-            "Import fichier : prix d'achat minimal d'une ligne, dans la devise "
-            "du fichier (même règle que la quantité minimale). Vide = pas de seuil."
+            "File import: minimum purchase price of a row, in the file's "
+            "currency (same rule as the minimum quantity). Empty = no threshold."
         ),
     )
     sku_allowlist: list[str] | None = Field(
         default=None,
         sa_column=Column(JSON),
         description=(
-            "Liste blanche de références fournisseur (SKU). Vide ou absente : "
-            "tout le catalogue synchronisé est suivi. Renseignée : seules ces "
-            "références sont créées et rafraîchies (prix / stock) ; les "
-            "articles gérés par ce fournisseur hors liste sont retirés de la "
-            "vitrine. Modifiée par PUT /admin/suppliers/{code}/sku-allowlist."
+            "Allowlist of supplier references (SKU). Empty or absent: the "
+            "whole synchronised catalogue is followed. Filled in: only these "
+            "references are created and refreshed (price / stock); the "
+            "products this supplier manages outside the list are taken off "
+            "the storefront. Changed by PUT /admin/suppliers/{code}/sku-allowlist."
         ),
     )
     settings: dict[str, Any] | None = Field(
         default=None,
         sa_column=Column(JSON),
         description=(
-            "Configuration non secrète propre à l'intégration (ex. "
-            "environment, country_code pour Ingram). Jamais d'identifiants."
+            "Non-secret configuration of the integration (e.g. "
+            "environment, country_code for Ingram). Never credentials."
         ),
     )
     contact_email: str | None = Field(default=None, max_length=255)
@@ -262,16 +262,15 @@ class SupplierBase(SQLModel):
 
 
 class Supplier(SupplierBase, table=True):
-    """Ligne de la table ``suppliers``."""
+    """Row of the ``suppliers`` table."""
 
     __tablename__ = "suppliers"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, index=True)
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     code: str = Field(
         max_length=50,
         unique=True,
-        index=True,
-        description="Clé de rapprochement (Product.supplier_name), immuable",
+        description="Matching key (Product.supplier_name), immutable",
     )
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -279,14 +278,14 @@ class Supplier(SupplierBase, table=True):
         default=None,
         sa_column=Column(Text, nullable=True),
         description=(
-            "Identifiants du fournisseur (flux fichier), chiffrés par "
-            "SECRETS_ENCRYPTION_KEY. Jamais renvoyés par l'API."
+            "Credentials of the supplier (file feed), encrypted with "
+            "SECRETS_ENCRYPTION_KEY. Never returned by the API."
         ),
     )
 
 
 class SupplierCreate(SupplierBase):
-    """Création d'un fournisseur (le code est choisi une fois pour toutes)."""
+    """Creation of a supplier (the code is chosen once and for all)."""
 
     code: str = Field(max_length=50)
 
@@ -302,7 +301,7 @@ class SupplierCreate(SupplierBase):
 
 
 class SupplierUpdate(SQLModel):
-    """Mise à jour partielle (tout est optionnel, ``code`` n'y est pas)."""
+    """Partial update (everything is optional, ``code`` is not in it)."""
 
     name: str | None = None
     kind: SupplierKind | None = None
@@ -333,7 +332,7 @@ class SupplierUpdate(SQLModel):
 
 
 class SupplierPublic(SupplierBase):
-    """Représentation renvoyée par l'API admin."""
+    """Representation returned by the admin API."""
 
     id: uuid.UUID
     code: str
@@ -350,26 +349,26 @@ class SupplierPublic(SupplierBase):
 
 
 class SuppliersPublic(Page[SupplierPublic]):
-    """Liste paginée."""
+    """Paginated list."""
 
 
 class AdapterDescriptor(BaseModel):
-    """Une intégration disponible dans le code, pour le menu déroulant admin."""
+    """An integration available in the code, for the admin dropdown."""
 
     key: str
     display_name: str
     configured: bool = PydanticField(
-        description="Les identifiants requis sont présents dans l'environnement"
+        description="The required credentials are present in the environment"
     )
     settings_keys: list[str] = PydanticField(
         default_factory=list,
-        description="Clés acceptées dans Supplier.settings pour cette intégration",
+        description="Keys accepted in Supplier.settings for this integration",
     )
     supports_purchase_orders: bool = PydanticField(
         default=False,
-        description="L'intégration sait passer une commande fournisseur",
+        description="The integration can place a purchase order",
     )
     settings_schema: dict[str, Any] = PydanticField(
         default_factory=dict,
-        description="Schéma JSON de Supplier.settings (formulaire admin)",
+        description="JSON schema of Supplier.settings (admin form)",
     )

@@ -240,8 +240,7 @@ class PaymentProvider(ABC):
         return RefundResult(
             status="pending",
             message=(
-                "Remboursement enregistré — à finaliser auprès du prestataire "
-                "(back-office PayZen)."
+                "Refund recorded: to be finalised at the provider (PayZen back office)."
             ),
         )
 

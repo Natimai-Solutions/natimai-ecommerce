@@ -16,6 +16,7 @@ from sqlmodel import col, func, select
 
 from app.api.deps import CurrentJourneyReader, CurrentLogisticsAdmin, SessionDep
 from app.core.errors import AppError
+from app.core.operator_messages import operator_text
 from app.features.base.crud import RecordNotFoundError
 from app.features.base.status import get_or_create_status
 from app.features.order.models.order import Order
@@ -74,13 +75,13 @@ class AdminPendingTrackingItem(BaseModel):
         default=False,
         description=(
             "Last leg of the order's journey (customer delivery route or highest "
-            "sequence) — close it with « Livrer », not « Tronçon suivant »."
+            "sequence) — close it with “Deliver”, not “Next leg”."
         ),
     )
     order_status: str | None = Field(
         default=None,
         description=(
-            "Status of the leg's order (« Cancelled », « Refunded »…): a "
+            "Status of the leg's order (“Cancelled”, “Refunded”…): a "
             "leg of a cancelled or refunded order can be cancelled by hand."
         ),
     )
@@ -960,7 +961,7 @@ async def advance_tracking(
         tracking=next_tracking,
         status_code=_CODE_IN_PROGRESS,
         status_name="En cours",
-        reason="Passage au tronçon suivant",
+        reason=operator_text("shipping.leg.next"),
         changed_by=admin_id,
     )
     await session.commit()
@@ -1063,7 +1064,7 @@ async def advance_consolidation(
                 tracking=next_tracking,
                 status_code=_CODE_IN_PROGRESS,
                 status_name="En cours",
-                reason="Passage au tronçon suivant (lot)",
+                reason=operator_text("shipping.leg.next_batch"),
                 changed_by=admin_id,
             )
 

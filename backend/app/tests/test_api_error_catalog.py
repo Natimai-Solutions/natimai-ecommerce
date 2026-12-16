@@ -218,6 +218,32 @@ def test_no_error_message_is_written_in_french() -> None:
     assert french == [], "Fallback messages are English (the catalogue's text)"
 
 
+def _raised_texts() -> list[tuple[str, str]]:
+    """Every string literal inside a ``raise`` statement of the backend."""
+    found: list[tuple[str, str]] = []
+    for path in sorted(APP.rglob("*.py")):
+        if "tests" in path.parts or "alembic" in path.parts:
+            continue
+        for node in ast.walk(ast.parse(path.read_bytes())):
+            if not isinstance(node, ast.Raise) or node.exc is None:
+                continue
+            found.extend(
+                (f"{path.relative_to(BACKEND)}:{part.lineno}", part.value)
+                for part in ast.walk(node.exc)
+                if isinstance(part, ast.Constant) and isinstance(part.value, str)
+            )
+    return found
+
+
+def test_no_raised_text_is_written_in_french() -> None:
+    """The text of a ``ValueError`` leaves the server too: in the 422 of a
+    validator, or as the message of the ``AppError`` a route wraps it in
+    (``message=str(exc)``), which the scan of the literal messages above
+    cannot see."""
+    french = [(where, text) for where, text in _raised_texts() if FRENCH.search(text)]
+    assert french == [], "Exception texts are English"
+
+
 def test_placeholders_are_filled_from_the_details() -> None:
     error = AppError(
         code="cart.stock.insufficient",

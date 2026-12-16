@@ -92,6 +92,10 @@ class SettingSpec:
     order: int = 0
     #: Extra metadata for the admin screen (unit, placeholder…).
     extra: dict[str, Any] = field(default_factory=dict)
+    #: Entry of the back office's settings catalogue that translates ``label``
+    #: and ``description``, when it is not ``key`` (a wording that depends on
+    #: the territory).
+    text_key: str | None = None
     #: Further validation of the typed value: raises ``ValueError`` to refuse
     #: it (the opening hours of the shop must parse).
     check: Callable[[Any], None] | None = None
@@ -182,16 +186,16 @@ def _number(spec: SettingSpec, raw: Any) -> Decimal:
     try:
         value = Decimal(text)
     except (InvalidOperation, ValueError) as exc:
-        raise ValueError(f"« {raw} » n'est pas un nombre") from exc
+        raise ValueError(f"“{raw}” is not a number") from exc
     if not value.is_finite():
-        raise ValueError(f"« {raw} » n'est pas un nombre")
+        raise ValueError(f"“{raw}” is not a number")
     if spec.minimum is not None and value < spec.minimum:
-        raise ValueError(f"la valeur doit être au moins {spec.minimum}, reçu {value}")
+        raise ValueError(f"the value must be at least {spec.minimum}, got {value}")
     if spec.maximum is not None and value > spec.maximum:
-        raise ValueError(f"la valeur doit être au plus {spec.maximum}, reçu {value}")
+        raise ValueError(f"the value must be at most {spec.maximum}, got {value}")
     if spec.below is not None and value >= spec.below:
         raise ValueError(
-            f"la valeur doit être inférieure à {spec.below} (exclu), reçu {value}"
+            f"the value must be below {spec.below} (excluded), got {value}"
         )
     return value
 
@@ -213,11 +217,11 @@ def _parse(spec: SettingSpec, raw: str) -> Any:
             return True
         if lowered in _FALSE:
             return False
-        raise ValueError("la valeur doit être « true » ou « false »")
+        raise ValueError("the value must be “true” or “false”")
     if spec.kind == "int":
         number = _number(spec, text)
         if number != number.to_integral_value():
-            raise ValueError(f"« {raw} » n'est pas un nombre entier")
+            raise ValueError(f"“{raw}” is not a whole number")
         return int(number)
     if spec.kind == "decimal":
         return _number(spec, text)
@@ -235,18 +239,18 @@ def _parse(spec: SettingSpec, raw: str) -> Any:
         if spec.choices is not None:
             unknown = [item for item in items if item not in spec.choices]
             if unknown:
-                raise ValueError(f"valeur(s) inconnue(s) : {', '.join(unknown)}")
+                raise ValueError(f"unknown value(s): {', '.join(unknown)}")
         return items
     # str / text
     value = text.upper() if spec.upper else text
     if len(value) > spec.max_length:
-        raise ValueError(f"texte trop long ({len(value)} > {spec.max_length})")
+        raise ValueError(f"text too long ({len(value)} > {spec.max_length})")
     if spec.choices is not None and value not in spec.choices:
-        raise ValueError(f"valeur attendue parmi : {', '.join(spec.choices)}")
+        raise ValueError(f"expected one of: {', '.join(spec.choices)}")
     if spec.format == "email" and ("@" not in value or " " in value):
-        raise ValueError(f"« {value} » n'est pas une adresse e-mail")
+        raise ValueError(f"“{value}” is not an e-mail address")
     if spec.format == "url" and not value.lower().startswith(("https://", "http://")):
-        raise ValueError("l'adresse doit commencer par https://")
+        raise ValueError("the address must start with https://")
     return value
 
 

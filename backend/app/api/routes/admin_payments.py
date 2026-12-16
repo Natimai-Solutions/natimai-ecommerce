@@ -128,7 +128,7 @@ class PaymentRefundRequest(BaseModel):
     amount: Decimal | None = Field(
         default=None,
         gt=0,
-        description="Montant à rembourser ; total remboursable si omis",
+        description="Amount to refund; the whole refundable amount if omitted",
     )
     reason: str | None = Field(default=None, max_length=1024)
 

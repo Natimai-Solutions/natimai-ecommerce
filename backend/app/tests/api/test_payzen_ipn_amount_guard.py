@@ -116,7 +116,7 @@ async def test_payzen_ipn_rejects_paid_amount_mismatch(
     assert response.status_code == 200
     payload = json.loads(bytes(response.body).decode("utf-8"))
     assert payload["status"] == "error"
-    assert "Montant IPN inattendu" in payload["message"]
+    assert "Unexpected IPN amount" in payload["message"]
 
     # The payment is never completed and no outcome event is published.
     update_payment_mock.assert_not_awaited()

@@ -15,6 +15,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
+from app.core.operator_messages import operator_text
 from app.features.base.status import get_or_create_status
 from app.features.order.services.fulfillment import FulfillmentSegment
 from app.features.shipping.crud import (
@@ -345,7 +346,9 @@ async def link_fulfillment_segments_to_tracking(
                         session=session,
                         data=ShippingRouteTrackingConsolidationCreate(
                             route_id=leg.id,
-                            name=f"Regroupement entrepôt {order_id}",
+                            name=operator_text(
+                                "shipping.consolidation.warehouse", order=order_id
+                            ),
                             consolidation_code=(
                                 f"pf-{str(order_id)[:8]}-{sequence_order}"
                             ),

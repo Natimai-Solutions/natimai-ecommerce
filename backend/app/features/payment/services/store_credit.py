@@ -24,6 +24,7 @@ from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.models.payment import Payment
 from app.features.payment.models.store_credit import StoreCreditEntry
 from app.features.payment.services.deposit import expected_amount
+from app.features.payment.services.ledger_reasons import ledger_reason
 from app.outbox.registry import outbox_registry
 from app.utils.money import quantize_amount
 
@@ -172,7 +173,9 @@ async def apply_to_order(
             amount=-amount,
             currency=currency,
             kind="use",
-            reason=f"Commande {order.order_number or order.id}",
+            reason=ledger_reason(
+                "order", order.locale, order=order.order_number or order.id
+            ),
             order_id=order.id,
             payment_id=payment.id,
         )

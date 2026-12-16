@@ -1,13 +1,15 @@
-"""Rapport de préparation à l'ouverture (PP-F).
+"""Readiness report before opening the shop (PP-F).
 
-Le plan liste les vérifications « à tracer faites avant ouverture ». Une
-consigne dont personne ne connaît la valeur du jour n'est pas une vérification :
-ce script les mesure, et sort en code non nul quand un seuil est franchi.
+The work plan lists the checks "to be recorded as done before opening". An
+instruction nobody knows today's value of is not a check: this script measures
+them, and exits with a non-zero code when a threshold is crossed.
 
     docker compose exec -T api python -m app.scripts.release_readiness
 
-Il ne modifie rien. Chaque contrôle explique ce qu'il mesure et pourquoi le
-seuil est là, parce que le chiffre seul ne dit pas quoi en faire.
+It changes nothing. Each check says what it measures and why the threshold is
+there, because the figure alone does not say what to do with it. The report is
+read by the operator: it is worded in the operator's language
+(``app/core/operator_messages.py``, keys ``readiness.*``).
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -23,6 +26,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.db import engine
+from app.core.operator_messages import operator_text
 from app.features.payment.models.payment_attachment import PaymentAttachment
 from app.features.place.models import Place
 from app.features.product.models.currency_rate import CurrencyRate
@@ -33,16 +37,19 @@ from app.features.product.services.publication import (
     weight_condition,
 )
 
-#: Sous ce taux, le filtre `is_enriched` de la vitrine vide le catalogue : le
-#: plan prévoit alors soit d'élargir Icecat, soit d'afficher sans specs.
+#: Below this rate, the storefront's ``is_enriched`` filter empties the
+#: catalogue: the plan then widens Icecat or shows products without specs.
 MIN_ENRICHMENT_PCT = 80.0
-#: Un taux de change saisi à la main et oublié fausse tous les prix de vente.
+#: An exchange rate typed by hand and forgotten skews every selling price.
 MAX_FX_AGE_DAYS = 30
+
+#: ``text(key, **values)``: a message of the report in the operator's language.
+Text = Callable[..., str]
 
 
 @dataclass
 class Check:
-    """Un contrôle et son verdict."""
+    """One check and its verdict."""
 
     name: str
     value: str
@@ -50,12 +57,13 @@ class Check:
     hint: str
 
 
-async def _check_enrichment(session: AsyncSession) -> Check:
-    """Part du catalogue réellement visible en vitrine.
+async def _check_enrichment(session: AsyncSession, text: Text) -> Check:
+    """Share of the catalogue the storefront really shows.
 
-    La recherche publique filtre sur ``is_enriched`` : un produit non enrichi
-    est invisible, quel que soit son stock.
+    The public search filters on ``is_enriched``: a product that is not
+    enriched is invisible, whatever its stock.
     """
+    name = text("readiness.enrichment.name")
     total = (
         await session.exec(
             select(func.count())
@@ -65,10 +73,10 @@ async def _check_enrichment(session: AsyncSession) -> Check:
     ).one()
     if not total:
         return Check(
-            "Enrichissement Icecat",
-            "aucun produit actif",
+            name,
+            text("readiness.enrichment.none"),
             False,
-            "Le catalogue est vide : lancer une synchronisation fournisseur.",
+            text("readiness.enrichment.none_hint"),
         )
 
     enriched = (
@@ -83,19 +91,21 @@ async def _check_enrichment(session: AsyncSession) -> Check:
     ).one()
     pct = 100.0 * enriched / total
     return Check(
-        "Enrichissement Icecat",
-        f"{enriched}/{total} produits actifs ({pct:.1f} %)",
-        pct >= MIN_ENRICHMENT_PCT,
-        (
-            f"Sous {MIN_ENRICHMENT_PCT:.0f} %, la vitrine est presque vide : "
-            "élargir Icecat (offre Full) ou prévoir un affichage sans specs."
+        name,
+        text(
+            "readiness.enrichment.value",
+            enriched=enriched,
+            total=total,
+            pct=f"{pct:.1f}",
         ),
+        pct >= MIN_ENRICHMENT_PCT,
+        text("readiness.enrichment.hint", threshold=f"{MIN_ENRICHMENT_PCT:.0f}"),
     )
 
 
-async def _check_categories(session: AsyncSession) -> Check:
-    """Produits sans catégorie : ni filtrables, ni rattachés à un taux de taxe
-    par défaut."""
+async def _check_categories(session: AsyncSession, text: Text) -> Check:
+    """Products without a category: neither filterable nor attached to a
+    default tax rate."""
     missing = (
         await session.exec(
             select(func.count())
@@ -107,22 +117,20 @@ async def _check_categories(session: AsyncSession) -> Check:
         )
     ).one()
     return Check(
-        "Rattachement des catégories",
-        f"{missing} produit(s) actif(s) sans category_id",
+        text("readiness.categories.name"),
+        text("readiness.categories.value", count=missing),
         missing == 0,
-        (
-            "Sans catégorie, le produit échappe aux filtres et ne bénéficie "
-            "d'aucun taux de taxe par défaut : faire le backfill."
-        ),
+        text("readiness.categories.hint"),
     )
 
 
-async def _check_fx_rates(session: AsyncSession) -> Check:
-    """Fraîcheur des taux de change saisis à la main.
+async def _check_fx_rates(session: AsyncSession, text: Text) -> Check:
+    """Age of the exchange rates typed by hand.
 
-    Le coût fournisseur est converti avec ces taux : un taux figé depuis des
-    mois se répercute sur chaque prix affiché.
+    The supplier cost is converted with these rates: a rate frozen for months
+    shows in every displayed price.
     """
+    name = text("readiness.fx.name")
     rows = (
         await session.exec(
             select(CurrencyRate.currency_code, func.max(CurrencyRate.valid_from))
@@ -132,11 +140,10 @@ async def _check_fx_rates(session: AsyncSession) -> Check:
     ).all()
     if not rows:
         return Check(
-            "Fraîcheur des taux de change",
-            "aucun taux actif",
+            name,
+            text("readiness.fx.none"),
             False,
-            "Aucune conversion possible : créer au moins le taux de la devise "
-            "des coûts fournisseurs.",
+            text("readiness.fx.none_hint"),
         )
 
     today = datetime.date.today()
@@ -145,26 +152,26 @@ async def _check_fx_rates(session: AsyncSession) -> Check:
         for code, valid_from in rows
         if (today - valid_from).days > MAX_FX_AGE_DAYS
     ]
-    detail = ", ".join(f"{code} ({days} j)" for code, days in stale) or "tous récents"
+    detail = ", ".join(
+        text("readiness.fx.stale_item", code=code, days=days) for code, days in stale
+    ) or text("readiness.fx.all_recent")
     return Check(
-        "Fraîcheur des taux de change",
-        f"{len(rows)} devise(s) — {detail}",
+        name,
+        text("readiness.fx.value", count=len(rows), detail=detail),
         not stale,
-        (
-            f"Un taux de plus de {MAX_FX_AGE_DAYS} jours fausse les prix de "
-            "vente : le rafraîchir depuis l'écran admin."
-        ),
+        text("readiness.fx.hint", days=MAX_FX_AGE_DAYS),
     )
 
 
-async def _check_publication(session: AsyncSession) -> Check:
-    """Produits enrichis que la garde de publication masque encore (F1 / F5).
+async def _check_publication(session: AsyncSession, text: Text) -> Check:
+    """Enriched products the publication guard still hides (F1 / F5).
 
-    Un produit dont le taux de douane ne se résout nulle part, ou qui n'a pas de
-    poids, serait vendu sous son prix de revient : la vitrine le cache au lieu
-    d'afficher un prix faux. Tant que ce compteur n'est pas nul, une partie du
-    catalogue enrichi reste invisible — et c'est une saisie à faire, pas un bug.
+    A product whose customs rate resolves nowhere, or that has no weight,
+    would sell below its cost price: the storefront hides it rather than show
+    a wrong price. While this count is not zero, part of the enriched
+    catalogue stays invisible, and that is data to enter, not a bug.
     """
+    name = text("readiness.publication.name")
     base = [
         col(Product.is_active).is_(True),
         col(Product.is_admin_active).is_(True),
@@ -183,10 +190,10 @@ async def _check_publication(session: AsyncSession) -> Check:
     enriched = await _count()
     if not enriched:
         return Check(
-            "Publication du catalogue",
-            "aucun produit enrichi",
+            name,
+            text("readiness.publication.none"),
             False,
-            "Rien à publier : voir le contrôle d'enrichissement ci-dessus.",
+            text("readiness.publication.none_hint"),
         )
 
     no_customs = await _count(~customs_rate_condition())
@@ -194,29 +201,27 @@ async def _check_publication(session: AsyncSession) -> Check:
     blocked = enriched - await _count(*publication_conditions())
 
     return Check(
-        "Publication du catalogue",
-        (
-            f"{blocked}/{enriched} produit(s) enrichi(s) masqué(s) — "
-            f"{no_customs} sans taux de douane résolu, {no_weight} sans poids"
+        name,
+        text(
+            "readiness.publication.value",
+            blocked=blocked,
+            enriched=enriched,
+            no_customs=no_customs,
+            no_weight=no_weight,
         ),
         blocked == 0,
-        (
-            "Saisir le taux de douane par catégorie "
-            "(PUT /admin/categories/{id}/customs-rate, taux effectif droits + "
-            "TDL) et compléter les poids manquants. Détail par catégorie : "
-            "GET /admin/catalog/publication-report."
-        ),
+        text("readiness.publication.hint"),
     )
 
 
-async def _check_import_cost_parameters(session: AsyncSession) -> Check:
-    """Paramètres de coût d'import qui, laissés à zéro, ne se voient pas (F3 / F4).
+async def _check_import_cost_parameters(session: AsyncSession, text: Text) -> Check:
+    """Import cost parameters that do not show when left at zero (F3 / F4).
 
-    Les frais dus par déclaration et la prime d'assurance sont payés que l'on
-    pense à les facturer ou non : à zéro, ils sortent simplement de la marge
-    sans qu'aucune erreur ne soit levée. Informatif — zéro reste un choix
-    légitime (frais inclus par le transitaire, aucune police souscrite) — mais
-    c'est un choix à faire sciemment, pas un défaut à découvrir après coup.
+    The fees due per declaration and the insurance premium are paid whether
+    one thinks of charging them or not: at zero, they simply come out of the
+    margin without any error being raised. Informative: zero remains a
+    legitimate choice (fees included by the forwarder, no policy taken out),
+    but a choice to make knowingly, not a default to discover afterwards.
     """
     customs_places = (
         await session.exec(select(Place).where(col(Place.customs_clearance).is_(True)))
@@ -231,23 +236,20 @@ async def _check_import_cost_parameters(session: AsyncSession) -> Check:
 
     insurance = await runtime_settings.get("insurance_rate_pct", session)
     return Check(
-        "Coûts d'import paramétrés",
-        (
-            f"frais de déclaration : {len(configured)}/{len(customs_places)} "
-            f"lieu(x) de dédouanement ; assurance : "
-            f"{insurance} % (0 = non facturée)"
+        text("readiness.import_costs.name"),
+        text(
+            "readiness.import_costs.value",
+            configured=len(configured),
+            places=len(customs_places),
+            insurance=insurance,
         ),
         True,
-        (
-            "Renseigner places.customs_declaration_fee sur le lieu de "
-            "dédouanement (facturé une fois par expédition) et "
-            "l'assurance transport (Paramètres → Prix) au taux réel de la police."
-        ),
+        text("readiness.import_costs.hint"),
     )
 
 
-async def _check_storage(session: AsyncSession) -> Check:
-    """Volumétrie des pièces jointes — informatif, pas bloquant."""
+async def _check_storage(session: AsyncSession, text: Text) -> Check:
+    """Volume of attachments: informative, not blocking."""
     count = (
         await session.exec(select(func.count()).select_from(PaymentAttachment))
     ).one()
@@ -256,38 +258,55 @@ async def _check_storage(session: AsyncSession) -> Check:
     ).one()
     megabytes = (total_bytes or 0) / (1024 * 1024)
     return Check(
-        "Volumétrie des pièces jointes",
-        f"{count} fichier(s), {megabytes:.1f} Mo",
+        text("readiness.storage.name"),
+        text("readiness.storage.value", count=count, megabytes=f"{megabytes:.1f}"),
         True,
-        "Informatif : à comparer à l'espace du volume de stockage.",
+        text("readiness.storage.hint"),
     )
 
 
+async def _operator_language(session: AsyncSession) -> str:
+    """The operator's language, read from the database: a script has no
+    settings snapshot to peek at."""
+    from app.core import runtime_settings
+
+    for key in ("operator_locale", "shop_default_locale"):
+        value = await runtime_settings.get(key, session)
+        if isinstance(value, str) and value.strip():
+            return value.strip().lower()[:2]
+    return "fr"
+
+
 async def main() -> None:
-    """Exécuter tous les contrôles et rendre un code de sortie."""
+    """Run every check and return an exit code."""
     async with AsyncSession(engine) as session:
+        language = await _operator_language(session)
+
+        def text(key: str, **values: Any) -> str:
+            return operator_text(key, language, **values)
+
         checks = [
-            await _check_enrichment(session),
-            await _check_categories(session),
-            await _check_publication(session),
-            await _check_fx_rates(session),
-            await _check_import_cost_parameters(session),
-            await _check_storage(session),
+            await _check_enrichment(session, text),
+            await _check_categories(session, text),
+            await _check_publication(session, text),
+            await _check_fx_rates(session, text),
+            await _check_import_cost_parameters(session, text),
+            await _check_storage(session, text),
         ]
 
-    print("Préparation à l'ouverture\n")
+    print(text("readiness.title") + "\n")
     for check in checks:
         marker = "OK  " if check.ok else "!!  "
-        print(f"{marker}{check.name} : {check.value}")
+        print(text("readiness.line", marker=marker, name=check.name, value=check.value))
         if not check.ok:
             print(f"      → {check.hint}")
 
     failed = [check for check in checks if not check.ok]
     print()
     if failed:
-        print(f"{len(failed)} contrôle(s) à traiter avant ouverture.", file=sys.stderr)
+        print(text("readiness.failed", count=len(failed)), file=sys.stderr)
         raise SystemExit(1)
-    print("Tous les contrôles passent.")
+    print(text("readiness.passed"))
 
 
 if __name__ == "__main__":

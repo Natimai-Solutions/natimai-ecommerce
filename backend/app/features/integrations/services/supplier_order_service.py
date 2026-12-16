@@ -33,6 +33,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import runtime_settings
 from app.core.config import settings
+from app.core.errors import AppError
 from app.features.integrations.models.supplier import Supplier
 from app.features.integrations.models.supplier_order import (
     SupplierOrder,
@@ -209,9 +210,14 @@ async def save_supplier_order(
     supplier_order_number: str | None = None,
     supplier_status_label: str | None = None,
     supplier_response: dict[str, Any] | None = None,
-    error_message: str | None = None,
+    error: BaseException | None = None,
 ) -> SupplierOrder:
-    """Insert or update the SupplierOrder row and increment the attempt counter."""
+    """Insert or update the SupplierOrder row and increment the attempt counter.
+
+    ``error`` is what stopped the order: its English text is recorded, and
+    the code and details of an ``AppError`` with it, for the admin to show it
+    in its own language.
+    """
     now = datetime.now(UTC)
     record = existing or SupplierOrder(
         supplier_name=supplier_name,
@@ -224,7 +230,10 @@ async def save_supplier_order(
     record.supplier_order_number = supplier_order_number
     record.supplier_status_label = supplier_status_label
     record.supplier_response = supplier_response
-    record.error_message = error_message
+    coded = error if isinstance(error, AppError) else None
+    record.error_message = str(error) if error is not None else None
+    record.error_code = coded.code if coded is not None else None
+    record.error_details = (coded.details or None) if coded is not None else None
     record.attempts = (record.attempts or 0) + 1
     record.updated_at = now
     session.add(record)
@@ -277,7 +286,11 @@ async def process_supplier_purchase_order(
             session,
             **common,
             status=SupplierOrderStatus.SKIPPED,
-            error_message=f"No {supplier_name} lines in order",
+            error=AppError(
+                code="supplier.order.no_lines",
+                message="No {supplier_name} lines in the order.",
+                details={"supplier_name": supplier_name},
+            ),
         )
     snapshot = _snapshot(lines)
 
@@ -291,8 +304,12 @@ async def process_supplier_purchase_order(
             **common,
             status=SupplierOrderStatus.ERROR,
             lines_snapshot=snapshot,
-            error_message=(
-                f"{supplier_name} has no integration able to place purchase orders"
+            error=AppError(
+                code="supplier.order.no_integration",
+                message=(
+                    "{supplier_name} has no integration able to place purchase orders."
+                ),
+                details={"supplier_name": supplier_name},
             ),
         )
 
@@ -309,9 +326,12 @@ async def process_supplier_purchase_order(
             **common,
             status=SupplierOrderStatus.ERROR,
             lines_snapshot=snapshot,
-            error_message=(
-                "No delivery address: fill in the main warehouse's address "
-                "(or INGRAM_SHIP_TO_*)"
+            error=AppError(
+                code="supplier.order.no_delivery_address",
+                message=(
+                    "No delivery address: fill in the main warehouse's address "
+                    "(or INGRAM_SHIP_TO_*)."
+                ),
             ),
         )
 
@@ -329,7 +349,7 @@ async def process_supplier_purchase_order(
             **common,
             status=SupplierOrderStatus.ERROR,
             lines_snapshot=snapshot,
-            error_message=str(exc),
+            error=exc,
         )
         if reraise_on_api_error:
             raise  # Let the outbox retry with exponential backoff.

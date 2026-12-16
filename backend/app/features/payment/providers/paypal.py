@@ -441,14 +441,14 @@ class PaypalProvider(ApiPaymentProvider):
         status = str(capture.get("status"))
         if status not in ("COMPLETED", "PENDING"):
             return CaptureResult(
-                status="failed", message=f"Capture PayPal au statut {status}."
+                status="failed", message=f"PayPal capture in status {status}."
             )
         return CaptureResult(
             status="completed",
             provider_reference=capture.get("id"),
             message="PayPal capture done."
             if status == "COMPLETED"
-            else "Capture PayPal en cours de traitement chez PayPal.",
+            else "PayPal capture being processed at PayPal.",
         )
 
     async def refund(
@@ -495,7 +495,7 @@ class PaypalProvider(ApiPaymentProvider):
             provider_reference=refund.get("id"),
             message="PayPal refund done."
             if status == "COMPLETED"
-            else "Remboursement PayPal en cours de traitement chez PayPal.",
+            else "PayPal refund being processed at PayPal.",
             metadata={
                 "charged_amount": str(value),
                 "charged_currency": charged_currency,

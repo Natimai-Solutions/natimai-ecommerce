@@ -54,7 +54,7 @@
         </span>
       </div>
       <p v-if="preview.note" class="margin-panel__note">
-        <q-icon name="ph:info" /> {{ preview.note }}
+        <q-icon name="ph:info" /> {{ noteText(preview) }}
       </p>
 
       <div v-if="preview.groups.length > 1" class="margin-panel__groups" data-testid="group-prices">
@@ -133,7 +133,9 @@ import { formatMoney, formatPercent } from '@app/utils';
 import { extractApiError } from '@/api/errors';
 import { previewMargin, type MarginPreview, type MarginPreviewRequest } from '@/api/margin';
 
-const { t } = useI18n();
+const i18n = useI18n();
+const { t } = i18n;
+const te = (key: string) => i18n.te(key);
 
 /**
  * Prix HT, coût de revient et marge des valeurs du formulaire article,
@@ -159,6 +161,12 @@ const loading = ref(false);
 const error = ref<string | null>(null);
 let timer: ReturnType<typeof setTimeout> | null = null;
 let sequence = 0;
+
+/** The preview's note in the interface language (the API's text for a code added since). */
+function noteText(value: MarginPreview): string {
+  const key = `margin.note_${value.note_code ?? ''}`;
+  return value.note_code && te(key) ? t(key, value.note_details ?? {}) : (value.note ?? '');
+}
 
 /** Amounts of the preview, in its currency. */
 function money(value: string | null): string {

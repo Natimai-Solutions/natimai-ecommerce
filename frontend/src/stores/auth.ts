@@ -144,7 +144,7 @@ export const useAuthStore = defineStore('auth', () => {
       await requestSignupCode(email, headers);
       return { ok: true };
     } catch (err) {
-      return { ok: false, error: extractErrorMessage(err) ?? "Impossible d'envoyer le code." };
+      return { ok: false, error: extractErrorMessage(err) ?? gt('stores.code_send_failed') };
     }
   }
 

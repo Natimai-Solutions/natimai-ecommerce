@@ -1,17 +1,17 @@
-"""Verrous par champ sur les produits synchronisés (A14).
+"""Per-field locks on the synchronised products (A14).
 
-Un produit fournisseur est réécrit à chaque synchronisation Ingram et à chaque
-enrichissement Icecat. Pour qu'un admin puisse corriger un titre, une
-description ou une image sans être écrasé, ``Product.overridden_fields`` liste
-les champs qu'il a posés à la main : les deux flux d'écriture automatiques
-**doivent** retirer ces clés de ce qu'ils appliquent. Ce module est le seul
-endroit qui connaît la règle — l'admin y ajoute des verrous, la sync et
-l'enrichissement les respectent, l'admin peut en retirer.
+A supplier product is rewritten at every Ingram synchronisation and at every
+Icecat enrichment. So that an admin can correct a title, a description or an
+image without being overwritten, ``Product.overridden_fields`` lists the
+fields they set by hand: the two automatic write flows **must** remove
+these keys from what they apply. This module is the only place that knows
+the rule — the admin adds locks to it, the sync and the enrichment respect
+them, the admin can remove some.
 
-Le choix (b) « verrous » plutôt que (a) « colonnes d'override » signifie que
-la valeur fournisseur n'est pas conservée à côté : libérer un champ ne la
-restaure pas sur-le-champ, c'est la prochaine synchronisation (toutes les
-2 h) ou le prochain enrichissement qui la ramène.
+Choice (b) “locks” rather than (a) “override columns” means that the
+supplier value is not kept alongside: releasing a field does not restore
+it at once, it is the next synchronisation (every 2 h) or the next
+enrichment that brings it back.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def clean_gallery_urls(urls: Iterable[str] | None) -> list[str]:
         if not url or url in out:
             continue
         if len(url) > 500:
-            raise ValueError("une URL d'image dépasse 500 caractères")
+            raise ValueError("an image URL is longer than 500 characters")
         out.append(url)
         if len(out) == GALLERY_MAX_IMAGES:
             break
@@ -58,24 +58,24 @@ def clean_gallery_urls(urls: Iterable[str] | None) -> list[str]:
 
 
 def merge_locks(existing: Iterable[str] | None, edited: Iterable[str]) -> list[str]:
-    """Ajouter les champs édités aux verrous existants (trié, sans doublon)."""
+    """Add the edited fields to the existing locks (sorted, no duplicates)."""
     locks = set(existing or ()) | {f for f in edited if f not in LOCK_EXEMPT_FIELDS}
     return sorted(locks)
 
 
 def release_lock(existing: Iterable[str] | None, field: str) -> list[str]:
-    """Retirer un verrou ; renvoie la liste restante (trié)."""
+    """Remove a lock; returns the remaining list (sorted)."""
     return sorted(f for f in (existing or ()) if f != field)
 
 
 def strip_locked(
     data: Mapping[str, Any], locked: Iterable[str] | None
 ) -> dict[str, Any]:
-    """Copie de ``data`` sans les champs verrouillés.
+    """Copy of ``data`` without the locked fields.
 
-    Omettre une clé d'une mise à jour partielle laisse la valeur persistée
-    intacte : c'est ainsi que la sync et l'enrichissement « respectent » un
-    verrou, sans avoir à connaître la valeur de l'admin.
+    Omitting a key from a partial update leaves the persisted value
+    intact: this is how the sync and the enrichment “respect” a lock,
+    without having to know the admin's value.
     """
     locks = set(locked or ())
     if not locks:

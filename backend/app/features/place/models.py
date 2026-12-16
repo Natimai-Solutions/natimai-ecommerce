@@ -1,6 +1,6 @@
 """
-Modèles de lieux physiques.
-Tout lieu physique (aéroport, port, entrepôt, adresse client, île...).
+Models of physical places.
+Any physical place (airport, port, warehouse, customer address, island...).
 """
 
 # mypy: disable-error-code="assignment,misc,override"
@@ -53,7 +53,7 @@ class PlaceBase(Base):
         default=None,
         max_length=50,
         index=True,
-        description="Code IATA/UN/LOCODE/autre",
+        description="IATA/UN/LOCODE/other code",
     )
 
     # Géolocalisation
@@ -70,9 +70,9 @@ class PlaceBase(Base):
         default=None,
         max_length=2,
         index=True,
-        description="Code Country ISO",
+        description="ISO country code",
     )
-    region: str | None = Field(default=None, max_length=100, description="Region/État")
+    region: str | None = Field(default=None, max_length=100, description="Region/State")
 
     # Capacités pour entrepôts
     is_warehouse: bool = Field(
@@ -114,15 +114,15 @@ class PlaceBase(Base):
         ),
     )
     max_capacity_m3: float | None = Field(
-        default=None, description="Capacité max en m³"
+        default=None, description="Max capacity in m³"
     )
     current_capacity_m3: float | None = Field(
-        default=None, description="Capacité actuelle en m³"
+        default=None, description="Current capacity in m³"
     )
 
     # Services disponibles
     customs_clearance: bool = Field(
-        default=False, description="Dédouanement disponible"
+        default=False, description="Customs clearance available"
     )
     customs_declaration_fee: Decimal | None = Field(
         default=None,
@@ -130,11 +130,11 @@ class PlaceBase(Base):
         max_digits=12,
         decimal_places=2,
         description=(
-            "Frais fixes dus par déclaration en douane franchie ici "
-            "(redevances, participations, frais de dossier transitaire), "
-            "exprimés dans la devise de référence. Facturés UNE FOIS par "
-            "expédition, jamais au prorata des articles (écart F3). "
-            "NULL = non renseigné, donc rien n'est facturé."
+            "Fixed fees due per customs declaration cleared here "
+            "(levies, contributions, freight forwarder's handling fees), "
+            "expressed in the reference currency. Charged ONCE per "
+            "shipment, never pro rata of the items (gap F3). "
+            "NULL = not filled in, so nothing is charged."
         ),
     )
     consolidation_service: bool = Field(

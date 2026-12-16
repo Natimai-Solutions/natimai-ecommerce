@@ -10,7 +10,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.alerting import send_alert
-from app.core.operator_messages import alert
+from app.core.operator_messages import alert, operator_text
 from app.features.base.crud import RecordNotFoundError
 from app.features.base.status import get_or_create_status
 from app.features.inventory.services.stock_release import (
@@ -358,11 +358,12 @@ async def _handle_captured_amount_mismatch(
             **payload,
             "amount": mismatch["received_amount"],
             "currency": mismatch["currency"],
-            "reason": (
-                f"Montant encaisse {mismatch['received_amount']} "
-                f"{mismatch['currency']} != total commande "
-                f"{mismatch['expected_amount']} — commande bloquee en "
-                f"{ORDER_STATUS_PAYMENT_REVIEW}, stock non confirme."
+            "reason": operator_text(
+                "payments.amount_mismatch_reason",
+                received=mismatch["received_amount"],
+                currency=mismatch["currency"],
+                expected=mismatch["expected_amount"],
+                status=ORDER_STATUS_PAYMENT_REVIEW,
             ),
         },
     )

@@ -203,6 +203,7 @@ import {
   type SettingCategory,
 } from '@/api/systemSettings';
 import { extractApiError } from '@/api/errors';
+import { localiseCategory, localiseSetting } from '@/i18n/settingsCatalog';
 import { useUnsavedGuard } from '@/composables/useUnsavedGuard';
 
 const { t } = useI18n();
@@ -213,8 +214,11 @@ const SOURCE_LABELS: Record<RuntimeSetting['source'], string> = {
   default: 'settings.src_default',
 };
 
-const rows = ref<RuntimeSetting[]>([]);
-const categories = ref<SettingCategory[]>([]);
+// As the API sent them (English); shown in the interface language.
+const apiRows = ref<RuntimeSetting[]>([]);
+const apiCategories = ref<SettingCategory[]>([]);
+const rows = computed(() => apiRows.value.map(localiseSetting));
+const categories = computed(() => apiCategories.value.map(localiseCategory));
 const draft = reactive<Record<string, string>>({});
 const loading = ref(false);
 const busy = ref<string | null>(null);
@@ -292,8 +296,8 @@ function isDirty(setting: RuntimeSetting): boolean {
 useUnsavedGuard(() => rows.value.some((setting) => isDirty(setting)));
 
 function apply(updated: RuntimeSetting) {
-  const index = rows.value.findIndex((r) => r.key === updated.key);
-  if (index >= 0) rows.value.splice(index, 1, updated);
+  const index = apiRows.value.findIndex((r) => r.key === updated.key);
+  if (index >= 0) apiRows.value.splice(index, 1, updated);
   draft[updated.key] = editable(updated);
 }
 
@@ -302,8 +306,8 @@ async function load() {
   error.value = null;
   try {
     const [settings, cats] = await Promise.all([listSystemSettings(), listSettingCategories()]);
-    rows.value = settings;
-    categories.value = cats;
+    apiRows.value = settings;
+    apiCategories.value = cats;
     for (const s of settings) draft[s.key] = editable(s);
     if (!visibleCategories.value.some((c) => c.key === activeCategory.value)) {
       activeCategory.value = visibleCategories.value[0]?.key ?? '';
@@ -322,9 +326,10 @@ async function save(setting: RuntimeSetting, value: string) {
   try {
     const updated = await updateSystemSetting(setting.key, { value });
     apply(updated);
+    const { label } = localiseSetting(updated);
     notice.value = updated.reprices
-      ? t('settings.saved_reprice', { label: updated.label })
-      : t('settings.saved', { label: updated.label });
+      ? t('settings.saved_reprice', { label })
+      : t('settings.saved', { label });
   } catch (err) {
     error.value = extractApiError(err) ?? t('common.save_failed');
     draft[setting.key] = editable(setting);

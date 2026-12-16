@@ -216,6 +216,9 @@ async def test_manual_order_and_integration_without_orders(
     )
     assert gamma.status == SupplierOrderStatus.ERROR
     assert "no integration" in (gamma.error_message or "")
+    # The admin translates the code; the text is its English fallback.
+    assert gamma.error_code == "supplier.order.no_integration"
+    assert gamma.error_details == {"supplier_name": "gamma"}
 
 
 @pytest.mark.asyncio
@@ -230,6 +233,7 @@ async def test_no_delivery_address_is_an_error(
     rows = await _rows(db_session)
     assert rows["alpha"].status == SupplierOrderStatus.ERROR
     assert "main warehouse" in (rows["alpha"].error_message or "")
+    assert rows["alpha"].error_code == "supplier.order.no_delivery_address"
     assert OrderingAdapter.placed == []
 
 
@@ -245,6 +249,9 @@ async def test_api_failure_is_recorded_then_reraised(
     rows = await _rows(db_session)
     assert rows["alpha"].status == SupplierOrderStatus.ERROR
     assert rows["alpha"].attempts == 1
+    # An error without a code (the supplier's own answer) keeps its text only.
+    assert rows["alpha"].error_message
+    assert rows["alpha"].error_code is None
 
     OrderingAdapter.fail = False
     record = await svc.process_supplier_purchase_order(

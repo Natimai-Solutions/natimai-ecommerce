@@ -122,7 +122,7 @@ class ShopIdentityPublic(BaseModel):
 def _day(token: str) -> int:
     index = _DAY_ALIASES.get(token.strip().strip(".").lower())
     if index is None:
-        raise ValueError(f"jour inconnu : « {token.strip()} »")
+        raise ValueError(f"unknown day: “{token.strip()}”")
     return index
 
 
@@ -139,27 +139,27 @@ def _days(text: str) -> list[int]:
             # A range may wrap around the week (Sat-Mon).
             days = [(start + i) % 7 for i in range((end - start) % 7 + 1)]
         else:
-            raise ValueError(f"plage de jours illisible : « {part.strip()} »")
+            raise ValueError(f"unreadable range of days: “{part.strip()}”")
         out.extend(day for day in days if day not in out)
     if not out:
-        raise ValueError("aucun jour indiqué")
+        raise ValueError("no day given")
     return sorted(out)
 
 
 def _time(token: str) -> str:
     match = _TIME.match(token.strip().lower())
     if not match:
-        raise ValueError(f"heure illisible : « {token.strip()} »")
+        raise ValueError(f"unreadable time: “{token.strip()}”")
     hours, minutes = int(match.group(1)), int(match.group(2) or 0)
     if hours > 24 or minutes > 59 or (hours == 24 and minutes):
-        raise ValueError(f"heure invalide : « {token.strip()} »")
+        raise ValueError(f"invalid time: “{token.strip()}”")
     return f"{hours:02d}:{minutes:02d}"
 
 
 def parse_opening_hours(text: str) -> list[OpeningHoursPublic]:
     """The hours typed in the back-office, one specification per time range.
 
-    Raises ``ValueError`` (French message, for the log) on a line it cannot
+    Raises ``ValueError`` (its message is for the log) on a line it cannot
     read.
     """
     out: list[OpeningHoursPublic] = []
@@ -170,7 +170,7 @@ def parse_opening_hours(text: str) -> list[OpeningHoursPublic]:
         # Days first, then the time ranges: split at the first digit.
         first_digit = re.search(r"\d", line)
         if first_digit is None:
-            raise ValueError(f"horaires absents : « {line} »")
+            raise ValueError(f"no hours given: “{line}”")
         days_text = line[: first_digit.start()].strip().rstrip(":").strip()
         days = [DAYS[i] for i in _days(days_text)]
         ranges = (
@@ -184,10 +184,10 @@ def parse_opening_hours(text: str) -> list[OpeningHoursPublic]:
         for chunk in ranges.split():
             bounds = _RANGE_DASHES.split(chunk)
             if len(bounds) != 2:
-                raise ValueError(f"plage horaire illisible : « {chunk} »")
+                raise ValueError(f"unreadable time range: “{chunk}”")
             opens, closes = _time(bounds[0]), _time(bounds[1])
             if closes <= opens:
-                raise ValueError(f"fermeture avant ouverture : « {chunk} »")
+                raise ValueError(f"closing before opening: “{chunk}”")
             if closes == "24:00":
                 closes = "23:59"
             out.append(OpeningHoursPublic(days=days, opens=opens, closes=closes))

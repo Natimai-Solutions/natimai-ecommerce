@@ -16,6 +16,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core import runtime_settings
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.i18n import request_locale
 from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine
 from app.features.payment.models.loyalty import (
@@ -25,6 +26,7 @@ from app.features.payment.models.loyalty import (
     LoyaltyRules,
 )
 from app.features.payment.services import store_credit
+from app.features.payment.services.ledger_reasons import ledger_reason
 from app.features.product.models.product import Product
 from app.utils.money import quantize_amount
 
@@ -186,7 +188,9 @@ async def earn_for_order(session: AsyncSession, *, order_id: uuid.UUID) -> int:
         user_id=order.user_id,
         points=points,
         kind="earn",
-        reason=f"Commande {order.order_number or order.id}",
+        reason=ledger_reason(
+            "order", order.locale, order=order.order_number or order.id
+        ),
         order_id=order_id,
     )
     await session.flush()
@@ -241,7 +245,9 @@ async def revoke_for_refund(
         user_id=order.user_id,
         points=-to_revoke,
         kind="revoke",
-        reason=f"Remboursement — commande {order.order_number or order.id}",
+        reason=ledger_reason(
+            "order_refund", order.locale, order=order.order_number or order.id
+        ),
         order_id=order_id,
     )
     await session.flush()
@@ -277,11 +283,13 @@ async def convert(
             details={"available": available, "requested": points},
         )
     amount = quantize_amount(Decimal(points) * current.point_value, current.currency)
+    # The customer converts from their account: the language of their request.
+    locale = request_locale()
     credit = await store_credit.grant(
         session,
         user_id=user_id,
         amount=amount,
-        reason=f"Conversion de {points} points de fidélité",
+        reason=ledger_reason("points_converted", locale, points=points),
         currency=current.currency,
         order_id=None,
         admin=None,
@@ -291,7 +299,9 @@ async def convert(
         user_id=user_id,
         points=-points,
         kind="convert",
-        reason=f"Avoir de {amount} {current.currency}",
+        reason=ledger_reason(
+            "converted_to_credit", locale, amount=amount, currency=current.currency
+        ),
         store_credit_entry_id=credit.id,
     )
     await session.flush()

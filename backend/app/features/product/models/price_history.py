@@ -1,9 +1,9 @@
-"""Journal des prix : chaque changement du prix de vente matérialisé
-(``Product.sale_price_cached``), avec sa cause.
+"""Price journal: every change of the materialised sale price
+(``Product.sale_price_cached``), with its cause.
 
-Écrit là où le prix est écrit — à chaque enregistrement d'un article et à
-chaque rafraîchissement en masse — et seulement quand la valeur change, pour
-que le balayage nocturne ne remplisse pas la table sans raison.
+Written where the price is written — at every save of an item and at
+every bulk refresh — and only when the value changes, so that the
+nightly sweep does not fill the table for no reason.
 """
 
 import uuid
@@ -17,7 +17,7 @@ REASON_PRODUCT_WRITE = "product_write"
 
 
 class ProductPriceEntry(SQLModel, table=True):
-    """Une ligne du journal : ancien prix, nouveau prix, cause, date."""
+    """A line of the journal: old price, new price, cause, date."""
 
     __tablename__ = "product_price_history"
 

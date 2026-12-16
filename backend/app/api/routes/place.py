@@ -53,15 +53,15 @@ class PlaceRouter(
             response_model=PlaceTreeResponse,
             summary="Geographic zone tree",
             description=(
-                "Arbre des zones géographiques (pays → région/archipel → île "
-                "→ commune) pour les sélecteurs en cascade. Les nœuds "
-                "opérationnels (entrepôts, boutiques...) sont exclus."
+                "Tree of the geographic zones (country → region/archipelago → "
+                "island → municipality) for the cascading selectors. Operational "
+                "nodes (warehouses, shops...) are excluded."
             ),
         )
         async def get_geo_tree(
             session: SessionDep,
             country: str | None = Query(
-                None, min_length=2, max_length=2, description="Filtre pays ISO"
+                None, min_length=2, max_length=2, description="ISO country filter"
             ),
             _current_user: CurrentUser | None = Depends(get_current_user_optional),
         ) -> PlaceTreeResponse:
@@ -77,9 +77,9 @@ class PlaceRouter(
             response_model=PostalCodeDirectoryResponse,
             summary="Postal code directory of a country",
             description=(
-                "Tous les codes postaux enregistrés d'un pays avec leur zone "
-                "(île, commune...). Alimente l'autocomplete du formulaire "
-                "d'adresse — sélectionner un code = sélectionner sa zone."
+                "Every registered postal code of a country with its zone "
+                "(island, municipality...). Feeds the autocomplete of the address "
+                "form — selecting a code = selecting its zone."
             ),
         )
         async def list_postal_codes(
@@ -110,8 +110,8 @@ class PlaceRouter(
             response_model=PlaceResolveResponse,
             summary="Resolve a postal code to its zone",
             description=(
-                "Déduit la zone (île, commune...) d'un code postal exact. "
-                "Renvoie place=null si le code postal est inconnu."
+                "Deduces the zone (island, municipality...) from an exact postal "
+                "code. Returns place=null if the postal code is unknown."
             ),
         )
         async def resolve_postal_code(
@@ -194,9 +194,9 @@ class PlaceRouter(
             response_model=PlacePublic,
             summary="Flag this place as the main warehouse",
             description=(
-                "L'entrepôt principal est celui où convergent les articles "
-                "fournisseur et d'où part le dernier tronçon vers le client. "
-                "Il n'y en a qu'un : l'ancien est déflaggé."
+                "The main warehouse is the one where the supplier items converge "
+                "and from which the last leg to the customer leaves. "
+                "There is only one: the former one is unflagged."
             ),
             dependencies=[Depends(self.caller("update"))],
         )

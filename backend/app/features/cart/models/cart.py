@@ -64,7 +64,7 @@ class CartBase(Base):
     )
     abandonment_reminded_at: datetime | None = Field(
         default=None,
-        description="When the « panier oublié » reminder was sent (once per cart)",
+        description="When the “forgotten cart” reminder was sent (once per cart)",
     )
 
 
@@ -408,8 +408,8 @@ class CheckoutRequest(SQLModel):
         default=None,
         max_length=20,
         description=(
-            "« deposit » to pay a deposit now and the balance at reception, "
-            "« full » (default) to pay everything now. Subject to the deposit "
+            "“deposit” to pay a deposit now and the balance at reception, "
+            "“full” (default) to pay everything now. Subject to the deposit "
             "policy of the customer's price group."
         ),
     )
@@ -487,8 +487,8 @@ class CheckoutResponse(DepositTerms):
     shipping_cost_breakdown: dict[str, Any] | None = Field(
         default=None,
         description=(
-            "Snapshot detaille des couts de livraison par troncon "
-            "(meme contenu que sur la commande)"
+            "Detailed snapshot of the delivery costs per leg "
+            "(same content as on the order)"
         ),
     )
     # Provider initiation result (single-payment flow). Populated when
@@ -580,24 +580,24 @@ class CheckoutQuoteResponse(DepositTerms):
     """
 
     currency: str
-    subtotal_amount: Decimal = Field(description="Articles, taxes incluses")
+    subtotal_amount: Decimal = Field(description="Items, taxes included")
     shipping_fee_amount: Decimal = Field(
-        description="Livraison (tronçon choisi) + frais de dédouanement"
+        description="Delivery (chosen leg) + customs clearance fees"
     )
     customs_declaration_fee: Decimal = Field(
         default=Decimal("0.00"),
-        description="Part de shipping_fee_amount due au dédouanement (0 = aucun)",
+        description="Share of shipping_fee_amount due to customs clearance (0 = none)",
     )
-    payment_fee_amount: Decimal = Field(description="Frais du moyen de paiement")
+    payment_fee_amount: Decimal = Field(description="Fee of the payment method")
     total_fees_amount: Decimal
     discount_code: str | None = Field(
-        default=None, description="Code promo appliqué (normalisé)"
+        default=None, description="Promo code applied (normalised)"
     )
     discount_amount: Decimal = Field(
-        default=Decimal("0.00"), description="Remise déduite des articles"
+        default=Decimal("0.00"), description="Discount deducted from the items"
     )
     discount_label: str | None = Field(
-        default=None, description="Nom de la remise, pour le récapitulatif"
+        default=None, description="Name of the discount, for the summary"
     )
     discount_error: str | None = Field(
         default=None,
@@ -616,7 +616,7 @@ class CheckoutQuoteResponse(DepositTerms):
         default=None,
         description=(
             "Why a valid promo code is not used, as a reason code the "
-            "interfaces translate (« overridden_by_configuration »: the "
+            "interfaces translate (“overridden_by_configuration”: the "
             "configuration discount is at least as large on every line)"
         ),
     )
@@ -624,17 +624,17 @@ class CheckoutQuoteResponse(DepositTerms):
         default=None,
         description=(
             "Why the code was not applied, as a reason code the interfaces "
-            "translate (checkout.discount.refused.<reason>; « throttled »)"
+            "translate (checkout.discount.refused.<reason>; “throttled”)"
         ),
     )
     discount_error_details: dict[str, str] | None = Field(
         default=None, description="Values of the reason's text (min_amount…)"
     )
-    total_amount: Decimal = Field(description="Montant qui sera débité")
+    total_amount: Decimal = Field(description="Amount that will be charged")
     delivery_type: str | None = None
     shipping_eta_days: int | None = None
     free_shipping_applied: bool = Field(
-        default=False, description="Le franco a mis la livraison à 0"
+        default=False, description="Free shipping brought the delivery to 0"
     )
     shipping_cost_breakdown: dict[str, Any] | None = None
 
@@ -647,8 +647,8 @@ class LastLegOptionsResponse(SQLModel):
     customs_declaration_fee: Decimal = Field(
         default=Decimal("0.00"),
         description=(
-            "Frais de dédouanement facturés une fois par expédition, quel que "
-            "soit le nombre d'articles (0 = aucun frais paramétré). Ils "
-            "s'ajoutent au total au checkout, en plus du mode de livraison."
+            "Customs clearance fees charged once per shipment, whatever the "
+            "number of items (0 = no fee configured). They are added to the "
+            "total at checkout, on top of the delivery mode."
         ),
     )
