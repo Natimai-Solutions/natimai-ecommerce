@@ -148,7 +148,7 @@ async def find_shortages(session: AsyncSession, orders: list[Order]) -> list[Sho
         needed = ordered[product.id]
         if available >= needed:
             continue
-        ids = sorted(by_product_orders[product.id], key=lambda i: str(i))
+        ids = sorted(by_product_orders[product.id], key=str)
         shortages.append(
             Shortage(
                 product_id=product.id,

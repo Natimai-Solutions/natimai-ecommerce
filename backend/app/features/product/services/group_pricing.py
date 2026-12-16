@@ -40,7 +40,6 @@ from app.features.product.services.category_tree import category_ancestors_map
 from app.features.user.models.user import User
 from app.utils.money import reference_price
 
-_CENT = Decimal("0.01")
 _HUNDRED = Decimal("100")
 
 

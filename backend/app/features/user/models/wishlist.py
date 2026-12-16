@@ -8,7 +8,7 @@ from sqlmodel import Field, SQLModel
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
 from app.features.base.page import Page
 
-_DEFAULT_WISHLIST_NAME = "Favorites"
+DEFAULT_WISHLIST_NAME = "Favorites"
 
 
 class WishlistBase(Base):

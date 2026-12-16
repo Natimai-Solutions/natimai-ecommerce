@@ -450,7 +450,7 @@ class OutboxPoller:
                     event.last_error = str(e)[:1000]
                     event.touch()
                     session.add(event)
-                    event = await commit_and_refresh(session, event)
+                    await commit_and_refresh(session, event)
 
                     failed_count += 1
 
@@ -528,7 +528,7 @@ class OutboxPoller:
                 event.last_error = str(e)[:1000]
                 event.touch()
                 session.add(event)
-                event = await commit_and_refresh(session, event)
+                await commit_and_refresh(session, event)
 
                 logger.debug(
                     "Scheduled event %s for retry in %d seconds",

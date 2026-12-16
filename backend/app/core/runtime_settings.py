@@ -26,6 +26,7 @@ The catalogue of settings lives in ``app.features.system.settings_catalog``
 
 from __future__ import annotations
 
+import functools
 import logging
 import time
 import uuid
@@ -126,7 +127,6 @@ class Resolved:
 
 _REGISTRY: dict[str, SettingSpec] = {}
 _HOOKS: dict[str, Callable[..., Any]] = {}
-_catalog_loaded = False
 
 
 def register(*specs: SettingSpec) -> None:
@@ -146,11 +146,10 @@ def hook(name: str) -> Callable[..., Any] | None:
     return _HOOKS.get(name)
 
 
+@functools.cache
 def _ensure_catalog() -> None:
-    global _catalog_loaded
-    if not _catalog_loaded:
-        _catalog_loaded = True
-        import app.features.system.settings_catalog  # noqa: F401
+    """Load the settings catalogue, once (it registers its specs)."""
+    import app.features.system.settings_catalog  # noqa: F401
 
 
 def specs() -> list[SettingSpec]:
@@ -356,10 +355,11 @@ class _Snapshot:
     rows: dict[str, str]
     loaded_at: float
     version: int | None
+    #: Last comparison of ``version`` with the shared one (Redis); 0: never.
+    checked_at: float = 0.0
 
 
 _snapshot: _Snapshot | None = None
-_version_checked_at: float = 0.0
 _redis: Any = None
 
 
@@ -418,21 +418,26 @@ async def _load_rows(session: Any | None) -> dict[str, str]:
 
 
 async def _rows(session: Any | None, *, fresh: bool) -> dict[str, str]:
-    global _snapshot, _version_checked_at
+    global _snapshot
     now = time.monotonic()
     snap = _snapshot
     if not fresh and snap is not None and now - snap.loaded_at < CACHE_TTL_SECONDS:
-        if now - _version_checked_at < VERSION_CHECK_SECONDS:
+        if now - snap.checked_at < VERSION_CHECK_SECONDS:
             return snap.rows
-        _version_checked_at = now
+        snap.checked_at = now
         remote = await _remote_version()
         if remote is None or remote == snap.version:
             return snap.rows
     version = await _remote_version()
-    _version_checked_at = time.monotonic()
+    checked_at = time.monotonic()
     rows = await _load_rows(session)
     if CACHE_TTL_SECONDS > 0:
-        _snapshot = _Snapshot(rows=rows, loaded_at=time.monotonic(), version=version)
+        _snapshot = _Snapshot(
+            rows=rows,
+            loaded_at=time.monotonic(),
+            version=version,
+            checked_at=checked_at,
+        )
     return rows
 
 

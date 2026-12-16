@@ -1551,9 +1551,14 @@ async def process_provider_webhook(
     try:
         provider = resolve_api_provider(normalized_provider_code)
     except PaymentApiProviderResolutionError as e:
+        # The reason stays in the log: the caller only learns the code it sent.
+        logger.warning("Webhook for an unresolved payment provider: %s", e)
         return JSONResponse(
             status_code=404,
-            content={"status": "error", "message": str(e)},
+            content={
+                "status": "error",
+                "message": f"Unknown payment provider: {normalized_provider_code}",
+            },
         )
 
     if not provider.generic_webhooks:

@@ -178,10 +178,12 @@ async def test_the_admin_sees_the_switch_it_just_flipped_whatever_the_worker(
     monkeypatch.setattr(rs, "CACHE_TTL_SECONDS", 60.0)
     monkeypatch.setattr(rs, "VERSION_CHECK_SECONDS", 60.0)
     stale = {setting_key("paypal"): "false"}
+    now = time.monotonic()
     monkeypatch.setattr(
-        rs, "_snapshot", rs._Snapshot(rows=stale, loaded_at=time.monotonic(), version=0)
+        rs,
+        "_snapshot",
+        rs._Snapshot(rows=stale, loaded_at=now, version=0, checked_at=now),
     )
-    monkeypatch.setattr(rs, "_version_checked_at", time.monotonic())
 
     assert (await switches(db_session))["paypal"] is False  # the cached read
     states = {

@@ -156,10 +156,12 @@ async def test_the_admin_reads_what_it_just_saved_whatever_the_worker(
     monkeypatch.setattr(rs, "CACHE_TTL_SECONDS", 60.0)
     monkeypatch.setattr(rs, "VERSION_CHECK_SECONDS", 60.0)
     stale = {DEFAULT_CODE_KEY: "TVA_NORMALE", FEES_CODE_KEY: "TVA_NORMALE"}
+    now = time.monotonic()
     monkeypatch.setattr(
-        rs, "_snapshot", rs._Snapshot(rows=stale, loaded_at=time.monotonic(), version=0)
+        rs,
+        "_snapshot",
+        rs._Snapshot(rows=stale, loaded_at=now, version=0, checked_at=now),
     )
-    monkeypatch.setattr(rs, "_version_checked_at", time.monotonic())
 
     assert (await load_tax_codes(db_session)).fees_code == "TVA_NORMALE"  # cached
     seen = await get_tax_settings(cast(Any, db_session), ADMIN)

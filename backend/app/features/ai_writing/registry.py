@@ -29,10 +29,9 @@ if TYPE_CHECKING:
     from pydantic import BaseModel
     from sqlmodel.ext.asyncio.session import AsyncSession
 
+    from app.features.ai_writing.contracts import Issue, TranslationSource
     from app.features.ai_writing.facts import FactSheet
     from app.features.ai_writing.models import AiGeneration
-    from app.features.ai_writing.translate import TranslationSource
-    from app.features.ai_writing.validate import Issue
     from app.features.user.models.user import User
 
 #: What a person may ask of a type: write its fields (a draft reviewed
@@ -184,7 +183,6 @@ class BaseAdapter:
 
     def check_entity_access(self, user: Any, entity: Any) -> None:
         """Raise when ``user`` may not ask about this very entity."""
-        del user, entity
 
     def describe(self, user: Any) -> dict[str, Any]:
         """The descriptor the admin reads (``GET /admin/ai/content-types``)."""
@@ -285,12 +283,10 @@ class BaseAdapter:
 
     def check_fill(self, entity: Any) -> None:
         """Raise when this very entity may not be filled (a legal page)."""
-        del entity
 
     def check_translate(self, entity: Any) -> None:
         """Raise when this very entity may not be translated by the AI (a
         legal page): checked at request, preview, batch and accept."""
-        del entity
 
     def missing(self, sheet: FactSheet, min_facts: int) -> list[str]:
         """Why the data is thin (codes the admin translates)."""

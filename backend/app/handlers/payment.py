@@ -1254,7 +1254,10 @@ async def on_payment_document_uploaded(
         try:
             await storage.delete(key=attachment.file_key)
         except Exception:
-            pass
+            # The document is marked infected whatever happens to the file.
+            logger.warning(
+                "Infected attachment %s left in storage", attachment_id, exc_info=True
+            )
         await mark_document_infected(
             session,
             payment=payment,

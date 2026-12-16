@@ -1,17 +1,12 @@
 import uuid
 from decimal import Decimal
-from typing import TYPE_CHECKING
 
 from sqlalchemy import Column
 from sqlalchemy.dialects.postgresql import NUMERIC
-from sqlmodel import Field, Relationship
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
 from app.features.base.page import Page
-
-if TYPE_CHECKING:
-    from app.features.user.models.group_security import GroupSecurity
-    from app.features.user.models.user_group import UserGroup
 
 
 class GroupBase(Base):
@@ -72,16 +67,8 @@ class Group(GroupBase, table=True):
         index=True,
         description="Unique identifier for the group",
     )
-
-    # Relationships
-    user_groups: list["UserGroup"] = Relationship(
-        back_populates="group",
-        sa_relationship_kwargs={"lazy": "selectin"},
-    )
-    security_rules: list["GroupSecurity"] = Relationship(
-        back_populates="group",
-        sa_relationship_kwargs={"lazy": "selectin"},
-    )
+    # Members (UserGroup) and rules (GroupSecurity) point here; no list on
+    # this side: nothing read it, and every loaded group brought them along.
 
 
 class GroupPublic(GroupBase, BasePublic):

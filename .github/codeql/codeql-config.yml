@@ -1,0 +1,27 @@
+# CodeQL configuration, read by the `codeql` job of security.yml.
+#
+# What it leaves out, and why (triage of 16/12/2026):
+#
+# - Test code: it is not shipped, and ruff, mypy and ESLint already check it.
+#   CodeQL's security queries only produce noise there (request objects whose
+#   class name says "password", URL assertions read as URL sanitising).
+# - py/log-injection: a value cannot forge a log line. Outside `local` every
+#   line is one JSON object (line breaks escaped), and the text format escapes
+#   them too (app/core/logging_config.py, SingleLineFormatter).
+# - py/cyclic-import: imports inside a function are how this code base keeps
+#   its load-time imports acyclic. py/unsafe-cyclic-import, which flags the
+#   cycles that can break at load time, stays on.
+name: natimai-ecommerce
+
+paths-ignore:
+  - backend/app/tests
+  - e2e
+  - "**/__tests__"
+  - "**/*.test.ts"
+  - "**/*.spec.ts"
+
+query-filters:
+  - exclude:
+      id: py/log-injection
+  - exclude:
+      id: py/cyclic-import

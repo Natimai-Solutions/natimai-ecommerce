@@ -9,6 +9,9 @@ Outside ``local`` the lines are JSON (one object per line: ``time``, ``level``,
 ``logger``, ``message``, ``service``, plus the ``extra`` fields and the
 exception), which Docker collects and any log platform indexes. In ``local``
 they stay readable (``LOG_FORMAT=text``); ``LOG_LEVEL`` sets the root level.
+Either way a message stays on its line: JSON escapes line breaks, and the
+text format writes them as ``\\n`` (:class:`SingleLineFormatter`), so a value
+taken from a request cannot forge a log line.
 
 No secret or personal data reaches a log line. :class:`SensitiveFieldFilter`
 drops (and reports on stderr) any record whose ``extra`` carries a name of
@@ -125,6 +128,15 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, default=str, ensure_ascii=False)
 
 
+class SingleLineFormatter(logging.Formatter):
+    """The text format, with the message's line breaks escaped (``\\r``,
+    ``\\n``): one record, one line. A traceback keeps its lines."""
+
+    def formatMessage(self, record: logging.LogRecord) -> str:
+        record.message = record.message.replace("\r", "\\r").replace("\n", "\\n")
+        return super().formatMessage(record)
+
+
 def configure_logging(
     *,
     service: str,
@@ -153,7 +165,7 @@ def configure_logging(
         stream.setFormatter(JsonFormatter(service))
     else:
         stream.setFormatter(
-            logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+            SingleLineFormatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
         )
     handlers: list[logging.Handler] = [stream, *(extra_handlers or [])]
     for handler in handlers:
@@ -171,6 +183,7 @@ __all__ = [
     "FORBIDDEN_EXTRA_KEYS",
     "JsonFormatter",
     "SensitiveFieldFilter",
+    "SingleLineFormatter",
     "configure_logging",
     "mask_email",
 ]

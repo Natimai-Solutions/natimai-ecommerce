@@ -16,10 +16,10 @@ Icecat error goes through. Hence the human review.
 from __future__ import annotations
 
 import re
-from dataclasses import asdict, dataclass
 from typing import Any
 
 from app.core.html_clean import clean_html
+from app.features.ai_writing.contracts import Issue
 from app.features.ai_writing.facts import (
     FactIndex,
     FactSheet,
@@ -218,17 +218,6 @@ SERVICE_CLAIM_KINDS = frozenset({"brand", "brand_highlight"})
 #: Overlap of 5-word shingles with an Icecat text beyond which the text is
 #: duplicate content.
 SOURCE_OVERLAP_MAX = 0.5
-
-
-@dataclass(frozen=True)
-class Issue:
-    field: str
-    code: str
-    blocking: bool
-    detail: str | None = None
-
-    def as_dict(self) -> dict[str, Any]:
-        return asdict(self)
 
 
 def _plain(value: str) -> str:

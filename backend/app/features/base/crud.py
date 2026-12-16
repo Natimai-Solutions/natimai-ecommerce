@@ -52,7 +52,6 @@ def track_crud_operation(
     func: Callable[P, Awaitable[R]],
 ) -> Callable[P, Awaitable[R]]:
     """Type overload for direct decorator usage."""
-    ...
 
 
 @overload
@@ -60,7 +59,6 @@ def track_crud_operation(
     *, step_name: str | None = None
 ) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, Awaitable[R]]]:
     """Type overload for parameterized decorator usage."""
-    ...
 
 
 def track_crud_operation(
