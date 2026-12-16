@@ -32,7 +32,8 @@ IMPLICIT_METHODS = frozenset({"HEAD", "OPTIONS"})
 
 class HasDependant(Protocol):
     @property
-    def dependant(self) -> Dependant: ...
+    def dependant(self) -> Dependant:
+        """The route's resolved dependencies (FastAPI's ``APIRoute``)."""
 
 
 def api_routes() -> list[RouteContext]:

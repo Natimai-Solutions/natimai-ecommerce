@@ -124,7 +124,8 @@ async def fetch_page(
     statement: SelectOfScalar[RowType],
     page: Pagination,
     order_by: Sequence[Any],
-) -> tuple[list[RowType], int]: ...
+) -> tuple[list[RowType], int]:
+    """A single-entity select: the page's rows are the entities."""
 
 
 @overload
@@ -133,7 +134,8 @@ async def fetch_page(
     statement: Select[*Columns],
     page: Pagination,
     order_by: Sequence[Any],
-) -> tuple[list[tuple[*Columns]], int]: ...
+) -> tuple[list[tuple[*Columns]], int]:
+    """A select of several columns: the page's rows are tuples."""
 
 
 async def fetch_page(

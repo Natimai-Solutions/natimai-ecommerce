@@ -36,7 +36,7 @@ class _CleanScanner:
 def _clean_scan(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "app.features.attachment.antivirus.factory.get_antivirus_scanner",
-        lambda: _CleanScanner(),
+        _CleanScanner,
     )
 
 
