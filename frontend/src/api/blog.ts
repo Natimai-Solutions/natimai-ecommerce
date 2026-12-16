@@ -25,8 +25,8 @@ export async function listBlogPosts(
       ...(params.kind ? { kind: params.kind } : {}),
       ...(params.brand_id ? { brand_id: params.brand_id } : {}),
       ...(params.product_id ? { product_id: params.product_id } : {}),
-      page: params.page ?? 1,
-      size: params.size ?? 12,
+      skip: ((params.page ?? 1) - 1) * (params.size ?? 12),
+      limit: params.size ?? 12,
     },
   });
 }

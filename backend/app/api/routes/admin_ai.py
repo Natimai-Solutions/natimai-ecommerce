@@ -18,7 +18,7 @@ from collections import Counter
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
@@ -32,6 +32,7 @@ from app.api.deps import (
     SessionDep,
     module_required,
 )
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.core import runtime_settings
 from app.core.errors import AppError
 from app.core.rate_limit import hit_rate_limit
@@ -461,6 +462,7 @@ async def _tasks(
 async def list_drafts(
     session: SessionDep,
     _user: CurrentSuperUser,
+    page: Annotated[Pagination, Depends(pagination(default=20, maximum=100))],
     entity_type: str | None = None,
     entity_id: uuid.UUID | None = None,
     status: str | None = None,
@@ -476,8 +478,6 @@ async def list_drafts(
     ),
     batch_id: uuid.UUID | None = None,
     oldest_first: bool = False,
-    page: int = Query(default=1, ge=1),
-    size: int = Query(default=20, ge=1, le=100),
 ) -> DraftPage:
     """The review queue (newest first unless ``oldest_first``)."""
     conditions: list[Any] = []
@@ -530,23 +530,17 @@ async def list_drafts(
         )
         warnings: Any = col(AiDraft.warnings)
         conditions.append(warnings.cast(JSONB).contains([wanted]))
-    total = (
-        await session.exec(select(func.count()).select_from(AiDraft).where(*conditions))
-    ).one()
     order = (
         col(AiDraft.created_at).asc()
         if oldest_first
         else col(AiDraft.created_at).desc()
     )
-    rows = (
-        await session.exec(
-            select(AiDraft)
-            .where(*conditions)
-            .order_by(order, col(AiDraft.id))
-            .offset((page - 1) * size)
-            .limit(size)
-        )
-    ).all()
+    rows, count = await fetch_page(
+        session,
+        select(AiDraft).where(*conditions),
+        page,
+        (order, col(AiDraft.id)),
+    )
     labels = await _labels(session, rows)
     tasks = await _tasks(session, rows)
     items = []
@@ -555,7 +549,7 @@ async def list_drafts(
         public.entity_label = labels.get(draft.entity_id)
         public.task = tasks.get(draft.generation_id) if draft.generation_id else None
         items.append(public)
-    return DraftPage(items=items, total=int(total), page=page, size=size)
+    return DraftPage(data=items, count=count)
 
 
 @router.get("/pending", response_model=list[uuid.UUID])
@@ -712,24 +706,15 @@ async def create_batch(
 async def list_batches(
     session: SessionDep,
     _user: CurrentSuperUser,
-    page: int = Query(default=1, ge=1),
-    size: int = Query(default=20, ge=1, le=100),
+    page: Annotated[Pagination, Depends(pagination(default=20, maximum=100))],
 ) -> BatchPage:
-    total = (await session.exec(select(func.count()).select_from(AiBatch))).one()
-    rows = (
-        await session.exec(
-            select(AiBatch)
-            .order_by(col(AiBatch.created_at).desc())
-            .offset((page - 1) * size)
-            .limit(size)
-        )
-    ).all()
-    return BatchPage(
-        items=[await _batch_public(session, b) for b in rows],
-        total=int(total),
-        page=page,
-        size=size,
+    rows, count = await fetch_page(
+        session,
+        select(AiBatch),
+        page,
+        (col(AiBatch.created_at).desc(), col(AiBatch.id)),
     )
+    return BatchPage(data=[await _batch_public(session, b) for b in rows], count=count)
 
 
 @router.get("/batches/{batch_id}", response_model=BatchDetail)
@@ -801,12 +786,11 @@ async def resubmit_failed(
 async def list_translations(
     session: SessionDep,
     _user: CurrentSuperUser,
+    page: Annotated[Pagination, Depends(pagination(default=50, maximum=300))],
     entity_type: str | None = Query(default=None, max_length=32),
     status: str | None = Query(default=None, pattern="^(missing|stale)$"),
     lang: str | None = Query(default=None, max_length=8),
     q: str | None = Query(default=None, max_length=100),
-    page: int = Query(default=1, ge=1),
-    size: int = Query(default=50, ge=1, le=300),
 ) -> TranslationTodoPage:
     """What is left to translate: every text whose translation is missing
     or stale (the French changed since), by type, with the drafts waiting
@@ -822,7 +806,7 @@ async def list_translations(
         and (not status or t.status == status)
         and (not needle or needle in t.label.lower())
     ]
-    chunk = shown[(page - 1) * size : page * size]
+    chunk = shown[page.skip : page.skip + page.limit]
     ids = [t.entity_id for t in chunk]
     pending: dict[tuple[str, uuid.UUID], uuid.UUID] = {}
     running: set[tuple[str, uuid.UUID]] = set()
@@ -853,7 +837,7 @@ async def list_translations(
         ).all():
             running.add((kind, entity_id))
     return TranslationTodoPage(
-        items=[
+        data=[
             TranslationTodo(
                 entity_type=t.entity_type,
                 entity_id=t.entity_id,
@@ -865,9 +849,7 @@ async def list_translations(
             )
             for t in chunk
         ],
-        total=len(shown),
-        page=page,
-        size=size,
+        count=len(shown),
         counts={kind: counts[kind] for kind in translate.TODO_TYPES},
     )
 

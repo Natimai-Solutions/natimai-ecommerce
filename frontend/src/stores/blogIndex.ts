@@ -40,11 +40,11 @@ export const useBlogIndexStore = defineStore('blogIndex', () => {
     try {
       const found = await listBlogPosts({ kind, page, size: BLOG_PAGE_SIZE });
       if (call !== latest) return;
-      posts.value = found.items;
-      total.value = found.total;
+      posts.value = found.data;
+      total.value = found.count;
       loadedKey.value = key;
       // A page past the last one is not « no article yet ».
-      if (page > 1 && !found.items.length && found.total > 0) error.value = 'page_not_found';
+      if (page > 1 && !found.data.length && found.count > 0) error.value = 'page_not_found';
     } catch (e) {
       if (call !== latest) return;
       posts.value = [];

@@ -254,11 +254,15 @@ async def _publish_tracking_status_changed(
     *,
     tracking: ShippingRouteTracking,
     status_code: str,
-    status_name: str,
+    status_name: str | None = None,
     reason: str | None,
     changed_by: uuid.UUID,
 ) -> None:
-    """Publish the same event the existing update-status route emits."""
+    """Publish the same event the existing update-status route emits.
+    Without ``status_name``, the name of the status the leg now has."""
+    if status_name is None:
+        status = await session.get(StatusDefinition, tracking.status_id)
+        status_name = status.name if status else status_code
     await outbox_registry.publish(
         session=session,
         event_type="tracking.status_changed",
@@ -960,7 +964,6 @@ async def advance_tracking(
         session,
         tracking=next_tracking,
         status_code=_CODE_IN_PROGRESS,
-        status_name="En cours",
         reason=operator_text("shipping.leg.next"),
         changed_by=admin_id,
     )
@@ -1063,7 +1066,6 @@ async def advance_consolidation(
                 session,
                 tracking=next_tracking,
                 status_code=_CODE_IN_PROGRESS,
-                status_name="En cours",
                 reason=operator_text("shipping.leg.next_batch"),
                 changed_by=admin_id,
             )

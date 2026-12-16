@@ -1,6 +1,8 @@
+import json
 from logging.config import fileConfig
 
 from alembic import context
+import sqlalchemy as sa
 from sqlalchemy import engine_from_config, pool
 
 # this is the Alembic Config object, which provides
@@ -26,7 +28,7 @@ from sqlmodel import SQLModel
 importlib.import_module("app.features.models")
 importlib.import_module("app.outbox.models")
 
-from app.core.config import settings # noqa
+from app.core.config import settings  # noqa
 
 target_metadata = SQLModel.metadata
 
@@ -57,6 +59,42 @@ def include_name(name, type_, parent_names):
     return True
 
 
+def compare_server_default(
+    context,
+    inspected_column,
+    metadata_column,
+    inspected_default,
+    metadata_default,
+    rendered_metadata_default,
+):
+    """The server default of a JSON column, compared as JSON.
+
+    Alembic compares two defaults by asking PostgreSQL ``<a> = <b>``, and the
+    ``json`` type has no equality operator: the default comparison fails on
+    these columns. ``None`` hands every other column back to Alembic.
+    """
+    if not isinstance(metadata_column.type, sa.JSON):
+        return None
+    if inspected_default is None or rendered_metadata_default is None:
+        return inspected_default != rendered_metadata_default
+    return _json_default(inspected_default) != _json_default(rendered_metadata_default)
+
+
+def _json_default(rendered):
+    """``'[]'::json`` (the database) or ``[]`` (the model) → ``[]``; the
+    text itself when it is not a JSON literal."""
+    text = rendered.strip()
+    if text.startswith("(") and text.endswith(")"):
+        text = text[1:-1].strip()
+    literal = text.split("::", 1)[0].strip()
+    if len(literal) >= 2 and literal[0] == literal[-1] == "'":
+        literal = literal[1:-1].replace("''", "'")
+    try:
+        return json.loads(literal)
+    except ValueError:
+        return text
+
+
 def get_url():
     return str(settings.SQLALCHEMY_DATABASE_URI)
 
@@ -79,6 +117,7 @@ def run_migrations_offline():
         target_metadata=target_metadata,
         literal_binds=True,
         compare_type=True,
+        compare_server_default=compare_server_default,
         include_name=include_name,
     )
 
@@ -106,6 +145,7 @@ def run_migrations_online():
             connection=connection,
             target_metadata=target_metadata,
             compare_type=True,
+            compare_server_default=compare_server_default,
             include_name=include_name,
         )
 

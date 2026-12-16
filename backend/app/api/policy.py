@@ -123,7 +123,8 @@ class Policy:
         resource: str,
     ) -> None:
         """Refuse ``user`` (``None``: anonymous) ``action`` on ``resource``,
-        403: ``resource.authentication_required`` (anonymous),
+        401 ``resource.authentication_required`` (anonymous, like every
+        route that needs a sign-in), else 403:
         ``resource.superuser_required`` (a customer, or a team member where
         no role is named), ``auth.role.forbidden`` (a team member of another
         role), ``auth.totp.enrollment_required`` (back-office access without
@@ -136,7 +137,7 @@ class Policy:
             if access.level != "public":
                 raise AppError(
                     code="resource.authentication_required",
-                    status_code=403,
+                    status_code=401,
                     message="Sign in to continue.",
                     details=details,
                 )

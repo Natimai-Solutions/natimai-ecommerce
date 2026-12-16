@@ -12,6 +12,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,20 @@ APP = BACKEND / "app"
 CATALOGUE = BACKEND.parent / "shared" / "utils" / "src" / "apiErrors"
 PLACEHOLDER = re.compile(r"\{([a-z_][a-z0-9_]*)\}")
 FRENCH = re.compile(r"[éèàçêùâîôûœ«»]")
+#: Words an English sentence does not hold two of (quoted labels set apart).
+FRENCH_WORDS = re.compile(
+    r"\b(le|la|les|des|une|du|aux|est|sont|pour|avec|dans|sur|pas|qui|que|cette"
+    r"|ce|ces|au|ou|et|un|ne|se|par|leur)\b|\b[ldnsjcm]['’]\w",
+    re.IGNORECASE,
+)
+QUOTED = re.compile(r"«[^»]*»|“[^”]*”|``[^`]*``|`[^`]*`")
+
+
+def _reads_as_french(text: str) -> bool:
+    """A text without accents can be French all the same (« Le panier est
+    vide »): two French function words outside a quoted label give it away."""
+    bare = QUOTED.sub(" ", text)
+    return len({found.group(0).lower() for found in FRENCH_WORDS.finditer(bare)}) >= 2
 
 
 def _catalogue(lang: str) -> dict[str, str]:
@@ -240,8 +255,45 @@ def test_no_raised_text_is_written_in_french() -> None:
     validator, or as the message of the ``AppError`` a route wraps it in
     (``message=str(exc)``), which the scan of the literal messages above
     cannot see."""
-    french = [(where, text) for where, text in _raised_texts() if FRENCH.search(text)]
+    french = [
+        (where, text)
+        for where, text in _raised_texts()
+        if FRENCH.search(text) or _reads_as_french(text)
+    ]
     assert french == [], "Exception texts are English"
+
+
+def _schema_texts(node: Any, path: str = "") -> Iterator[tuple[str, str]]:
+    """Every ``description``, ``title`` and ``summary`` of the OpenAPI schema."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in ("description", "title", "summary") and isinstance(value, str):
+                yield f"{path}/{key}", value
+            else:
+                yield from _schema_texts(value, f"{path}/{key}")
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            yield from _schema_texts(value, f"{path}/{index}")
+
+
+def test_the_french_detector_knows_both_languages() -> None:
+    assert _reads_as_french("Le panier est vide")
+    assert _reads_as_french("Aucune URL de webhook pour ce depart")
+    assert not _reads_as_french("The cart is empty.")
+    assert not _reads_as_french("Use “Passer à la suite” to move the parcel on.")
+
+
+def test_the_openapi_schema_is_written_in_english() -> None:
+    """Descriptions of fields, parameters and routes: an English sentence may
+    quote a label of the interface, it is not written in French."""
+    from app.main import app
+
+    french = [
+        (where, text)
+        for where, text in _schema_texts(app.openapi())
+        if _reads_as_french(text)
+    ]
+    assert french == [], "The OpenAPI schema is in English"
 
 
 def test_placeholders_are_filled_from_the_details() -> None:

@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, create_model, model_validator
 
 from app.features.ai_writing.registry import FieldSpec
 from app.features.ai_writing.selection import BatchSelection
+from app.features.base.page import Page
 
 #: Column limits of the product fields a draft may propose (and of their
 #: translation: ``long_description`` has none there).
@@ -957,11 +958,8 @@ class DraftAccept(BaseModel):
     translate: bool = False
 
 
-class DraftPage(BaseModel):
-    items: list[DraftPublic]
-    total: int
-    page: int
-    size: int
+class DraftPage(Page[DraftPublic]):
+    """A page of the review queue."""
 
 
 # --------------------------------------------------------------------------
@@ -1055,11 +1053,8 @@ class BatchDetail(BatchPublic):
     items: list[BatchItem] = []
 
 
-class BatchPage(BaseModel):
-    items: list[BatchPublic]
-    total: int
-    page: int
-    size: int
+class BatchPage(Page[BatchPublic]):
+    """A page of the batches, the latest first."""
 
 
 class BatchCreated(BaseModel):
@@ -1085,11 +1080,9 @@ class TranslationTodo(BaseModel):
     in_progress: bool = False
 
 
-class TranslationTodoPage(BaseModel):
-    items: list[TranslationTodo]
-    total: int
-    page: int
-    size: int
+class TranslationTodoPage(Page[TranslationTodo]):
+    """A page of the texts left to translate."""
+
     #: ``{entity_type: n}`` of everything to translate (every type).
     counts: dict[str, int]
 

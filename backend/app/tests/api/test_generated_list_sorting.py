@@ -102,7 +102,7 @@ def test_a_closed_list_asks_to_sign_in_before_checking_the_sort(
 ) -> None:
     response = client.get("/api/v1/address/", params={"sort_by": "nope"})
 
-    assert response.status_code == 403
+    assert response.status_code == 401
     assert response.json()["error"]["code"] == "resource.authentication_required"
 
 

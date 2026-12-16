@@ -61,7 +61,7 @@ async function load(): Promise<void> {
     });
     // Only the latest call (a late answer for the previous page must not
     // fill this one).
-    if (current === call) posts.value = page.items;
+    if (current === call) posts.value = page.data;
   } catch {
     if (current === call) posts.value = []; // the page stands without them
   }

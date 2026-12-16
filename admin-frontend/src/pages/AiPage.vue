@@ -608,8 +608,8 @@ async function loadQueue(more = false) {
     });
     if (mine !== queueRun) return;
     queuePage.value = page;
-    queueTotal.value = data.total;
-    queue.value = more ? [...queue.value, ...data.items] : data.items;
+    queueTotal.value = data.count;
+    queue.value = more ? [...queue.value, ...data.data] : data.data;
     if (!more) await select(queue.value.length ? 0 : -1);
   } catch (err) {
     if (mine === queueRun) queueError.value = extractApiError(err) ?? t('common.network_error');
@@ -815,8 +815,8 @@ async function loadBatches(more = false) {
   try {
     const data = await listAiBatches(page, 20);
     batchPage.value = page;
-    batchTotal.value = data.total;
-    batchRows.value = more ? [...batchRows.value, ...data.items] : data.items;
+    batchTotal.value = data.count;
+    batchRows.value = more ? [...batchRows.value, ...data.data] : data.data;
   } catch (err) {
     batchError.value = extractApiError(err) ?? t('common.network_error');
   } finally {

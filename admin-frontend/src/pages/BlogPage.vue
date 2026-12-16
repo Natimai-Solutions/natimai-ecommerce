@@ -1105,8 +1105,8 @@ async function load() {
       page: pagination.value.page,
       size: pagination.value.rowsPerPage,
     });
-    posts.value = page.items;
-    pagination.value = { ...pagination.value, rowsNumber: page.total };
+    posts.value = page.data;
+    pagination.value = { ...pagination.value, rowsNumber: page.count };
   } catch (err) {
     error.value = extractApiError(err) ?? t('common.load_failed');
   } finally {

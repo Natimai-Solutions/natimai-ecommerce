@@ -11598,16 +11598,15 @@ export interface components {
              */
             can_publish: boolean;
         };
-        /** AdminBlogPostList */
+        /**
+         * AdminBlogPostList
+         * @description A page of the articles of the back office.
+         */
         AdminBlogPostList: {
-            /** Items */
-            items: components["schemas"]["AdminBlogPostRow"][];
-            /** Total */
-            total: number;
-            /** Page */
-            page: number;
-            /** Size */
-            size: number;
+            /** Data */
+            data: components["schemas"]["AdminBlogPostRow"][];
+            /** Count */
+            count: number;
         };
         /** AdminBlogPostRow */
         AdminBlogPostRow: {
@@ -13804,16 +13803,15 @@ export interface components {
             /** Draft Status */
             draft_status: string | null;
         };
-        /** BatchPage */
+        /**
+         * BatchPage
+         * @description A page of the batches, the latest first.
+         */
         BatchPage: {
-            /** Items */
-            items: components["schemas"]["BatchPublic"][];
-            /** Total */
-            total: number;
-            /** Page */
-            page: number;
-            /** Size */
-            size: number;
+            /** Data */
+            data: components["schemas"]["BatchPublic"][];
+            /** Count */
+            count: number;
         };
         /** BatchPublic */
         BatchPublic: {
@@ -14077,16 +14075,15 @@ export interface components {
          * @enum {string}
          */
         BlogPostKind: "guide" | "comparatif" | "actualite" | "cas_client";
-        /** BlogPostList */
+        /**
+         * BlogPostList
+         * @description A page of the visible articles, the latest first.
+         */
         BlogPostList: {
-            /** Items */
-            items: components["schemas"]["BlogPostCard"][];
-            /** Total */
-            total: number;
-            /** Page */
-            page: number;
-            /** Size */
-            size: number;
+            /** Data */
+            data: components["schemas"]["BlogPostCard"][];
+            /** Count */
+            count: number;
         };
         /**
          * BlogPostProductRef
@@ -17425,16 +17422,15 @@ export interface components {
              */
             translate: boolean;
         };
-        /** DraftPage */
+        /**
+         * DraftPage
+         * @description A page of the review queue.
+         */
         DraftPage: {
-            /** Items */
-            items: components["schemas"]["DraftPublic"][];
-            /** Total */
-            total: number;
-            /** Page */
-            page: number;
-            /** Size */
-            size: number;
+            /** Data */
+            data: components["schemas"]["DraftPublic"][];
+            /** Count */
+            count: number;
         };
         /** DraftPublic */
         DraftPublic: {
@@ -29804,16 +29800,15 @@ export interface components {
              */
             in_progress: boolean;
         };
-        /** TranslationTodoPage */
+        /**
+         * TranslationTodoPage
+         * @description A page of the texts left to translate.
+         */
         TranslationTodoPage: {
-            /** Items */
-            items: components["schemas"]["TranslationTodo"][];
-            /** Total */
-            total: number;
-            /** Page */
-            page: number;
-            /** Size */
-            size: number;
+            /** Data */
+            data: components["schemas"]["TranslationTodo"][];
+            /** Count */
+            count: number;
             /** Counts */
             counts: {
                 [key: string]: number;
@@ -37949,8 +37944,8 @@ export interface operations {
                 warning?: string | null;
                 batch_id?: string | null;
                 oldest_first?: boolean;
-                page?: number;
-                size?: number;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -38110,8 +38105,8 @@ export interface operations {
     "admin-ai-list_batches": {
         parameters: {
             query?: {
-                page?: number;
-                size?: number;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -38272,8 +38267,8 @@ export interface operations {
                 status?: string | null;
                 lang?: string | null;
                 q?: string | null;
-                page?: number;
-                size?: number;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -41733,8 +41728,8 @@ export interface operations {
                 kind?: components["schemas"]["BlogPostKind"] | null;
                 brand_id?: string | null;
                 product_id?: string | null;
-                page?: number;
-                size?: number;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -41885,8 +41880,8 @@ export interface operations {
                 lang_status?: ("missing" | "stale" | "ok") | null;
                 needs_review?: boolean | null;
                 issues?: boolean | null;
-                page?: number;
-                size?: number;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;

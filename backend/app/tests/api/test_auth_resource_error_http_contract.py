@@ -73,7 +73,7 @@ def test_resource_authentication_required_returns_error_payload(
 ) -> None:
     response = client.get("/api/v1/address/")
 
-    assert response.status_code == 403
+    assert response.status_code == 401
     assert response.json() == {
         "error": {
             "code": "resource.authentication_required",

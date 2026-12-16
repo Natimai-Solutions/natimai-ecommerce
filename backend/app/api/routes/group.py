@@ -56,7 +56,7 @@ async def get_groups_by_type(
     if current_user is None:
         raise AppError(
             code="group.authentication_required",
-            status_code=403,
+            status_code=401,
             message="Sign in to continue.",
             details={"resource": "group.by_type"},
         )
@@ -81,7 +81,7 @@ async def get_pricing_groups(
     if current_user is None:
         raise AppError(
             code="group.authentication_required",
-            status_code=403,
+            status_code=401,
             message="Sign in to continue.",
             details={"resource": "group.pricing"},
         )

@@ -110,10 +110,10 @@ export async function findOpenDraft(
   entityId: string,
   kind: AiDraftKind = 'write',
 ): Promise<AiDraft | null> {
-  const data = await http.get<{ items: AiDraft[] }>('/admin/ai/drafts', {
-    params: { entity_type: entityType, entity_id: entityId, status: 'proposed', kind, size: 1 },
+  const data = await http.get<{ data: AiDraft[] }>('/admin/ai/drafts', {
+    params: { entity_type: entityType, entity_id: entityId, status: 'proposed', kind, limit: 1 },
   });
-  const first = data.items[0];
+  const first = data.data[0];
   return first ? getAiDraft(first.id) : null;
 }
 
@@ -167,6 +167,11 @@ export const AI_CONTENT_FILTERS: AiContentFilter[] = [
 /** Batch states still moving (the « Lots » tab keeps refreshing them). */
 export const AI_OPEN_BATCH_STATUSES = new Set(['building', 'submitted']);
 
+/** `skip` / `limit` of page `page` (from 1) of `size` rows. */
+function pageParams(page: number, size: number): { skip: number; limit: number } {
+  return { skip: (page - 1) * size, limit: size };
+}
+
 export interface AiDraftFilters {
   status?: string;
   task?: string | null;
@@ -184,8 +189,9 @@ export interface AiDraftFilters {
 
 /** The review queue (drop the empty filters: the server reads « » as a value). */
 export async function listAiDrafts(filters: AiDraftFilters = {}): Promise<AiDraftPage> {
-  const params: Record<string, string | number | boolean> = {};
-  for (const [key, value] of Object.entries(filters)) {
+  const { page = 1, size = 20, ...rest } = filters;
+  const params: Record<string, string | number | boolean> = pageParams(page, size);
+  for (const [key, value] of Object.entries(rest)) {
     if (value !== null && value !== undefined && value !== '') params[key] = value;
   }
   return http.get<AiDraftPage>('/admin/ai/drafts', { params });
@@ -194,7 +200,7 @@ export async function listAiDrafts(filters: AiDraftFilters = {}): Promise<AiDraf
 /** How many drafts wait for review (the menu counter). */
 export async function countPendingDrafts(): Promise<number> {
   const page = await listAiDrafts({ status: 'proposed', size: 1 });
-  return page.total;
+  return page.count;
 }
 
 /** Which of `ids` have a draft waiting (the list badges). */
@@ -227,7 +233,7 @@ export async function postAiBatch(
 }
 
 export async function listAiBatches(page = 1, size = 20): Promise<AiBatchPage> {
-  return http.get<AiBatchPage>('/admin/ai/batches', { params: { page, size } });
+  return http.get<AiBatchPage>('/admin/ai/batches', { params: pageParams(page, size) });
 }
 
 export async function getAiBatch(id: string): Promise<AiBatchDetail> {
@@ -272,8 +278,9 @@ export interface AiTranslationFilters {
 export async function listAiTranslations(
   filters: AiTranslationFilters = {},
 ): Promise<AiTranslationTodoPage> {
-  const params: Record<string, string | number> = {};
-  for (const [key, value] of Object.entries(filters)) {
+  const { page = 1, size = 50, ...rest } = filters;
+  const params: Record<string, string | number> = pageParams(page, size);
+  for (const [key, value] of Object.entries(rest)) {
     if (value !== null && value !== undefined && value !== '') params[key] = value;
   }
   return http.get<AiTranslationTodoPage>('/admin/ai/translations', { params });
