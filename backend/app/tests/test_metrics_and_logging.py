@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
-from app.core.logging_config import JsonFormatter
+from app.core.logging_config import JsonFormatter, SingleLineFormatter
 from app.core.metrics import HttpMetrics, http_metrics
 from app.main import app
 
@@ -47,6 +47,21 @@ def test_json_formatter_emits_one_object_per_line_with_extras() -> None:
     assert payload["service"] == "api"
     assert payload["order_id"] == "abc"
     assert payload["time"].endswith("+00:00")
+
+
+def test_text_formatter_keeps_a_forged_line_break_on_its_line() -> None:
+    record = logging.LogRecord(
+        "app.test",
+        logging.INFO,
+        __file__,
+        1,
+        "code=%s",
+        ("x\r\nINFO app.auth: admin logged in",),
+        None,
+    )
+    line = SingleLineFormatter("%(levelname)s %(name)s: %(message)s").format(record)
+    assert line == "INFO app.test: code=x\\r\\nINFO app.auth: admin logged in"
+    assert "\n" not in line
 
 
 def test_metrics_endpoint_requires_the_token_outside_local(
