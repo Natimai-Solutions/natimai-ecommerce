@@ -8,7 +8,11 @@ module covers the other way a price changes — a *parameter* moved:
   the admin → the route calls :func:`schedule_price_refresh` (whole catalog
   or one category), deduplicated through Redis;
 * a validity date reached (``valid_from`` / ``valid_until`` on taxes and
-  rates change the price at midnight without any write) → nightly cron.
+  rates change the price at midnight without any write) → nightly cron;
+* a new version changed what the formula gives without any write (the
+  default of a pricing setting, the formula itself) → the worker compares,
+  when it starts, the parameters in force with those the stored prices were
+  computed with (:func:`refresh_prices_if_parameters_changed`).
 
 The refresh itself is one :class:`PricingContext` and in-memory pricing,
 committed by batches, so a full catalog costs a handful of queries.
@@ -16,6 +20,8 @@ committed by batches, so a full catalog costs a handful of queries.
 
 from __future__ import annotations
 
+import dataclasses
+import hashlib
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -32,12 +38,25 @@ from app.features.product.services.category_tree import (
     product_in_category_condition,
 )
 from app.features.product.services.pricing import PricingContext
+from app.features.product.services.pricing_parameters import (
+    load_pricing_parameters,
+)
 from app.features.product.services.variants import refresh_all_parents
 from app.tasks.enqueue import enqueue_with_dedup
 
 logger = logging.getLogger(__name__)
 
 BATCH_SIZE = 500
+
+#: Bump when the price formula changes what it gives for the same inputs
+#: (a new step, another rounding…): the worker of the new version then
+#: re-prices the catalogue when it starts, instead of leaving the listing on
+#: the old figures until the nightly refresh.
+PRICING_FORMULA_VERSION = 1
+
+#: Redis key: the fingerprint of the parameters the stored prices were last
+#: computed with, catalogue-wide. Lost with Redis: one refresh too many.
+MATERIALIZED_FINGERPRINT_KEY = "pricing:materialized_fingerprint"
 
 
 def _now() -> datetime:
@@ -90,6 +109,49 @@ async def refresh_sale_prices(
     return stats
 
 
+async def pricing_fingerprint(session: AsyncSession) -> str:
+    """What the stored prices depend on besides the rows that already
+    trigger a refresh when written: the formula's version and the pricing
+    parameters as resolved now, defaults included."""
+    parameters = dataclasses.asdict(await load_pricing_parameters(session))
+    text = repr((PRICING_FORMULA_VERSION, sorted(parameters.items())))
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+async def _redis(ctx: dict[str, Any]) -> Any:
+    """The worker's Redis connection, or one of our own outside a job."""
+    redis = ctx.get("redis")
+    if redis is None:
+        from app.core.arq_pool import get_redis_pool
+
+        redis = await get_redis_pool()
+    return redis
+
+
+async def refresh_prices_if_parameters_changed(ctx: dict[str, Any]) -> bool:
+    """Queue a catalogue-wide refresh when the stored prices were computed
+    with other parameters than those in force (worker start-up).
+
+    The product page prices live and the listing reads the stored price: a
+    version that changes a pricing default (rounding by 100, 12/2026) showed
+    163 800 F on the page and 163 754 F in the listing until the nightly
+    refresh. Best effort: a failure here never stops the worker."""
+    try:
+        async with AsyncSession(engine) as session:
+            current = await pricing_fingerprint(session)
+        stored = await (await _redis(ctx)).get(MATERIALIZED_FINGERPRINT_KEY)
+        if isinstance(stored, bytes):
+            stored = stored.decode()
+        if stored == current:
+            return False
+        await trigger_price_refresh(reason="pricing_parameters_changed")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Pricing parameters not compared at start-up: %s", exc)
+        return False
+    logger.info("Pricing parameters changed since the last refresh: re-pricing")
+    return True
+
+
 async def refresh_sale_prices_task(
     _ctx: dict[str, Any],
     category_id: str | None = None,
@@ -101,6 +163,7 @@ async def refresh_sale_prices_task(
     started = _now()
     try:
         async with AsyncSession(engine) as session:
+            fingerprint = await pricing_fingerprint(session)
             stats = await refresh_sale_prices(
                 session,
                 category_id=uuid.UUID(category_id) if category_id else None,
@@ -112,6 +175,12 @@ async def refresh_sale_prices_task(
     except Exception as exc:  # noqa: BLE001
         logger.error("Sale price refresh failed (%s): %s", reason, exc)
         return {"status": "error", "message": str(exc), "reason": reason}
+    if category_id is None and not product_ids:
+        # The whole catalogue now carries these parameters.
+        try:
+            await (await _redis(_ctx)).set(MATERIALIZED_FINGERPRINT_KEY, fingerprint)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Pricing fingerprint not stored: %s", exc)
     logger.info(
         "Sale prices refreshed (%s) in %.1fs: %s",
         reason or "scheduled",

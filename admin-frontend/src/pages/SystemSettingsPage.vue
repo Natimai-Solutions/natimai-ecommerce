@@ -55,6 +55,20 @@
           <section v-for="cat in shownCategories" :key="cat.key" class="app-section">
             <div class="app-section__head">
               <h2 class="app-section__title">{{ cat.label }}</h2>
+              <q-btn
+                v-if="cat.key === 'pricing'"
+                class="q-ml-auto"
+                outline
+                no-caps
+                color="primary"
+                icon="ph:calculator"
+                :label="$t('settings.reprice_now')"
+                :loading="repricing"
+                data-testid="reprice-now"
+                @click="repriceNow"
+              >
+                <q-tooltip>{{ $t('settings.reprice_now_hint') }}</q-tooltip>
+              </q-btn>
             </div>
             <p class="admin-hint q-mt-none">{{ cat.hint }}</p>
 
@@ -197,6 +211,7 @@ import PageHeader from '@/components/PageHeader.vue';
 import {
   listSettingCategories,
   listSystemSettings,
+  refreshCatalogPrices,
   resetSystemSetting,
   updateSystemSetting,
   type RuntimeSetting,
@@ -335,6 +350,23 @@ async function save(setting: RuntimeSetting, value: string) {
     draft[setting.key] = editable(setting);
   } finally {
     busy.value = null;
+  }
+}
+
+const repricing = ref(false);
+
+/** Recompute the stored prices (what the listing shows) in the background. */
+async function repriceNow() {
+  repricing.value = true;
+  error.value = null;
+  notice.value = null;
+  try {
+    await refreshCatalogPrices();
+    notice.value = t('settings.reprice_queued');
+  } catch (err) {
+    error.value = extractApiError(err) ?? t('common.op_failed');
+  } finally {
+    repricing.value = false;
   }
 }
 

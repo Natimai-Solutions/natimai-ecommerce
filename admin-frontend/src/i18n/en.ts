@@ -3218,6 +3218,10 @@ const en: MessageSchema = {
     none: 'No settings.',
     not_set: 'Not set',
     public: 'Public',
+    reprice_now: 'Recalculate prices',
+    reprice_now_hint:
+      'Recalculates in the background the price the catalogue shows for every product. Useful when the catalogue and a product page do not show the same price.',
+    reprice_queued: 'Price recalculation started: the catalogue will be up to date within minutes.',
     reprices: 'Reprices',
     reset: 'Default value',
     reset_done: '“{label}”: back to the default value.',

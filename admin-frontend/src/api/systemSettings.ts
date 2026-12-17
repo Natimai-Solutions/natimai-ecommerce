@@ -61,6 +61,11 @@ export async function updateSystemSetting(
   return http.put<RuntimeSetting>(`/admin/system-settings/${key}`, payload);
 }
 
+/** Queue the catalogue-wide refresh of the stored prices (the listing's). */
+export async function refreshCatalogPrices(): Promise<{ queued: boolean }> {
+  return http.post<{ queued: boolean }>('/admin/pricing/refresh');
+}
+
 /** Oublier la valeur saisie : l'environnement ou le défaut s'applique. */
 export async function resetSystemSetting(key: string): Promise<RuntimeSetting> {
   return http.delete<RuntimeSetting>(`/admin/system-settings/${key}`);

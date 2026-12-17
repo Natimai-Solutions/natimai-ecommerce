@@ -9076,6 +9076,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/pricing/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Refresh Prices
+         * @description Recompute the stored price of every product, in the background.
+         *
+         *     The listing, the search and the price sorts read the stored price; the
+         *     worker recomputes it within minutes. A second request within ten seconds
+         *     joins the first. 503 when the queue cannot be reached.
+         */
+        post: operations["system-admin_refresh_prices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/currency/display-rates": {
         parameters: {
             query?: never;
@@ -23474,6 +23498,17 @@ export interface components {
             data: components["schemas"]["PriceGroupPublic"][];
             /** Count */
             count: number;
+        };
+        /**
+         * PriceRefreshQueued
+         * @description The catalogue-wide price refresh is queued for the worker.
+         */
+        PriceRefreshQueued: {
+            /**
+             * Queued
+             * @default true
+             */
+            queued: boolean;
         };
         /**
          * PricingMode
@@ -47316,6 +47351,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "system-admin_refresh_prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceRefreshQueued"];
                 };
             };
         };
