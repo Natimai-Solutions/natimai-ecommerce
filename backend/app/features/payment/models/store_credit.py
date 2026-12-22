@@ -26,7 +26,7 @@ class StoreCreditEntryBase(Base):
     amount: Decimal = Field(
         max_digits=12,
         decimal_places=2,
-        description="Signé : positif pour un octroi, négatif pour une utilisation",
+        description="Signed: positive for a grant, negative for a use",
     )
     currency: str = Field(default_factory=reference_currency, max_length=8)
     kind: str = Field(max_length=20, description="grant | use | revoke")
@@ -35,12 +35,12 @@ class StoreCreditEntryBase(Base):
         default=None,
         foreign_key="orders.id",
         index=True,
-        description="Commande d'origine (octroi) ou réglée (utilisation)",
+        description="Order of origin (grant) or order paid (use)",
     )
     payment_id: uuid.UUID | None = Field(
         default=None,
         foreign_key="payments.id",
-        description="Paiement « store_credit » créé par une utilisation",
+        description="“store_credit” payment created by a use",
     )
 
     @field_validator("kind")

@@ -27,7 +27,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 
 from app.core.config import settings
 
@@ -240,10 +240,10 @@ async def replay_ipn(
     ipn_path: str,
     timeout: float,
     form_data: dict[str, str],
-) -> httpx.Response:
+) -> httpx2.Response:
     """Send the signed IPN form payload to backend endpoint."""
     endpoint = f"{base_url.rstrip('/')}/{ipn_path.lstrip('/')}"
-    async with httpx.AsyncClient(timeout=timeout) as client:
+    async with httpx2.AsyncClient(timeout=timeout) as client:
         return await client.post(endpoint, data=form_data)
 
 

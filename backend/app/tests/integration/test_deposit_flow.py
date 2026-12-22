@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
 from app.api.routes.admin_orders import request_order_balance
 from app.api.routes.admin_price_groups import update_price_group
 from app.api.routes.orders_me import list_my_orders
@@ -242,8 +243,8 @@ async def test_balance_is_requested_once_at_reception_and_resendable_by_admin(
     assert order is not None and order.balance_requested_at is not None
 
     # The customer sees the balance as due; a replay does not send it twice.
-    mine = await list_my_orders(db_session, seed.buyer)
-    assert mine[0].balance_due and mine[0].balance_amount == Decimal("714")
+    mine = await list_my_orders(db_session, seed.buyer, Pagination(skip=0, limit=10))
+    assert mine.data[0].balance_due and mine.data[0].balance_amount == Decimal("714")
     await order_handlers.on_order_received_request_balance(db_session, payload)
     send.assert_awaited_once()
 

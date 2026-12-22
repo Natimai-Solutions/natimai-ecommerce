@@ -1,5 +1,5 @@
 import { labels } from '@/i18n/global';
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export interface StoreCreditEntry {
   id: string;
@@ -27,8 +27,7 @@ export const STORE_CREDIT_KIND_LABELS: Record<string, string> = labels({
 });
 
 export async function getUserStoreCredit(userId: string): Promise<StoreCreditBalance> {
-  const { data } = await api.get<StoreCreditBalance>(`/admin/users/${userId}/store-credit`);
-  return data;
+  return http.get<StoreCreditBalance>(`/admin/users/${userId}/store-credit`);
 }
 
 /** Positive amount = grant, negative = take back; the reason is required. */
@@ -36,9 +35,5 @@ export async function grantStoreCredit(
   userId: string,
   payload: { amount: string; reason: string; order_id?: string | null },
 ): Promise<StoreCreditBalance> {
-  const { data } = await api.post<StoreCreditBalance>(
-    `/admin/users/${userId}/store-credit`,
-    payload,
-  );
-  return data;
+  return http.post<StoreCreditBalance>(`/admin/users/${userId}/store-credit`, payload);
 }

@@ -4,6 +4,7 @@ orchestration for payment-related documents.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass
 
@@ -20,6 +21,8 @@ from app.features.payment.models.payment_attachment import (
     PaymentAttachmentCreate,
 )
 from app.features.user.models.user import User
+
+logger = logging.getLogger(__name__)
 
 DOCUMENT_TYPE_PURCHASE_ORDER = "purchase_order"
 
@@ -177,7 +180,10 @@ async def scan_attachment_now(
         try:
             await storage.delete(key=attachment.file_key)
         except Exception:
-            pass
+            # The attachment is marked infected whatever happens to the file.
+            logger.warning(
+                "Infected attachment %s left in storage", attachment.id, exc_info=True
+            )
 
     return attachment
 

@@ -1,18 +1,20 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { configureFormatting, formatContext } from '@app/utils';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock('@/boot/api', () => ({ api: { get } }));
+vi.mock('@/boot/api', () => ({ http: { get } }));
 
 import { useShopModulesStore } from './shopModules';
 
-describe('shop time zone in the browser (audit 2026-11)', () => {
+describe('shop time zone and currency in the browser (audit 2026-11)', () => {
+  const reset = () => configureFormatting({ timeZone: 'Pacific/Tahiti', currency: 'XPF' });
   beforeEach(() => {
     setActivePinia(createPinia());
     get.mockReset();
-    configureFormatting({ timeZone: 'Pacific/Tahiti' });
+    reset();
   });
+  afterEach(reset);
 
   it('applies the zone of the state hydrated from the server render', async () => {
     const store = useShopModulesStore();
@@ -24,6 +26,14 @@ describe('shop time zone in the browser (audit 2026-11)', () => {
 
     expect(get).not.toHaveBeenCalled();
     expect(formatContext().timeZone).toBe('Europe/Paris');
+  });
+
+  it('applies the reference currency of the loaded configuration', async () => {
+    get.mockResolvedValue({ timezone: 'Europe/Paris', reference_currency: 'EUR' });
+
+    await useShopModulesStore().load();
+
+    expect(formatContext()).toMatchObject({ timeZone: 'Europe/Paris', currency: 'EUR' });
   });
 });
 

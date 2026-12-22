@@ -7,10 +7,11 @@ from typing import Any
 from pydantic import computed_field
 from sqlalchemy import CheckConstraint, Column
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.core.content_i18n import CATEGORY_FIELDS, translation_status
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class CategoryBase(Base):
@@ -56,7 +57,7 @@ class CategoryBase(Base):
         foreign_key="categories.id",
         index=True,
         description=(
-            "Parent category (« Réseau > WiFi > Point d'accès WiFi »). None = "
+            "Parent category (“Networking > WiFi > WiFi access point”). None = "
             "a top-level category. A child inherits the defaults its chain "
             "leaves unset (tax rate, customs rate, margin) and is listed "
             "under its ancestors in the storefront."
@@ -139,8 +140,8 @@ class Category(CategoryBase, table=True):
         index=True,
         description=(
             "Set on a mirror: a menu entry under its own parent that leads "
-            "to this main category (« Composants › SSD interne » showing "
-            "« Stockage › SSD interne »). A mirror holds no product, no "
+            "to this main category (“Components › Internal SSD” showing "
+            "“Storage › Internal SSD”). A mirror holds no product, no "
             "subcategory and no pricing default; it is set at creation only"
         ),
     )
@@ -175,14 +176,5 @@ class CategoryPublic(CategoryBase, BasePublic):
         )
 
 
-class CategoriesPublic(SQLModel):
+class CategoriesPublic(Page[CategoryPublic]):
     """Represents categories public."""
-
-    data: list[CategoryPublic] = Field(
-        default_factory=list,
-        description="List of categories",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of categories",
-    )

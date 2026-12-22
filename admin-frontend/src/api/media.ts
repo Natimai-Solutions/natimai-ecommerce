@@ -1,5 +1,5 @@
 import { labels } from '@/i18n/global';
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import type { components } from '@app/api-types';
 
 export type MediaAsset = components['schemas']['MediaAssetPublic'];
@@ -34,7 +34,8 @@ export interface MediaQuery {
   since?: string | null;
   sort?: MediaSort;
   limit?: number;
-  offset?: number;
+  /** Images to pass over (the ones already shown). */
+  skip?: number;
 }
 
 export interface MediaPage {
@@ -50,9 +51,8 @@ export async function listMedia(query: MediaQuery = {}): Promise<MediaPage> {
   if (query.unused) params.unused = true;
   if (query.since) params.since = query.since;
   if (query.sort) params.sort = query.sort;
-  if (query.offset) params.offset = query.offset;
-  const { data } = await api.get<MediaPage>('/admin/media', { params });
-  return data;
+  if (query.skip) params.skip = query.skip;
+  return http.get<MediaPage>('/admin/media', { params });
 }
 
 /** One place an image is used: `kind` is translated by the back office. */
@@ -63,19 +63,17 @@ export interface MediaUse {
 }
 
 export async function getMediaUses(id: string): Promise<MediaUse[]> {
-  const { data } = await api.get<MediaUse[]>(`/admin/media/${id}/uses`);
-  return data;
+  return http.get<MediaUse[]>(`/admin/media/${id}/uses`);
 }
 
 /** Deletes several images; those still in use are kept and listed. */
 export async function deleteManyMedia(
   ids: string[],
 ): Promise<{ deleted: string[]; in_use: { id: string; uses: MediaUse[] }[] }> {
-  const { data } = await api.post<{
+  return http.post<{
     deleted: string[];
     in_use: { id: string; uses: MediaUse[] }[];
   }>('/admin/media/delete', { ids });
-  return data;
 }
 
 /** Téléverse une image : le serveur la scanne, la ré-encode en WebP et
@@ -90,16 +88,14 @@ export async function uploadMedia(
   form.append('file', file);
   form.append('kind', kind);
   if (alt) form.append('alt', alt);
-  const { data } = await api.post<MediaAsset>('/admin/media', form, {
+  return http.post<MediaAsset>('/admin/media', form, {
     headers: { 'Content-Type': 'multipart/form-data' },
     ...(onProgress ? { onUploadProgress: (e) => onProgress(e.loaded, e.total) } : {}),
   });
-  return data;
 }
 
 export async function getMedia(id: string): Promise<MediaAsset> {
-  const { data } = await api.get<MediaAsset>(`/admin/media/${id}`);
-  return data;
+  return http.get<MediaAsset>(`/admin/media/${id}`);
 }
 
 export async function updateMedia(
@@ -111,10 +107,9 @@ export async function updateMedia(
     translations?: Record<string, Record<string, string | null>>;
   },
 ): Promise<MediaAsset> {
-  const { data } = await api.patch<MediaAsset>(`/admin/media/${id}`, payload);
-  return data;
+  return http.patch<MediaAsset>(`/admin/media/${id}`, payload);
 }
 
 export async function deleteMedia(id: string): Promise<void> {
-  await api.delete(`/admin/media/${id}`);
+  await http.delete(`/admin/media/${id}`);
 }

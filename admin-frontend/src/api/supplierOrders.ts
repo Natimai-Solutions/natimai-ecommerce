@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export type SupplierOrderStatus = 'pending' | 'submitted' | 'error' | 'skipped';
 
@@ -10,7 +10,11 @@ export interface SupplierOrder {
   supplier_order_number: string | null;
   status: SupplierOrderStatus;
   supplier_status_label: string | null;
+  /** English text of the recorded error: the fallback of `error_code`. */
   error_message: string | null;
+  /** Stable code of the recorded error, translated from the shared catalogue. */
+  error_code?: string | null;
+  error_details?: Record<string, unknown> | null;
   attempts: number;
   estimated_delivery: string | null;
   created_at: string;
@@ -28,13 +32,11 @@ export async function listSupplierOrders(params?: {
   skip?: number;
   limit?: number;
 }): Promise<SupplierOrdersResponse> {
-  const { data } = await api.get<SupplierOrdersResponse>('/admin/supplier-orders', {
+  return http.get<SupplierOrdersResponse>('/admin/supplier-orders', {
     params,
   });
-  return data;
 }
 
 export async function retrySupplierOrder(id: string): Promise<SupplierOrder> {
-  const { data } = await api.post<SupplierOrder>(`/admin/supplier-orders/${id}/retry`);
-  return data;
+  return http.post<SupplierOrder>(`/admin/supplier-orders/${id}/retry`);
 }

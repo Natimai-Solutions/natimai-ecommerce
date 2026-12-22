@@ -1,7 +1,8 @@
 import uuid
 
-from sqlmodel import col, select
+from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import SelectOfScalar
 
 from app.features.base.crud import CrudBase
 from app.features.user.models.review import (
@@ -15,52 +16,22 @@ from app.features.user.models.review import (
 class ReviewCrud(CrudBase[Review, ReviewCreate, ReviewUpdate]):
     """Represents review crud."""
 
-    async def get_by_user_id(
-        self,
-        session: AsyncSession,
-        *,
-        user_id: uuid.UUID,
-        skip: int = 0,
-        limit: int = 100,
-    ) -> list[Review]:
-        """Get reviews for a specific user."""
-        statement = (
-            select(self.model)
-            .where(
-                self.model.user_id == user_id,
-                col(self.model.is_admin_active).is_(True),
-                col(self.model.is_active).is_(True),
-            )
-            .offset(skip)
-            .limit(limit)
-            .order_by(col(self.model.created_at).desc())
+    def by_user_statement(self, *, user_id: uuid.UUID) -> SelectOfScalar[Review]:
+        """The reviews of a user (not deleted), unordered."""
+        return select(self.model).where(
+            self.model.user_id == user_id,
+            col(self.model.is_admin_active).is_(True),
+            col(self.model.is_active).is_(True),
         )
-        exec_result = await session.exec(statement)
-        return list(exec_result.all())
 
-    async def get_by_product_id(
-        self,
-        session: AsyncSession,
-        *,
-        product_id: uuid.UUID,
-        skip: int = 0,
-        limit: int = 100,
-    ) -> list[Review]:
-        """Get reviews for a specific product."""
-        statement = (
-            select(self.model)
-            .where(
-                self.model.product_id == product_id,
-                col(self.model.is_admin_active).is_(True),
-                col(self.model.is_active).is_(True),
-                col(self.model.status) == ReviewStatus.APPROVED.value,
-            )
-            .offset(skip)
-            .limit(limit)
-            .order_by(col(self.model.created_at).desc())
+    def by_product_statement(self, *, product_id: uuid.UUID) -> SelectOfScalar[Review]:
+        """The approved reviews of a product (not deleted), unordered."""
+        return select(self.model).where(
+            self.model.product_id == product_id,
+            col(self.model.is_admin_active).is_(True),
+            col(self.model.is_active).is_(True),
+            col(self.model.status) == ReviewStatus.APPROVED.value,
         )
-        exec_result = await session.exec(statement)
-        return list(exec_result.all())
 
     async def get_by_user_and_product(
         self, session: AsyncSession, *, user_id: uuid.UUID, product_id: uuid.UUID
@@ -96,28 +67,14 @@ class ReviewCrud(CrudBase[Review, ReviewCreate, ReviewUpdate]):
         await session.refresh(record)
         return record
 
-    async def count_by_user(self, session: AsyncSession, *, user_id: uuid.UUID) -> int:
-        """Count reviews for a user."""
-        statement = select(self.model).where(
-            self.model.user_id == user_id,
-            col(self.model.is_admin_active).is_(True),
-            col(self.model.is_active).is_(True),
-        )
-        exec_result = await session.exec(statement)
-        return len(exec_result.all())
-
     async def count_by_product(
         self, session: AsyncSession, *, product_id: uuid.UUID
     ) -> int:
-        """Count reviews for a product."""
-        statement = select(self.model).where(
-            self.model.product_id == product_id,
-            col(self.model.is_admin_active).is_(True),
-            col(self.model.is_active).is_(True),
-            col(self.model.status) == ReviewStatus.APPROVED.value,
-        )
-        exec_result = await session.exec(statement)
-        return len(exec_result.all())
+        """Count the approved reviews of a product."""
+        statement = self.by_product_statement(product_id=product_id)
+        return (
+            await session.exec(select(func.count()).select_from(statement.subquery()))
+        ).one()
 
     async def get_average_rating_by_product(
         self, session: AsyncSession, *, product_id: uuid.UUID
@@ -137,6 +94,9 @@ class ReviewCrud(CrudBase[Review, ReviewCreate, ReviewUpdate]):
 
         return sum(ratings) / len(ratings)
 
+
+#: The lists' order: newest first, the id settling equal dates.
+NEWEST_FIRST = (col(Review.created_at).desc(), col(Review.id))
 
 crud_review = ReviewCrud(
     model=Review,

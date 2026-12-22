@@ -28,11 +28,6 @@ from app.features.payment.providers.manual import (
 from app.features.payment.services import manual_payment as mp
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _make_payment(provider_code: str = "manual_check") -> Payment:
     return cast(
         Payment,

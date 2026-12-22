@@ -1,10 +1,11 @@
 /**
- * Formatting context shared by the money and date helpers (R7 / L4-L5).
+ * Formatting context shared by the money, number and date helpers (R7 / L4-L5).
  *
  * The storefront and the admin set it once from `GET /system/config` (shop
- * time zone, default language) and again whenever the visitor switches
- * language. Until then the historical values apply (French, Tahiti), so a
- * helper called before the configuration loads still renders sensibly.
+ * time zone, reference currency, default language) and again whenever the
+ * visitor switches language. Until then the historical values apply (French,
+ * Tahiti, XPF), so a helper called before the configuration loads still
+ * renders sensibly.
  */
 
 export interface FormatContext {
@@ -12,9 +13,16 @@ export interface FormatContext {
   locale: string
   /** IANA time zone of dates shown to customers. */
   timeZone: string
+  /** ISO 4217 reference currency of the shop: amounts given without one. */
+  currency: string
 }
 
-const context: FormatContext = { locale: 'fr', timeZone: 'Pacific/Tahiti' }
+/** The historical values (French, Tahiti, XPF), as a new object. */
+export function defaultFormatContext(): FormatContext {
+  return { locale: 'fr', timeZone: 'Pacific/Tahiti', currency: 'XPF' }
+}
+
+const context: FormatContext = defaultFormatContext()
 
 /**
  * Server-side rendering: the context of the request being rendered, when
@@ -42,6 +50,7 @@ export function configureFormatting(next: Partial<FormatContext>): void {
   const target = current()
   if (next.locale) target.locale = next.locale
   if (next.timeZone) target.timeZone = next.timeZone
+  if (next.currency) target.currency = next.currency.toUpperCase()
 }
 
 export function formatContext(): Readonly<FormatContext> {

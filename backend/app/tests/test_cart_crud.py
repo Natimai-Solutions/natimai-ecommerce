@@ -25,11 +25,6 @@ from app.features.cart.crud.cart import crud_cart, crud_cart_item
 from app.features.product.services.pricing import CurrencyRateMissing
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _session(rows: list[Any] | None = None, *, get: Any = None) -> Any:
     """Session simulée : un `exec` servant `rows`, un `get` servant `get`."""
     result = MagicMock()

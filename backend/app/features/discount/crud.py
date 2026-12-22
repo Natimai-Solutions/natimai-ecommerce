@@ -69,10 +69,10 @@ class DiscountCrud(CrudBase[Discount, DiscountCreate, DiscountUpdate]):
         self, session: AsyncSession, code: str
     ) -> tuple[bool, str, Discount | None]:
         """
-        Valide un code coupon.
-        Retourne (is_valid, reason, discount) : ``reason`` est un code stable
-        (unknown, disabled, not_started, expired, exhausted, valid) que les
-        interfaces traduisent.
+        Validates a coupon code.
+        Returns (is_valid, reason, discount): ``reason`` is a stable code
+        (unknown, disabled, not_started, expired, exhausted, valid) that the
+        interfaces translate.
         """
         discount = await self.get_by_code(session, code)
 

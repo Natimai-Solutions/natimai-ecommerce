@@ -18,11 +18,6 @@ from app.features.discount.models import DiscountTarget, DiscountType
 from app.features.discount.services import checkout_discount as svc
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _discount(**overrides: Any) -> Any:
     base: dict[str, Any] = {
         "id": uuid.uuid4(),

@@ -55,6 +55,20 @@
           <section v-for="cat in shownCategories" :key="cat.key" class="app-section">
             <div class="app-section__head">
               <h2 class="app-section__title">{{ cat.label }}</h2>
+              <q-btn
+                v-if="cat.key === 'pricing'"
+                class="q-ml-auto"
+                outline
+                no-caps
+                color="primary"
+                icon="ph:calculator"
+                :label="$t('settings.reprice_now')"
+                :loading="repricing"
+                data-testid="reprice-now"
+                @click="repriceNow"
+              >
+                <q-tooltip>{{ $t('settings.reprice_now_hint') }}</q-tooltip>
+              </q-btn>
             </div>
             <p class="admin-hint q-mt-none">{{ cat.hint }}</p>
 
@@ -92,7 +106,7 @@
                     {{ $t('settings.fallback', { value: setting.fallback || '—' }) }}</template
                   >
                   <template v-if="setting.updated_at && setting.source === 'db'">
-                    {{ $t('settings.modified', { date: formatDate(setting.updated_at) }) }}
+                    {{ $t('settings.modified', { date: formatDateTime(setting.updated_at) }) }}
                     <template v-if="setting.updated_by_email">
                       {{ $t('settings.by', { email: setting.updated_by_email }) }}</template
                     >
@@ -188,7 +202,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { intlLocale } from '@app/utils';
+import { formatDateTime } from '@app/utils';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import AppNotice from '@app/ui/AppNotice.vue';
@@ -197,12 +211,14 @@ import PageHeader from '@/components/PageHeader.vue';
 import {
   listSettingCategories,
   listSystemSettings,
+  refreshCatalogPrices,
   resetSystemSetting,
   updateSystemSetting,
   type RuntimeSetting,
   type SettingCategory,
 } from '@/api/systemSettings';
 import { extractApiError } from '@/api/errors';
+import { localiseCategory, localiseSetting } from '@/i18n/settingsCatalog';
 import { useUnsavedGuard } from '@/composables/useUnsavedGuard';
 
 const { t } = useI18n();
@@ -213,8 +229,11 @@ const SOURCE_LABELS: Record<RuntimeSetting['source'], string> = {
   default: 'settings.src_default',
 };
 
-const rows = ref<RuntimeSetting[]>([]);
-const categories = ref<SettingCategory[]>([]);
+// As the API sent them (English); shown in the interface language.
+const apiRows = ref<RuntimeSetting[]>([]);
+const apiCategories = ref<SettingCategory[]>([]);
+const rows = computed(() => apiRows.value.map(localiseSetting));
+const categories = computed(() => apiCategories.value.map(localiseCategory));
 const draft = reactive<Record<string, string>>({});
 const loading = ref(false);
 const busy = ref<string | null>(null);
@@ -291,13 +310,9 @@ function isDirty(setting: RuntimeSetting): boolean {
 // A value typed and not saved is lost on navigation: ask first (R9 / T5).
 useUnsavedGuard(() => rows.value.some((setting) => isDirty(setting)));
 
-function formatDate(value: string): string {
-  return new Date(value).toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' });
-}
-
 function apply(updated: RuntimeSetting) {
-  const index = rows.value.findIndex((r) => r.key === updated.key);
-  if (index >= 0) rows.value.splice(index, 1, updated);
+  const index = apiRows.value.findIndex((r) => r.key === updated.key);
+  if (index >= 0) apiRows.value.splice(index, 1, updated);
   draft[updated.key] = editable(updated);
 }
 
@@ -306,8 +321,8 @@ async function load() {
   error.value = null;
   try {
     const [settings, cats] = await Promise.all([listSystemSettings(), listSettingCategories()]);
-    rows.value = settings;
-    categories.value = cats;
+    apiRows.value = settings;
+    apiCategories.value = cats;
     for (const s of settings) draft[s.key] = editable(s);
     if (!visibleCategories.value.some((c) => c.key === activeCategory.value)) {
       activeCategory.value = visibleCategories.value[0]?.key ?? '';
@@ -326,14 +341,32 @@ async function save(setting: RuntimeSetting, value: string) {
   try {
     const updated = await updateSystemSetting(setting.key, { value });
     apply(updated);
+    const { label } = localiseSetting(updated);
     notice.value = updated.reprices
-      ? t('settings.saved_reprice', { label: updated.label })
-      : t('settings.saved', { label: updated.label });
+      ? t('settings.saved_reprice', { label })
+      : t('settings.saved', { label });
   } catch (err) {
     error.value = extractApiError(err) ?? t('common.save_failed');
     draft[setting.key] = editable(setting);
   } finally {
     busy.value = null;
+  }
+}
+
+const repricing = ref(false);
+
+/** Recompute the stored prices (what the listing shows) in the background. */
+async function repriceNow() {
+  repricing.value = true;
+  error.value = null;
+  notice.value = null;
+  try {
+    await refreshCatalogPrices();
+    notice.value = t('settings.reprice_queued');
+  } catch (err) {
+    error.value = extractApiError(err) ?? t('common.op_failed');
+  } finally {
+    repricing.value = false;
   }
 }
 

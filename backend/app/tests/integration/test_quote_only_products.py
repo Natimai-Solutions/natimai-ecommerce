@@ -55,7 +55,7 @@ def _support_mail(monkeypatch: pytest.MonkeyPatch) -> None:
     async def _deliver(**_: Any) -> bool:
         return True
 
-    monkeypatch.setattr(quote_direct, "_send_quote_support_email", _deliver)
+    monkeypatch.setattr(quote_direct, "send_quote_support_email", _deliver)
 
 
 def _product(name: str, **fields: Any) -> Product:

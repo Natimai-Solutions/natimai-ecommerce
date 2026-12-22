@@ -68,7 +68,7 @@
             v-if="props.row.reminded_at"
             tone="ok"
             icon="ph:paper-plane-tilt"
-            :label="$t('abandoned.reminded_on', { date: formatDate(props.row.reminded_at) })"
+            :label="$t('abandoned.reminded_on', { date: formatDateTime(props.row.reminded_at) })"
           />
           <StatusTag v-else tone="neutral" icon="ph:clock" :label="$t('common.pending')" />
         </q-td>
@@ -82,7 +82,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { decimalsOf, intlLocale } from '@app/utils';
+import { formatDateTime, formatMoney } from '@app/utils';
 import { computed, onMounted, ref } from 'vue';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
@@ -116,36 +116,20 @@ const tiles = computed(() => {
   ];
 });
 
-function formatAmount(value: string, currency: string): string {
-  const amount = Number(value);
-  if (Number.isNaN(amount)) return value;
-  const digits = decimalsOf(currency);
-  return `${amount.toLocaleString(intlLocale(), {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  })} ${currency}`;
-}
-
-function formatDate(value: string | null): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(intlLocale());
-}
-
 const columns = computed<QTableColumn<AbandonedCart>[]>(() => [
   { name: 'customer', label: t('abandoned.col_customer'), field: 'user_email', align: 'left' },
   { name: 'items', label: t('abandoned.col_items'), field: 'items_count', align: 'left' },
   {
     name: 'total',
     label: t('abandoned.col_total'),
-    field: (row) => formatAmount(row.total_amount, row.currency),
+    field: (row) => formatMoney(row.total_amount, row.currency),
     align: 'right',
     sortable: true,
   },
   {
     name: 'last_activity_at',
     label: t('abandoned.col_activity'),
-    field: (row) => formatDate(row.last_activity_at),
+    field: (row) => formatDateTime(row.last_activity_at),
     align: 'left',
     sortable: true,
   },

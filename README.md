@@ -52,7 +52,7 @@ or everything.
 ## Quick start (everything in Docker)
 
 Prerequisites: Docker with Compose. For development on the host you will also
-want Node 22+ with pnpm 10+ (frontends) and Python 3.12+ with
+want Node 26 with pnpm 10+ (frontends) and Python 3.12+ with
 [uv](https://docs.astral.sh/uv/) (backend).
 
 ```bash

@@ -47,7 +47,7 @@ async def purge_journals(
     current = now or datetime.now(UTC)
     stats = {
         "outbox_events": _rows(
-            await session.execute(
+            await session.exec(
                 delete(OutboxEvent).where(
                     col(OutboxEvent.status) == "DONE",
                     col(OutboxEvent.updated_at)
@@ -56,7 +56,7 @@ async def purge_journals(
             )
         ),
         "handler_failures": _rows(
-            await session.execute(
+            await session.exec(
                 delete(OutboxHandlerFailure).where(
                     col(OutboxHandlerFailure.resolved_at).is_not(None),
                     col(OutboxHandlerFailure.resolved_at)
@@ -65,14 +65,14 @@ async def purge_journals(
             )
         ),
         "email_logs": _rows(
-            await session.execute(
+            await session.exec(
                 delete(EmailLog).where(
                     col(EmailLog.created_at) < current - timedelta(days=EMAIL_LOG_DAYS)
                 )
             )
         ),
         "email_bodies": _rows(
-            await session.execute(
+            await session.exec(
                 update(EmailLog)
                 .where(
                     col(EmailLog.created_at)

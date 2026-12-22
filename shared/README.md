@@ -8,14 +8,15 @@ types et l'écran qui l'utilise dans une seule PR.
 | Paquet | Rôle | Généré ? |
 |---|---|---|
 | `@app/api-types` | Types de l'API, produits depuis le schéma OpenAPI du backend | **Oui** : `pnpm gen:types`, jamais édité à la main |
-| `@app/api-client` | Client axios : URL de base (`VITE_API_URL` + `/api/v1`), jeton en mémoire, rafraîchissement par cookie | non |
+| `@app/api-client` | Client axios : URL de base (`VITE_API_URL` + `/api/v1`), jeton en mémoire, rafraîchissement par cookie ; `createBaseApi` (le `http` des modules `src/api/` : corps de la réponse, listes `Page`, `save`, `getOrNull`, `download`) | non |
 | `@app/ui` | Socle visuel « Précision » : jetons `--n-*`, thème clair / sombre, icônes Phosphor, `AppNotice`, `StatusTag` | non |
-| `@app/utils` | Monnaie, dates au fuseau de la boutique (`todayLocal`, `dayBounds`, `formatDate`…), i18n partagée | non |
+| `@app/utils` | Monnaie, dates au fuseau de la boutique (`todayLocal`, `dayBounds`, `formatDate`…), i18n partagée, erreurs d'API (`apiErrorText`, `parseApiError`, `apiErrorCode`, `apiErrorStatus`) | non |
 
 ```bash
 pnpm gen:types        # regénère api-types depuis le backend (uv sync fait)
 pnpm check:types      # échoue si le fichier commité a dérivé (comme la CI)
 pnpm test             # vitest : tests unitaires de shared/* (et des fronts)
+pnpm typecheck        # tsc de chaque paquet partagé (tests compris) + vue-tsc des fronts
 pnpm test:coverage    # couverture de @app/utils (badge « Frontend coverage »)
 ```
 

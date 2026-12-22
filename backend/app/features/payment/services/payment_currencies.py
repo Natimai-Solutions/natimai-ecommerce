@@ -33,7 +33,7 @@ def normalize_currencies(values: list[str]) -> list[str]:
         if not code:
             continue
         if not _ISO_CODE.match(code):
-            raise ValueError(f"« {raw} » n'est pas un code devise ISO (trois lettres)")
+            raise ValueError(f"“{raw}” is not an ISO currency code (three letters)")
         if code not in out:
             out.append(code)
     return out

@@ -17,7 +17,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.arq_pool import get_arq_pool
-from app.core.operator_messages import alert
+from app.core.operator_messages import alert, operator_text
 from app.outbox.models import OutboxEvent
 from app.outbox.registry import outbox_registry
 
@@ -168,7 +168,7 @@ async def enqueue_jobs_for_event(event: OutboxEvent) -> None:
 async def _release_stale_running(session: AsyncSession) -> None:
     """Put back to PENDING the events a dead poller left RUNNING."""
     cutoff = datetime.now(UTC) - timedelta(minutes=STALE_RUNNING_MINUTES)
-    result = await session.execute(
+    result = await session.exec(
         update(OutboxEvent)
         .where(
             col(OutboxEvent.status) == "RUNNING",
@@ -182,7 +182,7 @@ async def _release_stale_running(session: AsyncSession) -> None:
             attempts=OutboxEvent.attempts + 1,
         )
     )
-    await session.execute(
+    await session.exec(
         update(OutboxEvent)
         .where(
             col(OutboxEvent.status) == "PENDING",
@@ -190,7 +190,7 @@ async def _release_stale_running(session: AsyncSession) -> None:
         )
         .values(
             status="FAILED",
-            last_error="abandonné : son traitement n'aboutit jamais (poller interrompu)",
+            last_error=operator_text("outbox.event.abandoned_note"),
         )
     )
     rowcount = getattr(result, "rowcount", 0)
@@ -450,7 +450,7 @@ class OutboxPoller:
                     event.last_error = str(e)[:1000]
                     event.touch()
                     session.add(event)
-                    event = await commit_and_refresh(session, event)
+                    await commit_and_refresh(session, event)
 
                     failed_count += 1
 
@@ -528,7 +528,7 @@ class OutboxPoller:
                 event.last_error = str(e)[:1000]
                 event.touch()
                 session.add(event)
-                event = await commit_and_refresh(session, event)
+                await commit_and_refresh(session, event)
 
                 logger.debug(
                     "Scheduled event %s for retry in %d seconds",

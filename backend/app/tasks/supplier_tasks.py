@@ -31,6 +31,8 @@ from app.features.integrations.services.supplier_data_normalization import (
 from app.features.integrations.services.supplier_sync_orchestrator import (
     SupplierSyncOrchestrator,
 )
+from app.features.integrations.suppliers import api_suppliers, resolve_adapter
+from app.features.integrations.suppliers.base import SupplierAdapter
 from app.features.inventory.services.availability import net_supplier_quantity
 from app.features.product.crud.product import crud_product
 from app.features.product.models.product import Product, ProductUpdate
@@ -40,8 +42,6 @@ from app.features.product.services.pricing import (
     convert_to_reference_currency,
 )
 from app.features.system.modules import module_enabled
-from app.services.suppliers import api_suppliers, resolve_adapter
-from app.services.suppliers.base import SupplierAdapter
 from app.tasks.enqueue import enqueue_with_dedup
 
 logger = logging.getLogger(__name__)

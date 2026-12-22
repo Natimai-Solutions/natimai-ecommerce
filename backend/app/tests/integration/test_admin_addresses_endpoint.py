@@ -7,6 +7,7 @@ validation flag and enriched with the owner's email.
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
 from app.api.routes.address import admin_list_addresses
 from app.features.user.models.address import Address
 from app.features.user.models.user import User
@@ -62,7 +63,10 @@ async def test_admin_list_addresses_filters_pending(db_session: AsyncSession) ->
     admin, pending_user = await _seed(db_session)
 
     result = await admin_list_addresses(
-        session=db_session, _current_user=admin, validated=False, skip=0, limit=100
+        session=db_session,
+        _current_user=admin,
+        page=Pagination(skip=0, limit=100),
+        validated=False,
     )
 
     assert result.count == 1
@@ -78,7 +82,10 @@ async def test_admin_list_addresses_filters_validated(
     admin, _ = await _seed(db_session)
 
     result = await admin_list_addresses(
-        session=db_session, _current_user=admin, validated=True, skip=0, limit=100
+        session=db_session,
+        _current_user=admin,
+        page=Pagination(skip=0, limit=100),
+        validated=True,
     )
 
     assert result.count == 1
@@ -91,7 +98,10 @@ async def test_admin_list_addresses_all(db_session: AsyncSession) -> None:
     admin, _ = await _seed(db_session)
 
     result = await admin_list_addresses(
-        session=db_session, _current_user=admin, validated=None, skip=0, limit=100
+        session=db_session,
+        _current_user=admin,
+        page=Pagination(skip=0, limit=100),
+        validated=None,
     )
 
     assert result.count == 2

@@ -49,7 +49,7 @@
           <template v-if="blogShowsDate(post.kind) && post.published_at">
             <span aria-hidden="true"> · </span>
             <time :datetime="post.published_at" data-testid="blog-date">{{
-              formatArticleDate(post.published_at)
+              formatLongDate(post.published_at)
             }}</time>
           </template>
         </p>
@@ -218,6 +218,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import type { components } from '@app/api-types';
 import AppNotice from '@app/ui/AppNotice.vue';
+import { formatLongDate } from '@app/utils';
 
 import BlogPostCard from '@/components/BlogPostCard.vue';
 import CartErrorToast from '@/components/CartErrorToast.vue';
@@ -247,7 +248,6 @@ import {
   blogShowsDate,
   blogShowsQuote,
   citedProducts,
-  formatArticleDate,
 } from '@/utils/blog';
 import { breadcrumbList, jsonLd, localizedUrl, publicSiteUrl } from '@/utils/seo';
 

@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.api.routes import cart as cart_routes
+from app.features.order.services.checkout_shipping import resolve_last_leg_route
 from app.features.shipping.models.route import ShippingRoute
 from app.features.shipping.models.route_served_place import RouteServedPlace
 from app.features.shipping.services.last_leg import (
@@ -28,11 +28,6 @@ SHOP_PAPEETE = uuid.uuid4()
 SHOP_TARAVAO = uuid.uuid4()
 TAHITI = uuid.uuid4()
 MOOREA = uuid.uuid4()
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 def _route(
@@ -149,14 +144,18 @@ async def test_checkout_resolves_the_chosen_pickup_point(
             _session([papeete, taravao], []), destination_chain
         )
 
-    monkeypatch.setattr(cart_routes, "resolve_last_leg_options", _options)
-    resolve = cart_routes._resolve_last_leg_route
+    monkeypatch.setattr(
+        "app.features.order.services.checkout_shipping.resolve_last_leg_options",
+        _options,
+    )
 
-    chosen = await resolve(
+    chosen = await resolve_last_leg_route(
         MagicMock(), delivery_type="pickup", pickup_place_id=SHOP_TARAVAO
     )
-    default = await resolve(MagicMock(), delivery_type="pickup")
-    unknown = await resolve(MagicMock(), delivery_type="pickup", pickup_place_id=MOOREA)
+    default = await resolve_last_leg_route(MagicMock(), delivery_type="pickup")
+    unknown = await resolve_last_leg_route(
+        MagicMock(), delivery_type="pickup", pickup_place_id=MOOREA
+    )
 
     assert chosen is taravao
     assert default is papeete  # best offer when no point is chosen

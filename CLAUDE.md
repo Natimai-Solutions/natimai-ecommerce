@@ -2,7 +2,7 @@
 
 Monorepo: `backend/` (FastAPI, Python, `uv`), `frontend/` (storefront, Quasar),
 `admin-frontend/` (back office, Quasar), `shared/` (`@app/api-types`,
-`@app/utils`, `@app/ui`). Day-to-day details: `docs/DEVELOPMENT.md`;
+`@app/api-client`, `@app/utils`, `@app/ui`). Day-to-day details: `docs/DEVELOPMENT.md`;
 operations: `docs/DEPLOYMENT.md`; what is left to do: `docs/internal/ecommerce/PLAN_DE_TRAVAIL.md`.
 
 `docs/internal/` (work plan, audits, chantier documents) is **not in this
@@ -48,7 +48,8 @@ issues or its pull requests.
   it also updates `docs/internal/ecommerce/PLAN_DE_TRAVAIL.md` (it lists only
   what is left; private repository, see above).
 - A schema change comes with its Alembic migration (check it upgrades and
-  downgrades) and `pnpm gen:types` (commit `shared/api-types/src/schema.ts`).
+  downgrades, and that `uv run alembic check` then reports no difference: CI
+  runs it) and `pnpm gen:types` (commit `shared/api-types/src/schema.ts`).
 - Tests on a real database for anything touching orders, payments or stock
   (`backend/app/tests/integration/`, `TEST_DATABASE_URL`); unit tests with
   mocks miss what broke in November 2026.

@@ -1,15 +1,18 @@
 import uuid
+from typing import Annotated
 
-from fastapi import Query, status
+from fastapi import Depends, Query, status
 from pydantic import field_validator
 from sqlmodel import Field, SQLModel, col, select
 
 from app.api.base_router import BaseRouter
 from app.api.deps import CurrentSuperUser, CurrentUser, SessionDep
+from app.api.pagination import Pagination, fetch_page, pagination
+from app.api.policy import Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.place.crud import crud_place
-from app.features.user.crud.address import AddressCrud, crud_address
+from app.features.user.crud.address import OLDEST_FIRST, AddressCrud, crud_address
 from app.features.user.models.address import (
     Address,
     AddressCreate,
@@ -124,21 +127,9 @@ class AddressRouter(
     pass
 
 
-class Auth:
-    """Superuser-only: the generic CRUD has no ownership check (IDOR on PII).
-    Customers use the /users/me/addresses endpoints below, admins the
-    /admin/addresses ones — both carry their own explicit guards."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = True
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Superusers only: the generic CRUD has no ownership check (IDOR on PII).
+# Customers use the /users/me/addresses endpoints below, admins the
+# /admin/addresses ones — both carry their own explicit guards.
 router = AddressRouter(
     name="address",
     tags=["address"],
@@ -147,7 +138,12 @@ router = AddressRouter(
     schema_publics=AddressesPublic,
     schema_create=AddressCreate,
     schema_update=AddressUpdate,
-    auth=Auth(),
+    policy=Policy(),
+    sortable_fields={
+        "created_at": Address.created_at,
+        "city": Address.city,
+        "postal_code": Address.postal_code,
+    },
     auto=True,
 )
 
@@ -167,14 +163,15 @@ router = AddressRouter(
 async def get_my_addresses(
     session: SessionDep,
     current_user: CurrentUser,
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=100, le=100, ge=1),
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=100))],
 ) -> AddressesPublic:
-    """List all addresses belonging to the authenticated user."""
-    addresses = await crud_address.get_by_user_id(
-        session=session, user_id=current_user.id, skip=skip, limit=limit
+    """A page of the authenticated user's addresses, oldest first."""
+    addresses, count = await fetch_page(
+        session,
+        crud_address.by_user_statement(user_id=current_user.id),
+        page,
+        OLDEST_FIRST,
     )
-    count = await crud_address.count_by_user(session=session, user_id=current_user.id)
     return AddressesPublic(
         data=[AddressPublic.model_validate(a) for a in addresses], count=count
     )
@@ -334,12 +331,9 @@ async def get_user_addresses(
     session: SessionDep,
     current_user: CurrentUser,
     user_id: uuid.UUID,
-    skip: int = Query(default=0, ge=0, description="Number of addresses to skip"),
-    limit: int = Query(
-        default=100, le=100, ge=1, description="Number of addresses to return"
-    ),
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=100))],
 ) -> AddressesPublic:
-    """Get all addresses for a specific user."""
+    """A page of a user's addresses, oldest first."""
     if not _check_permission(current_user.id, user_id, current_user.is_superuser):
         raise AppError(
             code="address.not_found",
@@ -348,11 +342,9 @@ async def get_user_addresses(
             details={"user_id": str(user_id)},
         )
 
-    addresses = await crud_address.get_by_user_id(
-        session=session, user_id=user_id, skip=skip, limit=limit
+    addresses, count = await fetch_page(
+        session, crud_address.by_user_statement(user_id=user_id), page, OLDEST_FIRST
     )
-    count = await crud_address.count_by_user(session=session, user_id=user_id)
-
     return AddressesPublic(
         data=[AddressPublic.model_validate(a) for a in addresses], count=count
     )
@@ -546,18 +538,20 @@ async def admin_validate_address(
 async def admin_list_addresses(
     session: SessionDep,
     _current_user: CurrentSuperUser,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
     validated: bool | None = Query(
         default=None,
         description="Filter on the admin-validation flag (omit for all addresses)",
     ),
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=100, ge=1, le=500),
 ) -> AdminAddressesPublic:
-    """List addresses across all users for the admin validation screen."""
-    addresses = await crud_address.list_all(
-        session=session, validated=validated, skip=skip, limit=limit
+    """List addresses across all users for the admin validation screen,
+    newest first."""
+    addresses, total = await fetch_page(
+        session,
+        crud_address.admin_list_statement(validated=validated),
+        page,
+        (col(Address.created_at).desc(), col(Address.id)),
     )
-    total = await crud_address.count_all(session=session, validated=validated)
 
     emails: dict[uuid.UUID, str] = {}
     user_ids = {address.user_id for address in addresses}

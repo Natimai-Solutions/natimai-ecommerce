@@ -11,11 +11,6 @@ from app.features.payment.crud.payment import crud_payment
 from app.features.payment.models.payment import Payment
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_payments_initiate_dispatches_manual_check(
     monkeypatch: pytest.MonkeyPatch,

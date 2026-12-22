@@ -160,18 +160,18 @@ async def media_uses(session: AsyncSession, asset_id: uuid.UUID) -> list[MediaUs
     return uses
 
 
-#: The French labels of the delete refusal's ``usages`` (kept for the API's
-#: existing clients; the back office reads ``uses``).
+#: English labels of the delete refusal's ``usages`` (kept for the API's
+#: existing clients; the back office reads ``uses`` and words them itself).
 _LABELS = {
-    "homepage": "Accueil : {name}",
-    "brand": "Marque : {name}",
-    "pack": "Configuration : {name}",
-    "product": "{count} produit(s)",
-    "category": "Catégorie : {name}",
-    "page": "Page : {name}",
-    "blog": "Article : {name}",
-    "logo": "Logo de la boutique",
-    "icon": "Icône de la boutique",
+    "homepage": "Home page: {name}",
+    "brand": "Brand: {name}",
+    "pack": "Configuration: {name}",
+    "product": "{count} product(s)",
+    "category": "Category: {name}",
+    "page": "Page: {name}",
+    "blog": "Article: {name}",
+    "logo": "Shop logo",
+    "icon": "Shop icon",
 }
 
 

@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import SerializerFunctionWrapHandler, computed_field, model_serializer
-from sqlalchemy import JSON, Boolean, Column, event
+from sqlalchemy import JSON, Boolean, Column, Index, event
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy import text as sa_text
 from sqlalchemy.dialects.postgresql import JSONB
@@ -17,6 +17,7 @@ from app.core.config import reference_currency
 from app.core.content_i18n import PRODUCT_FIELDS, translation_status
 from app.core.field_visibility import redact
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 from app.features.product.models.category import Category
 
 
@@ -243,7 +244,7 @@ class ProductBase(Base):
             server_default=QuotePriceHint.FROM.value,
         ),
         description=(
-            "Sold on quote: show the price as « from » (from) or not at all (none)"
+            "Sold on quote: show the price as “from” (from) or not at all (none)"
         ),
     )
     condition: ProductCondition = Field(
@@ -337,9 +338,9 @@ class ProductBase(Base):
         max_digits=12,
         description=(
             "Variant only (R9 / T6): supplement over the parent's fixed price "
-            "(« i7 : + 10 000 »). When set, base_price = parent.base_price + "
+            "(“i7: + 10 000”). When set, base_price = parent.base_price + "
             "price_extra, recomputed whenever the parent price changes; the "
-            "storefront shows « + 10 000 » in the selector. None: the variant "
+            "storefront shows “+ 10 000” in the selector. None: the variant "
             "has a price of its own."
         ),
     )
@@ -351,7 +352,7 @@ class ProductBase(Base):
             "Set: buying one unit of this product issues a gift card of this "
             "amount (reference currency) to the buyer once the order is paid "
             "(R8 / confort). The product is sold like any other (price, tax, "
-            "availability « on_demand » since nothing ships)."
+            "availability “on_demand” since nothing ships)."
         ),
     )
 
@@ -480,10 +481,10 @@ class ProductBase(Base):
         default=False,
         index=True,
         description=(
-            "Brouillon : créé par une synchronisation ou un import chez un "
-            "fournisseur réglé « nouveaux articles en brouillon », jamais "
-            "montré en vitrine tant que l'admin ne l'a pas publié. Les syncs "
-            "et l'enrichissement continuent de l'alimenter."
+            "Draft: created by a synchronisation or an import from a supplier "
+            "set to “new items as drafts”, never shown on the storefront until "
+            "the admin has published it. The syncs and the enrichment keep "
+            "feeding it."
         ),
     )
     supplier_place_id: uuid.UUID | None = Field(
@@ -508,7 +509,7 @@ class ProductBase(Base):
             "Same-physical-item key across suppliers: canonical barcode "
             "('gtin:…'), else manufacturer + part number ('mpn:…'). Maintained "
             "automatically on every write (see identity listeners); drives the "
-            "storefront grouping and the « autres offres »."
+            "storefront grouping and the “other offers”."
         ),
     )
     sale_price_cached: Decimal | None = Field(
@@ -608,6 +609,7 @@ class ProductBase(Base):
     )
     is_featured: bool = Field(
         default=False,
+        index=True,
         description="Whether the product is highlighted in featured listings",
     )
     featured_position: int | None = Field(
@@ -727,6 +729,15 @@ class Product(ProductBase, table=True):
     """Represents product."""
 
     __tablename__ = "products"
+    __table_args__ = (
+        # The featured listing: highlighted, not expired, in position order.
+        Index(
+            "ix_products_featured_active_window",
+            "is_featured",
+            "featured_until",
+            "featured_position",
+        ),
+    )
     id: uuid.UUID = Field(
         default_factory=uuid.uuid4,
         primary_key=True,
@@ -858,17 +869,8 @@ class ProductPublic(ProductBase, BasePublic):
         )
 
 
-class ProductsPublic(SQLModel):
+class ProductsPublic(Page[ProductPublic]):
     """Represents products public."""
-
-    data: list[ProductPublic] = Field(
-        default_factory=list,
-        description="List of products",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of products",
-    )
 
 
 class ProductSearchRequest(SQLModel):
@@ -935,11 +937,9 @@ class ProductSearchBrandPage(SQLModel):
     slug: str
 
 
-class ProductSearchResponse(SQLModel):
+class ProductSearchResponse(Page[ProductPublic]):
     """Represents product search response."""
 
-    data: list[ProductPublic] = Field(default_factory=list)
-    count: int = 0
     facets: ProductSearchFacets = Field(default_factory=ProductSearchFacets)
     #: No product has the words searched: these names only resemble them.
     approximate: bool = False

@@ -18,6 +18,7 @@ from app.features.attachment.service import (
     register_uploaded_attachment,
 )
 from app.features.base.crud import RecordNotFoundError
+from app.features.base.status import get_or_create_status
 from app.features.inventory.services.stock_release import reserve_released_order_stock
 from app.features.order.models.order import Order
 from app.features.order.models.order_status import OrderStatus
@@ -26,10 +27,7 @@ from app.features.payment.crud.payment import crud_payment
 from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.models.payment import Payment
 from app.features.payment.models.payment_method import PaymentMethod
-from app.features.payment.models.payment_status import (
-    PaymentStatus,
-    PaymentStatusCreate,
-)
+from app.features.payment.models.payment_status import PaymentStatus
 from app.features.payment.models.payment_webhook_event import PaymentWebhookEvent
 from app.features.payment.providers.base import PaymentProviderError
 from app.features.payment.services.deposit import (
@@ -288,26 +286,6 @@ def _resolve_outcome_event_for_trans_status(trans_status: str | None) -> str | N
     return None
 
 
-async def _get_or_create_payment_status(
-    session: SessionDep,
-    *,
-    name: str,
-) -> PaymentStatus:
-    """Get or create payment status."""
-    status_record = await crud_payment_status.get_by_name(session, name=name)
-    if status_record is not None:
-        return status_record
-
-    return await crud_payment_status.create_draft(
-        session=session,
-        data=PaymentStatusCreate(
-            name=name,
-            description=f"Auto-created by provider webhook: {name}",
-        ),
-        user=None,
-    )
-
-
 async def _sync_payment_status_for_provider_status(
     session: SessionDep,
     *,
@@ -321,8 +299,8 @@ async def _sync_payment_status_for_provider_status(
     if payment_status_name is None:
         return
 
-    payment_status = await _get_or_create_payment_status(
-        session=session, name=payment_status_name
+    payment_status = await get_or_create_status(
+        session, crud_payment_status, payment_status_name
     )
     payment.payment_status_id = payment_status.id
     session.add(payment)
@@ -518,7 +496,9 @@ async def payzen_ipn(session: SessionDep, request: Request) -> JSONResponse:
                 trans_status,
             )
             await session.commit()
-            return JSONResponse(content={"status": "ok", "message": "IPN deja traite"})
+            return JSONResponse(
+                content={"status": "ok", "message": "IPN already processed"}
+            )
 
         if await _is_cancelled_by_customer(session, payment):
             # The customer cancelled the order before this IPN arrived (the
@@ -544,7 +524,10 @@ async def payzen_ipn(session: SessionDep, request: Request) -> JSONResponse:
             _mark_journal(journal, RESULT_CONFLICT)
             await session.commit()
             return JSONResponse(
-                content={"status": "ok", "message": "IPN sur paiement annule ignore"},
+                content={
+                    "status": "ok",
+                    "message": "IPN on a cancelled payment ignored",
+                },
             )
 
         if _is_duplicate_retry_for_payment(
@@ -560,7 +543,7 @@ async def payzen_ipn(session: SessionDep, request: Request) -> JSONResponse:
             _mark_journal(journal, RESULT_DUPLICATE)
             await session.commit()
             return JSONResponse(
-                content={"status": "ok", "message": "IPN deja traite"},
+                content={"status": "ok", "message": "IPN already processed"},
             )
 
         if _is_conflicting_terminal_retry(
@@ -578,7 +561,7 @@ async def payzen_ipn(session: SessionDep, request: Request) -> JSONResponse:
             return JSONResponse(
                 content={
                     "status": "ok",
-                    "message": "IPN terminal contradictoire ignore",
+                    "message": "Contradictory terminal IPN ignored",
                 },
             )
 
@@ -644,7 +627,7 @@ async def payzen_ipn(session: SessionDep, request: Request) -> JSONResponse:
                 return JSONResponse(
                     content={
                         "status": "error",
-                        "message": "Montant IPN inattendu — paiement non complete",
+                        "message": "Unexpected IPN amount: payment not completed",
                     },
                 )
 
@@ -759,8 +742,8 @@ async def _validate_order_for_initiation(
     probed.
 
     Caveat kept explicit: ``order.total_amount`` embeds the ``payment_fee_amount``
-    the client sent at checkout (``routes/cart.py``), so this guard pins the
-    payment to the order snapshot — it does not re-derive the fee itself.
+    the client sent at checkout (``order/services/checkout.py``), so this guard
+    pins the payment to the order snapshot — it does not re-derive the fee itself.
     """
     order = await session.get(Order, order_id)
     if order is None or order.user_id != current_user.id:
@@ -1573,9 +1556,14 @@ async def process_provider_webhook(
     try:
         provider = resolve_api_provider(normalized_provider_code)
     except PaymentApiProviderResolutionError as e:
+        # The reason stays in the log: the caller only learns the code it sent.
+        logger.warning("Webhook for an unresolved payment provider: %s", e)
         return JSONResponse(
             status_code=404,
-            content={"status": "error", "message": str(e)},
+            content={
+                "status": "error",
+                "message": f"Unknown payment provider: {normalized_provider_code}",
+            },
         )
 
     if not provider.generic_webhooks:

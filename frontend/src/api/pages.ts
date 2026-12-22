@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** A published editable page (`GET /pages/{slug}`, no auth). */
 export interface ContentPage {
@@ -11,6 +11,5 @@ export interface ContentPage {
 }
 
 export async function getPage(slug: string): Promise<ContentPage> {
-  const { data } = await api.get<ContentPage>(`/pages/${slug}`);
-  return data;
+  return http.get<ContentPage>(`/pages/${slug}`);
 }

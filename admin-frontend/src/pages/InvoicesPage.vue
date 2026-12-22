@@ -145,7 +145,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { decimalsOf, formatDate, intlLocale } from '@app/utils';
+import { formatDate, formatMoney } from '@app/utils';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import type { QTableColumn } from 'quasar';
@@ -197,16 +197,6 @@ const yearOptions = computed(() => {
   });
 });
 
-function formatAmount(value: string, currency: string): string {
-  const amount = Number(value);
-  if (Number.isNaN(amount)) return value;
-  const digits = decimalsOf(currency);
-  return `${amount.toLocaleString(intlLocale(), {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  })} ${currency}`;
-}
-
 const columns = computed<QTableColumn<Invoice>[]>(() => [
   {
     name: 'invoice_number',
@@ -232,19 +222,19 @@ const columns = computed<QTableColumn<Invoice>[]>(() => [
   {
     name: 'total_excl_tax',
     label: t('invoices.col_net'),
-    field: (row) => formatAmount(row.total_excl_tax, row.currency),
+    field: (row) => formatMoney(row.total_excl_tax, row.currency),
     align: 'right',
   },
   {
     name: 'total_tax',
     label: t('invoices.col_tax'),
-    field: (row) => formatAmount(row.total_tax, row.currency),
+    field: (row) => formatMoney(row.total_tax, row.currency),
     align: 'right',
   },
   {
     name: 'total_incl_tax',
     label: t('invoices.col_gross'),
-    field: (row) => formatAmount(row.total_incl_tax, row.currency),
+    field: (row) => formatMoney(row.total_incl_tax, row.currency),
     align: 'right',
   },
   { name: 'actions', label: '', field: 'id', align: 'right', required: true },

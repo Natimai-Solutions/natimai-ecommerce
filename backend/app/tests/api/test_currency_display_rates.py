@@ -10,11 +10,6 @@ import pytest
 from app.api.routes.currency import get_display_rates
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_display_rates_keeps_latest_per_currency() -> None:
     session = AsyncMock()

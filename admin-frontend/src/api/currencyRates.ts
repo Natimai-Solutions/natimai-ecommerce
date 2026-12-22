@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export interface CurrencyRate {
   id: string;
@@ -24,8 +24,7 @@ export interface CurrencyRatesResponse extends CurrencyDisplaySettings {
 }
 
 export async function listCurrencyRates(): Promise<CurrencyRatesResponse> {
-  const { data } = await api.get<CurrencyRatesResponse>('/admin/currency-rates');
-  return data;
+  return http.get<CurrencyRatesResponse>('/admin/currency-rates');
 }
 
 /** Offer the currency to the visitor (`true`) or hide it; the rates stay. */
@@ -33,19 +32,14 @@ export async function setCurrencyDisplay(
   code: string,
   offered: boolean,
 ): Promise<CurrencyDisplaySettings> {
-  const { data } = await api.patch<CurrencyDisplaySettings>(
-    `/admin/currency-rates/${code}/display`,
-    { offered },
-  );
-  return data;
+  return http.patch<CurrencyDisplaySettings>(`/admin/currency-rates/${code}/display`, { offered });
 }
 
 /** The currency proposed to a visitor who chose none. */
 export async function setDefaultDisplayCurrency(code: string): Promise<CurrencyDisplaySettings> {
-  const { data } = await api.put<CurrencyDisplaySettings>('/admin/currency-rates/display-default', {
+  return http.put<CurrencyDisplaySettings>('/admin/currency-rates/display-default', {
     currency_code: code,
   });
-  return data;
 }
 
 /**
@@ -56,6 +50,5 @@ export async function upsertCurrencyRate(
   code: string,
   payload: { rate_to_reference: string; valid_from: string },
 ): Promise<CurrencyRate> {
-  const { data } = await api.put<CurrencyRate>(`/admin/currency-rates/${code}`, payload);
-  return data;
+  return http.put<CurrencyRate>(`/admin/currency-rates/${code}`, payload);
 }

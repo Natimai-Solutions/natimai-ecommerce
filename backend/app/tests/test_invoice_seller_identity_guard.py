@@ -19,11 +19,6 @@ from app.core.config import settings
 from app.features.invoice.services import invoice_service
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.fixture(autouse=True)
 def _no_alert_webhook(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     alert = AsyncMock(return_value=True)

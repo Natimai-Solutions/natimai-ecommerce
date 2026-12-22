@@ -37,7 +37,9 @@ class ContentPageBase(Base):
         description="URL key, e.g. comment-ca-marche",
     )
     title: str = Field(max_length=200)
-    body_html: str = Field(default="", description="HTML from the admin editor")
+    body_html: str = Field(
+        default="", sa_type=Text, description="HTML from the admin editor"
+    )
     is_published: bool = Field(default=False, index=True)
     translations: dict[str, dict[str, Any]] = Field(
         default_factory=dict,

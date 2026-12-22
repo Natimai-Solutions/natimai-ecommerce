@@ -196,7 +196,9 @@ async def test_the_customer_orders_the_quote_at_the_quoted_prices(
         assert isinstance(product, Product)
         return product
 
-    monkeypatch.setattr(cart_routes, "_get_active_product_or_404", plain_product)
+    monkeypatch.setattr(
+        "app.features.cart.services.quote_cart.get_active_product_or_404", plain_product
+    )
 
     # Not issued yet: listed, not orderable.
     mine = await cart_routes.list_my_quotes(db_session, seed.buyer)

@@ -24,7 +24,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import anthropic
-import httpx2 as httpx
+import httpx2
 from pydantic import BaseModel
 
 
@@ -98,8 +98,8 @@ def response(
 
 
 def api_error(cls: type[anthropic.APIStatusError], status: int) -> Exception:
-    request = httpx.Request("POST", "https://api.anthropic.invalid/v1/messages")
-    reply = httpx.Response(status, request=request, headers={"request-id": "req_x"})
+    request = httpx2.Request("POST", "https://api.anthropic.invalid/v1/messages")
+    reply = httpx2.Response(status, request=request, headers={"request-id": "req_x"})
     return cls("scripted error", response=reply, body=None)
 
 

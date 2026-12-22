@@ -38,15 +38,25 @@ updates:
     multi-ecosystem-group: "applicatif"
     patterns: ["*"]
     ignore:
-      # Majeures qui ne peuvent pas passer seules (plan de travail interne, §9) :
-      # - typescript 7 : vue-tsc et typescript-eslint ne le prennent pas encore ;
-      # - express 5 : Quasar recopie sa propre dépendance express 4 dans le
-      #   serveur SSR, la montée de version n'aurait aucun effet ;
-      # - @types/node : suit la ligne LTS des images (node:24-alpine), pas la
-      #   dernière majeure.
+      # Majors that cannot go through on their own (internal work plan, §9):
+      # - typescript 7: vue-tsc and typescript-eslint do not support it yet;
+      # - express: a major is a migration, not a bump (5 changed the route
+      #   syntax: the catch-all of src-ssr/middlewares/render.ts became
+      #   `{*path}`). Quasar builds dist/ssr/package.json from
+      #   frontend/src-ssr/package.json, so the version there is the one the
+      #   SSR server runs; move with Quasar's own express template
+      #   (@quasar/app-vite, templates/ssr/express) and @types/express in the
+      #   same change (src-ssr/package.json and the root pnpm.overrides entry);
+      # - @types/express: follows the major of express (5), not the latest.
+      #   The root pnpm.overrides entry holds it there for @types/compression,
+      #   which asks for any version (`*`);
+      # - @types/node: follows the LTS line of the images (node:26-alpine), not
+      #   the latest major.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
       - dependency-name: "express"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/express"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
@@ -54,6 +64,9 @@ updates:
   # ── Python (backend) ───────────────────────────────────────────────────────
   # Écosystème `uv` et non `pip` : le projet est verrouillé par uv.lock, que
   # seul cet écosystème sait régénérer de façon cohérente avec pyproject.toml.
+  # pyproject.toml caps every direct dependency at its next major: when one
+  # comes out, Dependabot raises the cap in its own pull request, which is
+  # where that major gets checked (see the comment above `dependencies`).
   - package-ecosystem: "uv"
     directory: "/backend"
     multi-ecosystem-group: "applicatif"
@@ -71,15 +84,17 @@ updates:
     multi-ecosystem-group: "infrastructure"
     patterns: ["*"]
     ignore:
-      # Node : les lignes LTS sont les majeures PAIRES (24 « Krypton », 22
-      # « Jod »…). Dependabot ne suit que « la plus récente » et a donc proposé
-      # node 25, qui est une ligne « Current » au support court — à refuser en
-      # production. Il aurait ensuite proposé 27, et ainsi de suite.
+      # Node: production runs an LTS line (26 "Lithium" since 28/10/2026, 24
+      # "Krypton" before it). Dependabot only follows the latest major, so it
+      # proposed node 25, a short-lived "Current" line, not for production,
+      # and would have proposed 27 next.
       #
-      # Les majeures de node deviennent donc un arbitrage manuel. Contrepartie
-      # assumée : la prochaine LTS (26, attendue fin 2026) ne sera pas proposée
-      # non plus, il faudra y penser. Les autres images gardent leurs majeures —
-      # python et nginx n'ont pas cette distinction LTS/Current.
+      # Node majors are therefore a manual decision, and the next LTS is not
+      # proposed either: move once nodejs.org lists the line as LTS, and
+      # change together the images (frontend/, admin-frontend/), node-version
+      # in .github/workflows (ci.yml, security.yml) and @types/node (both
+      # apps and the root package.json). The other images keep their majors:
+      # python and nginx have no LTS/Current split.
       - dependency-name: "node"
         update-types: ["version-update:semver-major"]
 

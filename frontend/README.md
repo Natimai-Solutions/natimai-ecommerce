@@ -42,7 +42,9 @@ Figées par Vite au moment du build (`frontend/.env`, `docker compose` ou
   HttpOnly), `cart` (panier local reflété sur le serveur, panier invité fusionné
   à la connexion), `products`, `currency`, `shopModules` (`GET /system/config`).
 - `src/api/` — appels à l'API, un module par domaine, typés par
-  `@app/api-types`.
+  `@app/api-types`, par `http` (`@/boot/api`) : le corps de la réponse,
+  pas celle d'axios. Les stores et les pages passent par eux, jamais par le
+  client HTTP directement.
 - `src/i18n/` — `fr.ts` et `en.ts` ; toute chaîne visible passe par `$t`.
 - `src/composables/` — `useLocale`, `useTranslate`, `useTurnstile` (captcha
   des formulaires publics), `usePageMeta`.

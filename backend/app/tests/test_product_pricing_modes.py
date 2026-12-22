@@ -35,11 +35,6 @@ from app.features.product.services.publication import (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _product(
     *,
     pricing_mode: Any = PricingMode.IMPORT,

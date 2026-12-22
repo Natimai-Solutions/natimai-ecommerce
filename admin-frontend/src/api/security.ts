@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** Double authentification de l'administrateur connecté (`/users/me/2fa`). */
 export interface TwoFactorStatus {
@@ -18,17 +18,15 @@ export interface TwoFactorSetup {
 }
 
 export async function getTwoFactorStatus(): Promise<TwoFactorStatus> {
-  const { data } = await api.get<TwoFactorStatus>('/users/me/2fa');
-  return data;
+  return http.get<TwoFactorStatus>('/users/me/2fa');
 }
 
 export async function startTwoFactorSetup(): Promise<TwoFactorSetup> {
-  const { data } = await api.post<TwoFactorSetup>('/users/me/2fa/setup');
-  return data;
+  return http.post<TwoFactorSetup>('/users/me/2fa/setup');
 }
 
 export async function confirmTwoFactor(code: string, emailCode: string): Promise<string[]> {
-  const { data } = await api.post<{ recovery_codes: string[] }>('/users/me/2fa/confirm', {
+  const data = await http.post<{ recovery_codes: string[] }>('/users/me/2fa/confirm', {
     code,
     email_code: emailCode,
   });
@@ -36,15 +34,14 @@ export async function confirmTwoFactor(code: string, emailCode: string): Promise
 }
 
 export async function regenerateRecoveryCodes(code: string): Promise<string[]> {
-  const { data } = await api.post<{ recovery_codes: string[] }>('/users/me/2fa/recovery-codes', {
+  const data = await http.post<{ recovery_codes: string[] }>('/users/me/2fa/recovery-codes', {
     code,
   });
   return data.recovery_codes;
 }
 
 export async function disableTwoFactor(code: string, password: string): Promise<TwoFactorStatus> {
-  const { data } = await api.post<TwoFactorStatus>('/users/me/2fa/disable', { code, password });
-  return data;
+  return http.post<TwoFactorStatus>('/users/me/2fa/disable', { code, password });
 }
 
 /** Change le mot de passe ; toutes les sessions sont fermées ensuite. */
@@ -52,7 +49,7 @@ export async function changeMyPassword(
   currentPassword: string,
   newPassword: string,
 ): Promise<void> {
-  await api.post('/users/me/password', {
+  await http.post('/users/me/password', {
     current_password: currentPassword,
     new_password: newPassword,
   });
@@ -90,12 +87,11 @@ export async function listAuditEntries(
   const params = Object.fromEntries(
     Object.entries(filters).filter(([, v]) => v !== null && v !== undefined && v !== ''),
   );
-  const { data } = await api.get<{ data: AuditEntry[]; count: number }>('/admin/audit-log', {
+  return http.get<{ data: AuditEntry[]; count: number }>('/admin/audit-log', {
     params,
   });
-  return data;
 }
 
 export async function resetUserTwoFactor(userId: string): Promise<void> {
-  await api.post(`/admin/users/${userId}/2fa/reset`);
+  await http.post(`/admin/users/${userId}/2fa/reset`);
 }

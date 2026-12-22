@@ -554,7 +554,7 @@
                 :icon="toneIcon(reminderTone(props.row.status))"
               />
               <span v-if="props.row.error" class="text-caption text-negative q-ml-xs">
-                {{ props.row.error }}
+                {{ reminderError(props.row) }}
               </span>
             </q-td>
           </template>
@@ -966,7 +966,8 @@ import {
   departureCutoffLabel,
   formatDate,
   formatDateTime,
-  formatMoney as formatMoneyIn,
+  formatMoney,
+  formatPercent,
   nextDepartureStatus,
   fromShopDateTimeInput,
   toShopDateTimeInput,
@@ -1015,7 +1016,7 @@ import {
   type OrderFilters,
   type SkuSummaryRow,
 } from '@/api/orders';
-import { extractApiError } from '@/api/errors';
+import { extractApiError, recordedErrorText } from '@/api/errors';
 import { useConfirm } from '@/composables/useConfirm';
 import { useDialogGuard, useFormSnapshot } from '@/composables/useUnsavedGuard';
 import { listSystemSettings, updateSystemSetting } from '@/api/systemSettings';
@@ -1045,8 +1046,6 @@ const error = ref<string | null>(null);
 const notice = ref<string | null>(null);
 
 const shopConfig = useShopConfigStore();
-const formatMoney = (n: number) =>
-  Number.isFinite(n) ? formatMoneyIn(n, shopConfig.currency) : String(n);
 const cutoffLabel = (d: Departure) => departureCutoffLabel(d);
 const departureTone = (status: string): StatusTone => (status === 'open' ? 'ok' : 'neutral');
 
@@ -1385,7 +1384,10 @@ const tiles = computed(() => {
       label: t('departures.t_margin'),
       value: formatMoney(margin),
       cls: margin < 0 ? 'text-negative' : 'text-positive',
-      hint: b.margin_rate_pct === null ? '' : t('departures.t_pct', { pct: b.margin_rate_pct }),
+      hint:
+        b.margin_rate_pct === null
+          ? ''
+          : t('departures.t_pct', { pct: formatPercent(b.margin_rate_pct, 1) }),
     },
   ];
 });
@@ -1709,6 +1711,11 @@ async function submitReminder() {
   }
 }
 
+/** Why a reminder did not go, in the interface language when the cause is known. */
+function reminderError(r: Pick<Reminder, 'error' | 'error_code'>): string {
+  return recordedErrorText(r.error_code, null, r.error ?? '');
+}
+
 async function publishNow(r: Reminder) {
   error.value = null;
   try {
@@ -1716,7 +1723,7 @@ async function publishNow(r: Reminder) {
     notice.value =
       result.status === 'sent'
         ? t('departures.reminder_sent')
-        : t('departures.publish_failed_msg', { error: result.error ?? '' });
+        : t('departures.publish_failed_msg', { error: reminderError(result) });
     await loadReminders();
   } catch (err) {
     error.value = extractApiError(err) ?? t('departures.publish_failed');

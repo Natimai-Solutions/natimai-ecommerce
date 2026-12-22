@@ -1,5 +1,5 @@
-import { api } from '@/boot/api';
-import type { ProductPublic } from '@/stores/products';
+import { http } from '@/boot/api';
+import type { ProductPublic } from '@/api/products';
 
 export interface VariantCreate {
   options: Record<string, string>;
@@ -24,18 +24,14 @@ export interface ProductVariantsAdminResponse {
 
 /** Every variant of a product, inactive ones included. */
 export async function listVariants(productId: string): Promise<ProductVariantsAdminResponse> {
-  const { data } = await api.get<ProductVariantsAdminResponse>(
-    `/admin/products/${productId}/variants`,
-  );
-  return data;
+  return http.get<ProductVariantsAdminResponse>(`/admin/products/${productId}/variants`);
 }
 
 export async function createVariant(
   productId: string,
   payload: VariantCreate,
 ): Promise<ProductPublic> {
-  const { data } = await api.post<ProductPublic>(`/admin/products/${productId}/variants`, payload);
-  return data;
+  return http.post<ProductPublic>(`/admin/products/${productId}/variants`, payload);
 }
 
 /** A variant is a product: edited through the admin product endpoint (fields are locked). */
@@ -43,18 +39,14 @@ export async function updateVariant(
   variantId: string,
   payload: Record<string, unknown>,
 ): Promise<ProductPublic> {
-  const { data } = await api.put<ProductPublic>(`/admin/products/${variantId}`, payload);
-  return data;
+  return http.put<ProductPublic>(`/admin/products/${variantId}`, payload);
 }
 
 export async function deactivateVariant(
   productId: string,
   variantId: string,
 ): Promise<ProductPublic> {
-  const { data } = await api.delete<ProductPublic>(
-    `/admin/products/${productId}/variants/${variantId}`,
-  );
-  return data;
+  return http.delete<ProductPublic>(`/admin/products/${productId}/variants/${variantId}`);
 }
 
 /**
@@ -66,7 +58,7 @@ export async function deleteVariantPermanently(
   productId: string,
   variantId: string,
 ): Promise<void> {
-  await api.delete(`/admin/products/${productId}/variants/${variantId}/permanent`);
+  await http.delete(`/admin/products/${productId}/variants/${variantId}/permanent`);
 }
 
 /** Put a retired variant back on sale. */
@@ -74,10 +66,7 @@ export async function reactivateVariant(
   productId: string,
   variantId: string,
 ): Promise<ProductPublic> {
-  const { data } = await api.post<ProductPublic>(
-    `/admin/products/${productId}/variants/${variantId}/reactivate`,
-  );
-  return data;
+  return http.post<ProductPublic>(`/admin/products/${productId}/variants/${variantId}/reactivate`);
 }
 
 /**
@@ -85,8 +74,5 @@ export async function reactivateVariant(
  * rate and category, and reprice them.
  */
 export async function realignVariants(productId: string): Promise<ProductVariantsAdminResponse> {
-  const { data } = await api.post<ProductVariantsAdminResponse>(
-    `/admin/products/${productId}/variants/realign`,
-  );
-  return data;
+  return http.post<ProductVariantsAdminResponse>(`/admin/products/${productId}/variants/realign`);
 }

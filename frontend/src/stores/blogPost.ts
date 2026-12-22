@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
+import { apiErrorStatus } from '@app/utils';
 
 import { getBlogPost, getBlogPostPreview, type BlogPost } from '@/api/blog';
 import { apiErrorMessage } from '@/utils/errors';
@@ -50,7 +51,7 @@ export const useBlogPostStore = defineStore('blogPost', () => {
       post.value = null;
       preview.value = isPreview;
       loadedKey.value = null;
-      const status = (e as { response?: { status?: number } }).response?.status;
+      const status = apiErrorStatus(e);
       if (isPreview && status === 401) error.value = 'preview';
       else if (status === 404) error.value = 'not_found';
       else error.value = apiErrorMessage(e) ?? 'unknown';

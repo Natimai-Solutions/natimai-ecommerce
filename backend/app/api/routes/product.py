@@ -3,11 +3,14 @@ from collections.abc import Callable
 from typing import Annotated, Any, cast
 
 from fastapi import Depends, Query
+from pydantic import WithJsonSchema
 from sqlalchemy import and_
 from sqlmodel import col, not_, select
 
-from app.api.base_router import BaseRouter
-from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
+from app.api.base_router import BaseRouter, ListQuery
+from app.api.deps import SessionDep
+from app.api.pagination import order_by_not_allowed
+from app.api.policy import PUBLIC, Policy
 from app.core.errors import AppError
 from app.features.ai_writing.selection import content_condition
 from app.features.base.crud import RecordNotFoundError
@@ -40,6 +43,7 @@ from app.features.product.services.publication import (
     storefront_visible_condition,
 )
 from app.features.product.services.sale_mode import quote_condition
+from app.features.user.models.user import User
 
 #: ``sort`` values of the admin listing (products without the figure last).
 ADMIN_SORTS: dict[str, Any] = {
@@ -78,9 +82,8 @@ class ProductRouter(
         async def read(
             session: SessionDep,
             id: uuid.UUID,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("read")),
         ) -> ProductPublic:
-            await self._check_auth(session, "read", current_user)
             try:
                 record = await self.crud.read(session, id=id, user=current_user)
             except RecordNotFoundError:
@@ -135,13 +138,19 @@ class ProductRouter(
 
         async def read_multi(
             session: SessionDep,
-            skip: Annotated[int, Query(ge=0)] = 0,
-            limit: Annotated[int, Query(ge=1, le=500)] = 100,
-            order_by: str | None = None,
-            include_archived: bool = False,
+            query: Annotated[ListQuery, Depends(self.list_query())],
             status: str | None = None,
             search: str | None = None,
-            sort: str | None = None,
+            sort: Annotated[
+                str | None,
+                Query(
+                    description=(
+                        "Admin only: a price, cost or margin order (products "
+                        "without the figure last)"
+                    )
+                ),
+                WithJsonSchema({"type": "string", "enum": sorted(ADMIN_SORTS)}),
+            ] = None,
             sale_mode: Annotated[
                 SaleMode | None,
                 Query(
@@ -161,12 +170,23 @@ class ProductRouter(
                     )
                 ),
             ] = None,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
+            current_user: User | None = Depends(self.caller("read")),
         ) -> Any:
-            await self._check_auth(session, "read", current_user)
-
+            sort_expression = ADMIN_SORTS.get(sort) if sort else None
+            if sort and sort_expression is None:
+                raise order_by_not_allowed(sort, ADMIN_SORTS)
+            # Checked for every caller, even when an admin sort replaces it.
+            order = self.list_order(query.sort_by, descending=query.descending)
+            # The admin sorts (price, cost, margin) are the back office's: a
+            # visitor never orders the catalogue by cost or margin.
             is_admin = current_user is not None and current_user.is_superuser
-            statement = None
+            if is_admin and sort_expression is not None:
+                order = [
+                    sort_expression,
+                    col(Product.created_at),
+                    col(Product.id),
+                ]
+
             if not is_admin:
                 statement = select(Product).where(
                     col(Product.is_active).is_(True),
@@ -218,31 +238,24 @@ class ProductRouter(
                         | col(Product.supplier_sku).ilike(pattern)
                         | col(Product.vendor_part_number).ilike(pattern)
                     )
-                sort_expression = ADMIN_SORTS.get(sort or "")
-                if sort_expression is not None:
-                    # Admin sorts (price, cost, margin): explicit ordering,
-                    # products without the figure last.
+                if conditions and sort_expression is None:
+                    # A filtered list looks at every product, archived ones
+                    # included (the status filter says which).
+                    statement = select(Product).where(*conditions)
+                else:
                     statement = await self.crud.read_multi_statement(
                         session,
-                        include_archived=include_archived,
+                        include_archived=query.include_archived
+                        and self.policy.may_include_archived(current_user),
                         filter=and_(*conditions) if conditions else None,
-                        order_by=(sort_expression, col(Product.created_at)),
                     )
-                elif conditions:
-                    statement = (
-                        select(Product)
-                        .where(*conditions)
-                        .order_by(col(Product.created_at))
-                    )
+            statement = statement.order_by(None).order_by(*order)
 
             result = await self.crud.read_multi(
                 session,
                 statement=statement,
-                skip=skip,
-                limit=limit,
-                filter=None,
-                order_by=order_by,
-                include_archived=include_archived,
+                skip=query.page.skip,
+                limit=query.page.limit,
                 user=current_user,
             )
             published = await publish_with_availability(
@@ -262,19 +275,7 @@ class ProductRouter(
         return read_multi
 
 
-class Auth:
-    """Represents auth."""
-
-    read: bool = False
-    create: bool = True
-    update: bool = True
-    delete: bool = True
-    read_superuser = False  # public catalogue
-    create_superuser: bool = True
-    update_superuser: bool = True
-    delete_superuser: bool = True
-
-
+# Public catalogue; writes are the back office's.
 router = ProductRouter(
     name="product",
     tags=["product"],
@@ -283,6 +284,11 @@ router = ProductRouter(
     schema_publics=ProductsPublic,
     schema_create=ProductCreate,
     schema_update=ProductUpdate,
-    auth=Auth(),
+    policy=Policy(read=PUBLIC),
+    sortable_fields={
+        "name": Product.name,
+        "created_at": Product.created_at,
+        "modify_at": Product.modify_at,
+    },
     auto=True,
 )

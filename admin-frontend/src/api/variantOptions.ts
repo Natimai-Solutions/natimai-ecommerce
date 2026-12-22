@@ -1,4 +1,5 @@
-import { api } from '@/boot/api';
+import type { Page } from '@app/api-client';
+import { http } from '@/boot/api';
 
 type Translations = Record<string, Record<string, unknown>>;
 
@@ -26,11 +27,6 @@ export interface VariantOption {
   translation_status: Record<string, string>;
 }
 
-interface VariantOptionsResponse {
-  data: VariantOption[];
-  count: number;
-}
-
 interface VariantOptionMergeResult {
   target: VariantOption;
   rewritten_variants: number;
@@ -39,8 +35,7 @@ interface VariantOptionMergeResult {
 const BASE = '/admin/variant-options';
 
 export async function listVariantOptions(): Promise<VariantOption[]> {
-  const { data } = await api.get<VariantOptionsResponse>(BASE);
-  return data.data;
+  return http.list<VariantOption>(BASE);
 }
 
 export async function createVariantOption(payload: {
@@ -48,27 +43,23 @@ export async function createVariantOption(payload: {
   is_color?: boolean;
   translations?: Translations;
 }): Promise<VariantOption> {
-  const { data } = await api.post<VariantOption>(BASE, payload);
-  return data;
+  return http.post<VariantOption>(BASE, payload);
 }
 
 export async function updateVariantOption(
   id: string,
   payload: { name?: string; is_color?: boolean; translations?: Translations },
 ): Promise<VariantOption> {
-  const { data } = await api.patch<VariantOption>(`${BASE}/${id}`, payload);
-  return data;
+  return http.patch<VariantOption>(`${BASE}/${id}`, payload);
 }
 
 export async function orderVariantOptions(ids: string[]): Promise<VariantOption[]> {
-  const { data } = await api.put<VariantOptionsResponse>(`${BASE}/order`, {
-    ids,
-  });
-  return data.data;
+  const page = await http.put<Page<VariantOption>>(`${BASE}/order`, { ids });
+  return page.data;
 }
 
 export async function deleteVariantOption(id: string): Promise<void> {
-  await api.delete(`${BASE}/${id}`);
+  await http.delete(`${BASE}/${id}`);
 }
 
 /** Merge ``id`` into ``targetId``: the variants follow, ``id`` goes away. */
@@ -76,18 +67,16 @@ export async function mergeVariantOption(
   id: string,
   targetId: string,
 ): Promise<VariantOptionMergeResult> {
-  const { data } = await api.post<VariantOptionMergeResult>(`${BASE}/${id}/merge`, {
+  return http.post<VariantOptionMergeResult>(`${BASE}/${id}/merge`, {
     target_id: targetId,
   });
-  return data;
 }
 
 export async function createVariantOptionValue(
   optionId: string,
   payload: { value: string; swatch?: string | null; translations?: Translations },
 ): Promise<VariantOption> {
-  const { data } = await api.post<VariantOption>(`${BASE}/${optionId}/values`, payload);
-  return data;
+  return http.post<VariantOption>(`${BASE}/${optionId}/values`, payload);
 }
 
 export async function updateVariantOptionValue(
@@ -95,20 +84,18 @@ export async function updateVariantOptionValue(
   valueId: string,
   payload: { value?: string; swatch?: string | null; translations?: Translations },
 ): Promise<VariantOption> {
-  const { data } = await api.patch<VariantOption>(`${BASE}/${optionId}/values/${valueId}`, payload);
-  return data;
+  return http.patch<VariantOption>(`${BASE}/${optionId}/values/${valueId}`, payload);
 }
 
 export async function orderVariantOptionValues(
   optionId: string,
   ids: string[],
 ): Promise<VariantOption> {
-  const { data } = await api.put<VariantOption>(`${BASE}/${optionId}/values/order`, { ids });
-  return data;
+  return http.put<VariantOption>(`${BASE}/${optionId}/values/order`, { ids });
 }
 
 export async function deleteVariantOptionValue(optionId: string, valueId: string): Promise<void> {
-  await api.delete(`${BASE}/${optionId}/values/${valueId}`);
+  await http.delete(`${BASE}/${optionId}/values/${valueId}`);
 }
 
 export async function mergeVariantOptionValue(
@@ -116,10 +103,9 @@ export async function mergeVariantOptionValue(
   valueId: string,
   targetId: string,
 ): Promise<VariantOption> {
-  const { data } = await api.post<VariantOption>(`${BASE}/${optionId}/values/${valueId}/merge`, {
+  return http.post<VariantOption>(`${BASE}/${optionId}/values/${valueId}/merge`, {
     target_id: targetId,
   });
-  return data;
 }
 
 /** Ids with the one at ``index`` moved by ``step`` (−1 up, +1 down). */

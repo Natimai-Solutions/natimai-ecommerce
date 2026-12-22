@@ -23,4 +23,3 @@ class AntivirusScanner(ABC):
     @abstractmethod
     async def scan_bytes(self, data: bytes) -> ScanResult:
         """Scan raw bytes and return the scan result."""
-        ...

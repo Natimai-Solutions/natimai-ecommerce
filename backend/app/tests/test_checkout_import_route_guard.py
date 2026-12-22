@@ -18,20 +18,14 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.api.routes import cart as cart_routes
-from app.api.routes.cart import (
-    _import_route_ids,
-    _resolve_selected_checkout_routes,
-    _select_checkout_routes_by_preference,
-)
 from app.core.errors import AppError
 from app.features.cart.models.cart import CheckoutShippingPreference
+from app.features.order.services.checkout_shipping import (
+    _import_route_ids,
+    resolve_selected_checkout_routes,
+    select_checkout_routes_by_preference,
+)
 from app.features.shipping.crud import crud_shipping_route
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 def _route(
@@ -65,7 +59,7 @@ def _session(
     """Session answering both the route lookup and the customs-place lookup.
 
     The two queries are told apart by call order: the route fetch comes first in
-    ``_resolve_selected_checkout_routes``, the customs-place fetch second.
+    ``resolve_selected_checkout_routes``, the customs-place fetch second.
     """
     calls: list[Any] = []
 
@@ -137,7 +131,7 @@ async def test_client_cannot_bill_an_import_route() -> None:
     session = _session(customs_place_ids={papeete}, routes=[import_leg])
 
     with pytest.raises(AppError) as exc_info:
-        await _resolve_selected_checkout_routes(
+        await resolve_selected_checkout_routes(
             session, shipping_route_ids=[import_leg.id], destination_chain=[]
         )
 
@@ -151,7 +145,7 @@ async def test_domestic_routes_are_still_billable() -> None:
     local_leg = _route(to_place_id=moorea, name="Papeete → Moorea")
     session = _session(customs_place_ids=set(), routes=[local_leg])
 
-    resolved = await _resolve_selected_checkout_routes(
+    resolved = await resolve_selected_checkout_routes(
         session, shipping_route_ids=[local_leg.id], destination_chain=[]
     )
 
@@ -171,10 +165,12 @@ async def test_client_cannot_bill_a_last_leg_of_another_destination(
     async def _serving(_session: Any, _chain: Any) -> set[UUID]:
         return {serving_leg.id}
 
-    monkeypatch.setattr(cart_routes, "_last_legs_serving", _serving)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout_shipping._last_legs_serving", _serving
+    )
 
     with pytest.raises(AppError) as exc_info:
-        await _resolve_selected_checkout_routes(
+        await resolve_selected_checkout_routes(
             session, shipping_route_ids=[other_leg.id], destination_chain=[]
         )
 
@@ -204,7 +200,7 @@ async def test_auto_selection_skips_the_import_leg(monkeypatch: Any) -> None:
     async def _customer(**_kwargs: Any) -> list[Any]:
         return [other_island_leg, customer_leg]
 
-    # cart.py holds a reference to this very singleton, so patching it here
+    # checkout_shipping.py holds a reference to this very singleton, so patching it here
     # reaches the code under test.
     monkeypatch.setattr(crud_shipping_route, "get_intermediary_routes", _intermediary)
     monkeypatch.setattr(crud_shipping_route, "get_customer_routes", _customer)
@@ -212,9 +208,11 @@ async def test_auto_selection_skips_the_import_leg(monkeypatch: Any) -> None:
     async def _serving(_session: Any, _chain: Any) -> set[UUID]:
         return {customer_leg.id}
 
-    monkeypatch.setattr(cart_routes, "_last_legs_serving", _serving)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout_shipping._last_legs_serving", _serving
+    )
 
-    selected = await _select_checkout_routes_by_preference(
+    selected = await select_checkout_routes_by_preference(
         _session(customs_place_ids={papeete}),
         preference=CheckoutShippingPreference.CHEAPEST,
         total_weight_kg=Decimal("2"),

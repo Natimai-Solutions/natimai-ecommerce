@@ -9,14 +9,15 @@ from sqlmodel import Field, SQLModel
 
 from app.core.config import reference_currency
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class QuoteRequestStatus(StrEnum):
-    """Cycle de vie d'une demande de devis, côté back-office.
+    """Life cycle of a quote request, on the back-office side.
 
-    Volontairement court : le devis lui-même se négocie hors de l'application
-    (email, téléphone). Ce qui doit être traçable ici, c'est qu'une demande a
-    bien été prise en charge et comment elle s'est terminée.
+    Deliberately short: the quote itself is negotiated outside the application
+    (e-mail, phone). What must be traceable here is that a request was indeed
+    taken charge of and how it ended.
     """
 
     REQUESTED = "requested"
@@ -74,10 +75,10 @@ class QuoteRequestBase(Base):
     admin_comment: str | None = Field(
         default=None,
         max_length=2000,
-        description="Suivi interne : pourquoi le devis a été perdu, relances…",
+        description="Internal follow-up: why the quote was lost, reminders…",
     )
     handled_at: datetime.datetime | None = Field(
-        default=None, description="Date de clôture de la demande"
+        default=None, description="Closing date of the request"
     )
     handled_by_id: uuid.UUID | None = Field(
         default=None, foreign_key="users.id", nullable=True
@@ -95,7 +96,7 @@ class QuoteRequestBase(Base):
         default=None,
         foreign_key="orders.id",
         nullable=True,
-        description="Commande créée à partir du devis (statut won)",
+        description="Order created from the quote (status won)",
     )
 
 
@@ -136,11 +137,8 @@ class QuoteRequestPublic(QuoteRequestBase, BasePublic):
     id: uuid.UUID
 
 
-class QuoteRequestsPublic(SQLModel):
+class QuoteRequestsPublic(Page[QuoteRequestPublic]):
     """Represents quote requests public."""
-
-    data: list[QuoteRequestPublic] = Field(default_factory=list)
-    count: int = Field(default=0)
 
 
 class QuoteRequestResponse(SQLModel):

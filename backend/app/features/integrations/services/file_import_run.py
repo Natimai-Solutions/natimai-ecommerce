@@ -2,9 +2,11 @@
 
 ``POST /suppliers/{code}/import-file`` imports a small file inline; a large
 one is stored and handed to :mod:`app.tasks.supplier_file_import_tasks`.
-Both paths end here, so the sync log carries the same statistics whichever
-way the file came in: counters, the first rejected rows and sync errors,
-and whether the created rows were published as the file describes them.
+Both paths read the file with :func:`read_catalog_file` (antivirus, row cap,
+column mapping) and end in :func:`run_file_import`, so the sync log carries
+the same statistics whichever way the file came in: counters, the first
+rejected rows and sync errors, and whether the created rows were published
+as the file describes them.
 """
 
 from __future__ import annotations
@@ -17,16 +19,31 @@ from typing import Any
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.errors import AppError
 from app.features.integrations.crud.supplier_sync import supplier_sync_log_crud
 from app.features.integrations.models.supplier import SupplierKind
 from app.features.integrations.models.supplier_sync import SyncStatus
 from app.features.integrations.services.supplier_sync_orchestrator import (
     ImportThresholds,
     SupplierSyncOrchestrator,
+    SyncError,
 )
-from app.services.suppliers import SupplierAdapter, adapter_for_supplier, has_adapter
-from app.services.suppliers.base import SupplierConfig, SupplierHealth
-from app.services.suppliers.file_import import RowError
+from app.features.integrations.suppliers import (
+    SupplierAdapter,
+    adapter_for_supplier,
+    has_adapter,
+)
+from app.features.integrations.suppliers.base import SupplierConfig, SupplierHealth
+from app.features.integrations.suppliers.file_import import (
+    FileImportError,
+    FileImportResult,
+    ParsedFile,
+    RowError,
+    max_rows_setting,
+    read_scanned_tabular_file,
+    rows_to_products,
+    validate_mapping,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +61,7 @@ class FileSupplierAdapter(SupplierAdapter):
     """
 
     adapter_key = "file"
-    display_name = "Fichier"
+    display_name = "File"
 
     async def fetch_catalog(self, category: str, **filters: Any) -> Any:
         del category, filters
@@ -122,13 +139,102 @@ def thresholds_from_payload(payload: dict[str, Any]) -> ImportThresholds:
     )
 
 
+class CatalogMappingError(FileImportError):
+    """The column mapping does not fit the file (missing, unknown or absent
+    columns)."""
+
+    def __init__(self, problems: list[str], headers: list[str]) -> None:
+        super().__init__(
+            code="supplier.import.mapping_invalid",
+            message="Invalid column mapping.",
+            details={"problems": problems, "headers": headers},
+        )
+
+
+class CatalogTooLargeError(FileImportError):
+    """The file has more rows than ``supplier_file_import_max_rows``."""
+
+    def __init__(self, total_rows: int, limit: int) -> None:
+        super().__init__(
+            code="supplier.import.too_many_rows",
+            status_code=413,
+            message="The file has too many rows ({total_rows}; at most {limit}).",
+            details={"total_rows": total_rows, "limit": limit},
+        )
+
+
+@dataclass(slots=True)
+class CatalogFile:
+    """A catalog file read and checked against its column mapping."""
+
+    parsed: ParsedFile
+    mapping: dict[str, str]
+
+    @property
+    def total_rows(self) -> int:
+        return self.parsed.total_rows
+
+    def to_products(self, *, default_currency: str | None) -> FileImportResult:
+        """The rows through the mapping; the unreadable ones go to ``errors``."""
+        return rows_to_products(
+            self.parsed.rows, self.mapping, default_currency=default_currency
+        )
+
+
+async def read_catalog_file(
+    session: AsyncSession,
+    content: bytes,
+    filename: str,
+    mapping: dict[str, str] | None,
+) -> CatalogFile:
+    """Scan and read a catalog file, and check it can be imported.
+
+    Raises :class:`CatalogMappingError` when the mapping does not fit the
+    file's headers, then :class:`CatalogTooLargeError` above the
+    ``supplier_file_import_max_rows`` setting, and
+    :class:`~app.features.integrations.suppliers.file_import.FileImportError`
+    (their base) when the antivirus refuses the file or it cannot be read.
+    """
+    max_rows = await max_rows_setting(session)
+    parsed = await read_scanned_tabular_file(content, filename, max_rows=max_rows)
+    problems = validate_mapping(mapping, parsed.headers)
+    if problems or mapping is None:
+        raise CatalogMappingError(problems, parsed.headers)
+    if parsed.total_rows > max_rows:
+        raise CatalogTooLargeError(parsed.total_rows, max_rows)
+    return CatalogFile(parsed=parsed, mapping=mapping)
+
+
+async def close_failed_import(
+    session: AsyncSession, sync_log_id: uuid.UUID, error: Exception
+) -> None:
+    """Close an import's sync log ``FAILED`` with what went wrong.
+
+    The English text goes to ``error_message``; a coded error
+    (:class:`~app.core.errors.AppError`: refused file, unknown supplier…)
+    also keeps its code and details under ``statistics["error"]``, for the
+    admin to show it in its own language.
+    """
+    await supplier_sync_log_crud.complete_sync(
+        session=session,
+        sync_log_id=sync_log_id,
+        status=SyncStatus.FAILED,
+        statistics=(
+            {"error": {"code": error.code, "details": error.details}}
+            if isinstance(error, AppError)
+            else None
+        ),
+        error_message=str(error),
+    )
+
+
 @dataclass(slots=True)
 class FileImportOutcome:
     """What an import run produced, for the response and the sync log."""
 
     status: SyncStatus
     statistics: dict[str, int]
-    sync_errors: list[dict[str, str]] = field(default_factory=list)
+    sync_errors: list[SyncError] = field(default_factory=list)
 
 
 async def run_file_import(
@@ -152,7 +258,7 @@ async def run_file_import(
     """
     await supplier_sync_log_crud.start_sync(session=session, sync_log_id=sync_log_id)
 
-    sync_errors: list[dict[str, str]] = []
+    sync_errors: list[SyncError] = []
     try:
         stats = await orchestrator.import_items(
             session,
@@ -162,12 +268,7 @@ async def run_file_import(
             thresholds=thresholds,
         )
     except Exception as exc:
-        await supplier_sync_log_crud.complete_sync(
-            session=session,
-            sync_log_id=sync_log_id,
-            status=SyncStatus.FAILED,
-            error_message=str(exc),
-        )
+        await close_failed_import(session, sync_log_id, exc)
         raise
 
     stats["rejected_rows"] = len(row_errors)
@@ -190,7 +291,12 @@ async def run_file_import(
                 else {}
             ),
             "row_errors": [
-                {"row_number": e.row_number, "message": e.message}
+                {
+                    "row_number": e.row_number,
+                    "code": e.code,
+                    "message": e.message,
+                    "details": e.details,
+                }
                 for e in row_errors[:ERROR_SAMPLE_SIZE]
             ],
             "sync_errors": sync_errors[:ERROR_SAMPLE_SIZE],

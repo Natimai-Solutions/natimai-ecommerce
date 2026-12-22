@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** A manual link of the « Articles liés » section (R9 / T7). */
 export interface ProductLink {
@@ -27,8 +27,7 @@ export interface LinkCandidate {
 }
 
 export async function listProductLinks(productId: string): Promise<ProductLink[]> {
-  const { data } = await api.get<ProductLink[]>(`/admin/products/${productId}/links`);
-  return data;
+  return http.get<ProductLink[]>(`/admin/products/${productId}/links`);
 }
 
 /** Replace every manual link of the product. */
@@ -36,14 +35,10 @@ export async function setProductLinks(
   productId: string,
   links: ProductLinkWrite[],
 ): Promise<ProductLink[]> {
-  const { data } = await api.put<ProductLink[]>(`/admin/products/${productId}/links`, links);
-  return data;
+  return http.put<ProductLink[]>(`/admin/products/${productId}/links`, links);
 }
 
 /** Products matching a search, for the link picker (admin listing). */
 export async function searchProductsForLink(term: string): Promise<LinkCandidate[]> {
-  const { data } = await api.get<{ data: LinkCandidate[] }>('/product/', {
-    params: { limit: 10, search: term },
-  });
-  return data.data ?? [];
+  return http.list<LinkCandidate>('/product/', { params: { limit: 10, search: term } });
 }

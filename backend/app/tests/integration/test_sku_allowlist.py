@@ -22,9 +22,12 @@ from app.features.integrations.services.sku_allowlist import (
 from app.features.integrations.services.supplier_sync_orchestrator import (
     SupplierSyncOrchestrator,
 )
+from app.features.integrations.suppliers.base import (
+    NormalizedProductData,
+    SupplierConfig,
+)
 from app.features.product.models.product import Product
 from app.features.user.models.user import User
-from app.services.suppliers.base import NormalizedProductData, SupplierConfig
 
 
 def test_list_helpers() -> None:

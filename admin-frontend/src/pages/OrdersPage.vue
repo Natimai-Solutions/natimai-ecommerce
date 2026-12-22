@@ -178,8 +178,7 @@ import type { QTableColumn, QTableProps } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import { toneIcon } from '@app/ui/statusTone';
-import { dayBounds, formatDate, formatMoney as money } from '@app/utils';
-import { useShopConfigStore } from '@/stores/shopConfig';
+import { dayBounds, formatDate, formatMoney } from '@app/utils';
 import PageHeader from '@/components/PageHeader.vue';
 import {
   downloadOrdersCsv,
@@ -251,13 +250,6 @@ const hasFilters = computed(
     !!dateFrom.value ||
     !!dateTo.value,
 );
-
-const shopConfig = useShopConfigStore();
-
-/** Amount in its own currency (the order's), else the reference currency. */
-function formatMoney(amount: number, currency?: string | null): string {
-  return Number.isFinite(amount) ? money(amount, currency || shopConfig.currency) : String(amount);
-}
 
 const columns = computed<QTableColumn[]>(() => [
   {

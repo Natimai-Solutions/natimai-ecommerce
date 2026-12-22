@@ -1,13 +1,13 @@
-"""Back-office des demandes de devis (A11).
+"""Back office of the quote requests (A11).
 
-Le modèle de lancement retenu est « vitrine + devis » : ces demandes sont donc
-le principal flux entrant. Elles ne vivaient jusqu'ici que sous forme d'email
-vers le support — une boîte de réception n'est ni une file de travail ni une
-trace, et un email perdu emportait la demande avec lui.
+The launch model chosen is “storefront + quote”: these requests are therefore
+the main incoming flow. Until now they only lived as an e-mail to the
+support — an inbox is neither a work queue nor a record, and a lost e-mail
+took the request with it.
 
-Ces endpoints donnent la liste, le détail (avec le panier figé au moment de la
-demande) et le suivi : qui l'a prise en charge, où elle en est, pourquoi elle a
-été perdue.
+These endpoints give the list, the detail (with the cart frozen at the time of
+the request) and the follow-up: who took charge of it, where it stands, why it
+was lost.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from app.api.deps import (
     SessionDep,
     module_required,
 )
-from app.api.routes.cart import _get_active_product_or_404
+from app.api.pagination import Pagination, pagination
 from app.core.config import settings
 from app.core.errors import AppError
 from app.features.blog.models import BlogPost
@@ -37,6 +37,7 @@ from app.features.cart.models.quote_request import (
     QuoteRequest,
     QuoteRequestStatus,
 )
+from app.features.cart.services.line_pricing import get_active_product_or_404
 from app.features.cart.services.quote import (
     QUOTE_VALIDITY_DAYS,
     QuoteIssueBody,
@@ -75,7 +76,7 @@ router = APIRouter(
 
 
 class AdminQuoteRequestListItem(BaseModel):
-    """Une ligne de la liste des demandes de devis."""
+    """A row of the list of quote requests."""
 
     quote_request_id: uuid.UUID
     created_at: datetime.datetime | None = None
@@ -120,8 +121,8 @@ class ProposedQuoteLine(QuoteLine):
 
 
 class AdminQuoteRequestDetail(AdminQuoteRequestListItem):
-    """Le détail, avec le panier figé au moment de la demande et, une fois
-    émis, le devis lui-même (numéro, validité, lignes consenties)."""
+    """The detail, with the cart frozen at the time of the request and, once
+    issued, the quote itself (number, validity, agreed lines)."""
 
     shipping_address: str | None = None
     notes: str | None = None
@@ -141,7 +142,7 @@ class AdminQuoteRequestDetail(AdminQuoteRequestListItem):
 
 
 class QuoteRequestUpdateBody(BaseModel):
-    """Mise à jour du suivi. Les deux champs sont indépendants."""
+    """Update of the follow-up. The two fields are independent."""
 
     status: QuoteRequestStatus | None = None
     admin_comment: str | None = Field(default=None, max_length=2000)
@@ -316,18 +317,17 @@ async def _read_quote(session: SessionDep, quote_id: uuid.UUID) -> QuoteRequest:
 async def list_quote_requests(
     session: SessionDep,
     _admin: CurrentQuoteReader,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
     status: QuoteRequestStatus | None = None,
     search: str | None = None,
     open_only: bool = False,
     context_type: QuoteContext | None = None,
 ) -> list[AdminQuoteRequestListItem]:
-    """Lister les demandes, les plus récentes d'abord.
+    """List the requests, most recent first.
 
-    ``open_only`` masque les demandes closes : c'est la vue de travail
-    quotidienne, où une demande traitée n'a plus à encombrer la file.
-    ``search`` cherche dans l'email et le nom, en insensible à la casse.
+    ``open_only`` hides the closed requests: it is the daily working view,
+    where a handled request no longer has to clutter the queue.
+    ``search`` looks in the e-mail and the name, case-insensitively.
     """
     statement = select(QuoteRequest)
     if status is not None:
@@ -348,12 +348,10 @@ async def list_quote_requests(
                 col(QuoteRequest.full_name).ilike(pattern),
             )
         )
-    statement = (
-        statement.order_by(col(QuoteRequest.created_at).desc())
-        .offset(skip)
-        .limit(limit)
+    statement = statement.order_by(
+        col(QuoteRequest.created_at).desc(), col(QuoteRequest.id)
     )
-    quotes = list((await session.exec(statement)).all())
+    quotes = list((await session.exec(page.apply(statement))).all())
     names = await context_names(session, quotes)
     return [_to_list_item(quote, names) for quote in quotes]
 
@@ -430,7 +428,7 @@ async def search_quote_catalogue(
         )
         for candidate_id in candidate_ids:
             try:
-                product = await _get_active_product_or_404(
+                product = await get_active_product_or_404(
                     session,
                     product_id=candidate_id,
                     user=requester,
@@ -465,7 +463,7 @@ async def get_quote_request(
     session: SessionDep,
     _admin: CurrentQuoteReader,
 ) -> AdminQuoteRequestDetail:
-    """Le détail d'une demande, panier figé compris."""
+    """The detail of a request, frozen cart included."""
     return await _detail(session, await _read_quote(session, quote_id))
 
 
@@ -476,10 +474,10 @@ async def update_quote_request(
     session: SessionDep,
     admin: CurrentQuoteStaff,
 ) -> AdminQuoteRequestDetail:
-    """Faire avancer le suivi d'une demande.
+    """Move the follow-up of a request forward.
 
-    Le contenu de la demande (contact, panier figé, message du client) n'est
-    jamais modifiable : c'est ce que le client a effectivement envoyé.
+    The content of the request (contact, frozen cart, customer's message) can
+    never be edited: it is what the customer actually sent.
     """
     quote = await _read_quote(session, quote_id)
 
@@ -508,7 +506,7 @@ async def update_quote_request(
 
 
 class QuoteIssueResponse(AdminQuoteRequestDetail):
-    """Le détail après émission, avec le sort de l'e-mail au client."""
+    """The detail after issuing, with the fate of the e-mail to the customer."""
 
     email_sent: bool = False
 
@@ -520,9 +518,9 @@ async def issue_quote_request(
     session: SessionDep,
     admin: CurrentQuoteStaff,
 ) -> QuoteIssueResponse:
-    """Émettre (ou ré-émettre) le devis : lignes au prix consenti, livraison,
-    validité, message ; numéro DEV alloué la première fois ; PDF envoyé au
-    client par e-mail quand ``send_email`` est vrai."""
+    """Issue (or re-issue) the quote: lines at the agreed price, delivery,
+    validity, message; DEV number allocated the first time; PDF sent to the
+    customer by e-mail when ``send_email`` is true."""
     quote = await _read_quote(session, quote_id)
     if quote.order_id is not None:
         raise AppError(
@@ -556,6 +554,6 @@ async def issue_quote_request(
 async def download_quote_pdf(
     quote_id: uuid.UUID, session: SessionDep, _admin: CurrentQuoteReader
 ) -> Response:
-    """Le PDF du devis émis."""
+    """The PDF of the issued quote."""
     quote = await _read_quote(session, quote_id)
     return await quote_pdf_response(quote)

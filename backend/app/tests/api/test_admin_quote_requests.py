@@ -26,11 +26,6 @@ from app.features.cart.models.quote_request import (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _quote(**overrides: Any) -> Any:
     quote = SimpleNamespace(
         id=uuid.uuid4(),

@@ -1,3 +1,4 @@
+from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock
@@ -5,17 +6,14 @@ from uuid import uuid4
 
 import pytest
 
+from app.api.pagination import Pagination
 from app.api.routes import order as order_routes
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_status_crud import crud_order_status
 from app.features.user.models.user import User
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
+from app.tests.utils.routes import find_route, guard_names
 
 
 def _user(*, is_superuser: bool) -> User:
@@ -84,40 +82,23 @@ async def test_get_orders_by_status_returns_order_status_not_found(
         "read",
         AsyncMock(side_effect=RecordNotFoundError("status missing")),
     )
-    get_by_status_mock = AsyncMock()
-    monkeypatch.setattr(crud_order, "get_by_status", get_by_status_mock)
-
     with pytest.raises(AppError) as exc_info:
         await order_routes.get_orders_by_status(
             session=session,
             current_user=current_user,
             order_status_id=status_id,
+            page=Pagination(skip=0, limit=100),
         )
 
     assert exc_info.value.code == "order.status.not_found"
     assert exc_info.value.status_code == 404
     assert exc_info.value.details == {"status_name": str(status_id)}
-    get_by_status_mock.assert_not_awaited()
+    session.exec.assert_not_awaited()
 
 
-@pytest.mark.anyio
-async def test_get_orders_by_status_returns_order_admin_required_for_non_admin() -> (
-    None
-):
-    session = AsyncMock()
-    status_id = uuid4()
-    current_user = _user(is_superuser=False)
-
-    with pytest.raises(AppError) as exc_info:
-        await order_routes.get_orders_by_status(
-            session=session,
-            current_user=current_user,
-            order_status_id=status_id,
-        )
-
-    assert exc_info.value.code == "order.admin_required"
-    assert exc_info.value.status_code == 403
-    assert exc_info.value.details == {"resource": "order.status"}
+def test_get_orders_by_status_is_superuser_only() -> None:
+    route = find_route(order_routes.router, "/order/status/{order_status_id}", "GET")
+    assert "get_current_active_superuser" in guard_names(route)
 
 
 @pytest.mark.anyio
@@ -176,69 +157,43 @@ async def test_order_delete_returns_order_not_found(
 
 
 @pytest.mark.anyio
-async def test_get_user_orders_returns_order_not_owned_for_foreign_user(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_get_user_orders_returns_order_not_owned_for_foreign_user() -> None:
     session = AsyncMock()
     user_id = uuid4()
     current_user = _user(is_superuser=False)
-    get_by_user_mock = AsyncMock(return_value=[])
-    monkeypatch.setattr(crud_order, "get_by_user", get_by_user_mock)
 
     with pytest.raises(AppError) as exc_info:
         await order_routes.get_user_orders(
             session=session,
             current_user=current_user,
             user_id=user_id,
+            page=Pagination(skip=0, limit=100),
         )
 
     assert exc_info.value.code == "order.not_found"
     assert exc_info.value.status_code == 404
     assert exc_info.value.details == {"user_id": str(user_id)}
-    get_by_user_mock.assert_not_awaited()
+    session.exec.assert_not_awaited()
+
+
+def _caller_of(method: str) -> Callable[..., Awaitable[User | None]]:
+    """The dependency giving the caller of the orders' generated ``method``
+    route (``/order/{id}``): it checks the router's policy, before the
+    route reads its request."""
+    route = find_route(order_routes.router, "/order/{id}", method)
+    (caller,) = (
+        d.call for d in route.dependant.dependencies if d.name == "current_user"
+    )
+    assert caller is not None
+    return caller
 
 
 @pytest.mark.anyio
-async def test_order_update_requires_superuser(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+@pytest.mark.parametrize("method", ["PUT", "DELETE"])
+async def test_order_writes_require_superuser(method: str) -> None:
     """Gating regression guard: customers must never mutate orders directly."""
-    session = AsyncMock()
-    order_id = uuid4()
-    current_user = _user(is_superuser=False)
-
-    update_mock = AsyncMock()
-    monkeypatch.setattr(crud_order, "update", update_mock)
-
-    endpoint = order_routes.router.generate_update_endpoint()
-
     with pytest.raises(AppError) as exc_info:
-        await endpoint(
-            session=session,
-            id=order_id,
-            data=SimpleNamespace(),
-            current_user=current_user,
-        )
+        await _caller_of(method)(AsyncMock(), _user(is_superuser=False))
 
     assert exc_info.value.status_code == 403
-    update_mock.assert_not_awaited()
-
-
-@pytest.mark.anyio
-async def test_order_delete_requires_superuser(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    session = AsyncMock()
-    order_id = uuid4()
-    current_user = _user(is_superuser=False)
-
-    delete_mock = AsyncMock()
-    monkeypatch.setattr(crud_order, "delete", delete_mock)
-
-    endpoint = order_routes.router.generate_delete_endpoint()
-
-    with pytest.raises(AppError) as exc_info:
-        await endpoint(session=session, id=order_id, current_user=current_user)
-
-    assert exc_info.value.status_code == 403
-    delete_mock.assert_not_awaited()
+    assert exc_info.value.code == "resource.superuser_required"

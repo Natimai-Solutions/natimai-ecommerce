@@ -387,6 +387,7 @@ async def test_the_cards_show_the_delay_of_the_page_for_a_bounded_cost(
         )
 
     statements: list[str] = []
+    assert db_session.bind is not None
     engine = db_session.bind.sync_engine
 
     def count(*args: Any) -> None:

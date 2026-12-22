@@ -16,6 +16,7 @@ import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.errors import AppError
+from app.core.i18n import reset_request_locale, set_request_locale
 from app.features.notification.email_renderer import render_email
 from app.features.payment.models.payment_method import PaymentMethod
 from app.features.payment.models.payment_status import PaymentStatus
@@ -24,6 +25,10 @@ from app.features.payment.services.payment_initiation import (
     initiate_payment_for_method,
 )
 from app.features.system.models.system_setting import SystemSetting
+from app.features.system.payment_instructions import (
+    DEFAULT_INSTRUCTIONS,
+    default_instructions,
+)
 from app.features.user.models.user import User
 
 
@@ -66,6 +71,25 @@ def test_cash_is_a_registered_manual_provider() -> None:
     assert "espèces" in provider.instructions.lower()
 
 
+def test_default_instructions_follow_the_language_of_the_request() -> None:
+    """The default text is content, like an e-mail: the server words it in
+    the customer's language (the storefront sends it as Accept-Language)."""
+    provider = get_provider("manual_cash")
+    assert isinstance(provider, ManualCashProvider)
+    token = set_request_locale("en")
+    try:
+        assert "in cash" in provider.instructions
+        assert "espèces" not in provider.instructions
+    finally:
+        reset_request_locale(token)
+    assert "espèces" in provider.instructions.lower()
+    # Every offline type has its text in both languages.
+    for code, texts in DEFAULT_INSTRUCTIONS.items():
+        assert set(texts) == {"fr", "en"}, code
+        assert default_instructions(code, "en") == texts["en"]
+        assert default_instructions(code, "xx") == texts["fr"]
+
+
 @pytest.mark.asyncio
 async def test_cash_payment_waits_for_the_office_with_default_instructions(
     db_session: AsyncSession,
@@ -87,7 +111,7 @@ async def test_cash_payment_waits_for_the_office_with_default_instructions(
     await db_session.commit()
 
     assert result.provider_code == "manual_cash"
-    assert result.instructions == ManualCashProvider.instructions
+    assert result.instructions == default_instructions("manual_cash", "fr")
     status = await db_session.get(PaymentStatus, status_id)
     assert status is not None and status.name == "AwaitingValidation"
 

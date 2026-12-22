@@ -21,7 +21,12 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, File, Form, Path, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from app.api.deps import CurrentSuperUser, SessionDep, module_required
+from app.api.deps import (
+    CurrentSuperUser,
+    SessionDep,
+    get_current_active_superuser,
+    module_required,
+)
 from app.core import runtime_settings
 from app.core.errors import AppError
 from app.features.attachment.storage.factory import get_file_storage
@@ -40,34 +45,34 @@ from app.features.integrations.models.supplier_sync import SyncStatus, SyncType
 from app.features.integrations.services.category_mapping import describe_pairs
 from app.features.integrations.services.file_import_run import (
     ERROR_SAMPLE_SIZE,
+    close_failed_import,
     orchestrator_for_file_import,
+    read_catalog_file,
     run_file_import,
     thresholds_for,
     thresholds_payload,
 )
 from app.features.integrations.services.supplier_sync_orchestrator import (
     ImportThresholds,
-    global_filter_action,
+    global_filter_effect,
 )
-from app.features.product.models.category import Category
-from app.features.product.services.category_guard import ensure_not_mirror
-from app.services.suppliers import (
+from app.features.integrations.suppliers import (
     SupplierAdapter,
     adapter_for_supplier,
     has_adapter,
     load_supplier,
 )
-from app.services.suppliers import (
+from app.features.integrations.suppliers import (
     list_suppliers as list_supplier_rows,
 )
-from app.services.suppliers.base import SupplierConfig
-from app.services.suppliers.file_import import (
+from app.features.integrations.suppliers.base import SupplierConfig
+from app.features.integrations.suppliers.file_import import (
     FileImportError,
-    max_rows_setting,
     read_scanned_tabular_file,
-    rows_to_products,
     validate_mapping,
 )
+from app.features.product.models.category import Category
+from app.features.product.services.category_guard import ensure_not_mirror
 from app.tasks.supplier_file_import_tasks import (
     build_import_storage_key,
     trigger_file_import,
@@ -83,7 +88,13 @@ logger = logging.getLogger(__name__)
 router = APIRouter(
     prefix="/suppliers",
     tags=["suppliers"],
-    dependencies=[Depends(module_required("suppliers"))],
+    # Superusers only, checked before the route's own dependencies: the
+    # supplier of the path (``SupplierDep``) is looked up in the database,
+    # and its 404 lists the registered codes.
+    dependencies=[
+        Depends(module_required("suppliers")),
+        Depends(get_current_active_superuser),
+    ],
 )
 
 #: Upload size cap for catalog files (bytes).
@@ -94,7 +105,9 @@ async def get_supplier(
     supplier_name: Annotated[str, Path(description="Supplier code")],
     session: SessionDep,
 ) -> Supplier:
-    """Load the active supplier row for ``supplier_name`` (404 otherwise)."""
+    """Load the active supplier row for ``supplier_name`` (404 otherwise,
+    listing the registered codes: only a superuser gets this far, the router
+    checks it first)."""
     supplier = await load_supplier(session, supplier_name)
     if supplier is None:
         registered = [row.code for row in await list_supplier_rows(session)]
@@ -176,11 +189,16 @@ class HealthResponse(BaseModel):
     """Represents health response."""
 
     supplier_name: str
+    #: healthy | unhealthy | misconfigured | disabled
     status: str
     api_responsive: bool
     configuration_valid: bool
     last_sync: datetime | None = None
+    #: English text of the probe's outcome.
     message: str
+    #: Why the probe failed, a code of the shared catalogue ``apiErrors``
+    #: filled from ``details`` (none when it succeeded).
+    code: str | None = None
     details: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -202,10 +220,13 @@ class FileInspectResponse(BaseModel):
 
 
 class FileImportRowError(BaseModel):
-    """A rejected row."""
+    """A rejected row: why, as an API error (code, English text, details)."""
 
     row_number: int
+    #: Code of the shared catalogue ``apiErrors`` (none on older imports).
+    code: str | None = None
     message: str
+    details: dict[str, Any] = Field(default_factory=dict)
 
 
 class FileImportResolutionRow(BaseModel):
@@ -213,13 +234,42 @@ class FileImportResolutionRow(BaseModel):
 
     supplier_sku: str
     name: str
-    #: new | updated | adopted | ambiguous | skipped
+    #: new | updated | adopted | ambiguous | skipped | filtered | below_threshold
     action: str
     #: mapping | supplier_sku | gtin | manufacturer_part | null
     match_key: str | None = None
     product_id: str | None = None
     product_name: str | None = None
+    #: Why the row resolves as it does, a stable key (``RESOLUTION_REASONS``:
+    #: empty_identity, filtered, category_skipped, ambiguous, below_threshold,
+    #: below_threshold_hidden, hidden_by_mapping, disabled_by_filter,
+    #: draft_by_mapping); none when there is nothing to say.
+    reason: str | None = None
+    #: Its values: ``candidates`` (ambiguous), ``min_quantity`` /
+    #: ``min_price`` (the active minimums of a below_threshold* row).
+    reason_details: dict[str, str] = Field(default_factory=dict)
+    #: English text of the reason.
     message: str | None = None
+
+
+class FileImportSyncError(BaseModel):
+    """A product the import could not write: why, as an API error."""
+
+    sku: str
+    #: Code of the shared catalogue ``apiErrors`` (none for an unexpected
+    #: failure, and on imports recorded before the codes).
+    code: str | None = None
+    #: English text.
+    message: str
+    details: dict[str, Any] = Field(default_factory=dict)
+
+    @classmethod
+    def from_log(cls, entry: dict[str, Any]) -> "FileImportSyncError":
+        """An entry of a sync log; those recorded before the codes were
+        ``{sku, error}`` (the text only)."""
+        if "message" not in entry and "error" in entry:
+            return cls(sku=entry["sku"], message=entry["error"])
+        return cls.model_validate(entry)
 
 
 class FileImportResponse(BaseModel):
@@ -233,7 +283,7 @@ class FileImportResponse(BaseModel):
     rejected_rows: int
     row_errors: list[FileImportRowError] = Field(default_factory=list)
     statistics: dict[str, int] = Field(default_factory=dict)
-    sync_errors: list[dict[str, str]] = Field(default_factory=list)
+    sync_errors: list[FileImportSyncError] = Field(default_factory=list)
     sync_log_id: str | None = None
     #: Created / adopted rows were published as the file describes them.
     published_new: bool = False
@@ -266,9 +316,13 @@ class FileImportStatusResponse(BaseModel):
     rejected_rows: int | None = None
     row_errors: list[FileImportRowError] = Field(default_factory=list)
     statistics: dict[str, int] = Field(default_factory=dict)
-    sync_errors: list[dict[str, str]] = Field(default_factory=list)
+    sync_errors: list[FileImportSyncError] = Field(default_factory=list)
     published_new: bool = False
+    #: English text of a failed import's error.
     error_message: str | None = None
+    #: Its code and details, to translate (none when it is not coded).
+    error_code: str | None = None
+    error_details: dict[str, Any] = Field(default_factory=dict)
     started_at: datetime | None = None
     completed_at: datetime | None = None
 
@@ -433,6 +487,7 @@ async def check_supplier_health(
         configuration_valid=health.configured,
         last_sync=last_sync,
         message=health.message,
+        code=health.code,
         details=health.details,
     )
 
@@ -520,6 +575,17 @@ def _parse_mapping_field(raw: str | None) -> dict[str, str] | None:
     return {k: v for k, v in parsed.items() if v}
 
 
+def _file_refused(exc: FileImportError, filename: str) -> AppError:
+    """The API error of a refused catalog file: its code, English text and
+    details, with the file's name."""
+    return AppError(
+        code=exc.code,
+        status_code=exc.status_code,
+        message=exc.message,
+        details={**exc.details, "filename": filename},
+    )
+
+
 async def _ensure_category(session: SessionDep, category_id: uuid.UUID) -> None:
     if await session.get(Category, category_id) is None:
         raise AppError(
@@ -529,23 +595,6 @@ async def _ensure_category(session: SessionDep, category_id: uuid.UUID) -> None:
             details={"category_id": str(category_id)},
         )
     await ensure_not_mirror(session, category_id)
-
-
-def _global_effect(code: str, supplier_settings: dict[str, Any] | None = None) -> Any:
-    """The environment's filter rules for a couple (dry run, no I/O)."""
-
-    def _effect(
-        category: str | None, subcategory: str | None, has_rules: bool
-    ) -> str | None:
-        return global_filter_action(
-            code,
-            category=category,
-            subcategory=subcategory,
-            supplier_has_rules=has_rules,
-            supplier_settings=supplier_settings,
-        )
-
-    return _effect
 
 
 @router.post(
@@ -566,12 +615,7 @@ async def inspect_catalog_file(
     try:
         parsed = await read_scanned_tabular_file(content, filename, max_rows=5)
     except FileImportError as exc:
-        raise AppError(
-            code="supplier.import.unreadable",
-            status_code=400,
-            message=str(exc),
-            details={"filename": filename},
-        ) from exc
+        raise _file_refused(exc, filename) from exc
 
     problems = (
         validate_mapping(supplier.column_mapping, parsed.headers)
@@ -670,37 +714,17 @@ async def import_catalog_file(
     )
     effective_mapping = _parse_mapping_field(mapping) or supplier.column_mapping
 
-    max_rows = await max_rows_setting(session)
     try:
-        parsed = await read_scanned_tabular_file(content, filename, max_rows=max_rows)
+        catalog = await read_catalog_file(session, content, filename, effective_mapping)
     except FileImportError as exc:
-        raise AppError(
-            code="supplier.import.unreadable",
-            status_code=400,
-            message=str(exc),
-            details={"filename": filename},
-        ) from exc
-
-    problems = validate_mapping(effective_mapping, parsed.headers)
-    if problems or effective_mapping is None:
-        raise AppError(
-            code="supplier.import.mapping_invalid",
-            status_code=400,
-            message="Invalid column mapping.",
-            details={"problems": problems, "headers": parsed.headers},
-        )
-    if parsed.total_rows > max_rows:
-        raise AppError(
-            code="supplier.import.too_many_rows",
-            status_code=413,
-            message="The file has too many rows ({total_rows}; at most {limit}).",
-            details={"total_rows": parsed.total_rows, "limit": max_rows},
-        )
+        # Mapping that does not fit (400), too many rows (413), unreadable or
+        # refused file (400).
+        raise _file_refused(exc, filename) from exc
 
     inline_limit = int(
         await runtime_settings.get("supplier_file_import_inline_max_rows", session)
     )
-    if not dry_run and parsed.total_rows > inline_limit:
+    if not dry_run and catalog.total_rows > inline_limit:
         if default_category_id is not None:
             await _ensure_category(session, default_category_id)
         return await _queue_file_import(
@@ -710,18 +734,18 @@ async def import_catalog_file(
             filename=filename,
             content=content,
             content_type=content_type,
-            mapping=effective_mapping,
+            mapping=catalog.mapping,
             publish_new=publish_new,
-            total_rows=parsed.total_rows,
+            total_rows=catalog.total_rows,
             thresholds=thresholds,
             default_category_id=default_category_id,
         )
 
-    result = rows_to_products(
-        parsed.rows, effective_mapping, default_currency=supplier_currency
-    )
+    result = catalog.to_products(default_currency=supplier_currency)
     row_errors = [
-        FileImportRowError(row_number=e.row_number, message=e.message)
+        FileImportRowError(
+            row_number=e.row_number, code=e.code, message=e.message, details=e.details
+        )
         for e in result.errors[:ERROR_SAMPLE_SIZE]
     ]
     sample = [
@@ -759,14 +783,14 @@ async def import_catalog_file(
             session,
             supplier_code,
             pairs,
-            global_effect=_global_effect(supplier_code, supplier_settings),
+            global_effect=global_filter_effect(supplier_code, supplier_settings),
             default_category_id=default_category_id,
         )
         return FileImportResponse(
             supplier_name=supplier_code,
             filename=filename,
             dry_run=True,
-            total_rows=parsed.total_rows,
+            total_rows=catalog.total_rows,
             parsed_products=len(result.products),
             rejected_rows=len(result.errors),
             row_errors=row_errors,
@@ -796,7 +820,7 @@ async def import_catalog_file(
             row_errors=result.errors,
             sync_log_id=sync_log_id,
             filename=filename,
-            total_rows=parsed.total_rows,
+            total_rows=catalog.total_rows,
             publish_new=publish_new,
             thresholds=thresholds,
         )
@@ -818,12 +842,15 @@ async def import_catalog_file(
         supplier_name=supplier_code,
         filename=filename,
         dry_run=False,
-        total_rows=parsed.total_rows,
+        total_rows=catalog.total_rows,
         parsed_products=len(result.products),
         rejected_rows=len(result.errors),
         row_errors=row_errors,
         statistics=outcome.statistics,
-        sync_errors=outcome.sync_errors[:ERROR_SAMPLE_SIZE],
+        sync_errors=[
+            FileImportSyncError.model_validate(e)
+            for e in outcome.sync_errors[:ERROR_SAMPLE_SIZE]
+        ],
         sync_log_id=str(sync_log_id),
         published_new=publish_new,
         sample=sample,
@@ -880,22 +907,18 @@ async def _queue_file_import(
         logger.error(
             "Could not queue catalog file %s for %s: %s", filename, supplier_code, exc
         )
-        await supplier_sync_log_crud.complete_sync(
-            session=session,
-            sync_log_id=sync_log_id,
-            status=SyncStatus.FAILED,
-            error_message=f"Mise en file d'attente impossible : {exc}",
-        )
-        try:
-            await storage.delete(key=storage_key)
-        except Exception:  # noqa: BLE001 - best effort cleanup
-            logger.warning("Stored import file %s left behind", storage_key)
-        raise AppError(
+        unavailable = AppError(
             code="supplier.import.queue_unavailable",
             status_code=503,
             message="Background import is unavailable; try again later.",
             details={"supplier_name": supplier_code, "filename": filename},
-        ) from exc
+        )
+        await close_failed_import(session, sync_log_id, unavailable)
+        try:
+            await storage.delete(key=storage_key)
+        except Exception:  # noqa: BLE001 - best effort cleanup
+            logger.warning("Stored import file %s left behind", storage_key)
+        raise unavailable from exc
 
     await supplier_sync_log_crud.update(
         session=session, id=sync_log_id, data={"job_id": job_id}
@@ -921,8 +944,8 @@ async def _queue_file_import(
         queued=True,
         job_id=job_id,
         message=(
-            f"{total_rows} lignes : import lancé en tâche de fond, "
-            "suivez son avancement ici"
+            f"{total_rows} rows: import started in the background, "
+            "follow its progress here"
         ),
     )
 
@@ -961,6 +984,7 @@ async def get_catalog_import_status(
     stats: dict[str, Any] = dict(log.statistics or {})
     row_errors = stats.pop("row_errors", None) or []
     sync_errors = stats.pop("sync_errors", None) or []
+    error = stats.pop("error", None) or {}
     return FileImportStatusResponse(
         sync_log_id=str(log.id),
         supplier_name=log.supplier_name,
@@ -973,9 +997,11 @@ async def get_catalog_import_status(
         statistics={
             k: v for k, v in stats.items() if isinstance(v, int) and k != "source"
         },
-        sync_errors=[dict(e) for e in sync_errors],
+        sync_errors=[FileImportSyncError.from_log(e) for e in sync_errors],
         published_new=bool(stats.get("published_without_enrichment")),
         error_message=log.error_message,
+        error_code=error.get("code"),
+        error_details=error.get("details") or {},
         started_at=log.started_at,
         completed_at=log.completed_at,
     )

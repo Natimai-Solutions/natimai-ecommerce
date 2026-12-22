@@ -12,11 +12,6 @@ from app.features.payment.services.provider_dispatch import (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_payments_webhooks_payzen_delegates_to_payzen_ipn(
     monkeypatch: pytest.MonkeyPatch,
@@ -59,7 +54,7 @@ async def test_payments_webhooks_unknown_provider_returns_404(
         "app.api.routes.payments.resolve_api_provider",
         Mock(
             side_effect=PaymentApiProviderResolutionError(
-                "Unknown payment provider: stripe"
+                "Payment provider 'stripe' does not support API initiation"
             )
         ),
     )
@@ -72,6 +67,8 @@ async def test_payments_webhooks_unknown_provider_returns_404(
 
     assert response.status_code == 404
     assert b"Unknown payment provider: stripe" in response.body
+    # The exception's text stays server-side.
+    assert b"API initiation" not in response.body
 
 
 @pytest.mark.anyio

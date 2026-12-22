@@ -1,4 +1,4 @@
-"""Unit tests for the pure checkout-fulfillment helpers in cart.py."""
+"""Unit tests for the pure checkout-fulfillment helpers (stock reservation)."""
 
 from decimal import Decimal
 from types import SimpleNamespace
@@ -7,15 +7,15 @@ from uuid import uuid4
 
 import pytest
 
-from app.api.routes.cart import (
-    _format_fulfillment_segments_note,
-    _plan_checkout_fulfillment_segments,
-    _supplier_segment_for_origin,
-)
 from app.core.errors import AppError
 from app.features.order.services.fulfillment import (
     FulfillmentAllocation,
     FulfillmentSegment,
+    format_fulfillment_segments_note,
+)
+from app.features.order.services.stock_reservation import (
+    _plan_checkout_fulfillment_segments,
+    _supplier_segment_for_origin,
 )
 from app.features.place.models import Place
 from app.features.product.models.product import Product
@@ -91,8 +91,8 @@ def test_plan_segments_raises_on_insufficient_stock() -> None:
 
 
 def test_format_fulfillment_segments_note() -> None:
-    assert _format_fulfillment_segments_note([]) is None
-    note = _format_fulfillment_segments_note(
+    assert format_fulfillment_segments_note([]) is None
+    note = format_fulfillment_segments_note(
         [
             FulfillmentAllocation(
                 segment=FulfillmentSegment.LOCAL, quantity=Decimal("2")
@@ -106,7 +106,7 @@ def test_format_fulfillment_segments_note() -> None:
 
 
 def test_format_fulfillment_segments_note_fractional() -> None:
-    note = _format_fulfillment_segments_note(
+    note = format_fulfillment_segments_note(
         [
             FulfillmentAllocation(
                 segment=FulfillmentSegment.LOCAL, quantity=Decimal("2.5")

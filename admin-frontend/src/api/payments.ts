@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** One row of the general payments list (`GET /admin/payments`, A19). */
 export interface PaymentRow {
@@ -44,6 +44,5 @@ export async function listPayments(filters: PaymentListFilters = {}): Promise<Pa
     if (value === undefined || value === null || value === '') continue;
     params[key] = value;
   }
-  const { data } = await api.get<PaymentListResponse>('/admin/payments', { params });
-  return data;
+  return http.get<PaymentListResponse>('/admin/payments', { params });
 }

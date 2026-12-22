@@ -43,53 +43,54 @@ from app.features.system.shop_identity import STORE_TYPES, check_opening_hours
 
 #: Categories, in display order: ``key → (label, help)``.
 CATEGORIES: dict[str, tuple[str, str]] = {
-    "shop": ("Boutique", "Nom, adresses de contact, version des CGV."),
+    "shop": ("Shop", "Name, contact addresses, version of the terms of sale."),
     "legal": (
-        "Identité légale",
-        "Publiée sur la vitrine (mentions légales, CGV) et figée sur chaque facture.",
+        "Legal identity",
+        "Published on the storefront (legal notice, terms of sale) and frozen on "
+        "every invoice.",
     ),
     "local": (
-        "Boutique physique et référencement local",
-        "Adresse, horaires et zone desservie de la boutique : données "
-        "structurées de la vitrine (moteurs de recherche), pied de page et "
-        "mention du lieu dans les titres. À garder identiques, mot pour mot, "
-        "à la fiche Google Business Profile. Un champ vide n'est pas affiché.",
+        "Physical shop and local search",
+        "Address, opening hours and area served by the shop: structured data of "
+        "the storefront (search engines), footer and mention of the place in "
+        "titles. Keep them identical, word for word, to the Google Business "
+        "Profile listing. An empty field is not shown.",
     ),
     "pricing": (
-        "Prix",
-        "Paramètres de la formule de prix : une modification recalcule le catalogue.",
+        "Prices",
+        "Parameters of the price formula: a change reprices the catalogue.",
     ),
-    "tax": ("Taxes", "Taux appliqués par défaut (codes des taux de TVA)."),
-    "invoice": ("Factures", "Mentions imprimées sur les factures."),
+    "tax": ("Taxes", "Rates applied by default (codes of the VAT rates)."),
+    "invoice": ("Invoices", "Mentions printed on invoices."),
     "payment": (
-        "Paiement",
-        "Prestataires activés et instructions des paiements manuels.",
+        "Payment",
+        "Enabled providers and instructions of manual payments.",
     ),
-    "notifications": ("Notifications", "E-mails et alertes envoyés par la boutique."),
+    "notifications": ("Notifications", "E-mails and alerts sent by the shop."),
     "messaging": (
-        "Messagerie",
-        "Horaires, délai de réponse affiché et conservation des conversations.",
+        "Messaging",
+        "Hours, displayed response time and retention of conversations.",
     ),
     "orders": (
-        "Commandes et stock",
-        "Réservations, paniers abandonnés, vérifications.",
+        "Orders and stock",
+        "Reservations, abandoned carts, checks.",
     ),
-    "suppliers": ("Fournisseurs", "Synchronisation et import des catalogues."),
-    "icecat": ("Icecat", "Enrichissement des fiches produit."),
+    "suppliers": ("Suppliers", "Synchronisation and import of catalogues."),
+    "icecat": ("Icecat", "Enrichment of product sheets."),
     "ai": (
-        "IA",
-        "Rédaction IA (module « Rédaction IA ») : modèle, effort, plafond "
-        "mensuel. La clé d'API reste dans l'environnement du serveur.",
+        "AI",
+        "AI writing (module “AI writing”): model, effort, monthly cap. The API "
+        "key stays in the server's environment.",
     ),
-    "logistics": ("Logistique", "Douane et départs groupés."),
+    "logistics": ("Logistics", "Customs and grouped departures."),
     "display": (
-        "Affichage",
-        "Langues et devises proposées au visiteur de la vitrine.",
+        "Display",
+        "Languages and currencies offered to the visitor of the storefront.",
     ),
-    "security": ("Sécurité", "Permissions et conservation du journal d'audit."),
+    "security": ("Security", "Permissions and retention of the audit log."),
     "loyalty": (
-        "Cartes cadeaux et fidélité",
-        "Validité des cartes cadeaux et bons d'achat, points de fidélité.",
+        "Gift cards and loyalty",
+        "Validity of gift cards and vouchers, loyalty points.",
     ),
 }
 
@@ -117,9 +118,9 @@ register(
         "shop_name",
         "str",
         "shop",
-        "Nom de la boutique",
-        "Affiché dans les e-mails, l'en-tête de la vitrine et l'application "
-        "d'authentification des administrateurs.",
+        "Shop name",
+        "Shown in e-mails, in the header of the storefront and in the "
+        "administrators' authentication app.",
         env="SHOP_NAME",
         public=True,
         max_length=100,
@@ -129,10 +130,10 @@ register(
         "shop_social_links",
         "list",
         "shop",
-        "Réseaux sociaux",
-        "Adresses https des pages de la boutique (Facebook, Instagram…), une "
-        "par ligne : les moteurs de recherche les relient à la boutique "
-        "(données structurées de l'accueil).",
+        "Social networks",
+        "https addresses of the shop's pages (Facebook, Instagram…), one per "
+        "line: search engines link them to the shop (structured data of the home "
+        "page).",
         default=[],
         public=True,
         max_length=2000,
@@ -143,9 +144,9 @@ register(
         "str",
         "shop",
         "Logo",
-        "Image de la médiathèque (usage « Identité visuelle ») affichée dans "
-        "l'en-tête de la vitrine, les e-mails et les PDF. Vide = le nom de la "
-        "boutique en texte. Se règle depuis Système → Identité visuelle.",
+        "Image of the media library (use “Branding”) shown in the header of the "
+        "storefront, in e-mails and in PDFs. Empty = the shop name as text. Set "
+        "from System → Branding.",
         default="",
         public=True,
         max_length=36,
@@ -155,10 +156,10 @@ register(
         "shop_icon_media_id",
         "str",
         "shop",
-        "Icône du site",
-        "Image carrée de la médiathèque : favicon et icône d'écran d'accueil de la "
-        "vitrine (tailles dérivées automatiquement). Vide = icône par défaut. Se "
-        "règle depuis Système → Identité visuelle.",
+        "Site icon",
+        "Square image of the media library: favicon and home-screen icon of the "
+        "storefront (sizes derived automatically). Empty = default icon. Set "
+        "from System → Branding.",
         default="",
         public=True,
         max_length=36,
@@ -168,9 +169,9 @@ register(
         "email_support",
         "str",
         "shop",
-        "E-mail du service client",
-        "Adresse indiquée aux clients dans les e-mails (devis, paiement). "
-        "Vide = aucune adresse affichée.",
+        "Customer service e-mail",
+        "Address given to customers in e-mails (quotes, payment). Empty = no "
+        "address shown.",
         env="EMAIL_SUPPORT",
         format="email",
         max_length=255,
@@ -180,9 +181,9 @@ register(
         "email_contact",
         "str",
         "shop",
-        "E-mail de contact",
-        "Adresse affichée sur la page de contact ; reçoit les alertes du canal "
-        "commercial de la messagerie.",
+        "Contact e-mail",
+        "Address shown on the contact page; receives the alerts of the sales "
+        "channel of the messaging.",
         env="EMAIL_CONTACT",
         format="email",
         max_length=255,
@@ -192,9 +193,9 @@ register(
         "cgv_version",
         "str",
         "shop",
-        "Version des CGV",
-        "Version acceptée par le client et enregistrée sur chaque commande. "
-        "À changer à chaque nouvelle version des conditions générales.",
+        "Version of the terms of sale",
+        "Version accepted by the customer and recorded on every order. To change "
+        "with every new version of the terms of sale.",
         env="CGV_VERSION",
         public=True,
         max_length=40,
@@ -220,6 +221,7 @@ register(
             seed_env=spec.seed_from_setting,
             max_length=2000,
             order=index,
+            text_key=spec.text_key,
         )
         for index, spec in enumerate(LEGAL_SETTINGS)
     )
@@ -234,10 +236,10 @@ register(
         "shop_store_type",
         "str",
         "local",
-        "Type de commerce",
-        "Type schema.org annoncé aux moteurs de recherche quand une adresse est "
-        "renseignée : Store (commerce), ComputerStore (informatique), "
-        "ElectronicsStore (électronique).",
+        "Type of shop",
+        "schema.org type announced to search engines when an address is filled "
+        "in: Store (shop), ComputerStore (computers), ElectronicsStore "
+        "(electronics).",
         default="Store",
         public=True,
         choices=STORE_TYPES,
@@ -247,10 +249,10 @@ register(
         "shop_street_address",
         "str",
         "local",
-        "Adresse (rue)",
-        "Numéro, rue, bâtiment de la boutique ou du point de retrait, tel "
-        "qu'écrit sur la fiche Google Business Profile. Vide = aucune adresse "
-        "publiée (boutique en ligne seulement).",
+        "Address (street)",
+        "Number, street, building of the shop or of the pickup point, as written "
+        "on the Google Business Profile listing. Empty = no address published "
+        "(online shop only).",
         default="",
         public=True,
         max_length=200,
@@ -260,8 +262,8 @@ register(
         "shop_postal_code",
         "str",
         "local",
-        "Code postal",
-        "Code postal de la boutique.",
+        "Postcode",
+        "Postcode of the shop.",
         default="",
         public=True,
         max_length=20,
@@ -271,9 +273,8 @@ register(
         "shop_locality",
         "str",
         "local",
-        "Ville",
-        "Commune de la boutique : adresse publiée et « Retrait en boutique : … » du "
-        "pied de page.",
+        "Town",
+        "Town of the shop: published address and “In-store pickup: …” of the footer.",
         default="",
         public=True,
         max_length=100,
@@ -283,10 +284,10 @@ register(
         "shop_region",
         "str",
         "local",
-        "Île ou région",
-        "Île ou région de la boutique. C'est aussi le lieu cité dans les "
-        "titres et descriptions de la vitrine (accueil, catégories, marques) ; "
-        "vide = le nom du pays de la boutique.",
+        "Island or region",
+        "Island or region of the shop. It is also the place named in the titles "
+        "and descriptions of the storefront (home page, categories, brands); "
+        "empty = the name of the shop's country.",
         default="",
         public=True,
         max_length=100,
@@ -297,8 +298,8 @@ register(
         "decimal",
         "local",
         "Latitude",
-        "Position de la boutique en degrés décimaux (ex. 48.8566), relevée sur "
-        "la carte de la fiche Google. Publiée seulement avec la longitude.",
+        "Position of the shop in decimal degrees (e.g. 48.8566), read on the map "
+        "of the Google listing. Published only with the longitude.",
         public=True,
         minimum=_d(-90),
         maximum=_d(90),
@@ -309,8 +310,8 @@ register(
         "decimal",
         "local",
         "Longitude",
-        "Position de la boutique en degrés décimaux (ex. 2.3522). Publiée "
-        "seulement avec la latitude.",
+        "Position of the shop in decimal degrees (e.g. 2.3522). Published only "
+        "with the latitude.",
         public=True,
         minimum=_d(-180),
         maximum=_d(180),
@@ -320,13 +321,12 @@ register(
         "shop_opening_hours",
         "text",
         "local",
-        "Horaires d'ouverture",
-        "Une ligne par groupe de jours : les jours puis une ou plusieurs plages, "
-        "ex. « lun-ven 07:30-11:30 13:00-17:00 » et « sam 08:00-12:00 » (ou "
-        "« Lundi au vendredi : 8h - 17h »). Jours en français ou en anglais "
-        "(lun, mar… ou Mon, Tue…), « - » ou « au » pour une suite de jours, "
-        "« , » pour une liste. Un jour absent est fermé. Les mêmes que sur la "
-        "fiche Google.",
+        "Opening hours",
+        "One line per group of days: the days then one or more time ranges, e.g. "
+        "“Mon-Fri 07:30-11:30 13:00-17:00” and “Sat 08:00-12:00” (or “Monday to "
+        "Friday: 8h - 17h”). Days in French or in English (lun, mar… or Mon, "
+        "Tue…), “-”, “au” or “to” for a run of days, “,” for a list. A day left "
+        "out is closed. The same as on the Google listing.",
         default="",
         public=True,
         max_length=1000,
@@ -337,9 +337,9 @@ register(
         "shop_areas_served",
         "list",
         "local",
-        "Zones desservies",
-        "Îles, communes ou régions livrées, une par ligne : pied de page et "
-        "données structurées (areaServed).",
+        "Areas served",
+        "Islands, towns or regions delivered, one per line: footer and "
+        "structured data (areaServed).",
         default=[],
         public=True,
         max_length=1000,
@@ -349,9 +349,9 @@ register(
         "shop_in_store_pickup",
         "bool",
         "local",
-        "Retrait en boutique",
-        "Les clients peuvent retirer leur commande à la boutique : le pied de "
-        "page affiche « Retrait en boutique : » suivi de la ville.",
+        "In-store pickup",
+        "Customers can collect their order at the shop: the footer shows "
+        "“In-store pickup:” followed by the town.",
         default=False,
         public=True,
         order=100,
@@ -360,9 +360,9 @@ register(
         "shop_google_business_url",
         "str",
         "local",
-        "Fiche Google Business Profile",
-        "Adresse https de la fiche Google de la boutique : reliée à la boutique "
-        "dans les données structurées (sameAs), comme les réseaux sociaux.",
+        "Google Business Profile listing",
+        "https address of the shop's Google listing: linked to the shop in the "
+        "structured data (sameAs), like the social networks.",
         default="",
         public=True,
         format="url",
@@ -381,9 +381,9 @@ register(
             "decimal",
             "pricing",
             (
-                "Commission de paiement (%)"
+                "Payment commission (%)"
                 if "commission" in spec.key
-                else "Marge de sécurité sur le change (%)"
+                else "Exchange-rate safety margin (%)"
             ),
             spec.description,
             default=spec.default,
@@ -399,10 +399,10 @@ register(
         "insurance_rate_pct",
         "decimal",
         "pricing",
-        "Assurance transport (%)",
-        "Taux d'assurance du fret import, en % de la valeur des marchandises "
-        "(entre dans l'assiette CAF de la douane). 0 = non facturée. Modifier "
-        "cette valeur recalcule tous les prix.",
+        "Transport insurance (%)",
+        "Insurance rate of import freight, in % of the value of the goods (part "
+        "of the CIF base of customs). 0 = not charged. Changing this value "
+        "recalculates every price.",
         env="INSURANCE_RATE_PCT",
         minimum=ZERO,
         below=_d(100),
@@ -414,17 +414,17 @@ register(
         ROUNDING_STEP_KEY,
         "str",
         "pricing",
-        "Arrondi des prix calculés (pas)",
-        "Arrondit le prix TTC des produits au prix calculé (import, local) à un "
-        "multiple de ce pas, en unités de la devise de référence (ex. pas 100 : "
-        "163 754 → 163 800). 0 = pas d'arrondi. Les prix fixes saisis à la main "
-        "ne sont jamais arrondis ; les remises de groupe et promotions "
-        "s'appliquent ensuite au prix arrondi. Garde-fou : le pas utilisé ne "
-        "dépasse pas 1 % du prix (un article à 4 990 est arrondi à 10, un "
-        "article à 150 ne l'est pas). Un pas s'applique à partir de 100 fois "
-        "sa valeur : 10 dès 1 000, 50 dès 5 000, 100 dès 10 000, 500 dès "
-        "50 000, 1000 dès 100 000 ; en dessous, le plus grand pas permis est "
-        "utilisé. Modifier cette valeur recalcule tous les prix.",
+        "Rounding of calculated prices (step)",
+        "Rounds the price including tax of products with a calculated price "
+        "(import, local) to a multiple of this step, in units of the reference "
+        "currency (e.g. step 100: 163 754 → 163 800). 0 = no rounding. Fixed "
+        "prices typed by hand are never rounded; group discounts and promotions "
+        "then apply to the rounded price. Safeguard: the step used never exceeds "
+        "1 % of the price (an item at 4 990 is rounded to 10, an item at 150 is "
+        "not). A step applies from 100 times its value: 10 from 1 000, 50 from 5 "
+        "000, 100 from 10 000, 500 from 50 000, 1000 from 100 000; below, the "
+        "largest step allowed is used. Changing this value recalculates every "
+        "price.",
         default="100",
         choices=ROUNDING_STEP_CHOICES,
         on_change=("reprice",),
@@ -434,11 +434,11 @@ register(
         ROUNDING_MODE_KEY,
         "str",
         "pricing",
-        "Sens de l'arrondi",
-        "up = au-dessus (le prix n'est jamais inférieur au prix calculé : la "
-        "marge est préservée, recommandé) ; nearest = au plus proche (peut "
-        "baisser le prix d'un demi-pas au plus). Sans effet si le pas est 0. "
-        "Modifier cette valeur recalcule tous les prix.",
+        "Rounding direction",
+        "up = upwards (the price is never below the calculated price: the margin "
+        "is kept, recommended); nearest = to the nearest (can lower the price by "
+        "half a step at most). No effect when the step is 0. Changing this value "
+        "recalculates every price.",
         default="up",
         choices=ROUNDING_MODE_CHOICES,
         on_change=("reprice",),
@@ -454,9 +454,9 @@ register(
         "tax_default_code",
         "str",
         "tax",
-        "Taux par défaut des articles",
-        "Code du taux de TVA appliqué quand ni l'article ni sa catégorie n'en "
-        "précisent. Modifier cette valeur recalcule tous les prix.",
+        "Default rate of items",
+        "Code of the VAT rate applied when neither the item nor its category "
+        "states one. Changing this value recalculates every price.",
         env="DEFAULT_TAX_CODE",
         upper=True,
         max_length=50,
@@ -467,9 +467,8 @@ register(
         "tax_fees_code",
         "str",
         "tax",
-        "Taux des frais",
-        "Code du taux de TVA des frais (livraison, paiement, acompte) sur les "
-        "factures.",
+        "Rate of fees",
+        "Code of the VAT rate of fees (delivery, payment, deposit) on invoices.",
         env="INVOICE_FEES_TAX_CODE",
         upper=True,
         max_length=50,
@@ -485,8 +484,8 @@ register(
         "invoice_legal_footer",
         "text",
         "invoice",
-        "Pied de facture",
-        "Mentions libres ajoutées en bas de chaque facture.",
+        "Invoice footer",
+        "Free mentions added at the bottom of every invoice.",
         env="INVOICE_LEGAL_FOOTER",
         max_length=2000,
         order=10,
@@ -502,9 +501,9 @@ register(
             psp_setting_key(code),
             "bool",
             "payment",
-            f"{PSP_LABELS[code]} activé",
-            "Les identifiants restent dans l'environnement : un prestataire "
-            "activé sans identifiants reste indisponible.",
+            f"{PSP_LABELS[code]} enabled",
+            "Credentials stay in the environment: a provider enabled without "
+            "credentials remains unavailable.",
             default=default,
             order=index,
         )
@@ -516,9 +515,9 @@ register(
             "text",
             "payment",
             {
-                "manual_cash": "Instructions — espèces",
-                "manual_check": "Instructions — chèque",
-                "manual_transfer": "Instructions — virement",
+                "manual_cash": "Instructions — cash",
+                "manual_check": "Instructions — cheque",
+                "manual_transfer": "Instructions — bank transfer",
             }.get(spec.provider_code, spec.provider_code),
             spec.description,
             default="",
@@ -534,10 +533,10 @@ register(
         "payment_auto_capture_status",
         "str",
         "payment",
-        "Capture automatique des autorisations carte",
-        "Avec la validation manuelle PayZen, la carte est seulement autorisée au "
-        "checkout : le débit (capture) part de lui-même quand la commande atteint "
-        "cette étape. Vide = capture à la main depuis Paiements.",
+        "Automatic capture of card authorisations",
+        "With PayZen's manual validation, the card is only authorised at "
+        "checkout: the debit (capture) leaves by itself when the order reaches "
+        "this step. Empty = capture by hand from Payments.",
         default="InTransit",
         choices=(
             "",
@@ -554,9 +553,9 @@ register(
         "payment_void_on_cancel",
         "bool",
         "payment",
-        "Libérer l'autorisation carte à l'annulation",
-        "Une commande annulée avant capture libère la réservation sur la carte "
-        "du client (annulation de l'autorisation chez le prestataire).",
+        "Release the card authorisation on cancellation",
+        "An order cancelled before capture releases the hold on the customer's "
+        "card (the authorisation is voided at the provider).",
         default=True,
         order=21,
     ),
@@ -564,15 +563,15 @@ register(
         "payment_authorization_validity_days",
         "int",
         "payment",
-        "Durée de validité d'une autorisation carte (jours)",
-        "Au-delà, la banque du client libère la réservation et la capture "
-        "échoue. La veille, une alerte part vers le webhook d'exploitation pour "
-        "chaque autorisation non capturée. 0 = pas d'alerte.",
+        "Validity of a card authorisation (days)",
+        "Beyond it, the customer's bank releases the hold and the capture fails. "
+        "The day before, an alert goes to the operations webhook for every "
+        "authorisation not captured. 0 = no alert.",
         default=7,
         minimum=ZERO,
         maximum=_d(30),
         order=22,
-        extra={"unit": "j"},
+        extra={"unit": "days"},
     ),
 )
 
@@ -584,24 +583,24 @@ register(
         "gift_card_validity_months",
         "int",
         "loyalty",
-        "Validité d'une carte cadeau (mois)",
-        "Durée pendant laquelle un code acheté en boutique ou émis sans date "
-        "depuis l'admin peut être crédité sur un compte. 0 = sans limite.",
+        "Validity of a gift card (months)",
+        "Period during which a code bought in the shop or issued without a date "
+        "from the admin can be credited to an account. 0 = no limit.",
         default=12,
         minimum=ZERO,
         maximum=_d(120),
         order=1,
-        extra={"unit": "mois"},
+        extra={"unit": "months"},
     ),
     SettingSpec(
         "loyalty_enabled",
         "bool",
         "loyalty",
-        "Programme de fidélité",
-        "Chaque commande encaissée rapporte des points (cartes cadeaux et frais "
-        "exclus), repris au prorata d'un remboursement ; le client les convertit "
-        "en avoir depuis son compte. Désactivé : rien n'est gagné, les soldes "
-        "existants restent convertibles plus tard.",
+        "Loyalty programme",
+        "Every paid order earns points (gift cards and fees excluded), taken "
+        "back in proportion to a refund; the customer converts them into store "
+        "credit from their account. Disabled: nothing is earned, existing "
+        "balances stay convertible later.",
         default=False,
         public=True,
         order=2,
@@ -610,8 +609,8 @@ register(
         "loyalty_amount_per_point",
         "decimal",
         "loyalty",
-        "Montant d'achat pour 1 point",
-        "1 point par tranche de ce montant (marchandises TTC, remises déduites).",
+        "Purchase amount for 1 point",
+        "1 point per slice of this amount (goods including tax, discounts deducted).",
         default=_d(100),
         minimum=Decimal("0.01"),
         public=True,
@@ -621,8 +620,8 @@ register(
         "loyalty_point_value",
         "decimal",
         "loyalty",
-        "Valeur d'un point en avoir",
-        "Ce que vaut un point une fois converti en avoir.",
+        "Value of a point in store credit",
+        "What a point is worth once converted into store credit.",
         default=_d(1),
         minimum=Decimal("0.01"),
         public=True,
@@ -632,7 +631,7 @@ register(
         "loyalty_min_points_to_convert",
         "int",
         "loyalty",
-        "Minimum de points pour convertir",
+        "Minimum points to convert",
         default=100,
         minimum=Decimal(1),
         public=True,
@@ -648,9 +647,9 @@ register(
         "notifications_email_enabled",
         "bool",
         "notifications",
-        "E-mails aux clients",
-        "Confirmations de commande, de paiement, d'expédition, devis, alertes "
-        "de stock. Désactivé : aucun e-mail client n'est envoyé.",
+        "E-mails to customers",
+        "Order, payment and shipping confirmations, quotes, stock alerts. "
+        "Disabled: no customer e-mail is sent.",
         env="PAYMENT_NOTIFICATIONS_EMAIL_ENABLED",
         order=10,
     ),
@@ -658,8 +657,8 @@ register(
         "notifications_slack_enabled",
         "bool",
         "notifications",
-        "Alertes Slack",
-        "Message Slack à chaque paiement (adresse du webhook ci-dessous).",
+        "Slack alerts",
+        "Slack message on every payment (address of the webhook below).",
         env="PAYMENT_NOTIFICATIONS_SLACK_ENABLED",
         order=20,
     ),
@@ -667,8 +666,8 @@ register(
         "notifications_slack_webhook_url",
         "str",
         "notifications",
-        "Webhook Slack",
-        "Adresse https du webhook entrant Slack.",
+        "Slack webhook",
+        "https address of the Slack incoming webhook.",
         env="PAYMENT_NOTIFICATIONS_SLACK_WEBHOOK_URL",
         format="url",
         secret=True,
@@ -685,9 +684,9 @@ register(
         "messaging_hours_start",
         "str",
         "messaging",
-        "Début des horaires",
-        "Heure à laquelle l'équipe commence à répondre (HH:MM, heure de la "
-        "boutique). Affichée sur la page de contact et dans la messagerie.",
+        "Start of hours",
+        "Time at which the team starts answering (HH:MM, shop time). Shown on "
+        "the contact page and in the messaging.",
         default="08:00",
         public=True,
         max_length=5,
@@ -697,9 +696,9 @@ register(
         "messaging_hours_end",
         "str",
         "messaging",
-        "Fin des horaires",
-        "Heure à laquelle l'équipe s'arrête (HH:MM, heure de la boutique), "
-        "après le début : sinon les horaires 08:00–17:00 s'appliquent.",
+        "End of hours",
+        "Time at which the team stops (HH:MM, shop time), after the start: "
+        "otherwise the hours 08:00–17:00 apply.",
         default="17:00",
         public=True,
         max_length=5,
@@ -709,8 +708,8 @@ register(
         "messaging_days",
         "list",
         "messaging",
-        "Jours ouvrés",
-        "Jours où l'équipe répond (1 = lundi … 7 = dimanche).",
+        "Working days",
+        "Days on which the team answers (1 = Monday … 7 = Sunday).",
         default=["1", "2", "3", "4", "5"],
         public=True,
         choices=("1", "2", "3", "4", "5", "6", "7"),
@@ -720,10 +719,10 @@ register(
         "messaging_response_time_mode",
         "str",
         "messaging",
-        "Délai de réponse affiché",
-        "« fixed » : le délai réglé ci-dessous. « measured » : le délai tenu "
-        "dans 80 % des cas sur 90 jours, en heures ouvrées, dès 20 "
-        "conversations — jamais mieux que le délai réglé.",
+        "Displayed response time",
+        "“fixed”: the time set below. “measured”: the time kept in 80 % of cases "
+        "over 90 days, in working hours, from 20 conversations — never better "
+        "than the time set.",
         default="fixed",
         choices=("fixed", "measured"),
         order=40,
@@ -732,8 +731,8 @@ register(
         "messaging_response_time_hours",
         "int",
         "messaging",
-        "Délai de réponse (heures)",
-        "Délai annoncé au client, et plafond du délai mesuré.",
+        "Response time (hours)",
+        "Time announced to the customer, and cap of the measured time.",
         default=24,
         minimum=Decimal("1"),
         maximum=Decimal("720"),
@@ -743,9 +742,9 @@ register(
         "messaging_release_after_days",
         "int",
         "messaging",
-        "Libération automatique (jours)",
-        "Une conversation prise en charge sans réponse depuis ce nombre de jours "
-        "retourne dans « À traiter ».",
+        "Automatic release (days)",
+        "A conversation taken in charge and left unanswered for this number of "
+        "days goes back to “To do”.",
         default=3,
         minimum=Decimal("1"),
         maximum=Decimal("60"),
@@ -755,10 +754,10 @@ register(
         "messaging_retention_customer_days",
         "int",
         "messaging",
-        "Conservation — clients (jours)",
-        "Durée de conservation d'une conversation réglée d'un client, après son "
-        "dernier message (5 ans par défaut : prescription de droit commun, à "
-        "confirmer par la relecture juridique).",
+        "Retention — customers (days)",
+        "Retention period of a customer's settled conversation, after its last "
+        "message (5 years by default: ordinary limitation period, to be "
+        "confirmed by the legal review).",
         default=1826,
         minimum=Decimal("30"),
         maximum=Decimal("3653"),
@@ -768,9 +767,9 @@ register(
         "messaging_retention_guest_days",
         "int",
         "messaging",
-        "Conservation — visiteurs (jours)",
-        "Durée de conservation d'une conversation d'un visiteur sans compte, "
-        "après son dernier message.",
+        "Retention — visitors (days)",
+        "Retention period of the conversation of a visitor without an account, "
+        "after its last message.",
         default=183,
         minimum=Decimal("7"),
         maximum=Decimal("3653"),
@@ -786,9 +785,9 @@ register(
         "stock_reservation_ttl_hours",
         "int",
         "orders",
-        "Durée de réservation du stock (heures)",
-        "Le stock réservé par une commande sans issue de paiement est libéré "
-        "après ce délai. 0 = jamais.",
+        "Stock reservation time (hours)",
+        "Stock reserved by an order whose payment has no outcome is released "
+        "after this time. 0 = never.",
         env="STOCK_RESERVATION_TTL_HOURS",
         minimum=ZERO,
         maximum=_d(24 * 60),
@@ -799,37 +798,36 @@ register(
         "dashboard_low_stock_threshold",
         "int",
         "orders",
-        "Seuil de stock bas (tableau de bord)",
-        "Un produit vendu sur stock dont il reste au plus ce nombre d'unités "
-        "vendables compte dans « Stocks bas » sur le tableau de bord.",
+        "Low stock threshold (dashboard)",
+        "A product sold from stock with at most this number of sellable units "
+        "left counts in “Low stock” on the dashboard.",
         default=2,
         minimum=ZERO,
         maximum=_d(10_000),
         order=15,
-        extra={"unit": "unités"},
+        extra={"unit": "units"},
     ),
     SettingSpec(
         "restock_default_threshold",
         "int",
         "orders",
-        "Seuil de réassort par défaut (stock local)",
-        "Un article tenu en stock à l'entrepôt est à réapprovisionner quand "
-        "son stock local descend à ce nombre d'unités ou moins (liste "
-        "« À réapprovisionner » de l'inventaire, e-mail quotidien aux "
-        "préparateurs). Le seuil saisi sur un article l'emporte. 0 = aucune "
-        "règle par défaut.",
+        "Default restock threshold (local stock)",
+        "An item kept in stock at the warehouse is to be restocked when its "
+        "local stock falls to this number of units or below (list “To restock” "
+        "of the inventory, daily e-mail to the preparers). The threshold typed "
+        "on an item wins. 0 = no default rule.",
         default=0,
         minimum=ZERO,
         maximum=_d(1_000_000),
         order=16,
-        extra={"unit": "unités"},
+        extra={"unit": "units"},
     ),
     SettingSpec(
         "cart_abandonment_reminder_delay_hours",
         "int",
         "orders",
-        "Relance des paniers abandonnés (heures)",
-        "Délai d'inactivité avant l'e-mail de relance. 0 = pas de relance.",
+        "Abandoned cart reminder (hours)",
+        "Idle time before the reminder e-mail. 0 = no reminder.",
         env="CART_ABANDONMENT_REMINDER_DELAY_HOURS",
         minimum=ZERO,
         maximum=_d(24 * 30),
@@ -840,37 +838,37 @@ register(
         "cart_abandonment_max_age_days",
         "int",
         "orders",
-        "Âge maximal d'un panier relancé (jours)",
-        "Un panier plus ancien n'est plus relancé.",
+        "Maximum age of a reminded cart (days)",
+        "An older cart is no longer reminded.",
         env="CART_ABANDONMENT_MAX_AGE_DAYS",
         minimum=_d(1),
         maximum=_d(365),
         order=30,
-        extra={"unit": "j"},
+        extra={"unit": "days"},
     ),
     SettingSpec(
         "return_withdrawal_days",
         "int",
         "orders",
-        "Délai de rétractation (jours)",
-        "Un particulier peut se rétracter pendant ce nombre de jours après la "
-        "livraison (passage de la commande à « Livrée »). Régime à faire "
-        "valider par le conseil juridique. 0 = pas de rétractation (seuls les "
-        "retours pour défaut ou erreur de livraison restent ouverts).",
+        "Withdrawal period (days)",
+        "A private customer can withdraw during this number of days after "
+        "delivery (the order moving to “Delivered”). Regime to be validated by "
+        "the legal adviser. 0 = no withdrawal (only returns for a defect or a "
+        "delivery error stay open).",
         default=14,
         public=True,
         minimum=ZERO,
         maximum=_d(365),
         order=70,
-        extra={"unit": "j"},
+        extra={"unit": "days"},
     ),
     SettingSpec(
         "return_address",
         "text",
         "orders",
-        "Adresse de retour",
-        "Où le client renvoie ou dépose le colis ; donnée dans l'e-mail "
-        "d'acceptation du retour.",
+        "Return address",
+        "Where the customer sends back or drops the parcel; given in the e-mail "
+        "accepting the return.",
         default="",
         max_length=1000,
         order=71,
@@ -879,9 +877,9 @@ register(
         "return_instructions",
         "text",
         "orders",
-        "Consignes de retour",
-        "Emballage, accessoires, numéro de retour à écrire sur le colis… "
-        "Données dans l'e-mail d'acceptation du retour.",
+        "Return instructions",
+        "Packaging, accessories, return number to write on the parcel… Given in "
+        "the e-mail accepting the return.",
         default="",
         max_length=2000,
         order=72,
@@ -890,8 +888,8 @@ register(
         "checkout_supplier_availability_check",
         "bool",
         "orders",
-        "Vérifier la disponibilité fournisseur au paiement",
-        "Interroge le fournisseur avant le paiement des articles sans stock propre.",
+        "Check supplier availability at payment",
+        "Asks the supplier before the payment of items without own stock.",
         env="CHECKOUT_SUPPLIER_AVAILABILITY_CHECK",
         order=40,
     ),
@@ -899,8 +897,8 @@ register(
         "checkout_supplier_check_timeout_seconds",
         "float",
         "orders",
-        "Délai maximal de cette vérification (secondes)",
-        "Au-delà, la commande continue sans réponse du fournisseur.",
+        "Maximum time of this check (seconds)",
+        "Beyond it, the order goes on without the supplier's answer.",
         env="CHECKOUT_SUPPLIER_CHECK_TIMEOUT_SECONDS",
         minimum=_d(1),
         maximum=_d(60),
@@ -911,14 +909,14 @@ register(
         "quote_validity_days",
         "int",
         "orders",
-        "Validité d'un devis (jours)",
-        "Durée proposée à l'émission d'un devis (modifiable devis par devis). "
-        "Les prix fournisseur et le change bougent : 15 jours par défaut.",
+        "Validity of a quote (days)",
+        "Period proposed when a quote is issued (editable quote by quote). "
+        "Supplier prices and exchange rates move: 15 days by default.",
         default=15,
         minimum=_d(1),
         maximum=_d(365),
         order=60,
-        extra={"unit": "j"},
+        extra={"unit": "days"},
     ),
 )
 
@@ -930,8 +928,8 @@ register(
         "supplier_delisting_grace_hours",
         "int",
         "suppliers",
-        "Délai avant retrait d'un article disparu (heures)",
-        "Un article absent du catalogue fournisseur depuis ce délai est désactivé.",
+        "Time before an item that disappeared is withdrawn (hours)",
+        "An item absent from the supplier's catalogue for this time is deactivated.",
         env="SUPPLIER_DELISTING_GRACE_HOURS",
         minimum=ZERO,
         maximum=_d(24 * 90),
@@ -942,8 +940,8 @@ register(
         "supplier_file_import_inline_max_rows",
         "int",
         "suppliers",
-        "Import immédiat jusqu'à (lignes)",
-        "Au-delà, l'import de fichier passe en tâche de fond.",
+        "Immediate import up to (rows)",
+        "Beyond it, the file import runs as a background task.",
         env="SUPPLIER_FILE_IMPORT_INLINE_MAX_ROWS",
         minimum=_d(1),
         maximum=_d(100_000),
@@ -953,8 +951,8 @@ register(
         "supplier_file_import_max_rows",
         "int",
         "suppliers",
-        "Taille maximale d'un fichier importé (lignes)",
-        "Un fichier plus long est refusé.",
+        "Maximum size of an imported file (rows)",
+        "A longer file is refused.",
         env="SUPPLIER_FILE_IMPORT_MAX_ROWS",
         minimum=_d(1),
         maximum=_d(5_000_000),
@@ -970,8 +968,8 @@ register(
         "icecat_use_open",
         "bool",
         "icecat",
-        "Open Icecat (gratuit)",
-        "Désactivé : Full Icecat (abonnement, identifiants requis).",
+        "Open Icecat (free)",
+        "Disabled: Full Icecat (subscription, credentials required).",
         env="ICECAT_USE_OPEN",
         order=10,
     ),
@@ -979,8 +977,8 @@ register(
         "icecat_language",
         "str",
         "icecat",
-        "Langue des fiches",
-        "Code de langue Icecat des descriptions importées.",
+        "Language of product sheets",
+        "Icecat language code of the imported descriptions.",
         env="ICECAT_LANGUAGE",
         choices=("fr", "en", "de", "es", "it", "nl", "pt"),
         order=20,
@@ -989,8 +987,8 @@ register(
         "icecat_enrichment_interval_hours",
         "int",
         "icecat",
-        "Enrichissement automatique toutes les (heures)",
-        "Fréquence du traitement des articles non enrichis. 0 = jamais.",
+        "Automatic enrichment every (hours)",
+        "Frequency of the processing of items not yet enriched. 0 = never.",
         env="ICECAT_ENRICHMENT_CRON_INTERVAL_HOURS",
         minimum=ZERO,
         maximum=_d(24 * 7),
@@ -1001,8 +999,8 @@ register(
         "icecat_batch_enrich_limit",
         "int",
         "icecat",
-        "Articles par lot",
-        "Nombre d'articles enrichis par passage.",
+        "Items per batch",
+        "Number of items enriched per run.",
         env="ICECAT_BATCH_ENRICH_LIMIT",
         minimum=_d(1),
         maximum=_d(1000),
@@ -1012,13 +1010,13 @@ register(
         "icecat_enrichment_retry_cooldown_days",
         "int",
         "icecat",
-        "Nouvel essai après (jours)",
-        "Un article sans correspondance Icecat n'est réessayé qu'après ce délai.",
+        "New attempt after (days)",
+        "An item without an Icecat match is retried only after this time.",
         env="ICECAT_ENRICHMENT_RETRY_COOLDOWN_DAYS",
         minimum=ZERO,
         maximum=_d(365),
         order=50,
-        extra={"unit": "j"},
+        extra={"unit": "days"},
     ),
 )
 
@@ -1032,9 +1030,9 @@ register(
         "ai_model",
         "str",
         "ai",
-        "Modèle, fiche par fiche",
-        "claude-opus-5-5 : meilleur français ; claude-sonnet-5-5 : moitié "
-        "prix ; claude-haiku-5-5 : très bon marché, français à vérifier.",
+        "Model, sheet by sheet",
+        "claude-opus-5-5: best French; claude-sonnet-5-5: half the price; "
+        "claude-haiku-5-5: very cheap, French to be checked.",
         default="claude-opus-5-5",
         choices=MODEL_CHOICES,
         order=10,
@@ -1043,8 +1041,8 @@ register(
         "ai_effort",
         "str",
         "ai",
-        "Effort, fiche par fiche",
-        "Profondeur de réflexion : low, medium ou high (plus cher).",
+        "Effort, sheet by sheet",
+        "Depth of thinking: low, medium or high (more expensive).",
         default="medium",
         choices=_AI_EFFORTS,
         order=20,
@@ -1053,8 +1051,8 @@ register(
         "ai_batch_model",
         "str",
         "ai",
-        "Modèle des lots",
-        "Modèle des traitements par lot (moitié prix).",
+        "Model of batches",
+        "Model of batch processing (half price).",
         default="claude-opus-5-5",
         choices=MODEL_CHOICES,
         order=30,
@@ -1063,8 +1061,8 @@ register(
         "ai_batch_effort",
         "str",
         "ai",
-        "Effort des lots",
-        "Profondeur de réflexion des traitements par lot.",
+        "Effort of batches",
+        "Depth of thinking of batch processing.",
         default="low",
         choices=_AI_EFFORTS,
         order=40,
@@ -1073,10 +1071,10 @@ register(
         "ai_monthly_budget_usd",
         "decimal",
         "ai",
-        "Plafond mensuel (USD)",
-        "Dépense maximale par mois civil, fiche par fiche et lots compris : "
-        "au-delà, les demandes sont refusées. Le journal est en dollars, "
-        "comme la facture Anthropic.",
+        "Monthly cap (USD)",
+        "Maximum spend per calendar month, sheet by sheet and batches included: "
+        "beyond it, requests are refused. The journal is in dollars, like the "
+        "Anthropic invoice.",
         default=Decimal("50"),
         minimum=ZERO,
         maximum=_d(10_000),
@@ -1087,9 +1085,9 @@ register(
         "ai_budget_alert_pct",
         "int",
         "ai",
-        "Alerte à (% du plafond)",
-        "Une alerte est envoyée une fois par mois quand la dépense atteint "
-        "ce pourcentage du plafond.",
+        "Alert at (% of the cap)",
+        "An alert is sent once a month when the spend reaches this percentage of "
+        "the cap.",
         default=80,
         minimum=_d(1),
         maximum=_d(100),
@@ -1100,8 +1098,8 @@ register(
         "ai_batch_max_items",
         "int",
         "ai",
-        "Taille maximale d'un lot",
-        "Nombre maximal de fiches proposées en un seul lot.",
+        "Maximum size of a batch",
+        "Maximum number of sheets proposed in a single batch.",
         default=300,
         minimum=_d(1),
         maximum=_d(5000),
@@ -1111,10 +1109,9 @@ register(
         "ai_min_facts",
         "int",
         "ai",
-        "Faits minimum sans Icecat",
-        "Sous ce nombre de faits, un produit sans fiche Icecat n'est pas "
-        "envoyé (« données insuffisantes ») ; l'admin peut forcer un titre "
-        "et un résumé.",
+        "Minimum facts without Icecat",
+        "Below this number of facts, a product without an Icecat sheet is not "
+        "sent (“insufficient data”); the admin can force a title and a summary.",
         default=5,
         minimum=ZERO,
         maximum=_d(100),
@@ -1124,10 +1121,10 @@ register(
         "ai_web_research",
         "bool",
         "ai",
-        "Lire le site officiel des marques",
-        "Avant de rédiger la page d'une marque dont le site officiel est "
-        "renseigné, Claude lit ce site et seulement lui ; chaque fait retenu "
-        "est cité avec sa page. Environ 0,05 à 0,30 USD de plus par page.",
+        "Read the official site of brands",
+        "Before writing the page of a brand whose official site is filled in, "
+        "Claude reads this site and only it; every fact kept is cited with its "
+        "page. About 0.05 to 0.30 USD more per page.",
         default=True,
         order=85,
     ),
@@ -1135,9 +1132,9 @@ register(
         "ai_web_model",
         "str",
         "ai",
-        "Modèle de la lecture du site",
-        "Modèle qui lit le site officiel de la marque avant la rédaction "
-        "(claude-sonnet-5-5 : bon compromis).",
+        "Model reading the site",
+        "Model that reads the brand's official site before writing "
+        "(claude-sonnet-5-5: good compromise).",
         default="claude-sonnet-5-5",
         choices=MODEL_CHOICES,
         order=86,
@@ -1146,10 +1143,10 @@ register(
         "ai_style_notes",
         "text",
         "ai",
-        "Ton de la maison",
-        "Consignes de style ajoutées au prompt (vouvoiement, mentions "
-        "propres à la Polynésie, expressions à éviter…). Ni prix ni "
-        "coordonnées.",
+        "House tone",
+        "Style instructions added to the prompt (formal address, mentions "
+        "specific to Polynesia, expressions to avoid…). Neither prices nor "
+        "contact details.",
         default="",
         max_length=2000,
         order=90,
@@ -1164,12 +1161,12 @@ register(
         "customs_free_countries",
         "list",
         "logistics",
-        "Pays sans douane",
-        "Codes pays ISO (séparés par des virgules) dont les fournisseurs sont "
-        "traités comme locaux : ni douane ni fret d'import dans le prix, même "
-        "s'ils ne sont pas dans le pays de l'entrepôt principal (ex. union "
-        "douanière). Vide = seul le pays de l'entrepôt principal est local. "
-        "Modifier cette valeur recalcule tous les prix.",
+        "Countries without customs",
+        "ISO country codes (comma-separated) whose suppliers are treated as "
+        "local: neither customs nor import freight in the price, even when they "
+        "are not in the country of the main warehouse (e.g. customs union). "
+        "Empty = only the country of the main warehouse is local. Changing this "
+        "value recalculates every price.",
         default=[],
         upper=True,
         on_change=("reprice",),
@@ -1179,10 +1176,10 @@ register(
         "social_webhook_url",
         "str",
         "logistics",
-        "Webhook des rappels de départs",
-        "URL https d'un webhook (Make, Zapier, Slack, IFTTT…) recevant les "
-        "rappels des départs groupés : {text, link, image_url, departure}. "
-        "Seuls les hôtes de OUTBOUND_WEBHOOK_ALLOWED_HOSTS sont acceptés.",
+        "Webhook of departure reminders",
+        "https URL of a webhook (Make, Zapier, Slack, IFTTT…) receiving the "
+        "reminders of grouped departures: {text, link, image_url, departure}. "
+        "Only the hosts of OUTBOUND_WEBHOOK_ALLOWED_HOSTS are accepted.",
         default="",
         format="url",
         secret=True,
@@ -1199,10 +1196,10 @@ register(
         "shop_default_locale",
         "str",
         "display",
-        "Langue par défaut",
-        "Langue de la vitrine, des e-mails et des documents quand le visiteur "
-        "n'en a pas choisi (ni préférence enregistrée, ni langue du navigateur "
-        "proposée).",
+        "Default language",
+        "Language of the storefront, of e-mails and of documents when the "
+        "visitor has chosen none (neither a saved preference nor a browser "
+        "language that is offered).",
         env="SHOP_DEFAULT_LOCALE",
         public=True,
         choices=SUPPORTED_LOCALES,
@@ -1212,11 +1209,11 @@ register(
         "shop_locales",
         "list",
         "display",
-        "Langues proposées",
-        "Langues offertes au visiteur dans le sélecteur de la vitrine, parmi "
-        "celles livrées avec l'interface (fr, en). La langue par défaut est "
-        "toujours proposée. Ajouter une nouvelle langue reste un travail de "
-        "traduction de l'interface (fichiers i18n, modèles d'e-mails).",
+        "Languages offered",
+        "Languages offered to the visitor in the selector of the storefront, "
+        "among those shipped with the interface (fr, en). The default language "
+        "is always offered. Adding a new language remains a translation job of "
+        "the interface (i18n files, e-mail templates).",
         env="SHOP_LOCALES",
         public=True,
         choices=SUPPORTED_LOCALES,
@@ -1226,9 +1223,9 @@ register(
         "operator_locale",
         "str",
         "display",
-        "Langue de l'exploitant",
-        "Langue des alertes (webhook) et des notifications envoyées à l'équipe "
-        "de la boutique. Vide : la langue par défaut de la boutique.",
+        "Operator's language",
+        "Language of the alerts (webhook) and of the notifications sent to the "
+        "shop's team. Empty: the shop's default language.",
         env="OPERATOR_LOCALE",
         choices=SUPPORTED_LOCALES,
         order=3,
@@ -1237,10 +1234,10 @@ register(
         "default_display_currency",
         "str",
         "display",
-        "Devise d'affichage par défaut",
-        "Devise proposée au visiteur qui n'en a pas choisi (code ISO, ex. XPF, "
-        "EUR) : la devise de référence ou une devise proposée au visiteur "
-        "(écran Taux de change).",
+        "Default display currency",
+        "Currency offered to the visitor who has chosen none (ISO code, e.g. "
+        "XPF, EUR): the reference currency or a currency offered to the visitor "
+        "(screen Exchange rates).",
         default=settings.REFERENCE_CURRENCY,
         public=True,
         upper=True,
@@ -1251,10 +1248,10 @@ register(
         "hidden_display_currencies",
         "list",
         "display",
-        "Devises non proposées au visiteur",
-        "Codes ISO des devises qui ont un taux de change (utile au calcul des "
-        "prix fournisseurs) mais que la vitrine ne propose pas comme devise "
-        "d'affichage. Géré depuis l'écran Taux de change (« Désactiver »).",
+        "Currencies not offered to the visitor",
+        "ISO codes of the currencies that have an exchange rate (useful to "
+        "calculate supplier prices) but that the storefront does not offer as a "
+        "display currency. Managed from the screen Exchange rates (“Disable”).",
         default=[],
         upper=True,
         order=20,
@@ -1269,10 +1266,10 @@ register(
         "captcha_turnstile_site_key",
         "str",
         "security",
-        "Turnstile — clé de site",
-        "Clé publique du widget Cloudflare Turnstile affiché sur les formulaires "
-        "publics de la vitrine (inscription, alerte de stock d'un visiteur, "
-        "devis sans compte). Vide = pas de captcha.",
+        "Turnstile — site key",
+        "Public key of the Cloudflare Turnstile widget shown on the public forms "
+        "of the storefront (sign-up, stock alert of a visitor, quote without an "
+        "account). Empty = no captcha.",
         default="",
         public=True,
         max_length=100,
@@ -1282,9 +1279,9 @@ register(
         "captcha_turnstile_secret",
         "str",
         "security",
-        "Turnstile — clé secrète",
-        "Clé secrète vérifiée auprès de Cloudflare à chaque envoi d'un formulaire "
-        "public. Vide = aucune vérification (les limites de fréquence restent).",
+        "Turnstile — secret key",
+        "Secret key checked with Cloudflare on every submission of a public "
+        "form. Empty = no check (rate limits remain).",
         default="",
         secret=True,
         max_length=100,
@@ -1294,9 +1291,9 @@ register(
         "enable_group_permissions",
         "bool",
         "security",
-        "Permissions par groupe",
-        "Applique les droits des groupes d'utilisateurs aux écrans CRUD "
-        "génériques (sinon : administrateur seulement).",
+        "Permissions by group",
+        "Applies the rights of user groups to the generic CRUD screens "
+        "(otherwise: administrator only).",
         env="ENABLE_GROUP_PERMISSIONS",
         order=10,
     ),
@@ -1304,13 +1301,13 @@ register(
         "audit_log_retention_days",
         "int",
         "security",
-        "Conservation du journal d'audit (jours)",
-        "Les entrées plus anciennes sont supprimées chaque nuit. 0 = conserver tout.",
+        "Retention of the audit log (days)",
+        "Older entries are deleted every night. 0 = keep everything.",
         env="AUDIT_LOG_RETENTION_DAYS",
         minimum=ZERO,
         maximum=_d(3650),
         order=20,
-        extra={"unit": "j"},
+        extra={"unit": "days"},
     ),
 )
 

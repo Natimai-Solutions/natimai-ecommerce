@@ -14,10 +14,12 @@ from typing import Any
 from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import SelectOfScalar
 
 from app.core import runtime_settings
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.i18n import request_locale, user_locale
 from app.core.operator_messages import operator_text
 from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine
@@ -29,6 +31,7 @@ from app.features.payment.models.gift_card import (
 )
 from app.features.payment.models.store_credit import StoreCreditEntry
 from app.features.payment.services import store_credit
+from app.features.payment.services.ledger_reasons import ledger_reason
 from app.features.product.models.product import Product
 from app.features.user.models.user import User
 from app.outbox.registry import outbox_registry
@@ -195,12 +198,16 @@ async def redeem(session: AsyncSession, *, code: str, user: User) -> GiftCard:
             }[state],
             details={"state": state},
         )
-    label = "Bon d'achat" if card.kind == KIND_VOUCHER else "Carte cadeau"
     entry = await store_credit.grant(
         session,
         user_id=user.id,
         amount=card.amount,
-        reason=f"{label} {mask_code(card.code)}",
+        # Redeemed by the customer from their account: their request's language.
+        reason=ledger_reason(
+            "voucher" if card.kind == KIND_VOUCHER else "gift_card",
+            request_locale(),
+            code=mask_code(card.code),
+        ),
         currency=card.currency,
         order_id=None,
         admin=None,
@@ -213,16 +220,18 @@ async def redeem(session: AsyncSession, *, code: str, user: User) -> GiftCard:
     return card
 
 
-async def list_cards(
-    session: AsyncSession,
+#: The admin list's order: newest first, the id settling equal dates.
+LIST_ORDER = (col(GiftCard.created_at).desc(), col(GiftCard.id))
+
+
+def listed_cards(
     *,
     q: str | None = None,
     kind: str | None = None,
     state: str | None = None,
-    skip: int = 0,
-    limit: int = 50,
-) -> tuple[list[GiftCardPublic], int]:
-    """Admin listing, newest first. ``state`` filters on the computed state."""
+) -> SelectOfScalar[GiftCard]:
+    """The cards the admin list's filters match. ``state`` filters on the
+    computed state."""
     stmt = select(GiftCard)
     if kind:
         stmt = stmt.where(col(GiftCard.kind) == kind)
@@ -252,15 +261,15 @@ async def list_cards(
             col(GiftCard.is_active).is_(True),
             (col(GiftCard.expires_at).is_(None)) | (col(GiftCard.expires_at) > now),
         )
-    count = (
-        await session.exec(select(func.count()).select_from(stmt.subquery()))
-    ).one()
-    rows = (
-        await session.exec(
-            stmt.order_by(col(GiftCard.created_at).desc()).offset(skip).limit(limit)
-        )
-    ).all()
-    redeemer_ids = {c.redeemed_by_id for c in rows if c.redeemed_by_id}
+    return stmt
+
+
+async def to_public_listed(
+    session: AsyncSession, cards: list[GiftCard]
+) -> list[GiftCardPublic]:
+    """``cards`` as the admin list shows them: with the e-mail of the
+    customer who redeemed each."""
+    redeemer_ids = {c.redeemed_by_id for c in cards if c.redeemed_by_id}
     emails: dict[uuid.UUID, str] = {}
     if redeemer_ids:
         for user_id, email in (
@@ -271,8 +280,8 @@ async def list_cards(
             emails[user_id] = email
     return [
         to_public(c, redeemed_by_email=emails.get(c.redeemed_by_id or uuid.UUID(int=0)))
-        for c in rows
-    ], int(count)
+        for c in cards
+    ]
 
 
 async def set_active(
@@ -368,7 +377,9 @@ async def issue_for_order(
                 amount=Decimal(amount),
                 count=int(line.quantity),
                 recipient_email=buyer.email if buyer else None,
-                note=f"Achetée — commande {order.order_number or order.id}",
+                note=operator_text(
+                    "gift_card.note.bought", order=order.order_number or order.id
+                ),
                 expires_at=expires_at,
                 order_id=order_id,
             )
@@ -463,7 +474,11 @@ async def revoke_for_refund(
                     session,
                     user_id=card.redeemed_by_id,
                     amount=-take,
-                    reason=f"Carte cadeau {mask_code(card.code)} remboursée",
+                    reason=ledger_reason(
+                        "gift_card_refunded",
+                        await user_locale(session, card.redeemed_by_id),
+                        code=mask_code(card.code),
+                    ),
                     currency=card.currency,
                     order_id=order_id,
                     admin=None,

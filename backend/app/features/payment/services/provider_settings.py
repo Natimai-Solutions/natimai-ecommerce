@@ -29,7 +29,7 @@ from app.features.system.models.system_setting import SystemSetting
 #: Providers with a switch, in display order, and their default state.
 PSP_DEFAULTS: dict[str, bool] = {"payzen": True, "paypal": False, "stripe": False}
 PSP_LABELS: dict[str, str] = {
-    "payzen": "PayZen (carte bancaire)",
+    "payzen": "PayZen (bank card)",
     "paypal": "PayPal",
     "stripe": "Stripe",
 }
@@ -156,8 +156,8 @@ async def set_provider_enabled(
 
 def _description(provider_code: str) -> str:
     return (
-        f"Prestataire {PSP_LABELS.get(provider_code, provider_code)} activé "
-        "(true / false) — les identifiants restent dans l'environnement"
+        f"Provider {PSP_LABELS.get(provider_code, provider_code)} enabled "
+        "(true / false): the credentials stay in the environment"
     )
 
 

@@ -92,3 +92,18 @@ def test_use_discount_not_found_returns_error_payload(
             "details": {"discount_id": str(discount_id)},
         }
     }
+
+
+def test_use_discount_refuses_a_customer(
+    client: TestClient, current_user: SimpleNamespace
+) -> None:
+    response = client.post(f"/api/v1/discount/{uuid.uuid4()}/use")
+
+    assert response.status_code == 403
+    assert response.json() == {
+        "error": {
+            "code": "auth.superuser.required",
+            "message": "Administrator access required.",
+            "details": {"user_id": str(current_user.id)},
+        }
+    }

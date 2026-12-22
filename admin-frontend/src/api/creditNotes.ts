@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** Credit note metadata as returned by `GET /admin/credit-notes` (`CreditNotePublic`). */
 export interface CreditNote {
@@ -23,38 +23,19 @@ export async function listCreditNotes(params?: {
   skip?: number;
   limit?: number;
 }): Promise<CreditNote[]> {
-  const { data } = await api.get<CreditNote[]>('/admin/credit-notes', { params });
-  return data;
-}
-
-/** Same blob + object-URL dance as the invoices: a plain link would not carry the token. */
-async function downloadBlob(url: string, filename: string, params?: object): Promise<void> {
-  const response = await api.get<Blob>(url, { responseType: 'blob', params });
-  const objectUrl = URL.createObjectURL(response.data);
-  try {
-    const link = document.createElement('a');
-    link.href = objectUrl;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
+  return http.get<CreditNote[]>('/admin/credit-notes', { params });
 }
 
 export async function downloadCreditNotePdf(
   note: Pick<CreditNote, 'id' | 'credit_note_number'>,
 ): Promise<void> {
-  await downloadBlob(`/admin/credit-notes/${note.id}/pdf`, `${note.credit_note_number}.pdf`);
+  await http.download(`/admin/credit-notes/${note.id}/pdf`, `${note.credit_note_number}.pdf`);
 }
 
 /** Accounting export (CSV), optionally restricted to one fiscal year. */
 export async function downloadCreditNotesCsv(fiscalYear: number | null): Promise<void> {
   const filename = fiscalYear ? `avoirs-${fiscalYear}.csv` : 'avoirs.csv';
-  await downloadBlob(
-    '/admin/credit-notes/export.csv',
-    filename,
-    fiscalYear ? { fiscal_year: fiscalYear } : undefined,
-  );
+  await http.download('/admin/credit-notes/export.csv', filename, {
+    params: fiscalYear ? { fiscal_year: fiscalYear } : undefined,
+  });
 }

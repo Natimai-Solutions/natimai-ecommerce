@@ -171,7 +171,7 @@ async def link_unbranded_products(session: AsyncSession, *, limit: int = 5000) -
             if current is None
             else col(Product.brand_id) == current
         )
-        result = await session.execute(
+        result = await session.exec(
             update(Product)
             .where(condition, col(Product.manufacturer) == manufacturer)
             .values(brand_id=brand_id)
@@ -239,7 +239,7 @@ async def _relink_names(session: AsyncSession, brand: Brand, keys: list[str]) ->
     ).all()
     matching = [n for n in names if n and brand_key(n) in keys]
     if matching:
-        await session.execute(
+        await session.exec(
             update(Product)
             .where(col(Product.manufacturer).in_(matching))
             .values(brand_id=brand.id)
@@ -265,13 +265,13 @@ async def keep_old_name(
 async def merge_brands(session: AsyncSession, source: Brand, target: Brand) -> int:
     """``source`` becomes an alias of ``target``: its products, aliases and
     name move over, then it goes (no commit). Returns the products moved."""
-    result = await session.execute(
+    result = await session.exec(
         update(Product)
         .where(col(Product.brand_id) == source.id)
         .values(brand_id=target.id)
     )
     moved = int(getattr(result, "rowcount", 0) or 0)
-    await session.execute(
+    await session.exec(
         update(BrandAlias)
         .where(col(BrandAlias.brand_id) == source.id)
         .values(brand_id=target.id)
@@ -340,7 +340,7 @@ async def _move_packs(
     """The source's configurations show on the target's page."""
     from app.features.product.models.pack import Pack
 
-    await session.execute(
+    await session.exec(
         update(Pack).where(col(Pack.brand_id) == source_id).values(brand_id=target_id)
     )
 

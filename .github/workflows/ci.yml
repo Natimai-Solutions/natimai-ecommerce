@@ -125,6 +125,7 @@ jobs:
               - 'package.json'
               - 'pnpm-workspace.yaml'
               - 'pnpm-lock.yaml'
+              - 'tsconfig.base.json'
               - '.env.example'
               - '.github/workflows/ci.yml'
             scripts:
@@ -234,7 +235,7 @@ jobs:
           python-version: "3.14"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: latest
 
@@ -282,6 +283,15 @@ jobs:
             -c "CREATE DATABASE fastapi_ecommerce_app"
           uv run alembic upgrade head
           uv run python -m app.initial_data
+
+      - name: Alembic — les modèles et les migrations décrivent le même schéma
+        working-directory: backend
+        # La base de test est construite depuis les modèles, celle de la
+        # production par les migrations : un écart entre les deux, et les tests
+        # ne portent plus sur le schéma livré. `alembic check` échoue dès qu'un
+        # modèle change sans sa migration (ou l'inverse) et liste les écarts.
+        # Ce qui en est exclu est nommé dans app/alembic/env.py (include_name).
+        run: uv run alembic check
 
       - name: pytest (coverage)
         working-directory: backend
@@ -352,7 +362,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
 
       - name: Install dependencies
@@ -367,7 +377,7 @@ jobs:
         with:
           python-version: "3.14"
       - if: env.RUN_API_TYPES == 'true'
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: latest
       - name: Install backend dependencies
@@ -399,6 +409,12 @@ jobs:
       - name: Typecheck admin
         if: env.RUN_FRONTEND == 'true'
         run: pnpm --filter admin run typecheck
+
+      # The shared packages on their own, their tests included: an app's
+      # vue-tsc only sees what it imports, vitest does not type-check.
+      - name: Typecheck shared packages
+        if: env.RUN_FRONTEND == 'true'
+        run: pnpm --filter "./shared/*" run typecheck
 
       - name: Shared engine tests (coverage)
         if: env.RUN_FRONTEND == 'true'
@@ -504,7 +520,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
 
       - name: Install dependencies

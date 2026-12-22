@@ -1,7 +1,13 @@
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
+
 from app.api.base_router import BaseRouter
-from app.features.shipping.crud import (
+from app.api.policy import Policy
+from app.core.errors import AppError
+from app.features.base.status import key_conflict
+from app.features.shipping.crud.status import (
+    StatusDefinitionCrud,
     crud_status_definition,
     crud_status_transition,
 )
@@ -26,12 +32,14 @@ class StatusDefinitionRouter(
         StatusDefinitionUpdate,
         StatusDefinitionPublic,
         StatusDefinitionsPublic,
-        Any,
+        StatusDefinitionCrud,
     ]
 ):
     """Represents status definition router."""
 
-    pass
+    def write_conflict(self, exc: IntegrityError) -> AppError | None:
+        """Another active status of the entity already has the code (409)."""
+        return key_conflict(self.crud, exc)
 
 
 class StatusTransitionRouter(
@@ -49,18 +57,7 @@ class StatusTransitionRouter(
     pass
 
 
-class Auth:
-    """Status catalog: reads authenticated, writes superuser-only."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Status catalogue (generated routes of both routers): superusers only.
 # Router pour les définitions de statuts
 status_definition_router = StatusDefinitionRouter(
     name="status_definition",
@@ -70,7 +67,13 @@ status_definition_router = StatusDefinitionRouter(
     schema_publics=StatusDefinitionsPublic,
     schema_create=StatusDefinitionCreate,
     schema_update=StatusDefinitionUpdate,
-    auth=Auth(),
+    policy=Policy(),
+    sortable_fields={
+        "entity": StatusDefinition.entity,
+        "code": StatusDefinition.code,
+        "name": StatusDefinition.name,
+        "sequence_order": StatusDefinition.sequence_order,
+    },
     auto=True,
 )
 
@@ -83,6 +86,11 @@ status_transition_router = StatusTransitionRouter(
     schema_publics=StatusTransitionsPublic,
     schema_create=StatusTransitionCreate,
     schema_update=StatusTransitionUpdate,
-    auth=Auth(),
+    policy=Policy(),
+    sortable_fields={
+        "entity": StatusTransition.entity,
+        "from_code": StatusTransition.from_code,
+        "to_code": StatusTransition.to_code,
+    },
     auto=True,
 )

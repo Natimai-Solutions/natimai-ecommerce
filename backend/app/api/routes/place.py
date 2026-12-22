@@ -5,6 +5,7 @@ from fastapi import Depends, Query
 
 from app.api.base_router import BaseRouter
 from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
+from app.api.policy import AUTHENTICATED, Policy
 from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.place.crud import PostalCodeConflictError, crud_place
@@ -52,15 +53,15 @@ class PlaceRouter(
             response_model=PlaceTreeResponse,
             summary="Geographic zone tree",
             description=(
-                "Arbre des zones géographiques (pays → région/archipel → île "
-                "→ commune) pour les sélecteurs en cascade. Les nœuds "
-                "opérationnels (entrepôts, boutiques...) sont exclus."
+                "Tree of the geographic zones (country → region/archipelago → "
+                "island → municipality) for the cascading selectors. Operational "
+                "nodes (warehouses, shops...) are excluded."
             ),
         )
         async def get_geo_tree(
             session: SessionDep,
             country: str | None = Query(
-                None, min_length=2, max_length=2, description="Filtre pays ISO"
+                None, min_length=2, max_length=2, description="ISO country filter"
             ),
             _current_user: CurrentUser | None = Depends(get_current_user_optional),
         ) -> PlaceTreeResponse:
@@ -76,9 +77,9 @@ class PlaceRouter(
             response_model=PostalCodeDirectoryResponse,
             summary="Postal code directory of a country",
             description=(
-                "Tous les codes postaux enregistrés d'un pays avec leur zone "
-                "(île, commune...). Alimente l'autocomplete du formulaire "
-                "d'adresse — sélectionner un code = sélectionner sa zone."
+                "Every registered postal code of a country with its zone "
+                "(island, municipality...). Feeds the autocomplete of the address "
+                "form — selecting a code = selecting its zone."
             ),
         )
         async def list_postal_codes(
@@ -109,8 +110,8 @@ class PlaceRouter(
             response_model=PlaceResolveResponse,
             summary="Resolve a postal code to its zone",
             description=(
-                "Déduit la zone (île, commune...) d'un code postal exact. "
-                "Renvoie place=null si le code postal est inconnu."
+                "Deduces the zone (island, municipality...) from an exact postal "
+                "code. Returns place=null if the postal code is unknown."
             ),
         )
         async def resolve_postal_code(
@@ -137,14 +138,13 @@ class PlaceRouter(
             "/{id}/postal-codes",
             response_model=list[str],
             summary="Postal codes of a place",
+            dependencies=[Depends(self.caller("read"))],
         )
         async def get_place_postal_codes(
             session: SessionDep,
             id: uuid.UUID,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
         ) -> list[str]:
             """List the postal codes attached to a place."""
-            await self._check_auth(session, "read", current_user)
             rows = await crud_place.get_postal_codes(session, place_id=id)
             return [row.postal_code for row in rows]
 
@@ -152,15 +152,14 @@ class PlaceRouter(
             "/{id}/postal-codes",
             response_model=list[str],
             summary="Replace the postal codes of a place",
+            dependencies=[Depends(self.caller("update"))],
         )
         async def set_place_postal_codes(
             session: SessionDep,
             id: uuid.UUID,
             payload: PlacePostalCodesUpdate,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
         ) -> list[str]:
             """Replace the full set of postal codes attached to a place."""
-            await self._check_auth(session, "update", current_user)
             try:
                 await crud_place.read(session, id=id)
             except RecordNotFoundError as exc:
@@ -195,18 +194,17 @@ class PlaceRouter(
             response_model=PlacePublic,
             summary="Flag this place as the main warehouse",
             description=(
-                "L'entrepôt principal est celui où convergent les articles "
-                "fournisseur et d'où part le dernier tronçon vers le client. "
-                "Il n'y en a qu'un : l'ancien est déflaggé."
+                "The main warehouse is the one where the supplier items converge "
+                "and from which the last leg to the customer leaves. "
+                "There is only one: the former one is unflagged."
             ),
+            dependencies=[Depends(self.caller("update"))],
         )
         async def set_main_warehouse_endpoint(
             session: SessionDep,
             id: uuid.UUID,
-            current_user: CurrentUser | None = Depends(get_current_user_optional),
         ) -> PlacePublic:
             """Make ``id`` the single main warehouse."""
-            await self._check_auth(session, "update", current_user)
             try:
                 place = await set_main_warehouse(session, id)
             except LookupError as exc:
@@ -221,20 +219,9 @@ class PlaceRouter(
             return PlacePublic.model_validate(place)
 
 
-class Auth:
-    """Writes are superuser-only (logistics configuration). Reads stay
-    authenticated; the public /geo/* endpoints bypass this on purpose."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = False  # islands and zones, public
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Reads: any signed-in user (islands and zones); writes are superuser-only
+# (logistics configuration). The public /geo/* endpoints bypass this on
+# purpose.
 router = PlaceRouter(
     name="place",
     tags=["place"],
@@ -243,6 +230,12 @@ router = PlaceRouter(
     schema_publics=PlacesPublic,
     schema_create=PlaceCreate,
     schema_update=PlaceUpdate,
-    auth=Auth(),
+    policy=Policy(read=AUTHENTICATED),
+    sortable_fields={
+        "name": Place.name,
+        "code": Place.code,
+        "type": Place.type,
+        "created_at": Place.created_at,
+    },
     auto=True,
 )

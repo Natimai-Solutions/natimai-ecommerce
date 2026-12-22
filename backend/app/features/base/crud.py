@@ -10,6 +10,7 @@ from hashlib import md5
 from typing import Any, Generic, ParamSpec, TypeVar, overload
 
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import SelectOfScalar
@@ -51,7 +52,6 @@ def track_crud_operation(
     func: Callable[P, Awaitable[R]],
 ) -> Callable[P, Awaitable[R]]:
     """Type overload for direct decorator usage."""
-    ...
 
 
 @overload
@@ -59,7 +59,6 @@ def track_crud_operation(
     *, step_name: str | None = None
 ) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, Awaitable[R]]]:
     """Type overload for parameterized decorator usage."""
-    ...
 
 
 def track_crud_operation(
@@ -169,7 +168,9 @@ class CrudBase(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         records: list[ModelType] | None = None,
         operation: str = "operation",
     ) -> None:
-        """Execute safe commit and refresh."""
+        """Commit, then refresh the records. A failure is rolled back and
+        raised as :class:`CrudOperationError`, except a refused constraint
+        (``IntegrityError``), raised as itself: a route may answer it (409)."""
         try:
             await session.commit()
 
@@ -185,6 +186,9 @@ class CrudBase(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
                 if rec is not None:
                     await self._safe_record_refresh(session, rec)
 
+        except IntegrityError:
+            await session.rollback()
+            raise
         except Exception as e:
             logger.error(f"Error while committing {operation}: {e}")
             await session.rollback()
@@ -356,7 +360,10 @@ class CrudBase(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         Raises:
             CrudOperationError: If the count operation fails
         """
-        count_statement = select(func.count()).select_from(statement.subquery())
+        # The order changes nothing to the count: counted without it.
+        count_statement = select(func.count()).select_from(
+            statement.order_by(None).subquery()
+        )
         result = await session.exec(count_statement)
         return result.one()
 

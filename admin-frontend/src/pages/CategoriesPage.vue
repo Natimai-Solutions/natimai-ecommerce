@@ -538,7 +538,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { intlLocale } from '@app/utils';
+import { formatNumber, formatPercent } from '@app/utils';
 import { computed, onMounted, reactive, ref } from 'vue';
 import type { QTableColumn } from 'quasar';
 import AppNotice from '@app/ui/AppNotice.vue';
@@ -892,14 +892,14 @@ const taxRates = ref<TaxRate[]>([]);
 const taxRateOptions = computed(() =>
   taxRates.value.map((rate) => ({
     value: rate.id,
-    label: `${rate.label} — ${Number(rate.rate_pct).toLocaleString(intlLocale())} %`,
+    label: `${rate.label} — ${formatNumber(rate.rate_pct)} %`,
   })),
 );
 
 function taxLabel(taxRateId: string | null | undefined): string {
   if (!taxRateId) return '—';
   const rate = taxRates.value.find((r) => r.id === taxRateId);
-  return rate ? `${Number(rate.rate_pct).toLocaleString(intlLocale())} %` : '—';
+  return rate ? formatPercent(rate.rate_pct) : '—';
 }
 
 async function loadTaxRates() {

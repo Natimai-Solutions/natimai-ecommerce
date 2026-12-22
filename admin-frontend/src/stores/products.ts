@@ -2,29 +2,23 @@ import { gt } from '@/i18n/global';
 import { extractApiError } from '@/api/errors';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import type { components } from '@app/api-types';
-import { api } from '@/boot/api';
-
-// `supplier_place_id` / `overridden_fields` are served by the backend (inherited
-// from ProductBase) but the generated OpenAPI schema may lag — declare locally.
-export type ProductPublic = components['schemas']['ProductPublic'] & {
-  id: string;
-  supplier_place_id?: string | null;
-  overridden_fields?: string[] | null;
-  /** Stock entrepôt (ligne Inventory) — servi par la liste, absent d'une création. */
-  local_quantity?: string | null;
-  parent_product_id?: string | null;
-  /** Coût de revient HT, marge HT et taux de marque (admin uniquement). */
-  unit_cost_cached?: string | null;
-  margin_cached?: string | null;
-  margin_pct_cached?: string | null;
-  variant_options?: Record<string, string> | null;
-  variants_count?: number;
-};
-type ProductsPublic = components['schemas']['ProductsPublic'];
-
-/** Fields the admin product form can set (create or edit). */
-export type ProductFormValues = Record<string, unknown>;
+import {
+  createAdminProduct,
+  getPriceHistory,
+  getProduct,
+  listProducts,
+  publishDraftProducts,
+  releaseFieldLock,
+  setProductActive,
+  setProductOrigin,
+  setProductsPublished,
+  setProductsSaleMode,
+  updateAdminProduct,
+  type PriceHistoryEntry,
+  type ProductFormValues,
+  type ProductPublic,
+  type PublishResponse,
+} from '@/api/products';
 
 const PAGE_SIZE = 25;
 
@@ -48,23 +42,6 @@ export type ProductSort =
   | 'margin_pct_desc'
   | 'margin_pct_asc';
 
-/** Une ligne du journal des prix (`ProductPriceEntryPublic`). */
-export interface PriceHistoryEntry {
-  id: string;
-  product_id: string;
-  old_price: string | null;
-  new_price: string | null;
-  /** Cause : product_write, nightly, currency_rate:EUR, system_setting:…, admin_inline… */
-  reason: string;
-  created_at: string;
-}
-
-export interface PublishResponse {
-  published: number;
-  already_published: number;
-  missing: string[];
-}
-
 export const useProductsStore = defineStore('products', () => {
   const items = ref<ProductPublic[]>([]);
   const totalCount = ref(0);
@@ -85,8 +62,7 @@ export const useProductsStore = defineStore('products', () => {
     error.value = null;
     try {
       const term = search.value.trim();
-      // URLSearchParams: `content` repeats (`content=a&content=b`), which the
-      // API client would otherwise send as `content[]=…`.
+      // URLSearchParams: `content` repeats (see `listProducts`).
       const params = new URLSearchParams({
         skip: String((page.value - 1) * PAGE_SIZE),
         limit: String(PAGE_SIZE),
@@ -97,10 +73,9 @@ export const useProductsStore = defineStore('products', () => {
       if (sort.value) params.set('sort', sort.value);
       if (saleModeFilter.value !== 'all') params.set('sale_mode', saleModeFilter.value);
       for (const name of contentFilters.value) params.append('content', name);
-      const { data } = await api.get<ProductsPublic>('/product/', { params });
-      const list = (data.data ?? []) as ProductPublic[];
-      items.value = list;
-      totalCount.value = data.count ?? list.length;
+      const result = await listProducts(params);
+      items.value = result.data;
+      totalCount.value = result.count;
     } catch (err: unknown) {
       error.value = extractApiError(err) ?? gt('common.load_failed');
     } finally {
@@ -112,7 +87,7 @@ export const useProductsStore = defineStore('products', () => {
     const next = !product.is_admin_active;
     togglingIds.value.add(product.id);
     try {
-      await api.put(`/product/${product.id}`, { is_admin_active: next });
+      await setProductActive(product.id, next);
       product.is_admin_active = next;
       // The « Vitrine » column reads the server's verdict (storefront_blockers):
       // reload it, as for the variants this toggle hides or shows.
@@ -129,7 +104,7 @@ export const useProductsStore = defineStore('products', () => {
     savingOriginIds.value.add(product.id);
     savingOriginIds.value = new Set(savingOriginIds.value);
     try {
-      await api.put(`/product/${product.id}`, { supplier_place_id: placeId });
+      await setProductOrigin(product.id, placeId);
       product.supplier_place_id = placeId;
     } catch (err: unknown) {
       error.value = extractApiError(err) ?? gt('common.save_failed');
@@ -141,14 +116,14 @@ export const useProductsStore = defineStore('products', () => {
 
   /** Create a manual product via the admin endpoint, then refresh the list. */
   async function createProduct(payload: ProductFormValues): Promise<ProductPublic> {
-    const { data } = await api.post<ProductPublic>('/admin/products', payload);
+    const data = await createAdminProduct(payload);
     await fetchPage();
     return data;
   }
 
   /** Update a product; edited fields are locked against the supplier sync. */
   async function updateProduct(id: string, changed: ProductFormValues): Promise<void> {
-    await api.put(`/admin/products/${id}`, changed);
+    await updateAdminProduct(id, changed);
     await fetchPage();
   }
 
@@ -158,22 +133,16 @@ export const useProductsStore = defineStore('products', () => {
    * visible; this only matters for supplier-synced rows Icecat has not enriched.
    */
   async function publishProducts(ids: string[], published = true): Promise<number> {
-    const { data } = await api.post<{ updated: number; missing: string[] }>(
-      '/admin/products/publish',
-      { product_ids: ids, published },
-    );
+    const updated = await setProductsPublished(ids, published);
     await fetchPage();
-    return data.updated;
+    return updated;
   }
 
   /** Sell products on quote only, or directly again (lot C). */
   async function setSaleMode(ids: string[], saleMode: 'direct' | 'quote'): Promise<number> {
-    const { data } = await api.post<{ updated: number; missing: string[] }>(
-      '/admin/products/sale-mode',
-      { product_ids: ids, sale_mode: saleMode },
-    );
+    const updated = await setProductsSaleMode(ids, saleMode);
     await fetchPage();
-    return data.updated;
+    return updated;
   }
 
   /**
@@ -182,30 +151,26 @@ export const useProductsStore = defineStore('products', () => {
    * on the spot. Returns the refreshed product.
    */
   async function releaseOverride(id: string, field: string): Promise<ProductPublic> {
-    const { data } = await api.delete<ProductPublic>(`/admin/products/${id}/overrides/${field}`);
+    const data = await releaseFieldLock(id, field);
     await fetchPage();
     return data;
   }
 
   /** Journal des prix d'un article, du plus récent au plus ancien. */
   async function priceHistory(id: string): Promise<PriceHistoryEntry[]> {
-    const { data } = await api.get<PriceHistoryEntry[]>(`/admin/products/${id}/price-history`);
-    return data;
+    return getPriceHistory(id);
   }
 
   /** Sortir des brouillons ; la vitrine applique ensuite ses conditions habituelles. */
   async function publishDrafts(ids: string[]): Promise<PublishResponse> {
-    const { data } = await api.post<PublishResponse>('/admin/products/publish-drafts', {
-      product_ids: ids,
-    });
+    const data = await publishDraftProducts(ids);
     await fetchPage();
     return data;
   }
 
   /** One product as the list serves it (to open its form from a link). */
   async function fetchOne(id: string): Promise<ProductPublic> {
-    const { data } = await api.get<ProductPublic>(`/product/${id}`);
-    return data;
+    return getProduct(id);
   }
 
   function setPage(n: number) {

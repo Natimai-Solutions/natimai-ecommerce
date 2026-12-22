@@ -1,6 +1,6 @@
 """PayPal through the generic provider pipeline (R3-P4 / P7), real database.
 
-PayPal's API is replaced by an ``httpx.MockTransport``: the tests cover the
+PayPal's API is replaced by an ``httpx2.MockTransport``: the tests cover the
 redirection, the server-side capture after the customer's approval, the
 verified notifications (duplicates, contradictions, wrong amounts), the
 deferred capture of an authorization and the refund in euros.
@@ -15,7 +15,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
-import httpx
+import httpx2
 import pytest
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -53,14 +53,16 @@ class FakePaypal:
         self.capture_issue: str | None = None
         self.payment_id = ""
 
-    def handler(self, request: httpx.Request) -> httpx.Response:
+    def handler(self, request: httpx2.Request) -> httpx2.Response:
         path = request.url.path
         if path == "/v1/oauth2/token":
-            return httpx.Response(200, json={"access_token": "tok", "expires_in": 3600})
+            return httpx2.Response(
+                200, json={"access_token": "tok", "expires_in": 3600}
+            )
         body = json.loads(request.content) if request.content else None
         self.calls.append((request.method, path, body))
         if path == "/v2/checkout/orders":
-            return httpx.Response(
+            return httpx2.Response(
                 201,
                 json={
                     "id": PAYPAL_ORDER,
@@ -75,20 +77,20 @@ class FakePaypal:
             )
         if path.endswith("/capture") and "/checkout/orders/" in path:
             if self.capture_issue:
-                return httpx.Response(
+                return httpx2.Response(
                     422, json={"details": [{"issue": self.capture_issue}]}
                 )
-            return httpx.Response(201, json=self._order("captures"))
+            return httpx2.Response(201, json=self._order("captures"))
         if path.endswith("/authorize"):
-            return httpx.Response(201, json=self._order("authorizations"))
+            return httpx2.Response(201, json=self._order("authorizations"))
         if path.startswith("/v2/payments/authorizations/"):
-            return httpx.Response(201, json={"id": CAPTURE_ID, "status": "COMPLETED"})
+            return httpx2.Response(201, json={"id": CAPTURE_ID, "status": "COMPLETED"})
         if path.startswith("/v2/payments/captures/"):
-            return httpx.Response(201, json={"id": "REFUND1", "status": "COMPLETED"})
+            return httpx2.Response(201, json={"id": "REFUND1", "status": "COMPLETED"})
         if path == "/v1/notifications/verify-webhook-signature":
             status = "SUCCESS" if self.signature_ok else "FAILURE"
-            return httpx.Response(200, json={"verification_status": status})
-        return httpx.Response(404, json={})
+            return httpx2.Response(200, json={"verification_status": status})
+        return httpx2.Response(404, json={})
 
     def _order(self, kind: str) -> dict[str, Any]:
         item = {
@@ -108,7 +110,7 @@ class FakePaypal:
 @pytest.fixture
 def paypal(monkeypatch: pytest.MonkeyPatch) -> FakePaypal:
     fake = FakePaypal()
-    monkeypatch.setattr(paypal_module, "transport", httpx.MockTransport(fake.handler))
+    monkeypatch.setattr(paypal_module, "transport", httpx2.MockTransport(fake.handler))
     monkeypatch.setattr(paypal_module, "_token_cache", {})
     monkeypatch.setattr(settings, "PAYPAL_CLIENT_ID", "client")
     monkeypatch.setattr(settings, "PAYPAL_CLIENT_SECRET", "secret")

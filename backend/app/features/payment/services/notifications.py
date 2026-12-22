@@ -28,7 +28,6 @@ from app.features.user.models.user import User
 
 logger = logging.getLogger(__name__)
 
-_EMAIL_CHANNEL = "email"
 _SLACK_CHANNEL = "slack"
 
 

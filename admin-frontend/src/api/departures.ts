@@ -1,5 +1,5 @@
 import { labels } from '@/i18n/global';
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import type { DepartureLike } from '@app/utils';
 
 /** Admin view of a grouped departure (`GroupedDeparturePublic`). */
@@ -48,26 +48,23 @@ export interface DepartureWrite {
 }
 
 export async function listDepartures(): Promise<Departure[]> {
-  const { data } = await api.get<Departure[]>('/admin/grouped-departures');
-  return data;
+  return http.get<Departure[]>('/admin/grouped-departures');
 }
 
 export async function createDeparture(payload: DepartureWrite): Promise<Departure> {
-  const { data } = await api.post<Departure>('/admin/grouped-departures', payload);
-  return data;
+  return http.post<Departure>('/admin/grouped-departures', payload);
 }
 
 export async function updateDeparture(
   id: string,
   payload: Partial<DepartureWrite>,
 ): Promise<Departure> {
-  const { data } = await api.patch<Departure>(`/admin/grouped-departures/${id}`, payload);
-  return data;
+  return http.patch<Departure>(`/admin/grouped-departures/${id}`, payload);
 }
 
 /** Refused (409) while orders are still attached. */
 export async function deleteDeparture(id: string): Promise<void> {
-  await api.delete(`/admin/grouped-departures/${id}`);
+  await http.delete(`/admin/grouped-departures/${id}`);
 }
 
 /** Attach, move (another departure) or detach (`null`) orders. */
@@ -75,7 +72,7 @@ export async function assignOrders(
   orderIds: string[],
   departureId: string | null,
 ): Promise<number> {
-  const { data } = await api.post<{ updated: number }>('/admin/grouped-departures/assign-orders', {
+  const data = await http.post<{ updated: number }>('/admin/grouped-departures/assign-orders', {
     order_ids: orderIds,
     departure_id: departureId,
   });
@@ -108,10 +105,9 @@ export interface CloseResult {
 
 /** Live supplier stock check + thresholds; `force` closes below a threshold. */
 export async function closeDeparture(id: string, force = false): Promise<CloseResult> {
-  const { data } = await api.post<CloseResult>(`/admin/grouped-departures/${id}/close`, {
+  return http.post<CloseResult>(`/admin/grouped-departures/${id}/close`, {
     force,
   });
-  return data;
 }
 
 export interface SupplierOrderEntry {
@@ -124,18 +120,11 @@ export interface SupplierOrderEntry {
 }
 
 export async function addSupplierOrder(id: string, entry: SupplierOrderEntry): Promise<Departure> {
-  const { data } = await api.post<Departure>(
-    `/admin/grouped-departures/${id}/supplier-orders`,
-    entry,
-  );
-  return data;
+  return http.post<Departure>(`/admin/grouped-departures/${id}/supplier-orders`, entry);
 }
 
 export async function removeSupplierOrder(id: string, index: number): Promise<Departure> {
-  const { data } = await api.delete<Departure>(
-    `/admin/grouped-departures/${id}/supplier-orders/${index}`,
-  );
-  return data;
+  return http.delete<Departure>(`/admin/grouped-departures/${id}/supplier-orders/${index}`);
 }
 
 export interface Reminder {
@@ -149,7 +138,10 @@ export interface Reminder {
   status: string;
   scheduled_at: string;
   sent_at: string | null;
+  /** English diagnostic of a reminder that did not go. */
   error: string | null;
+  /** Its code in the API error catalogue, when the cause is a known one. */
+  error_code?: string | null;
   /** The message as it will be posted (template filled in). */
   rendered_text: string;
 }
@@ -163,34 +155,27 @@ export interface ReminderWrite {
 }
 
 export async function listReminders(departureId: string): Promise<Reminder[]> {
-  const { data } = await api.get<Reminder[]>(`/admin/grouped-departures/${departureId}/reminders`);
-  return data;
+  return http.get<Reminder[]>(`/admin/grouped-departures/${departureId}/reminders`);
 }
 
 export async function createReminder(
   departureId: string,
   payload: ReminderWrite,
 ): Promise<Reminder> {
-  const { data } = await api.post<Reminder>(
-    `/admin/grouped-departures/${departureId}/reminders`,
-    payload,
-  );
-  return data;
+  return http.post<Reminder>(`/admin/grouped-departures/${departureId}/reminders`, payload);
 }
 
 export async function updateReminder(id: string, payload: ReminderWrite): Promise<Reminder> {
-  const { data } = await api.patch<Reminder>(`/admin/grouped-departures/reminders/${id}`, payload);
-  return data;
+  return http.patch<Reminder>(`/admin/grouped-departures/reminders/${id}`, payload);
 }
 
 export async function deleteReminder(id: string): Promise<void> {
-  await api.delete(`/admin/grouped-departures/reminders/${id}`);
+  await http.delete(`/admin/grouped-departures/reminders/${id}`);
 }
 
 /** Post the reminder now, whatever its schedule. */
 export async function publishReminder(id: string): Promise<Reminder> {
-  const { data } = await api.post<Reminder>(`/admin/grouped-departures/reminders/${id}/publish`);
-  return data;
+  return http.post<Reminder>(`/admin/grouped-departures/reminders/${id}/publish`);
 }
 
 // --- Lot C: goods receipt and margin dashboard ---
@@ -242,10 +227,7 @@ export interface ReceiptReport {
 }
 
 export async function getReception(departureId: string): Promise<ReceiptReport> {
-  const { data } = await api.get<ReceiptReport>(
-    `/admin/grouped-departures/${departureId}/reception`,
-  );
-  return data;
+  return http.get<ReceiptReport>(`/admin/grouped-departures/${departureId}/reception`);
 }
 
 /** Upsert the tally of one product; serial numbers flow to the order lines. */
@@ -254,11 +236,10 @@ export async function saveReceiptLine(
   productId: string,
   payload: ReceiptLineWrite,
 ): Promise<ReceiptReport> {
-  const { data } = await api.put<ReceiptReport>(
+  return http.put<ReceiptReport>(
     `/admin/grouped-departures/${departureId}/reception/${productId}`,
     payload,
   );
-  return data;
 }
 
 export interface DepartureDashboard {
@@ -280,10 +261,7 @@ export interface DepartureDashboard {
 }
 
 export async function getDashboard(departureId: string): Promise<DepartureDashboard> {
-  const { data } = await api.get<DepartureDashboard>(
-    `/admin/grouped-departures/${departureId}/dashboard`,
-  );
-  return data;
+  return http.get<DepartureDashboard>(`/admin/grouped-departures/${departureId}/dashboard`);
 }
 
 export const FULFILMENT_LABELS: Record<string, string> = labels({

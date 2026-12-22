@@ -1,6 +1,7 @@
 from typing import Any
 
 from app.api.base_router import BaseRouter
+from app.api.policy import Policy
 from app.features.shipping.crud import (
     crud_delivery_task,
 )
@@ -28,19 +29,7 @@ class DeliveryTaskRouter(
     pass
 
 
-class Auth:
-    """Delivery operations data: superuser-only end to end."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = True
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Delivery operations data: superusers only, end to end.
 # Router pour les tâches de livraison
 delivery_task_router = DeliveryTaskRouter(
     name="delivery_task",
@@ -50,6 +39,11 @@ delivery_task_router = DeliveryTaskRouter(
     schema_publics=DeliveryTasksPublic,
     schema_create=DeliveryTaskCreate,
     schema_update=DeliveryTaskUpdate,
-    auth=Auth(),
+    policy=Policy(),
+    sortable_fields={
+        "scheduled_at": DeliveryTask.scheduled_at,
+        "delivered_at": DeliveryTask.delivered_at,
+        "created_at": DeliveryTask.created_at,
+    },
     auto=True,
 )

@@ -49,6 +49,7 @@ from app.core.config import settings
 from app.core.datetimes import utcnow
 from app.core.errors import AppError
 from app.core.operator_messages import alert
+from app.features.base.status import get_or_create_status
 from app.features.invoice.models.credit_note import CreditNote
 from app.features.invoice.models.invoice import Invoice
 from app.features.order.models.order import Order
@@ -1062,13 +1063,7 @@ async def _cancel_balance(
     statuses = {
         p.id: name for p, name in await _payments_with_status(session, order_id)
     }
-    cancelled = await crud_payment_status.get_by_name(session, name="Cancelled")
-    if cancelled is None:
-        cancelled = PaymentStatus(
-            name="Cancelled", description="Order cancelled before any payment"
-        )
-        session.add(cancelled)
-        await session.flush()
+    cancelled = await get_or_create_status(session, crud_payment_status, "Cancelled")
     for payment in payments:
         status_name = statuses.get(payment.id)
         if (getattr(payment, "kind", None) or "") == KIND_BALANCE and (

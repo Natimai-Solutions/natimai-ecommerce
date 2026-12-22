@@ -34,102 +34,104 @@ class CreditNote(SQLModel, table=True):
         default_factory=uuid.uuid4,
         primary_key=True,
         index=True,
-        description="Identifiant unique de l'avoir",
+        description="Unique identifier of the credit note",
     )
     credit_note_number: str = Field(
         max_length=32,
         unique=True,
-        index=True,
-        description="Numéro d'avoir légal (AV-AAAA-NNNNN), séquence continue",
+        description="Legal credit note number (AV-AAAA-NNNNN), continuous sequence",
     )
     fiscal_year: int = Field(
         index=True,
-        description="Exercice comptable de rattachement (année d'émission)",
+        description="Fiscal year it is attached to (year of issue)",
     )
     sequence_number: int = Field(
-        description="Rang dans la séquence de l'exercice (1, 2, 3… sans trou)",
+        description="Rank in the sequence of the fiscal year (1, 2, 3… without a gap)",
     )
     invoice_id: uuid.UUID = Field(
         foreign_key="invoices.id",
         index=True,
         description=(
-            "Facture corrigée. Pas unique : un remboursement partiel peut être "
-            "suivi d'un autre, chacun donnant lieu à son propre avoir."
+            "Corrected invoice. Not unique: a partial refund can be followed "
+            "by another, each giving rise to its own credit note."
         ),
     )
     refund_id: uuid.UUID = Field(
         foreign_key="refunds.id",
         unique=True,
-        index=True,
         description=(
-            "Remboursement à l'origine de l'avoir. Unique : c'est la clé "
-            "d'idempotence, l'outbox garantissant une livraison au moins une fois."
+            "Refund at the origin of the credit note. Unique: it is the "
+            "idempotency key, the outbox guaranteeing at-least-once delivery."
         ),
     )
     order_id: uuid.UUID = Field(
         foreign_key="orders.id",
         index=True,
-        description="Commande concernée",
+        description="Order concerned",
     )
     user_id: uuid.UUID = Field(
         foreign_key="users.id",
         index=True,
-        description="Client crédité",
+        description="Customer credited",
     )
     issued_at: datetime = Field(
         index=True,
-        description="Date d'émission (fait foi pour l'exercice comptable)",
+        description="Date of issue (authoritative for the fiscal year)",
     )
     currency: str = Field(
         max_length=8,
-        description="Devise de l'avoir (celle de la facture d'origine)",
+        description="Currency of the credit note (that of the original invoice)",
     )
     total_excl_tax: Decimal = Field(
         max_digits=12,
         decimal_places=2,
-        description="Total hors taxes crédité (positif)",
+        description="Total credited excluding taxes (positive)",
     )
     total_tax: Decimal = Field(
         max_digits=12,
         decimal_places=2,
-        description="Total des taxes créditées (positif)",
+        description="Total of the taxes credited (positive)",
     )
     total_incl_tax: Decimal = Field(
         max_digits=12,
         decimal_places=2,
-        description="Total TTC crédité (positif) — égal au montant remboursé",
+        description=(
+            "Total credited including taxes (positive) — equal to the refunded amount"
+        ),
     )
     reason: str | None = Field(
         default=None,
         max_length=1024,
-        description="Motif du remboursement, repris du Refund",
+        description="Reason for the refund, taken from the Refund",
     )
     snapshot: dict[str, Any] = Field(
         sa_column=Column(JSON, nullable=False),
         description=(
-            "Copie figée de l'avoir à l'émission (vendeur, client, facture "
-            "d'origine, ventilation de taxes) — source de vérité du rendu PDF"
+            "Frozen copy of the credit note at issue (seller, customer, original "
+            "invoice, tax breakdown) — source of truth of the PDF rendering"
         ),
     )
     previous_hash: str | None = Field(
         default=None,
         max_length=64,
         description=(
-            "Empreinte du document précédent de la série et de l'exercice "
-            "(chaîne d'intégrité, services/integrity.py)"
+            "Hash of the previous document of the series and of the fiscal year "
+            "(integrity chain, services/integrity.py)"
         ),
     )
     chain_hash: str | None = Field(
         default=None,
         max_length=64,
         description=(
-            "SHA-256 de l'empreinte précédente et du contenu figé du document : "
-            "toute modification après émission rompt la chaîne"
+            "SHA-256 of the previous hash and of the frozen content of the "
+            "document: any modification after issue breaks the chain"
         ),
     )
     emailed_at: datetime | None = Field(
         default=None,
-        description="Date d'envoi de l'avoir au client (idempotence de l'email)",
+        description=(
+            "Date the credit note was sent to the customer (idempotency of the e-mail)"
+        ),
     )
 
 
@@ -145,11 +147,11 @@ class CreditNoteCounter(SQLModel, table=True):
 
     fiscal_year: int = Field(
         primary_key=True,
-        description="Exercice comptable",
+        description="Fiscal year",
     )
     last_value: int = Field(
         default=0,
-        description="Dernier numéro attribué pour cet exercice",
+        description="Last number assigned for this fiscal year",
     )
 
 

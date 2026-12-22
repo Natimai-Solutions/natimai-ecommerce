@@ -1,22 +1,16 @@
-import { api } from '@/boot/api';
-
-interface OkMessage {
-  message: string;
-}
+import { http } from '@/boot/api';
 
 /**
- * Demander un lien de réinitialisation.
+ * Ask for a reset link.
  *
- * Le backend répond la même chose que l'adresse ait un compte ou non — c'est
- * délibéré, sinon l'endpoint devient un test d'existence de compte. L'interface
- * doit donc afficher ce message tel quel, sans chercher à en déduire davantage.
+ * The backend answers the same whether the address has an account or not —
+ * on purpose, or the endpoint would tell which accounts exist. The page says
+ * so in its own words (its i18n), without reading anything into the answer.
  */
-export async function requestPasswordReset(email: string): Promise<string> {
-  const { data } = await api.post<OkMessage>('/login/forgot-password', { email });
-  return data.message;
+export async function requestPasswordReset(email: string): Promise<void> {
+  await http.post('/login/forgot-password', { email });
 }
 
-export async function resetPassword(token: string, password: string): Promise<string> {
-  const { data } = await api.post<OkMessage>('/login/reset-password', { token, password });
-  return data.message;
+export async function resetPassword(token: string, password: string): Promise<void> {
+  await http.post('/login/reset-password', { token, password });
 }

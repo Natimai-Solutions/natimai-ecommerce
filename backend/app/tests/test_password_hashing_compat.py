@@ -1,49 +1,59 @@
-"""Compatibilité des empreintes de mots de passe après le retrait de passlib.
+"""Password hashes: the ones in the database still verify, the new ones
+count every byte of the password.
 
-Ces empreintes ont été produites par l'implémentation précédente
-(passlib 1.7.4 + bcrypt 4.0.1, `CryptContext(schemes=["bcrypt"])`) et copiées
-telles quelles. Ce sont les empreintes qui dorment en base : si l'une d'elles
-cesse de se vérifier, les comptes correspondants sont enfermés dehors.
+The hashes below were produced by the previous implementation (passlib 1.7.4
++ bcrypt 4.0.1, ``CryptContext(schemes=["bcrypt"])``) and copied as they
+were. They are the hashes an existing account holds until its next login: if
+one of them stops verifying, that account is locked out.
 
-Les deux derniers cas sont les plus importants. passlib tronquait silencieusement
-à 72 octets, alors que bcrypt >= 5 lève une ValueError : sans reproduction exacte
-de cette troncature, tout mot de passe plus long devenait invérifiable.
+passlib cut a password at 72 bytes in silence, where bcrypt >= 5 raises a
+ValueError: the last cases keep that cut reproduced exactly for these old
+hashes. New hashes no longer have it (the password is reduced to a keyed
+digest before bcrypt).
 """
 
+import base64
+import hashlib
+
+import bcrypt
 import pytest
 
-from app.core.security import get_password_hash, verify_password
+from app.core.security import (
+    get_password_hash,
+    password_hash_is_outdated,
+    verify_password,
+)
 
-# (mot de passe en clair, empreinte produite par passlib avant migration)
+# (plain password, hash produced by passlib before the migration)
 LEGACY_HASHES: list[tuple[str, str]] = [
-    # 28 octets
+    # 28 bytes
     (
         "correct horse battery staple",
         "$2b$12$bgcKJtZlolRSYXEXiQP6MeZz6H7z8z6EQZ.7wVzLupHCWevNzbQzC",
     ),
-    # 30 octets
+    # 30 bytes
     (
         "Motdepasse-Élève-Tahiti-2026",
         "$2b$12$S5FV6FeFaWSd5zK5VP1dOeKCIM5QpDs8kYXCYnwkHtN21pguaLXBi",
     ),
-    # 28 octets
+    # 28 bytes
     (
         "🔐-clé-très-longue-ç-ü",
         "$2b$12$xLhbQekluboWae9YCPkX8uj0EmwZY6CxwO8ITjdO.7vHQ20.VaHPi",
     ),
-    # 1 octets
+    # 1 bytes
     ("a", "$2b$12$pQghzOsKsXFSUM6FdhPvpuMCjZhc470L5qQAL0KJ1IbNWgRVJgEkK"),
-    # 72 octets
+    # 72 bytes
     (
         "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
         "$2b$12$ECBumhAnhi1FLakVbitdVe7/TPRCd.GZmeixA6UkFqvUyOGE7vhHe",
     ),
-    # 100 octets
+    # 100 bytes
     (
         "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
         "$2b$12$tF5SzoflbnOf4pcF2AqFQukYhRqPwybLgsB8jDinZzWgocs0/JmQq",
     ),
-    # 80 octets
+    # 80 bytes
     (
         "éééééééééééééééééééééééééééééééééééééééé",
         "$2b$12$9/SbGwTD5wS4KNlvCbm8CuYdEHfQgA0bKmEncIbUas34KXD3WGyHm",
@@ -58,15 +68,26 @@ def test_legacy_passlib_hashes_still_verify(plain: str, hashed: str) -> None:
 
 @pytest.mark.parametrize(("plain", "hashed"), LEGACY_HASHES)
 def test_legacy_hashes_reject_a_wrong_password(plain: str, hashed: str) -> None:
-    # La variante fautive est préfixée, pas suffixée : au-delà de 72 octets un
-    # suffixe tombe dans la partie tronquée et donne le MÊME mot de passe.
+    # The wrong variant is prefixed, not suffixed: past 72 bytes a suffix
+    # falls in the part that was cut and gives the SAME password.
     assert verify_password("faux-" + plain, hashed) is False
 
 
-def test_new_hashes_use_the_same_cost_as_before() -> None:
-    """Coût 12 : le baisser affaiblirait silencieusement tous les comptes créés
-    après la migration."""
-    assert get_password_hash("x").startswith("$2b$12$")
+def test_legacy_hashes_are_outdated_new_ones_are_not() -> None:
+    assert all(password_hash_is_outdated(hashed) for _, hashed in LEGACY_HASHES)
+    assert password_hash_is_outdated(get_password_hash("x")) is False
+    assert password_hash_is_outdated(None) is False
+    assert password_hash_is_outdated("") is False
+
+
+def test_new_hashes_are_marked_and_keep_the_cost() -> None:
+    """Cost 12: lowering it would weaken every account created afterwards."""
+    assert get_password_hash("x").startswith("bcrypt_sha256$$2b$12$")
+
+
+def test_a_new_hash_fits_the_column() -> None:
+    """``users.hashed_password`` is 128 characters wide."""
+    assert len(get_password_hash("z" * 128)) == len("bcrypt_sha256$") + 60
 
 
 def test_round_trip() -> None:
@@ -75,34 +96,53 @@ def test_round_trip() -> None:
     assert verify_password("autre", get_password_hash(pwd)) is False
 
 
-def test_a_password_over_72_bytes_is_truncated_not_rejected() -> None:
-    """Comportement hérité de passlib, conservé volontairement.
+def test_every_byte_of_a_long_password_counts() -> None:
+    """bcrypt alone reads 72 bytes: two passwords sharing them were the same
+    password. No longer."""
+    base = "m" * 72
+    hashed = get_password_hash(base + "-end-A")
+    assert verify_password(base + "-end-A", hashed) is True
+    assert verify_password(base + "-end-B", hashed) is False
+    assert verify_password(base, hashed) is False
 
-    bcrypt >= 5 refuse au-delà de 72 octets ; sans troncature explicite, la
-    vérification lèverait au lieu de répondre.
-    """
+
+def test_the_longest_accepted_password_hashes_and_verifies() -> None:
+    """128 characters of four bytes each: far past what bcrypt accepts raw."""
+    pwd = "🔐" * 128
+    hashed = get_password_hash(pwd)
+    assert verify_password(pwd, hashed) is True
+    assert verify_password("🔐" * 127, hashed) is False
+
+
+def test_the_bare_sha256_of_a_password_is_not_its_bcrypt_input() -> None:
+    """The digest is keyed with the hash's salt: the SHA-256 of a password
+    leaked elsewhere cannot be tried against our hash in its place."""
+    pwd = "correct horse battery staple"
+    stored = get_password_hash(pwd).removeprefix("bcrypt_sha256$").encode()
+    bare = hashlib.sha256(pwd.encode()).digest()
+    assert bcrypt.checkpw(base64.b64encode(bare), stored) is False
+    assert bcrypt.checkpw(bare.hex().encode(), stored) is False
+
+
+def test_a_legacy_hash_over_72_bytes_is_cut_not_rejected() -> None:
+    """What the old hashes were computed on, kept for them alone: bcrypt >= 5
+    refuses more than 72 bytes, the verification would raise instead of
+    answering."""
     long_pwd = "z" * 100
-    hashed = get_password_hash(long_pwd)
-    assert verify_password(long_pwd, hashed) is True
-    # Conséquence directe de la troncature : les 72 premiers octets suffisent.
-    assert verify_password("z" * 72, hashed) is True
+    legacy = bcrypt.hashpw(long_pwd.encode()[:72], bcrypt.gensalt(rounds=4)).decode()
+    assert verify_password(long_pwd, legacy) is True
+    # The cut itself: the first 72 bytes are enough.
+    assert verify_password("z" * 72, legacy) is True
 
 
 def test_a_malformed_hash_is_a_failure_not_an_exception() -> None:
-    """Une colonne vide ou corrompue doit répondre « non », pas planter en 500."""
-    for bad in ("", "pas-une-empreinte", "$2b$12$trop-court"):
-        assert verify_password("peu importe", bad) is False
-
-
-def test_two_passwords_sharing_their_first_72_bytes_are_equivalent() -> None:
-    """Conséquence assumée de la troncature, héritée de l'implémentation
-    précédente et documentée ici plutôt que découverte un jour en production.
-
-    C'est une faiblesse réelle : au-delà de 72 octets, la fin du mot de passe
-    n'apporte aucune entropie. La corriger (pré-hachage SHA-256 avant bcrypt)
-    changerait toutes les empreintes et exigerait une réinitialisation générale
-    — donc pas au détour de cette migration.
-    """
-    base = "m" * 72
-    hashed = get_password_hash(base + "-fin-A")
-    assert verify_password(base + "-fin-B", hashed) is True
+    """An empty or corrupted column answers no, it does not crash in 500."""
+    for bad in (
+        "",
+        "not-a-hash",
+        "$2b$12$too-short",
+        "bcrypt_sha256$",
+        "bcrypt_sha256$not-a-hash",
+        "bcrypt_sha256$$2b$12$too-short",
+    ):
+        assert verify_password("whatever", bad) is False

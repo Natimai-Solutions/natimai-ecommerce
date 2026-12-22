@@ -322,7 +322,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { formatDate } from '@app/utils';
+import { apiErrorCode, formatDate } from '@app/utils';
 
 import AppNotice from '@app/ui/AppNotice.vue';
 import ProductImage from '@/components/ProductImage.vue';
@@ -335,7 +335,7 @@ import {
   type ReturnEligibilityLine,
   type ReturnReason,
 } from '@/api/returns';
-import { apiErrorCode, apiErrorMessage } from '@/utils/errors';
+import { apiErrorMessage } from '@/utils/errors';
 import {
   RETURN_REASONS,
   ibanLooksValid,

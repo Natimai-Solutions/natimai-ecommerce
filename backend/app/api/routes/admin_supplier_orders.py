@@ -13,11 +13,13 @@ from __future__ import annotations
 
 import logging
 import uuid
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from sqlmodel import col, func, select
+from sqlmodel import col, select
 
 from app.api.deps import CurrentPreparer, SessionDep, module_required
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.core.errors import AppError
 from app.features.integrations.models.supplier_order import (
     SupplierOrder,
@@ -56,31 +58,27 @@ async def _load_supplier_order(
 async def list_supplier_orders(
     session: SessionDep,
     _current_user: CurrentPreparer,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=200))],
     status: SupplierOrderStatus | None = Query(
         default=None, description="Filter by supplier order status"
     ),
     supplier_name: str | None = Query(
         default=None, description="Filter by supplier code (e.g. ingram_micro)"
     ),
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=100, ge=1, le=200),
 ) -> SupplierOrdersPublic:
     """List supplier orders (most recent first) with optional filters."""
-    base_filters = []
+    statement = select(SupplierOrder)
     if status is not None:
-        base_filters.append(SupplierOrder.status == status)
+        statement = statement.where(SupplierOrder.status == status)
     if supplier_name is not None:
-        base_filters.append(SupplierOrder.supplier_name == supplier_name)
+        statement = statement.where(SupplierOrder.supplier_name == supplier_name)
 
-    count_stmt = select(func.count()).select_from(SupplierOrder)
-    list_stmt = select(SupplierOrder).order_by(col(SupplierOrder.created_at).desc())
-    for condition in base_filters:
-        count_stmt = count_stmt.where(condition)
-        list_stmt = list_stmt.where(condition)
-
-    count = (await session.exec(count_stmt)).one()
-    result = await session.exec(list_stmt.offset(skip).limit(limit))
-    records = list(result.all())
+    records, count = await fetch_page(
+        session,
+        statement,
+        page,
+        (col(SupplierOrder.created_at).desc(), col(SupplierOrder.id)),
+    )
 
     return SupplierOrdersPublic(
         data=[SupplierOrderPublic.model_validate(r) for r in records],

@@ -12,23 +12,18 @@ from uuid import uuid4
 
 import pytest
 
-from app.api.routes.cart import (
-    _plan_checkout_fulfillment_segments,
-    _reserve_stock_for_checkout,
-)
 from app.core.errors import AppError
 from app.features.inventory.crud import crud_inventory, crud_stock_movement
 from app.features.order.services.fulfillment import (
     FulfillmentAllocation,
     FulfillmentSegment,
 )
+from app.features.order.services.stock_reservation import (
+    _plan_checkout_fulfillment_segments,
+    reserve_stock_for_checkout,
+)
 from app.features.product.models.product import AvailabilityMode, Product
 from app.features.user.models.user import User
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 def _product(mode: AvailabilityMode | None, supplier_quantity: str) -> Product:
@@ -80,7 +75,7 @@ async def _reserve(
         crud_inventory, "get_by_product_and_place", AsyncMock(return_value=None)
     )
     monkeypatch.setattr(crud_stock_movement, "create_draft", movement_mock)
-    segments = await _reserve_stock_for_checkout(
+    segments = await reserve_stock_for_checkout(
         session=session,
         order_id=uuid4(),
         product=product,

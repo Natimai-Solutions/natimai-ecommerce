@@ -8,11 +8,6 @@ from app.core.errors import AppError
 from app.features.attachment.storage.local import encode_token
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _fake_request(*, headers: dict[str, str], body: bytes) -> Mock:
     req = Mock()
     req.headers = headers

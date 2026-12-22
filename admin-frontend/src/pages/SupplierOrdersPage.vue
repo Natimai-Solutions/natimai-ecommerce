@@ -54,7 +54,7 @@
       <template #body-cell-status="props">
         <q-td :props="props">
           <StatusTag
-            :label="props.row.status"
+            :label="statusLabel(props.row.status)"
             :tone="statusTone(props.row.status)"
             :icon="toneIcon(statusTone(props.row.status))"
           />
@@ -79,7 +79,7 @@
       <template #body-cell-error_message="props">
         <q-td :props="props">
           <span v-if="props.row.error_message" class="text-negative">{{
-            props.row.error_message
+            errorText(props.row)
           }}</span>
           <span v-else class="text-subtle">—</span>
         </q-td>
@@ -121,7 +121,7 @@ import {
   type SupplierOrder,
   type SupplierOrderStatus,
 } from '@/api/supplierOrders';
-import { extractApiError } from '@/api/errors';
+import { extractApiError, recordedErrorText } from '@/api/errors';
 
 const { t } = useI18n();
 
@@ -204,6 +204,15 @@ async function load() {
   }
 }
 
+function statusLabel(status: SupplierOrderStatus): string {
+  return t(`supplier_orders.st_${status}`);
+}
+
+/** The recorded error in the interface language (its code), else its text. */
+function errorText(order: SupplierOrder): string {
+  return recordedErrorText(order.error_code, order.error_details, order.error_message ?? '');
+}
+
 async function onRetry(order: SupplierOrder) {
   retryingId.value = order.id;
   notice.value = null;
@@ -216,8 +225,8 @@ async function onRetry(order: SupplierOrder) {
       updated.status === 'submitted'
         ? t('supplier_orders.submitted', { number: updated.supplier_order_number ?? '—' })
         : t('supplier_orders.retried', {
-            status: updated.status,
-            error: updated.error_message ? ` — ${updated.error_message}` : '',
+            status: statusLabel(updated.status),
+            error: updated.error_message ? ` — ${errorText(updated)}` : '',
           });
   } catch (err) {
     error.value = extractApiError(err) ?? t('supplier_orders.retry_failed');

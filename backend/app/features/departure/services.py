@@ -18,7 +18,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
-from app.core.webhook import post_json
+from app.core.webhook import WebhookOutcome, post_json
 from app.features.departure.crud import (
     DEAD_ORDER_STATUSES,
     crud_grouped_departure,
@@ -148,7 +148,7 @@ async def find_shortages(session: AsyncSession, orders: list[Order]) -> list[Sho
         needed = ordered[product.id]
         if available >= needed:
             continue
-        ids = sorted(by_product_orders[product.id], key=lambda i: str(i))
+        ids = sorted(by_product_orders[product.id], key=str)
         shortages.append(
             Shortage(
                 product_id=product.id,
@@ -470,6 +470,11 @@ async def load_social_webhook_url(session: AsyncSession) -> str | None:
     return value.strip() or None
 
 
+#: Codes of the API error catalogue recorded on a reminder that did not go.
+REMINDER_NO_WEBHOOK_URL = "departure.reminder.no_webhook_url"
+REMINDER_DEPARTURE_CLOSED = "departure.reminder.departure_closed"
+
+
 async def publish_reminder(
     session: AsyncSession,
     reminder: DepartureReminder,
@@ -490,17 +495,20 @@ async def publish_reminder(
             "order_cutoff_at": departure.order_cutoff_at.isoformat(),
         },
     }
-    delivered, error = (
+    outcome = (
         await post_json(webhook_url, payload)
         if webhook_url
-        else (False, "Aucune URL de webhook configurée")
+        else WebhookOutcome(
+            False, "No webhook URL is configured.", REMINDER_NO_WEBHOOK_URL
+        )
     )
-    reminder.status = "sent" if delivered else "failed"
-    reminder.sent_at = now if delivered else None
-    reminder.error = error
+    reminder.status = "sent" if outcome.delivered else "failed"
+    reminder.sent_at = now if outcome.delivered else None
+    reminder.error = outcome.error
+    reminder.error_code = outcome.code
     session.add(reminder)
     await session.flush()
-    return delivered
+    return outcome.delivered
 
 
 async def publish_due_reminders(
@@ -532,7 +540,8 @@ async def publish_due_reminders(
     for reminder, departure in due:
         if departure.status != "open" or not departure.is_published:
             reminder.status = "cancelled"
-            reminder.error = "départ fermé ou non publié"
+            reminder.error = "The departure is closed or no longer published."
+            reminder.error_code = REMINDER_DEPARTURE_CLOSED
             session.add(reminder)
             cancelled += 1
             continue

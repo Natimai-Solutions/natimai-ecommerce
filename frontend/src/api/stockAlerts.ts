@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** A « me prévenir » alert (`StockAlertPublic`). */
 export interface StockAlert {
@@ -19,19 +19,17 @@ export async function subscribeStockAlert(
   email?: string | null,
   headers: Record<string, string> = {},
 ): Promise<StockAlert> {
-  const { data } = await api.post<StockAlert>(
+  return http.post<StockAlert>(
     '/stock-alerts',
     { product_id: productId, email: email || null },
     { headers },
   );
-  return data;
 }
 
 export async function listMyStockAlerts(): Promise<StockAlert[]> {
-  const { data } = await api.get<StockAlert[]>('/stock-alerts/me');
-  return data;
+  return http.get<StockAlert[]>('/stock-alerts/me');
 }
 
 export async function cancelStockAlert(alertId: string): Promise<void> {
-  await api.delete(`/stock-alerts/${alertId}`);
+  await http.delete(`/stock-alerts/${alertId}`);
 }

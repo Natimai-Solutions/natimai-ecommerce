@@ -204,11 +204,10 @@ import { useI18n } from 'vue-i18n';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import { toneIcon, type StatusTone } from '@app/ui/statusTone';
-import { formatDateTime, formatMoney as money } from '@app/utils';
+import { formatDateTime, formatMoney } from '@app/utils';
 import PageHeader from '@/components/PageHeader.vue';
 import { extractApiError } from '@/api/errors';
 import { listPayments, type PaymentRow } from '@/api/payments';
-import { useShopConfigStore } from '@/stores/shopConfig';
 import { providerLabel } from '@/utils/payments';
 
 /**
@@ -217,8 +216,6 @@ import { providerLabel } from '@/utils/payments';
  */
 const i18n = useI18n();
 const { t } = i18n;
-const shopConfig = useShopConfigStore();
-
 const PAGE_SIZE = 50;
 const rows = ref<PaymentRow[]>([]);
 const count = ref(0);
@@ -283,10 +280,6 @@ const columns = computed<QTableColumn[]>(() => [
   { name: 'customer', label: t('payments_list.col_customer'), field: 'user_id', align: 'left' },
   { name: 'order', label: t('payments_list.col_order'), field: 'order_id', align: 'left' },
 ]);
-
-function formatMoney(amount: number, currency?: string | null): string {
-  return Number.isFinite(amount) ? money(amount, currency || shopConfig.currency) : String(amount);
-}
 
 async function load() {
   loading.value = true;

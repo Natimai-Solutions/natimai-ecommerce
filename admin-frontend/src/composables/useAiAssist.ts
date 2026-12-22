@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { apiErrorText } from '@app/utils';
+import { apiErrorCode, apiErrorText } from '@app/utils';
 
 import {
   acceptAiDraft,
@@ -16,7 +16,7 @@ import {
   type AiGeneration,
   type AiPreview,
 } from '@/api/ai';
-import { apiErrorCode, extractApiError } from '@/api/errors';
+import { extractApiError } from '@/api/errors';
 import { currentLocale } from '@/i18n/global';
 import {
   AI_RUNNING,

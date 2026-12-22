@@ -66,7 +66,7 @@ async def test_a_guest_request_is_persisted(
     async def _delivered(**_: object) -> bool:
         return True
 
-    monkeypatch.setattr(cart_routes, "_send_quote_support_email", _delivered)
+    monkeypatch.setattr(cart_routes, "send_quote_support_email", _delivered)
     station = Product(
         name="Station de travail Z2",
         pricing_mode=PricingMode.FIXED,
@@ -134,7 +134,7 @@ async def test_a_guest_line_outside_the_catalogue_is_kept_unpriced(
     async def _delivered(**_: object) -> bool:
         return True
 
-    monkeypatch.setattr(cart_routes, "_send_quote_support_email", _delivered)
+    monkeypatch.setattr(cart_routes, "send_quote_support_email", _delivered)
     await cart_routes.create_guest_quote_request(_payload(), _request(), db_session)
 
     snapshot = (
@@ -161,7 +161,7 @@ async def test_a_failed_email_leaves_the_request_recoverable(
     async def _failed(**_: object) -> bool:
         return False
 
-    monkeypatch.setattr(cart_routes, "_send_quote_support_email", _failed)
+    monkeypatch.setattr(cart_routes, "send_quote_support_email", _failed)
 
     response = await cart_routes.create_guest_quote_request(
         _payload(), _request(), db_session

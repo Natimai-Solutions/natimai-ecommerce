@@ -7,7 +7,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.services.suppliers.file_import import (
+from app.features.integrations.suppliers.file_import import (
     FileImportError,
     parse_number,
     read_tabular_file,
@@ -100,10 +100,31 @@ def test_max_rows_caps_kept_rows_but_counts_all() -> None:
 
 
 def test_empty_file_and_legacy_xls_are_refused() -> None:
-    with pytest.raises(FileImportError):
+    with pytest.raises(FileImportError) as empty:
         read_tabular_file(b"", "catalogue.csv")
-    with pytest.raises(FileImportError):
+    assert empty.value.code == "supplier.import.empty_file"
+    with pytest.raises(FileImportError) as legacy:
         read_tabular_file(b"x", "catalogue.xls")
+    assert legacy.value.code == "supplier.import.xls_unsupported"
+    assert legacy.value.status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("content", "filename", "code"),
+    [
+        (b"\n;;\n", "catalogue.csv", "supplier.import.no_header_row"),
+        (b"not a zip", "catalogue.xlsx", "supplier.import.unreadable"),
+    ],
+)
+def test_unreadable_files_are_refused_with_their_code(
+    content: bytes, filename: str, code: str
+) -> None:
+    with pytest.raises(FileImportError) as refused:
+        read_tabular_file(content, filename)
+
+    assert refused.value.code == code
+    # An English text, for API clients and logs; the admin translates the code.
+    assert refused.value.message.isascii()
 
 
 def test_xlsx_first_sheet_is_read() -> None:
@@ -201,8 +222,14 @@ def test_unreadable_rows_are_reported_not_dropped_silently() -> None:
     result = rows_to_products(rows, _MAPPING)
 
     assert [e.row_number for e in result.errors] == [2, 3, 4]
+    assert [e.code for e in result.errors] == [
+        "supplier.import.row.sku_missing",
+        "supplier.import.row.number_unreadable",
+        "supplier.import.row.negative_quantity",
+    ]
+    assert result.errors[1].details == {"field": "price", "value": "1.2.3"}
+    assert result.errors[1].message == "price: unreadable number “1.2.3”."
     assert "supplier_sku" in result.errors[0].message
-    assert "price" in result.errors[1].message
     assert "quantity" in result.errors[2].message
     assert len(result.products) == 1
     assert result.products[0].price is None
@@ -273,9 +300,20 @@ def test_refurbished_lot_columns_reject_unknown_values() -> None:
     result = rows_to_products(rows, _LOT_MAPPING)
 
     assert result.products == []
-    assert [e.message.split(" :")[0] for e in result.errors] == [
-        "condition",
-        "battery_health_pct",
-        "warranty_months",
-        "availability_mode",
+    assert [(e.code, e.details) for e in result.errors] == [
+        (
+            "supplier.import.row.unknown_value",
+            {"field": "condition", "value": "cassé"},
+        ),
+        (
+            "supplier.import.row.above_maximum",
+            {"field": "battery_health_pct", "maximum": 100},
+        ),
+        ("supplier.import.row.integer_expected", {"field": "warranty_months"}),
+        (
+            "supplier.import.row.unknown_value",
+            {"field": "availability_mode", "value": "magique"},
+        ),
     ]
+    assert result.errors[0].message == "condition: unknown value “cassé”."
+    assert result.errors[1].message == "battery_health_pct: at most 100."

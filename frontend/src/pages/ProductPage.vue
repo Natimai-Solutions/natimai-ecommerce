@@ -693,6 +693,7 @@ import { localText } from '@/utils/localSeo';
 import { useShopPlace } from '@/composables/useShopPlace';
 import { useLocaleLinks, usePageLocale } from '@/composables/usePageMeta';
 import { rememberViewed } from '@/utils/recentlyViewed';
+import { apiErrorMessage } from '@/utils/errors';
 import { categoryLineage } from '@/utils/categories';
 import { categoryHref } from '@/utils/catalogueLinks';
 import { useShopModulesStore } from '@/stores/shopModules';
@@ -898,7 +899,7 @@ async function toggleWishlist() {
     else await addToMyWishlist(product.value.id);
     inWishlist.value = !inWishlist.value;
   } catch (err) {
-    cartError.value = extractApiMessage(err) ?? t('product.wish_failed');
+    cartError.value = apiErrorMessage(err) ?? t('product.wish_failed');
   } finally {
     wishSaving.value = false;
   }
@@ -936,22 +937,12 @@ async function submitAlert() {
     alertNotice.value = t('product.alert_ok', { email: alert.email });
     if (!authStore.isAuthenticated) void cartStore.attachGuestEmail(alert.email);
   } catch (err) {
-    alertError.value = extractApiMessage(err) ?? t('product.alert_failed');
+    alertError.value = apiErrorMessage(err) ?? t('product.alert_failed');
   } finally {
     alertSaving.value = false;
   }
 }
 
-function extractApiMessage(err: unknown): string | null {
-  if (err && typeof err === 'object' && 'response' in err) {
-    const data = (err as { response?: { data?: unknown } }).response?.data;
-    if (typeof data === 'object' && data !== null) {
-      const errorObj = (data as { error?: { message?: unknown } }).error;
-      if (errorObj && typeof errorObj.message === 'string') return errorObj.message;
-    }
-  }
-  return null;
-}
 const refurbDetails = computed(() =>
   product.value
     ? refurbishedDetails(product.value, tr).filter((d) => d.label !== tr('condition.grade'))

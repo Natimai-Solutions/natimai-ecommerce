@@ -23,17 +23,10 @@ from app.features.inventory.models.stock_movement import (
     ReferenceType,
 )
 from app.features.order.models.order import Order
-from app.features.order.models.order_status import OrderStatus
 from app.features.product.models.product import Product
 from app.features.user.models.user import User
 from app.tasks import inventory_tasks
-
-
-async def _status(session: AsyncSession, name: str) -> OrderStatus:
-    status = OrderStatus(name=name)
-    session.add(status)
-    await session.flush()
-    return status
+from app.tests import factories
 
 
 async def _seed_order_with_reservation(
@@ -43,7 +36,7 @@ async def _seed_order_with_reservation(
     reserved_hours_ago: int,
 ) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
     """One order holding 2 local + 3 supplier units, aged as requested."""
-    status = await _status(session, status_name)
+    status = await factories.order_status(session, status_name)
 
     customer = User(
         email=f"c+{uuid.uuid4().hex[:8]}@test.local",

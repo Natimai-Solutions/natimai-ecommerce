@@ -26,28 +26,22 @@ from app.api.routes.admin_payment_methods import (
 )
 from app.core.errors import AppError
 from app.features.payment.models.payment_method import PaymentMethod
-from app.features.payment.providers import ManualTransferProvider
 from app.features.payment.services.payment_initiation import (
     initiate_payment_for_method,
 )
 from app.features.system.models.system_setting import SystemSetting
+from app.features.system.payment_instructions import default_instructions
 from app.features.user.models.user import User
+from app.tests.factories import actor, make_admin
 
 BNP_IBAN = "Virement BNP Paribas NC — IBAN FR76 1234 5678 9012 3456 7890 123"
 BDT_IBAN = "Virement Banque de Tahiti — IBAN FR76 9999 8888 7777 6666 5555 444"
 
 
 async def _admin(session: AsyncSession) -> Any:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:6]}@t.local",
-        is_superuser=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    snapshot = SimpleNamespace(id=admin.id, is_superuser=True)
+    admin = actor(await make_admin(session))
     await session.commit()
-    return snapshot
+    return admin
 
 
 async def _customer(session: AsyncSession) -> Any:
@@ -109,7 +103,7 @@ async def test_two_transfers_to_two_banks_each_send_their_iban(
         admin,
     )
     assert bdt.provider_code == "manual_transfer"
-    assert bdt.type_label == "Virement bancaire"
+    assert bdt.type_label == "Bank transfer"
     assert bdt.supports_instructions is True
     assert bdt.description == "Pour les clients de la Banque de Tahiti"
     assert bdt.instructions == BDT_IBAN
@@ -238,9 +232,8 @@ async def test_types_show_what_the_customer_receives_by_default(
         "po_public",
     }
     assert types["manual_cash"].fallback_instructions == "Bureau, Papeete"
-    assert (
-        types["manual_transfer"].fallback_instructions
-        == ManualTransferProvider.instructions.strip()
+    assert types["manual_transfer"].fallback_instructions == default_instructions(
+        "manual_transfer", "fr"
     )
     assert types["paypal"].family == "wallet"
     assert types["paypal"].fallback_instructions is None

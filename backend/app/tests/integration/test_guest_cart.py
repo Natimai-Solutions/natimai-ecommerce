@@ -10,6 +10,8 @@ import pytest
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
+from app.api.routes.admin_carts import list_abandoned_carts
 from app.api.routes.cart import (
     GuestCartEmail,
     attach_guest_cart_email,
@@ -27,12 +29,12 @@ from app.features.cart.models.cart import (
 )
 from app.features.cart.services.abandonment import (
     EVENT_CART_ABANDONED,
-    open_carts_overview,
     remind_abandoned_carts,
 )
 from app.features.product.models.product import PricingMode, Product
 from app.features.user.models.user import User
 from app.outbox.models import OutboxEvent
+from app.tests.factories import make_admin
 
 TOKEN = "visitor-" + uuid.uuid4().hex
 
@@ -162,8 +164,10 @@ async def test_guest_carts_are_never_reminded(
     ).all()
     assert events == []
 
-    page, counters = await open_carts_overview(db_session)
-    assert counters["open"] == 2
-    by_email = {row["user_email"]: row for row in page}
+    overview = await list_abandoned_carts(
+        db_session, await make_admin(db_session), Pagination(skip=0, limit=50)
+    )
+    assert overview.count == overview.counters["open"] == 2
+    by_email = {row["user_email"]: row for row in overview.data}
     assert by_email["hina@example.pf"]["guest"] is True
     assert None in by_email and by_email[None]["guest"] is True

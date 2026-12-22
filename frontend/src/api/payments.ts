@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export interface PaymentMethod {
   id: string;
@@ -18,11 +18,6 @@ export interface PaymentMethod {
   charge_currency?: string;
   /** 1 unit of `charge_currency` in reference currency; null = no rate known. */
   charge_rate_to_reference?: string | number | null;
-}
-
-export interface PaymentMethodsResponse {
-  data: PaymentMethod[];
-  count: number;
 }
 
 export interface InitiatePaymentRequest {
@@ -57,8 +52,7 @@ export interface PaymentStatusResponse {
 }
 
 export async function listPaymentMethods(): Promise<PaymentMethod[]> {
-  const response = await api.get<PaymentMethodsResponse>('/payment_method/');
-  return response.data.data;
+  return http.list<PaymentMethod>('/payment_method/');
 }
 
 /**
@@ -67,22 +61,19 @@ export async function listPaymentMethods(): Promise<PaymentMethod[]> {
  * `max_amount`. Requires authentication. Returns a bare array.
  */
 export async function listMyPaymentMethods(cartTotal?: number): Promise<PaymentMethod[]> {
-  const response = await api.get<PaymentMethod[]>('/payments/me/methods', {
+  return http.get<PaymentMethod[]>('/payments/me/methods', {
     params: cartTotal != null ? { cart_total: cartTotal } : {},
   });
-  return response.data;
 }
 
 export async function initiatePayment(
   data: InitiatePaymentRequest,
 ): Promise<InitiatePaymentResponse> {
-  const response = await api.post<InitiatePaymentResponse>('/payments/initiate', data);
-  return response.data;
+  return http.post<InitiatePaymentResponse>('/payments/initiate', data);
 }
 
 export async function getMyPaymentStatus(paymentId: string): Promise<PaymentStatusResponse> {
-  const response = await api.get<PaymentStatusResponse>(`/payments/me/${paymentId}`);
-  return response.data;
+  return http.get<PaymentStatusResponse>(`/payments/me/${paymentId}`);
 }
 
 /**
@@ -94,10 +85,9 @@ export async function getPaymentStatusByToken(
   paymentId: string,
   token: string,
 ): Promise<PaymentStatusResponse> {
-  const response = await api.get<PaymentStatusResponse>(`/payments/status/${paymentId}`, {
+  return http.get<PaymentStatusResponse>(`/payments/status/${paymentId}`, {
     params: { t: token },
   });
-  return response.data;
 }
 
 /** `?payment=…&t=…` of the return URL of a card payment. */
@@ -112,8 +102,7 @@ export function paymentReturnQuery(paymentId: string, token?: string | null): st
  * shop captures it server-side. Idempotent.
  */
 export async function confirmMyPayment(paymentId: string): Promise<PaymentStatusResponse> {
-  const response = await api.post<PaymentStatusResponse>(`/payments/me/${paymentId}/confirm`);
-  return response.data;
+  return http.post<PaymentStatusResponse>(`/payments/me/${paymentId}/confirm`);
 }
 
 // ---------------------------------------------------------------------------
@@ -143,15 +132,11 @@ export async function issueDocumentUploadUrl(
   paymentId: string,
   payload: { filename: string; mimetype: string; documentType?: string },
 ): Promise<UploadDocumentResponse> {
-  const { data } = await api.post<UploadDocumentResponse>(
-    `/payments/${paymentId}/upload-document`,
-    {
-      filename: payload.filename,
-      mimetype: payload.mimetype,
-      document_type: payload.documentType ?? 'purchase_order',
-    },
-  );
-  return data;
+  return http.post<UploadDocumentResponse>(`/payments/${paymentId}/upload-document`, {
+    filename: payload.filename,
+    mimetype: payload.mimetype,
+    document_type: payload.documentType ?? 'purchase_order',
+  });
 }
 
 /**
@@ -197,14 +182,10 @@ export async function confirmDocumentUploaded(
     documentType?: string;
   },
 ): Promise<DocumentUploadedResponse> {
-  const { data } = await api.post<DocumentUploadedResponse>(
-    `/payments/${paymentId}/document-uploaded`,
-    {
-      file_key: payload.fileKey,
-      filename: payload.filename,
-      mimetype: payload.mimetype,
-      document_type: payload.documentType ?? 'purchase_order',
-    },
-  );
-  return data;
+  return http.post<DocumentUploadedResponse>(`/payments/${paymentId}/document-uploaded`, {
+    file_key: payload.fileKey,
+    filename: payload.filename,
+    mimetype: payload.mimetype,
+    document_type: payload.documentType ?? 'purchase_order',
+  });
 }

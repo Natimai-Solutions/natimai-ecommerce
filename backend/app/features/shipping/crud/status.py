@@ -2,11 +2,15 @@
 CRUD for status definitions and transitions.
 """
 
+from typing import Any
+
 from sqlmodel import and_, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.features.base.crud import CrudBase
+from app.features.base.status import StatusCrud
 from app.features.shipping.models.status import (
+    STATUS_DEFINITION_KEY_INDEX,
     StatusDefinition,
     StatusDefinitionCreate,
     StatusDefinitionUpdate,
@@ -14,12 +18,26 @@ from app.features.shipping.models.status import (
     StatusTransitionCreate,
     StatusTransitionUpdate,
 )
+from app.features.shipping.statuses import SHIPPING_STATUS_CATALOGUE
+
+#: A shipping status's key: (entity, code).
+ShippingStatusKey = tuple[str, str]
+_CATALOGUE_BY_KEY: dict[ShippingStatusKey, dict[str, Any]] = {
+    (spec["entity"], spec["code"]): spec for spec in SHIPPING_STATUS_CATALOGUE
+}
 
 
 class StatusDefinitionCrud(
-    CrudBase[StatusDefinition, StatusDefinitionCreate, StatusDefinitionUpdate]
+    StatusCrud[
+        StatusDefinition,
+        StatusDefinitionCreate,
+        StatusDefinitionUpdate,
+        ShippingStatusKey,
+    ]
 ):
     """Represents status definition crud."""
+
+    key_index = STATUS_DEFINITION_KEY_INDEX
 
     async def get_by_code(
         self,
@@ -36,6 +54,21 @@ class StatusDefinitionCrud(
 
         result = await session.exec(statement)
         return result.first()
+
+    async def find_by_key(
+        self, session: AsyncSession, key: ShippingStatusKey
+    ) -> StatusDefinition | None:
+        """The active status of ``key`` = (entity, code)."""
+        entity, code = key
+        return await self.get_by_code(session, entity=entity, code=code)
+
+    def catalogue_entry(self, key: ShippingStatusKey) -> StatusDefinitionCreate:
+        """The status of ``key`` = (entity, code), as the catalogue has it."""
+        try:
+            spec = _CATALOGUE_BY_KEY[key]
+        except KeyError:
+            raise ValueError(f"unknown shipping status {key!r}") from None
+        return StatusDefinitionCreate(**spec)
 
     async def get_by_entity(
         self,

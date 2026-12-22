@@ -30,8 +30,10 @@ from datetime import UTC, datetime
 from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.features.base.status import get_or_create_status
 from app.features.order.models.order import Order
 from app.features.order.models.order_status import OrderStatus
+from app.features.shipping.crud.status import crud_status_definition
 from app.features.shipping.models.route_tracking import (
     ShippingRouteTracking,
     ShippingRouteTrackingConsolidation,
@@ -61,7 +63,6 @@ CHANGE_TYPE_CANCELLED_BY_HAND = "cancelled_by_hand"
 ENDED_ORDER_STATUSES: frozenset[str] = frozenset({"Cancelled", "Refunded"})
 #: Leg statuses that are history: never cancelled, by hand or otherwise.
 FINISHED_TRACKING_CODES: frozenset[str] = frozenset({"completed", "delivered"})
-_CANCELLED_NAME = "Annulée"
 _REASON = "Order cancelled"
 _REASON_BY_HAND = "Parcel recovered or stopped"
 
@@ -91,36 +92,6 @@ class ShipmentCancellation:
 
     cancelled: list[uuid.UUID] = field(default_factory=list)
     with_carrier: list[uuid.UUID] = field(default_factory=list)
-
-
-async def cancelled_status(session: AsyncSession, *, entity: str) -> StatusDefinition:
-    """The ``cancelled`` status of ``entity``. Seeded at every deploy; created
-    here (flushed, not committed) when missing, like the other shipping
-    statuses."""
-    existing = (
-        await session.exec(
-            select(StatusDefinition).where(
-                col(StatusDefinition.entity) == entity,
-                col(StatusDefinition.code) == CODE_CANCELLED,
-            )
-        )
-    ).first()
-    if existing is not None:
-        return existing
-    created = StatusDefinition(
-        entity=entity,
-        code=CODE_CANCELLED,
-        name=_CANCELLED_NAME,
-        description="Cancelled with its order",
-        sequence_order=90,
-        is_terminal=True,
-        is_error=False,
-        ui_color="red",
-        ui_icon="block",
-    )
-    session.add(created)
-    await session.flush()
-    return created
 
 
 async def _codes(session: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
@@ -293,7 +264,9 @@ async def _cancel_emptied_lots(
     lot_cancelled: StatusDefinition | None = None
     for lot_id in lot_ids - still_holding:
         if lot_cancelled is None:
-            lot_cancelled = await cancelled_status(session, entity=ENTITY_CONSOLIDATION)
+            lot_cancelled = await get_or_create_status(
+                session, crud_status_definition, (ENTITY_CONSOLIDATION, CODE_CANCELLED)
+            )
         lot = lots[lot_id]
         lot.status_id = lot_cancelled.id
         session.add(lot)
@@ -332,7 +305,9 @@ async def cancel_order_shipments(
         if lot_code is not None and lot_code not in OPEN_CONSOLIDATION_CODES:
             continue  # a lot past « en attente » (delivered…): history
         if tracking_cancelled is None:
-            tracking_cancelled = await cancelled_status(session, entity=ENTITY_TRACKING)
+            tracking_cancelled = await get_or_create_status(
+                session, crud_status_definition, (ENTITY_TRACKING, CODE_CANCELLED)
+            )
         lot_id = _cancel_leg(
             session,
             leg,
@@ -405,7 +380,9 @@ async def cancel_leg_by_hand(
         if lot_status is not None and lot_status.code in FINISHED_TRACKING_CODES:
             raise HandCancelRefusedError(leg.id, "finished")
 
-    cancelled = await cancelled_status(session, entity=ENTITY_TRACKING)
+    cancelled = await get_or_create_status(
+        session, crud_status_definition, (ENTITY_TRACKING, CODE_CANCELLED)
+    )
     lot_id = _cancel_leg(
         session,
         leg,
@@ -442,7 +419,6 @@ __all__ = [
     "TrackingCancelledError",
     "cancel_leg_by_hand",
     "cancel_order_shipments",
-    "cancelled_status",
     "order_has_shipped_parcels",
     "order_status_names",
     "parcels_with_carrier",

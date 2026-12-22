@@ -14,7 +14,7 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from fastapi import Request
@@ -58,6 +58,7 @@ from app.features.product.services.pack_update import PackItemWrite, PackWrite
 from app.features.system.modules import set_module
 from app.features.user.models.user import User
 from app.tasks.pricing_tasks import refresh_sale_prices
+from app.tests.factories import actor, make_admin
 from app.tests.utils import fake_anthropic as fa
 from app.tests.utils.fake_anthropic import FakeAnthropic
 
@@ -105,18 +106,9 @@ def fake(monkeypatch: pytest.MonkeyPatch) -> FakeAnthropic:
 
 async def _admin(session: AsyncSession) -> User:
     await set_module(session, "ai_writing", True)
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:8]}@test.local",
-        is_superuser=True,
-        is_active=True,
-        hashed_password="x",
-    )
-    session.add(admin)
+    admin = actor(await make_admin(session))
     await session.commit()
-    await session.refresh(admin)
-    return cast(
-        User, SimpleNamespace(id=admin.id, email=admin.email, is_superuser=True)
-    )
+    return admin
 
 
 def _product(name: str, **extra: Any) -> Product:

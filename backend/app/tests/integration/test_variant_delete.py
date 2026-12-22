@@ -28,18 +28,7 @@ from app.features.order.models.order_status import OrderStatus
 from app.features.product.models.product import PricingMode, Product, ProductCreate
 from app.features.product.services.variant_options import register_options
 from app.features.user.models.user import User
-
-
-async def _admin(session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:6]}@test.local",
-        is_active=True,
-        is_superuser=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return admin
+from app.tests.factories import make_admin
 
 
 async def _fresh(session: AsyncSession, user: User) -> User:
@@ -49,7 +38,7 @@ async def _fresh(session: AsyncSession, user: User) -> User:
 
 async def _setup(session: AsyncSession) -> tuple[User, uuid.UUID, uuid.UUID, uuid.UUID]:
     """An admin, a parent and two retired variants (S and M)."""
-    admin = await _admin(session)
+    admin = await make_admin(session)
     for size in ("S", "M"):
         await register_options(session, {"Taille": size})
     parent = await admin_create_product(

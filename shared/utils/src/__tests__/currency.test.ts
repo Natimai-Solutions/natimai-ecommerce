@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect } from 'vitest'
 
 import { formatXpf, parseDecimal, formatPrice, formatMoney } from '../currency'
+import { configureFormatting } from '../format'
 
 // fr-PF groups thousands with a (narrow) non-breaking space depending on the ICU
 // version — normalize all whitespace for assertions stable across Node/ICU.
@@ -70,5 +71,24 @@ describe('formatMoney', () => {
   it('returns a currency-appropriate placeholder for non-finite input', () => {
     expect(formatMoney(Number.NaN, 'XPF')).toBe('— F')
     expect(formatMoney(Number.NaN, 'USD')).toBe('—')
+  })
+
+  it('returns a placeholder when there is no amount', () => {
+    expect(formatMoney(null, 'XPF')).toBe('—')
+    expect(formatMoney(undefined, 'EUR')).toBe('—')
+    expect(formatMoney('', 'XPF')).toBe('—')
+  })
+
+  describe('without a currency', () => {
+    afterEach(() => configureFormatting({ currency: 'XPF' }))
+
+    it("uses the shop's reference currency", () => {
+      expect(norm(formatMoney(12500))).toBe('12 500 F')
+      expect(norm(formatMoney('12500', null))).toBe('12 500 F')
+      configureFormatting({ currency: 'eur' })
+      expect(norm(formatMoney(96.2))).toBe('96,20 €')
+      expect(norm(formatMoney(96.2, ''))).toBe('96,20 €')
+      expect(norm(formatMoney(12500, 'XPF'))).toBe('12 500 F')
+    })
   })
 })

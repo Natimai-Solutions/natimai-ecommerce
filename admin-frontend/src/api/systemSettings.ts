@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** Origine de la valeur en vigueur. */
 export type SettingSource = 'db' | 'env' | 'default';
@@ -8,8 +8,11 @@ export type SettingType = 'bool' | 'int' | 'float' | 'decimal' | 'str' | 'text' 
 export interface RuntimeSetting {
   key: string;
   category: string;
+  /** English texts of the API: shown through `localiseSetting`. */
   label: string;
   description: string;
+  /** Entry of the settings catalogue (`key`, or a territory's wording). */
+  text_key?: string;
   type: SettingType;
   /** Valeur en vigueur, en texte (masquée pour un secret). */
   value: string;
@@ -43,13 +46,11 @@ export interface SettingCategory {
 export const SECRET_MASK = '••••••';
 
 export async function listSystemSettings(): Promise<RuntimeSetting[]> {
-  const { data } = await api.get<RuntimeSetting[]>('/admin/system-settings');
-  return data;
+  return http.get<RuntimeSetting[]>('/admin/system-settings');
 }
 
 export async function listSettingCategories(): Promise<SettingCategory[]> {
-  const { data } = await api.get<SettingCategory[]>('/admin/system-settings/categories');
-  return data;
+  return http.get<SettingCategory[]>('/admin/system-settings/categories');
 }
 
 /** Enregistrer une valeur (vide : retour à l'environnement / au défaut). */
@@ -57,12 +58,15 @@ export async function updateSystemSetting(
   key: string,
   payload: { value: string },
 ): Promise<RuntimeSetting> {
-  const { data } = await api.put<RuntimeSetting>(`/admin/system-settings/${key}`, payload);
-  return data;
+  return http.put<RuntimeSetting>(`/admin/system-settings/${key}`, payload);
+}
+
+/** Queue the catalogue-wide refresh of the stored prices (the listing's). */
+export async function refreshCatalogPrices(): Promise<{ queued: boolean }> {
+  return http.post<{ queued: boolean }>('/admin/pricing/refresh');
 }
 
 /** Oublier la valeur saisie : l'environnement ou le défaut s'applique. */
 export async function resetSystemSetting(key: string): Promise<RuntimeSetting> {
-  const { data } = await api.delete<RuntimeSetting>(`/admin/system-settings/${key}`);
-  return data;
+  return http.delete<RuntimeSetting>(`/admin/system-settings/${key}`);
 }

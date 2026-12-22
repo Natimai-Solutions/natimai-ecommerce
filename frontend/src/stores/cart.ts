@@ -976,46 +976,9 @@ function isValidEmail(value: string): boolean {
 }
 
 function extractErrorMessage(err: unknown, fallback: string): string {
-  // The backend's envelope first: `{ error: { code, message } }` (U2).
-  const enveloped = apiErrorMessage(err);
-  if (enveloped) return enveloped;
-  if (typeof err === 'object' && err !== null && 'response' in err) {
-    const response = (err as { response?: { data?: unknown } }).response;
-    const data = response?.data;
-
-    if (typeof data === 'string' && data.trim().length > 0) {
-      return data;
-    }
-
-    if (typeof data === 'object' && data !== null) {
-      const payload = data as {
-        detail?: unknown;
-        message?: unknown;
-        code?: unknown;
-      };
-
-      if (typeof payload.message === 'string' && payload.message.trim().length > 0) {
-        return payload.message;
-      }
-
-      if (typeof payload.detail === 'string' && payload.detail.trim().length > 0) {
-        return payload.detail;
-      }
-
-      if (typeof payload.detail === 'object' && payload.detail !== null) {
-        const detailMessage = (payload.detail as { message?: unknown }).message;
-        if (typeof detailMessage === 'string' && detailMessage.trim().length > 0) {
-          return detailMessage;
-        }
-      }
-
-      if (typeof payload.code === 'string' && payload.code.trim().length > 0) {
-        return payload.code;
-      }
-    }
-  }
-
-  // An axios error's own message (« Request failed with status code 503 »,
-  // « Network Error ») is English and technical: the caller's fallback says it.
-  return fallback;
+  // The backend's envelope `{ error: { code, message } }` (U2), translated
+  // from the shared catalogue. Anything else (an HTML page of the proxy, a
+  // bare `code`, an axios message such as « Network Error ») is not a text
+  // for the customer: the caller's own fallback says it, in their language.
+  return apiErrorMessage(err) ?? fallback;
 }

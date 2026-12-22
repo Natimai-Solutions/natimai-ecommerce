@@ -96,8 +96,12 @@ class RuntimeSettingPublic(BaseModel):
 
     key: str
     category: str
+    #: English wording: the back office translates it from its settings
+    #: catalogue, entry ``text_key``.
     label: str
     description: str
+    #: ``key``, or the entry of a wording that depends on the territory.
+    text_key: str
     #: ``bool``, ``int``, ``float``, ``decimal``, ``str``, ``text`` or ``list``.
     type: str
     #: Effective value as text (masked for a secret).
@@ -144,6 +148,7 @@ def _public(row: SettingRow) -> RuntimeSettingPublic:
         category=spec.category,
         label=spec.label,
         description=spec.description,
+        text_key=spec.text_key or spec.key,
         type=spec.kind,
         value=shown(spec, r.text) or "",
         source=r.source,
@@ -259,6 +264,36 @@ async def _put_module_switch(session: Any, key: str, value: str) -> SystemSettin
         description=spec.label,
         updated_at=datetime.now(UTC),
     )
+
+
+class PriceRefreshQueued(BaseModel):
+    """The catalogue-wide price refresh is queued for the worker."""
+
+    queued: bool = True
+
+
+@router.post(
+    "/admin/pricing/refresh",
+    response_model=PriceRefreshQueued,
+    status_code=http_status.HTTP_202_ACCEPTED,
+)
+async def admin_refresh_prices(_current_user: CurrentSuperUser) -> PriceRefreshQueued:
+    """Recompute the stored price of every product, in the background.
+
+    The listing, the search and the price sorts read the stored price; the
+    worker recomputes it within minutes. A second request within ten seconds
+    joins the first. 503 when the queue cannot be reached."""
+    from app.tasks.pricing_tasks import trigger_price_refresh
+
+    try:
+        await trigger_price_refresh(reason="admin_request")
+    except Exception as exc:  # noqa: BLE001 - Redis down, pool exhausted…
+        raise AppError(
+            code="pricing.refresh.unavailable",
+            status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+            message="The price refresh could not be queued. Try again shortly.",
+        ) from exc
+    return PriceRefreshQueued()
 
 
 @router.put(

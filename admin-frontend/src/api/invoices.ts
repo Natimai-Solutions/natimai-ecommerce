@@ -1,5 +1,6 @@
 import type { components } from '@app/api-types';
-import { api } from '@/boot/api';
+import type { Page } from '@app/api-client';
+import { http } from '@/boot/api';
 
 /** Invoice metadata as returned by `GET /admin/invoices` (`InvoicePublic`). */
 export interface Invoice {
@@ -16,59 +17,29 @@ export interface Invoice {
   order_number: string | null;
 }
 
-interface InvoicesResponse {
-  data: Invoice[];
-  count: number;
-}
-
 export async function listInvoices(params?: {
   fiscal_year?: number;
   skip?: number;
   limit?: number;
-}): Promise<InvoicesResponse> {
-  const { data } = await api.get<InvoicesResponse>('/admin/invoices', { params });
-  return data;
-}
-
-/**
- * Fetch a blob from an authenticated endpoint and save it as a file.
- *
- * A plain `<a href>` would not carry the bearer token, hence the blob +
- * temporary object URL dance.
- */
-async function downloadBlob(url: string, filename: string, params?: object): Promise<void> {
-  const response = await api.get<Blob>(url, { responseType: 'blob', params });
-  const objectUrl = URL.createObjectURL(response.data);
-  try {
-    const link = document.createElement('a');
-    link.href = objectUrl;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
+}): Promise<Page<Invoice>> {
+  return http.page<Invoice>('/admin/invoices', { params });
 }
 
 export async function downloadInvoicePdf(invoice: Invoice): Promise<void> {
-  await downloadBlob(`/admin/invoices/${invoice.id}/pdf`, `${invoice.invoice_number}.pdf`);
+  await http.download(`/admin/invoices/${invoice.id}/pdf`, `${invoice.invoice_number}.pdf`);
 }
 
 /** Accounting export (CSV), optionally restricted to one fiscal year. */
 export async function downloadInvoicesCsv(fiscalYear: number | null): Promise<void> {
   const filename = fiscalYear ? `factures-${fiscalYear}.csv` : 'factures.csv';
-  await downloadBlob(
-    '/admin/invoices/export.csv',
-    filename,
-    fiscalYear ? { fiscal_year: fiscalYear } : undefined,
-  );
+  await http.download('/admin/invoices/export.csv', filename, {
+    params: fiscalYear ? { fiscal_year: fiscalYear } : undefined,
+  });
 }
 
 export type IntegrityReport = components['schemas']['IntegrityReportPublic'];
 
 /** Recompute the integrity chain of every invoice and credit note. */
 export async function checkInvoicesIntegrity(): Promise<IntegrityReport> {
-  const { data } = await api.get<IntegrityReport>('/admin/invoices/integrity');
-  return data;
+  return http.get<IntegrityReport>('/admin/invoices/integrity');
 }

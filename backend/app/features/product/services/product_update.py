@@ -26,6 +26,7 @@ from app.core.errors import AppError
 from app.core.html_clean import clean_html
 from app.features.base.crud import RecordNotFoundError
 from app.features.integrations.models.supplier import Supplier
+from app.features.integrations.suppliers import load_supplier
 from app.features.product.crud.product import crud_product, restore_reference_price
 from app.features.product.models.product import (
     PricingMode,
@@ -47,7 +48,6 @@ from app.features.product.services.variants import (
     variant_display_name,
 )
 from app.features.user.models.user import User
-from app.services.suppliers import load_supplier
 
 
 async def read_product(session: AsyncSession, product_id: uuid.UUID) -> Product:

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 // The status modules build their label tables from the app's i18n and import
 // the HTTP client: neither matters for the tones.
 vi.mock('@/i18n/global', () => ({ labels: () => ({}) }));
-vi.mock('@/boot/api', () => ({ api: {} }));
+vi.mock('@/boot/api', () => ({ http: {} }));
 
 import { orderStatusTone } from './orders';
 import { quoteStatusTone } from './quoteRequests';

@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /**
  * Group-upgrade self-service (storefront).
@@ -42,20 +42,15 @@ export interface GroupUpgradeRequestCreate {
 }
 
 export async function getUpgradeOptions(): Promise<UpgradeGroupOptions> {
-  const { data } = await api.get<UpgradeGroupOptions>('/users/me/upgrade-group/options');
-  return data;
+  return http.get<UpgradeGroupOptions>('/users/me/upgrade-group/options');
 }
 
 export async function listMyUpgradeRequests(): Promise<GroupUpgradeRequest[]> {
-  const { data } = await api.get<{ data: GroupUpgradeRequest[]; count: number }>(
-    '/users/me/upgrade-group',
-  );
-  return data.data;
+  return http.list<GroupUpgradeRequest>('/users/me/upgrade-group');
 }
 
 export async function submitUpgradeRequest(
   payload: GroupUpgradeRequestCreate,
 ): Promise<GroupUpgradeRequest> {
-  const { data } = await api.post<GroupUpgradeRequest>('/users/me/upgrade-group', payload);
-  return data;
+  return http.post<GroupUpgradeRequest>('/users/me/upgrade-group', payload);
 }

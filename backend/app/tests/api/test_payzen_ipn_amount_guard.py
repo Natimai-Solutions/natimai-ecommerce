@@ -21,11 +21,6 @@ from app.features.payment.crud.payment import crud_payment
 from app.features.payment.models.payment import Payment
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.fixture(autouse=True)
 def _payment_row_lock_is_a_no_op(monkeypatch: pytest.MonkeyPatch) -> None:
     """The session is a stand-in here: the row lock (``FOR UPDATE``) is
@@ -121,7 +116,7 @@ async def test_payzen_ipn_rejects_paid_amount_mismatch(
     assert response.status_code == 200
     payload = json.loads(bytes(response.body).decode("utf-8"))
     assert payload["status"] == "error"
-    assert "Montant IPN inattendu" in payload["message"]
+    assert "Unexpected IPN amount" in payload["message"]
 
     # The payment is never completed and no outcome event is published.
     update_payment_mock.assert_not_awaited()

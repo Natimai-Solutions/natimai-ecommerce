@@ -127,7 +127,7 @@ jobs:
         with:
           python-version: "3.14"
       - if: env.AUDIT_PYTHON == 'true'
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: latest
       - name: pip-audit sur le verrou de production
@@ -149,7 +149,7 @@ jobs:
       - if: env.AUDIT_JS == 'true'
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       # pnpm audit lit le verrou : pas d'installation des dépendances.
       # Les dépendances de production (vitrine, admin, serveur SSR) bloquent dès
       # « moderate » ; l'outillage de dev est audité à titre indicatif.
@@ -185,6 +185,8 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           queries: security-and-quality
+          # What the analysis leaves out, and why.
+          config-file: ./.github/codeql/codeql-config.yml
       - uses: github/codeql-action/analyze@v4
         with:
           category: /language:${{ matrix.language }}

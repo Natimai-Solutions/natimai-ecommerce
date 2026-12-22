@@ -70,19 +70,19 @@ from app.features.integrations.services.sku_allowlist import (
     save_allowlist,
 )
 from app.features.integrations.services.supplier_sync_orchestrator import (
-    global_filter_action,
+    global_filter_effect,
 )
-from app.features.place.models import Place
-from app.features.product.models.product import Product
-from app.services.suppliers import (
+from app.features.integrations.suppliers import (
     ADAPTERS,
     adapter_for_supplier,
     describe_adapters,
     forget_adapter,
     has_adapter,
 )
-from app.services.suppliers.file_feed import FeedError, FileFeedAdapter
-from app.services.suppliers.file_import import validate_mapping
+from app.features.integrations.suppliers.file_feed import FeedError, FileFeedAdapter
+from app.features.integrations.suppliers.file_import import validate_mapping
+from app.features.place.models import Place
+from app.features.product.models.product import Product
 from app.tasks.pricing_tasks import schedule_price_refresh
 
 logger = logging.getLogger(__name__)
@@ -200,7 +200,7 @@ async def _validate(session: SessionDep, supplier: Supplier) -> None:
             raise AppError(
                 code="supplier.import.mapping_invalid",
                 status_code=400,
-                message="; ".join(problems),
+                message="Invalid column mapping.",
                 details={"problems": problems},
             )
     if supplier.origin_place_id is not None:
@@ -407,10 +407,10 @@ async def inspect_supplier_feed(
         headers, rows, total = await adapter.inspect()
     except FeedError as exc:
         raise AppError(
-            code="supplier.feed.unreachable",
-            status_code=502,
-            message=str(exc),
-            details={"supplier_name": code},
+            code=exc.code,
+            status_code=exc.status_code,
+            message=exc.message,
+            details={**exc.details, "supplier_name": code},
         ) from exc
     problems = (
         validate_mapping(supplier.column_mapping, headers)
@@ -496,23 +496,8 @@ async def get_observed_categories(
         session,
         supplier.code,
         await observed_pairs(session, supplier.code),
-        global_effect=_global_effect(supplier.code, supplier.settings),
+        global_effect=global_filter_effect(supplier.code, supplier.settings),
     )
-
-
-def _global_effect(code: str, supplier_settings: dict[str, Any] | None = None) -> Any:
-    def _effect(
-        category: str | None, subcategory: str | None, has_rules: bool
-    ) -> str | None:
-        return global_filter_action(
-            code,
-            category=category,
-            subcategory=subcategory,
-            supplier_has_rules=has_rules,
-            supplier_settings=supplier_settings,
-        )
-
-    return _effect
 
 
 @router.delete("/{code}", response_model=SupplierPublic)

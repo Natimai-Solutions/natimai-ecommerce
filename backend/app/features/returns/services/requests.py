@@ -92,8 +92,7 @@ async def allocate_return_number(
 ) -> str:
     """Next ``RET-YYYY-NNNNN`` (a global sequence, like the order numbers:
     gaps on rollback are harmless)."""
-    result = await session.execute(return_number_seq.next_value().select())
-    counter = int(result.scalar_one())
+    counter = int((await session.exec(select(return_number_seq.next_value()))).one())
     return format_return_number(counter, year=(now or datetime.now(UTC)).year)
 
 

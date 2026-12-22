@@ -22,6 +22,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.requests import Request
 
 from app.api import deps
+from app.api.pagination import Pagination
 from app.api.routes import blog as blog_routes
 from app.api.routes import media as media_routes
 from app.api.routes import packs as pack_routes
@@ -162,8 +163,10 @@ async def _public(session: AsyncSession, slug: str) -> blog_routes.BlogPostPubli
 
 
 async def _list(session: AsyncSession, **filters: Any) -> list[str]:
-    page = await blog_routes.list_posts(_request(), session, **filters)
-    return [card.slug for card in page.items]
+    page = await blog_routes.list_posts(
+        _request(), session, Pagination(skip=0, limit=12), **filters
+    )
+    return [card.slug for card in page.data]
 
 
 async def _publish(
@@ -217,9 +220,13 @@ async def test_visibility_draft_scheduled_published(
     with pytest.raises(AppError):
         await _public(db_session, post.slug)
     listed = await blog_routes.admin_list_posts(
-        _request(), db_session, await _get(db_session, editor), state="scheduled"
+        _request(),
+        db_session,
+        await _get(db_session, editor),
+        page=Pagination(skip=0, limit=25),
+        state="scheduled",
     )
-    assert [p.id for p in listed.items] == [post.id]
+    assert [p.id for p in listed.data] == [post.id]
     assert await blog_routes.blog_sitemap(db_session) == []
 
     yesterday = utcnow() - datetime.timedelta(days=1)
@@ -509,12 +516,19 @@ async def test_media_library_for_the_editorial_roles(db_session: AsyncSession) -
     assert other_kind.value.code == "media.kind.forbidden"
 
     seen = await media_routes.list_media(
-        _request(), db_session, await _get(db_session, writer_id)
+        _request(),
+        db_session,
+        await _get(db_session, writer_id),
+        Pagination(skip=0, limit=60),
     )
     assert {m.id for m in seen.data} == {uploaded.id, page_image}
     assert (
         await media_routes.list_media(
-            _request(), db_session, await _get(db_session, writer_id), kind="product"
+            _request(),
+            db_session,
+            await _get(db_session, writer_id),
+            Pagination(skip=0, limit=60),
+            kind="product",
         )
     ).data == []
     with pytest.raises(AppError):
@@ -527,7 +541,10 @@ async def test_media_library_for_the_editorial_roles(db_session: AsyncSession) -
     assert page.id == page_image
     # The administrator sees everything; deleting stays with them.
     everything = await media_routes.list_media(
-        _request(), db_session, await _get(db_session, admin_id)
+        _request(),
+        db_session,
+        await _get(db_session, admin_id),
+        Pagination(skip=0, limit=60),
     )
     assert product_image in {m.id for m in everything.data}
     with pytest.raises(AppError):
@@ -664,9 +681,13 @@ async def test_english_is_optional_and_related_articles(
     assert [r.slug for r in english.related] == [second.slug]
 
     missing = await blog_routes.admin_list_posts(
-        _request(), db_session, await _get(db_session, editor), lang_status="missing"
+        _request(),
+        db_session,
+        await _get(db_session, editor),
+        page=Pagination(skip=0, limit=25),
+        lang_status="missing",
     )
-    assert [p.id for p in missing.items] == [second.id]
+    assert [p.id for p in missing.data] == [second.id]
 
     # A translation without its excerpt is not served: the card and the
     # meta description never mix in the default language's excerpt.
@@ -778,10 +799,10 @@ async def test_media_usage_counts_articles_and_page_translations(
     await db_session.commit()
     for asset_id in (cover, in_body, in_english):
         assert await media_routes.media_usages(db_session, asset_id) == [
-            "Article : Quel NAS pour 10 postes ?"
+            "Article: Quel NAS pour 10 postes ?"
         ]
     assert await media_routes.media_usages(db_session, in_page_translation) == [
-        "Page : a-propos"
+        "Page: a-propos"
     ]
     assert await media_routes.media_usages(db_session, unused) == []
     admin = await _get(db_session, await _user(db_session, "admin", is_superuser=True))

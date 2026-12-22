@@ -1,22 +1,32 @@
 /**
  * Date formatting in the shop's time zone and the interface's language
- * (`configureFormatting`, R7 / L5). Defaults: Pacific/Tahiti, French
- * (DD/MM/YYYY).
+ * (`configureFormatting`, R7 / L5), never the browser's. Defaults:
+ * Pacific/Tahiti, French (DD/MM/YYYY).
  */
 
 import { formatContext, intlLocale } from './format'
 
-/**
- * Format an ISO date string as DD/MM/YYYY in Tahiti timezone.
- */
-export function formatDate(isoString: string | null | undefined): string {
-  if (!isoString) return '—'
+export interface DateFormatOptions {
+  /** Shown when there is no date: "—" by default ("∞" for an open end…). */
+  empty?: string
+}
+
+export interface LongDateOptions extends DateFormatOptions {
+  /** Lead with the day of the week: "jeudi 10 décembre 2026". */
+  weekday?: boolean
+}
+
+/** `isoString` in the shop's zone and the interface's language; invalid → as is. */
+function formatIn(
+  isoString: string | null | undefined,
+  fields: Intl.DateTimeFormatOptions,
+  empty = '—',
+): string {
+  if (!isoString) return empty
   try {
     return new Intl.DateTimeFormat(intlLocale(), {
       timeZone: formatContext().timeZone,
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
+      ...fields,
     }).format(new Date(isoString))
   } catch {
     return isoString
@@ -24,22 +34,47 @@ export function formatDate(isoString: string | null | undefined): string {
 }
 
 /**
- * Format an ISO datetime string as "DD/MM/YYYY HH:mm" in Tahiti timezone.
+ * Format an ISO date string as DD/MM/YYYY in the shop's time zone.
  */
-export function formatDateTime(isoString: string | null | undefined): string {
-  if (!isoString) return '—'
-  try {
-    return new Intl.DateTimeFormat(intlLocale(), {
-      timeZone: formatContext().timeZone,
-      day: '2-digit',
-      month: '2-digit',
+export function formatDate(
+  isoString: string | null | undefined,
+  { empty }: DateFormatOptions = {},
+): string {
+  return formatIn(isoString, { day: '2-digit', month: '2-digit', year: 'numeric' }, empty)
+}
+
+/**
+ * Format an ISO datetime string as "DD/MM/YYYY HH:mm" in the shop's time zone.
+ */
+export function formatDateTime(
+  isoString: string | null | undefined,
+  { empty }: DateFormatOptions = {},
+): string {
+  return formatIn(
+    isoString,
+    { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' },
+    empty,
+  )
+}
+
+/**
+ * Format an ISO date string as a long date in the shop's time zone:
+ * "1 décembre 2026" (French), "1 December 2026" (English).
+ */
+export function formatLongDate(
+  isoString: string | null | undefined,
+  { empty, weekday = false }: LongDateOptions = {},
+): string {
+  return formatIn(
+    isoString,
+    {
+      ...(weekday ? { weekday: 'long' as const } : {}),
+      day: 'numeric',
+      month: 'long',
       year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(new Date(isoString))
-  } catch {
-    return isoString
-  }
+    },
+    empty,
+  )
 }
 
 /**

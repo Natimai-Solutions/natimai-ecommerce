@@ -1,10 +1,18 @@
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import Depends
+from sqlmodel import col
 
 from app.api.base_router import BaseRouter, Routes
-from app.api.deps import CurrentUser, SessionDep, get_current_user_optional
+from app.api.deps import (
+    CurrentSuperUser,
+    CurrentUser,
+    SessionDep,
+    get_current_user_optional,
+)
+from app.api.pagination import Pagination, fetch_page, pagination
+from app.api.policy import AUTHENTICATED, Policy
 from app.core.errors import AppError
 from app.features.user.crud.group import crud_group
 from app.features.user.crud.user_group import crud_user_group
@@ -41,52 +49,55 @@ class GroupRouter(
 async def get_groups_by_type(
     session: SessionDep,
     group_type: str,
-    skip: int = 0,
-    limit: int = 100,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
     current_user: CurrentUser | None = Depends(get_current_user_optional),
 ) -> GroupsPublic:
     """Get all groups of a specific type"""
     if current_user is None:
         raise AppError(
             code="group.authentication_required",
-            status_code=403,
+            status_code=401,
             message="Sign in to continue.",
             details={"resource": "group.by_type"},
         )
 
-    groups = await crud_group.get_by_type(
+    groups, count = await fetch_page(
         session,
-        group_type=group_type,
-        skip=skip,
-        limit=limit,
+        crud_group.by_type_statement(group_type=group_type),
+        page,
+        (col(Group.priority).desc(), col(Group.name), col(Group.id)),
     )
     return GroupsPublic(
-        data=[GroupPublic.model_validate(g) for g in groups], count=len(groups)
+        data=[GroupPublic.model_validate(g) for g in groups], count=count
     )
 
 
 async def get_pricing_groups(
     session: SessionDep,
-    skip: int = 0,
-    limit: int = 100,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
     current_user: CurrentUser | None = Depends(get_current_user_optional),
 ) -> GroupsPublic:
     """Get all pricing/discount groups"""
     if current_user is None:
         raise AppError(
             code="group.authentication_required",
-            status_code=403,
+            status_code=401,
             message="Sign in to continue.",
             details={"resource": "group.pricing"},
         )
 
-    groups = await crud_group.get_pricing_groups(
+    groups, count = await fetch_page(
         session,
-        skip=skip,
-        limit=limit,
+        crud_group.pricing_statement(),
+        page,
+        (
+            col(Group.priority).desc(),
+            col(Group.discount_percentage).desc(),
+            col(Group.id),
+        ),
     )
     return GroupsPublic(
-        data=[GroupPublic.model_validate(g) for g in groups], count=len(groups)
+        data=[GroupPublic.model_validate(g) for g in groups], count=count
     )
 
 
@@ -94,17 +105,9 @@ async def add_user_to_group(
     session: SessionDep,
     group_id: uuid.UUID,
     user_group: UserGroupCreate,
-    current_user: CurrentUser,
+    _current_user: CurrentSuperUser,
 ) -> UserGroupPublic:
     """Add a user to a group"""
-    if not current_user.is_superuser:
-        raise AppError(
-            code="group.admin_required",
-            status_code=403,
-            message="Administrator access required.",
-            details={"resource": "group.users.add"},
-        )
-
     try:
         result = await crud_user_group.add_user_to_group(
             session,
@@ -129,17 +132,9 @@ async def remove_user_from_group(
     session: SessionDep,
     group_id: uuid.UUID,
     user_id: uuid.UUID,
-    current_user: CurrentUser,
+    _current_user: CurrentSuperUser,
 ) -> dict[str, str]:
     """Remove a user from a group"""
-    if not current_user.is_superuser:
-        raise AppError(
-            code="group.admin_required",
-            status_code=403,
-            message="Administrator access required.",
-            details={"resource": "group.users.remove"},
-        )
-
     removed = await crud_user_group.remove_user_from_group(
         session,
         user_id=user_id,
@@ -163,17 +158,9 @@ async def remove_user_from_group(
 async def get_group_users(
     session: SessionDep,
     group_id: uuid.UUID,
-    current_user: CurrentUser,
+    _current_user: CurrentSuperUser,
 ) -> UserGroupsPublic:
     """Get all users in a specific group — admin only (membership enumeration)."""
-    if not current_user.is_superuser:
-        raise AppError(
-            code="group.admin_required",
-            status_code=403,
-            message="Administrator access required.",
-            details={"resource": "group.users.list"},
-        )
-
     user_groups = await crud_user_group.get_group_users(
         session,
         group_id=group_id,
@@ -267,19 +254,7 @@ routes_user_groups = [
 
 # Authentication configuration — groups drive pricing and (future) RBAC:
 # writes are superuser-only to block privilege-escalation via group edits.
-class Auth:
-    """Represents auth."""
-
-    read = True
-    create = True
-    update = True
-    delete = True
-    read_superuser = False  # group names, any customer
-    create_superuser = True
-    update_superuser = True
-    delete_superuser = True
-
-
+# Any signed-in user reads the group names.
 # Instantiate router with auto-generated CRUD endpoints
 router = GroupRouter(
     name="group",
@@ -289,7 +264,12 @@ router = GroupRouter(
     schema_publics=GroupsPublic,
     schema_create=GroupCreate,
     schema_update=GroupUpdate,
-    auth=Auth(),
+    policy=Policy(read=AUTHENTICATED),
+    sortable_fields={
+        "name": Group.name,
+        "priority": Group.priority,
+        "created_at": Group.created_at,
+    },
     routes_before=routes_before_group,
     routes_after=routes_after_group + routes_user_groups,
     auto=True,  # Generate standard CRUD endpoints

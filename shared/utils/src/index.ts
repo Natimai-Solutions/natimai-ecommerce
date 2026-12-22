@@ -3,14 +3,17 @@ export {
   dayBounds,
   formatDate,
   formatDateTime,
+  formatLongDate,
   formatRelative,
   fromShopDateTimeInput,
   todayLocal,
   toShopDateTimeInput,
 } from "./date";
+export { formatNumber, formatPercent } from "./number";
 export {
   configureFormatting,
   decimalsOf,
+  defaultFormatContext,
   formatContext,
   intlLocale,
   setCurrencyDecimals,
@@ -31,4 +34,13 @@ export {
 } from "./departure";
 export type { DepartureLike, DepartureStatus } from "./departure";
 export type { CountryOption } from "./countries";
-export { API_ERROR_CODES, apiErrorText, fillPlaceholders } from "./apiErrors";
+export {
+  API_ERROR_CODES,
+  apiErrorCode,
+  apiErrorMessageIn,
+  apiErrorStatus,
+  apiErrorText,
+  fillPlaceholders,
+  parseApiError,
+} from "./apiErrors";
+export type { ApiErrorFallbacks, ParsedApiError } from "./apiErrors";

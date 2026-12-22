@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /**
  * User preferences (storefront self-service).
@@ -28,13 +28,11 @@ export interface UserPreferences {
 export type UserPreferencesUpdate = Partial<Omit<UserPreferences, 'user_id'>>;
 
 export async function getMyPreferences(): Promise<UserPreferences> {
-  const { data } = await api.get<UserPreferences>('/users/me/preferences');
-  return data;
+  return http.get<UserPreferences>('/users/me/preferences');
 }
 
 export async function updateMyPreferences(
   payload: UserPreferencesUpdate,
 ): Promise<UserPreferences> {
-  const { data } = await api.put<UserPreferences>('/users/me/preferences', payload);
-  return data;
+  return http.put<UserPreferences>('/users/me/preferences', payload);
 }

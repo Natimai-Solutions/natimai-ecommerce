@@ -21,11 +21,6 @@ from app.features.payment.crud.payment import crud_payment
 from app.features.payment.models.payment_method import PaymentMethod
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _make_session(
     order: Any, order_status: Any = None, method_fee: Decimal = Decimal("0")
 ) -> Any:

@@ -6,68 +6,38 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
+from app.features.base.status import get_or_create_status
 from app.features.content.crud import crud_content_page
 from app.features.content.models import ContentPageCreate
-from app.features.order.services.status import (
-    ALL_ORDER_STATUSES,
-    get_or_create_order_status,
-)
+from app.features.order.crud.order_status_crud import crud_order_status
+from app.features.order.services.status import ALL_ORDER_STATUSES
 from app.features.payment.crud.payment_method import crud_payment_method
 from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.payment.models.payment_method import (
     PaymentMethod,
     PaymentMethodCreate,
 )
-from app.features.payment.models.payment_status import PaymentStatusCreate
-from app.features.payment.providers.document_validated import (
-    DOCUMENT_STATUS_DOCUMENT_REQUIRED,
-    DOCUMENT_STATUS_DOCUMENT_UPLOADED,
-    DOCUMENT_STATUS_UNDER_REVIEW,
-)
-from app.features.payment.providers.manual import (
-    MANUAL_STATUS_AWAITING_VALIDATION,
-    MANUAL_STATUS_COMPLETED,
-    MANUAL_STATUS_FAILED,
-)
+from app.features.payment.statuses import PAYMENT_STATUS_CATALOGUE
 from app.features.place.models import Place, PlacePostalCode
 from app.features.product.models.currency_rate import CurrencyRate, CurrencyRateSource
 from app.features.product.models.price_group import PriceGroup
 from app.features.product.models.tax_rate import TaxRate
+from app.features.shipping.crud.status import crud_status_definition
 from app.features.shipping.models.carrier import Carrier
 from app.features.shipping.models.route import ShippingRoute
-from app.features.shipping.models.status import StatusDefinition, StatusTransition
+from app.features.shipping.models.status import StatusTransition
+from app.features.shipping.statuses import SHIPPING_STATUS_CATALOGUE
 from app.features.system.models.system_setting import SystemSetting
 from app.features.system.modules import seed_rows as module_seed_rows
 from app.features.system.settings_service import seed_settings
 from app.features.user.models.group import Group
 from app.features.user.models.group_security import GroupSecurity
 
-DEFAULT_PAYMENT_STATUSES: tuple[tuple[str, str], ...] = (
-    ("Pending", "Payment initiated, awaiting provider action"),
-    (MANUAL_STATUS_AWAITING_VALIDATION, "Awaiting manual admin validation"),
-    (DOCUMENT_STATUS_DOCUMENT_REQUIRED, "Waiting for document upload from client"),
-    (DOCUMENT_STATUS_DOCUMENT_UPLOADED, "Document uploaded, awaiting AV scan"),
-    (DOCUMENT_STATUS_UNDER_REVIEW, "Document under admin review"),
-    (MANUAL_STATUS_COMPLETED, "Payment confirmed and captured"),
-    (MANUAL_STATUS_FAILED, "Payment failed or was rejected"),
-    ("Authorized", "Card authorised (funds reserved), awaiting capture at shipment"),
-    ("Voided", "Card authorisation released, never captured"),
-    ("Refunded", "Payment fully refunded to the customer"),
-    ("PartiallyRefunded", "Payment partially refunded to the customer"),
-)
-
 
 async def _seed_payment_statuses(session: AsyncSession) -> None:
-    """Execute seed payment statuses."""
-    for name, description in DEFAULT_PAYMENT_STATUSES:
-        existing = await crud_payment_status.get_by_name(session, name=name)
-        if existing is not None:
-            continue
-        await crud_payment_status.create_draft(
-            session=session,
-            data=PaymentStatusCreate(name=name, description=description),
-            user=None,
-        )
+    """Every payment status of the catalogue (idempotent)."""
+    for name in PAYMENT_STATUS_CATALOGUE:
+        await get_or_create_status(session, crud_payment_status, name)
 
 
 class _PaymentMethodSeed(TypedDict):
@@ -287,8 +257,8 @@ async def _seed_currency_rates(session: AsyncSession) -> None:
     for rate in rates:
         statement = select(CurrencyRate).where(
             CurrencyRate.currency_code == rate["currency_code"],
-            CurrencyRate.is_active == True,  # noqa: E712
-            CurrencyRate.valid_until == None,  # noqa: E711
+            col(CurrencyRate.is_active).is_(True),
+            col(CurrencyRate.valid_until).is_(None),
         )
         result = await session.exec(statement)
         if result.first() is not None:
@@ -525,105 +495,6 @@ async def _seed_french_polynesia_geography(session: AsyncSession) -> None:
                 )
 
 
-# Canonical logistics status catalog. Codes are shared by every shipping code
-# path: checkout creates trackings as `pending`; admin ship/deliver force
-# `shipped`/`delivered`; the multi-leg progression uses `in_progress`
-# (active leg) and `completed` (intermediate leg done); cancelling an order
-# sets its legs not yet shipped (and a lot left empty) to `cancelled`.
-# `completed`, `delivered` and `cancelled` are terminal; nothing leaves
-# `cancelled` (no transition from it).
-_SHIPPING_STATUS_DEFINITIONS: tuple[dict[str, Any], ...] = (
-    # entity "route_tracking" — a single leg (tronçon) of an order's journey
-    {
-        "entity": "route_tracking",
-        "code": "pending",
-        "name": "En attente",
-        "sequence_order": 10,
-        "ui_color": "grey",
-        "ui_icon": "schedule",
-    },
-    {
-        "entity": "route_tracking",
-        "code": "in_progress",
-        "name": "En cours",
-        "sequence_order": 20,
-        "ui_color": "blue",
-        "ui_icon": "local_shipping",
-    },
-    {
-        "entity": "route_tracking",
-        "code": "shipped",
-        "name": "Expédiée",
-        "sequence_order": 30,
-        "ui_color": "indigo",
-        "ui_icon": "flight_takeoff",
-    },
-    {
-        "entity": "route_tracking",
-        "code": "completed",
-        "name": "Tronçon terminé",
-        "sequence_order": 40,
-        "is_terminal": True,
-        "ui_color": "teal",
-        "ui_icon": "check",
-    },
-    {
-        "entity": "route_tracking",
-        "code": "delivered",
-        "name": "Livrée",
-        "sequence_order": 50,
-        "is_terminal": True,
-        "ui_color": "green",
-        "ui_icon": "done_all",
-    },
-    {
-        "entity": "route_tracking",
-        "code": "cancelled",
-        "name": "Annulée",
-        "description": "Cancelled with its order",
-        "sequence_order": 90,
-        "is_terminal": True,
-        "ui_color": "red",
-        "ui_icon": "block",
-    },
-    # entity "consolidation" — a grouped shipment over one route
-    {
-        "entity": "consolidation",
-        "code": "pending",
-        "name": "En attente",
-        "sequence_order": 10,
-        "ui_color": "grey",
-        "ui_icon": "schedule",
-    },
-    {
-        "entity": "consolidation",
-        "code": "shipped",
-        "name": "Expédiée",
-        "sequence_order": 30,
-        "ui_color": "indigo",
-        "ui_icon": "flight_takeoff",
-    },
-    {
-        "entity": "consolidation",
-        "code": "delivered",
-        "name": "Livrée",
-        "sequence_order": 50,
-        "is_terminal": True,
-        "ui_color": "green",
-        "ui_icon": "done_all",
-    },
-    {
-        "entity": "consolidation",
-        "code": "cancelled",
-        "name": "Annulée",
-        "description": "Every parcel of the lot was cancelled with its order",
-        "sequence_order": 90,
-        "is_terminal": True,
-        "ui_color": "red",
-        "ui_icon": "block",
-    },
-)
-
 # Allowed transitions consulted by update_status when force=False (e.g. the
 # /shipping/tracking/{id}/update-status route). (entity, from_code, to_code).
 # No `shipped → cancelled`: a parcel with a carrier is cancelled only by hand
@@ -742,7 +613,7 @@ async def _seed_order_statuses(session: AsyncSession) -> None:
     """Every order status by name (idempotent), so the admin select and the
     departure propagation never depend on a status being created on the fly."""
     for name in ALL_ORDER_STATUSES:
-        await get_or_create_order_status(session, name)
+        await get_or_create_status(session, crud_order_status, name)
 
 
 async def _seed_shipping_statuses(session: AsyncSession) -> None:
@@ -751,16 +622,10 @@ async def _seed_shipping_statuses(session: AsyncSession) -> None:
     Without these, force=False status updates reject every transition, and the
     multi-leg progression has no `in_progress`/`completed` codes to resolve.
     """
-    for spec in _SHIPPING_STATUS_DEFINITIONS:
-        existing = await session.exec(
-            select(StatusDefinition).where(
-                StatusDefinition.entity == spec["entity"],
-                StatusDefinition.code == spec["code"],
-            )
+    for spec in SHIPPING_STATUS_CATALOGUE:
+        await get_or_create_status(
+            session, crud_status_definition, (spec["entity"], spec["code"])
         )
-        if existing.first() is not None:
-            continue
-        session.add(StatusDefinition.model_validate(spec))
 
     for entity, from_code, to_code in _SHIPPING_STATUS_TRANSITIONS:
         existing_transition = await session.exec(

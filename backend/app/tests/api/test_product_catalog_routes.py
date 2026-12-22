@@ -25,11 +25,6 @@ from app.features.product.services import group_pricing
 from app.features.user.models.user import User
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.fixture(autouse=True)
 def _reference_prices(monkeypatch: pytest.MonkeyPatch) -> None:
     """A visitor of the default group without discount: reference prices."""

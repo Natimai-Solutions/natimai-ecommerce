@@ -4,7 +4,7 @@
  * that names a place has a `_local` twin; without a place the plain text is
  * used, so no sentence is left with a dangling preposition.
  */
-import type { ShopPublicConfig } from '@/stores/shopModules';
+import type { ShopPublicConfig } from '@/api/shopConfig';
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 

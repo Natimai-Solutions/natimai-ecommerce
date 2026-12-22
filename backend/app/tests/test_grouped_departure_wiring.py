@@ -14,28 +14,25 @@ from decimal import Decimal
 
 import pytest
 
-from app.api.routes import cart as cart_module
 from app.features.departure.models import (
     DEPARTURE_STATUSES,
     GroupedDepartureCreate,
     check_status,
 )
+from app.features.order.services import checkout as checkout_module
 from app.utils.csv_export import csv_amount, csv_response
 
 
-def _checkout_function() -> ast.AsyncFunctionDef:
-    tree = ast.parse(inspect.getsource(cart_module))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.AsyncFunctionDef) and node.name == "checkout_my_cart":
-            return node
-    raise AssertionError("checkout_my_cart not found")
+def _checkout_steps() -> ast.Module:
+    """``place_order`` and its steps: the whole checkout module."""
+    return ast.parse(inspect.getsource(checkout_module))
 
 
 def test_checkout_attaches_the_order_to_the_next_open_departure() -> None:
-    fn = _checkout_function()
+    tree = _checkout_steps()
     awaited = {
         node.value.func.attr
-        for node in ast.walk(fn)
+        for node in ast.walk(tree)
         if isinstance(node, ast.Await)
         and isinstance(node.value, ast.Call)
         and isinstance(node.value.func, ast.Attribute)
@@ -44,7 +41,7 @@ def test_checkout_attaches_the_order_to_the_next_open_departure() -> None:
 
     order_creates = [
         node
-        for node in ast.walk(fn)
+        for node in ast.walk(tree)
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
         and node.func.id == "OrderCreate"

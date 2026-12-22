@@ -10,10 +10,14 @@ from typing import cast
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.routes.cart import _quote_checkout, get_checkout_quote
+from app.api.routes.cart import get_checkout_quote
 from app.core.config import settings
 from app.core.errors import AppError
 from app.features.cart.models.cart import Cart, CartItem, CheckoutQuoteResponse
+from app.features.order.services.checkout_pricing import (
+    QUOTE_COUPON_THROTTLED_MESSAGE,
+    quote_checkout,
+)
 from app.features.payment.models.payment_method import PaymentMethod
 from app.features.place.models import Place
 from app.features.product.models.product import Product
@@ -158,7 +162,7 @@ async def test_helper_is_the_single_source_for_checkout_amounts(
     """The quote endpoint and the checkout call the same helper with the same
     inputs: assert the helper's amounts equal the endpoint's for one cart."""
     seed = await _seed(db_session)
-    quote = await _quote_checkout(
+    quote = await quote_checkout(
         db_session,
         user_id=seed.user.id,
         currency=seed.cart.currency,
@@ -191,9 +195,10 @@ async def test_quote_stops_answering_about_codes_after_repeated_refusals(
     for any code, with no limit — an oracle to guess promo codes. Refusals
     are now counted per customer; past the limit the code is not looked up
     and the quote is priced without it."""
-    from app.api.routes import cart as cart_routes
 
-    monkeypatch.setattr(cart_routes, "QUOTE_COUPON_FAILURES_LIMIT", 3)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout_pricing.QUOTE_COUPON_FAILURES_LIMIT", 3
+    )
     seed = await _seed(db_session)
 
     async def quote(code: str) -> CheckoutQuoteResponse:
@@ -209,10 +214,10 @@ async def test_quote_stops_answering_about_codes_after_repeated_refusals(
     for attempt in range(3):
         refused = await quote(f"GUESS{attempt}")
         assert refused.discount_error
-        assert refused.discount_error != cart_routes.QUOTE_COUPON_THROTTLED_MESSAGE
+        assert refused.discount_error != QUOTE_COUPON_THROTTLED_MESSAGE
 
     throttled = await quote("GUESS-NEXT")
-    assert throttled.discount_error == cart_routes.QUOTE_COUPON_THROTTLED_MESSAGE
+    assert throttled.discount_error == QUOTE_COUPON_THROTTLED_MESSAGE
     assert throttled.discount_amount == Decimal("0")
     assert throttled.subtotal_amount == Decimal("160.00")
 
@@ -221,9 +226,10 @@ async def test_quote_stops_answering_about_codes_after_repeated_refusals(
 async def test_quote_without_code_is_never_throttled(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.api.routes import cart as cart_routes
 
-    monkeypatch.setattr(cart_routes, "QUOTE_COUPON_FAILURES_LIMIT", 1)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout_pricing.QUOTE_COUPON_FAILURES_LIMIT", 1
+    )
     seed = await _seed(db_session)
     for _ in range(5):
         quote = await get_checkout_quote(
@@ -243,10 +249,11 @@ async def test_a_code_refused_for_this_cart_is_not_a_guess(
     """Review of S7: a real code below its minimum was counted like a guess —
     the customer, re-quoted at every change of the cart, was locked out of
     their own code. Only refusals that tell a code exists or not count."""
-    from app.api.routes import cart as cart_routes
     from app.features.discount.models import Discount, DiscountTarget, DiscountType
 
-    monkeypatch.setattr(cart_routes, "QUOTE_COUPON_FAILURES_LIMIT", 2)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout_pricing.QUOTE_COUPON_FAILURES_LIMIT", 2
+    )
     seed = await _seed(db_session)
     code = f"MIN{uuid.uuid4().hex[:5].upper()}"
     db_session.add(
@@ -271,7 +278,7 @@ async def test_a_code_refused_for_this_cart_is_not_a_guess(
             discount_code=code,
         )
         assert quote.discount_error
-        assert quote.discount_error != cart_routes.QUOTE_COUPON_THROTTLED_MESSAGE
+        assert quote.discount_error != QUOTE_COUPON_THROTTLED_MESSAGE
 
 
 @pytest.mark.asyncio
@@ -281,9 +288,10 @@ async def test_re_quoting_the_same_refused_code_is_counted_once(
     """Review of 17/11/2026: the quote is re-asked at every change of the
     checkout; ten re-quotes of the same expired code locked every code out
     for 10 minutes. Distinct codes are counted now."""
-    from app.api.routes import cart as cart_routes
 
-    monkeypatch.setattr(cart_routes, "QUOTE_COUPON_FAILURES_LIMIT", 2)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout_pricing.QUOTE_COUPON_FAILURES_LIMIT", 2
+    )
     seed = await _seed(db_session)
 
     async def quote(code: str) -> CheckoutQuoteResponse:
@@ -299,15 +307,9 @@ async def test_re_quoting_the_same_refused_code_is_counted_once(
     for _ in range(6):
         again = await quote("NOEL2025")
         assert again.discount_error
-        assert again.discount_error != cart_routes.QUOTE_COUPON_THROTTLED_MESSAGE
+        assert again.discount_error != QUOTE_COUPON_THROTTLED_MESSAGE
     # The same code typed in lower case is the same code.
-    assert (await quote("noel2025")).discount_error != (
-        cart_routes.QUOTE_COUPON_THROTTLED_MESSAGE
-    )
+    assert (await quote("noel2025")).discount_error != QUOTE_COUPON_THROTTLED_MESSAGE
     # Guessing still stops: one more distinct code, then the limit.
-    assert (await quote("GUESS-A")).discount_error != (
-        cart_routes.QUOTE_COUPON_THROTTLED_MESSAGE
-    )
-    assert (await quote("GUESS-B")).discount_error == (
-        cart_routes.QUOTE_COUPON_THROTTLED_MESSAGE
-    )
+    assert (await quote("GUESS-A")).discount_error != QUOTE_COUPON_THROTTLED_MESSAGE
+    assert (await quote("GUESS-B")).discount_error == QUOTE_COUPON_THROTTLED_MESSAGE

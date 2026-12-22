@@ -8,6 +8,7 @@ shop ships with (step 100, up)."""
 
 from __future__ import annotations
 
+import dataclasses
 import uuid
 from decimal import Decimal
 from types import SimpleNamespace
@@ -184,3 +185,83 @@ async def test_a_fresh_shop_rounds_up_to_100(db_session: AsyncSession) -> None:
     await pricing_tasks.refresh_sale_prices(db_session, product_ids=[computed_id])
     computed = cast(Product, await db_session.get(Product, computed_id))
     assert computed.sale_price_cached == rounded
+
+
+class _Redis:
+    """The two calls the fingerprint makes, as arq's Redis answers them."""
+
+    def __init__(self) -> None:
+        self.values: dict[str, bytes] = {}
+
+    async def get(self, key: str) -> bytes | None:
+        return self.values.get(key)
+
+    async def set(self, key: str, value: str) -> None:
+        self.values[key] = value.encode()
+
+
+@pytest.mark.asyncio
+async def test_a_worker_start_reprices_when_the_parameters_changed(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A version that changes a pricing default writes nothing: the product
+    page (priced live) and the listing (stored price) disagreed until the
+    nightly refresh. The worker compares at start-up."""
+    queued: list[str] = []
+
+    async def _trigger(*, reason: str, **_kwargs: Any) -> str:
+        queued.append(reason)
+        return "job"
+
+    monkeypatch.setattr(pricing_tasks, "trigger_price_refresh", _trigger)
+    monkeypatch.setattr(pricing_tasks, "engine", db_session.bind)
+    ctx: dict[str, Any] = {"redis": _Redis()}
+
+    # Nothing recorded yet (first start of this version): re-priced.
+    assert await pricing_tasks.refresh_prices_if_parameters_changed(ctx) is True
+    assert queued == ["pricing_parameters_changed"]
+
+    # A catalogue-wide refresh records what it priced with; a partial one not.
+    product = Product(
+        name="Prix calculé",
+        pricing_mode=PricingMode.DOMESTIC,
+        cost_amount=Decimal("125963"),
+        cost_currency="XPF",
+        margin_rate_pct=Decimal("30"),
+        is_enriched=True,
+    )
+    db_session.add(product)
+    await db_session.flush()
+    product_id = str(product.id)
+    await db_session.commit()
+    await pricing_tasks.refresh_sale_prices_task(ctx, product_ids=[product_id])
+    assert ctx["redis"].values == {}
+    done = await pricing_tasks.refresh_sale_prices_task(ctx)
+    assert done["status"] == "success"
+    before = await pricing_tasks.pricing_fingerprint(db_session)
+    assert ctx["redis"].values == {
+        pricing_tasks.MATERIALIZED_FINGERPRINT_KEY: before.encode()
+    }
+    queued.clear()
+    assert await pricing_tasks.refresh_prices_if_parameters_changed(ctx) is False
+    assert queued == []
+
+    # The default of the rounding step changes with a new version: no row is
+    # written, the fingerprint moves, the next start re-prices.
+    from app.core import runtime_settings
+
+    spec = runtime_settings.require_spec(ROUNDING_STEP_KEY)
+    monkeypatch.setitem(
+        runtime_settings._REGISTRY,
+        ROUNDING_STEP_KEY,
+        dataclasses.replace(spec, default="50"),
+    )
+    runtime_settings.invalidate_cache()
+    assert await pricing_tasks.pricing_fingerprint(db_session) != before
+    assert await pricing_tasks.refresh_prices_if_parameters_changed(ctx) is True
+
+    # A formula change is declared by its version.
+    runtime_settings.invalidate_cache()
+    same = await pricing_tasks.pricing_fingerprint(db_session)
+    monkeypatch.setattr(pricing_tasks, "PRICING_FORMULA_VERSION", 999)
+    assert await pricing_tasks.pricing_fingerprint(db_session) != same

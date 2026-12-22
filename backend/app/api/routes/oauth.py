@@ -7,13 +7,13 @@ Flow (Authorization Code):
 
   2. GET /auth/{provider}/callback?code=...&state=...
        → verifies state from Redis
-       → exchanges code for access token (via httpx)
+       → exchanges code for access token (via httpx2)
        → fetches user info from provider
        → finds or creates local User
        → creates/updates UserOAuthLink
        → 302 redirect to FRONTEND_OAUTH_REDIRECT_URL?access_token=...&refresh_token=...
 
-No authlib dependency: uses httpx for HTTP calls and Redis for state.
+No authlib dependency: uses httpx2 for HTTP calls and Redis for state.
 
 Account takeover rules (review of 30/09/2026, « nOAuth »): an e-mail returned by
 a provider is only trusted when the provider vouches for it — Google's
@@ -39,7 +39,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from urllib.parse import urlencode
 
-import httpx
+import httpx2
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 from sqlmodel import select
@@ -220,7 +220,7 @@ async def _exchange_code(
             "code_verifier": code_verifier,
         }
 
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    async with httpx2.AsyncClient(timeout=10.0) as client:
         resp = await client.post(token_url, data=data)
 
     if resp.status_code != 200:
@@ -247,7 +247,7 @@ async def _fetch_user_info(provider: str, access_token: str) -> dict[str, Any]:
         url = _MICROSOFT_USERINFO_URL
 
     headers = {"Authorization": f"Bearer {access_token}"}
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    async with httpx2.AsyncClient(timeout=10.0) as client:
         resp = await client.get(url, headers=headers)
 
     if resp.status_code != 200:

@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** One public setting that has a value (`GET /system/settings`, no auth). */
 export interface SystemSetting {
@@ -7,6 +7,5 @@ export interface SystemSetting {
 }
 
 export async function getPublicSettings(): Promise<SystemSetting[]> {
-  const { data } = await api.get<SystemSetting[]>('/system/settings');
-  return data;
+  return http.get<SystemSetting[]>('/system/settings');
 }

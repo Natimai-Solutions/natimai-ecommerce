@@ -3,17 +3,13 @@ from pathlib import Path
 
 import pytest
 
+from app.features.attachment.storage.base import StorageError
 from app.features.attachment.storage.local import (
     LocalFileStorage,
     LocalStorageTokenError,
     decode_token,
     encode_token,
 )
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 def test_encode_decode_token_roundtrip() -> None:
@@ -65,6 +61,33 @@ async def test_local_storage_write_and_read(tmp_path: Path) -> None:
 
     data = await storage.get_bytes(key="payments/x/file.pdf")
     assert data == b"PDF-DATA"
+
+
+@pytest.mark.anyio
+async def test_local_storage_keeps_dotted_keys_under_the_root(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    storage = LocalFileStorage(root=str(root))
+
+    storage.write_bytes(key="/../../outside.pdf", data=b"x")
+
+    assert not (tmp_path / "outside.pdf").exists()
+    assert await storage.get_bytes(key="/../../outside.pdf") == b"x"
+
+
+@pytest.mark.anyio
+async def test_local_storage_refuses_a_link_out_of_the_root(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_bytes(b"secret")
+    storage = LocalFileStorage(root=str(root))
+    (root / "link").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(StorageError):
+        await storage.get_bytes(key="link/secret.txt")
+    with pytest.raises(StorageError):
+        storage.write_bytes(key="link/new.txt", data=b"x")
+    assert not (outside / "new.txt").exists()
 
 
 @pytest.mark.anyio

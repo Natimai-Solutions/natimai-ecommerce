@@ -1,20 +1,21 @@
-"""Back-office du référentiel des options de variantes.
+"""Back office of the reference list of the variant options.
 
-GET    /admin/variant-options                               — options et valeurs, avec leur usage
-POST   /admin/variant-options                               — nouvelle option (« Couleur »)
-PATCH  /admin/variant-options/{id}                          — renommer, traduire, couleur
-PUT    /admin/variant-options/order                         — ordre des options
-DELETE /admin/variant-options/{id}                          — supprimer une option inutilisée
-POST   /admin/variant-options/{id}/merge                    — fusionner dans une autre option
-POST   /admin/variant-options/{id}/values                   — nouvelle valeur (« Noir »)
-PATCH  /admin/variant-options/{id}/values/{value_id}        — renommer, traduire, pastille
-PUT    /admin/variant-options/{id}/values/order             — ordre des valeurs
-DELETE /admin/variant-options/{id}/values/{value_id}        — supprimer une valeur inutilisée
-POST   /admin/variant-options/{id}/values/{value_id}/merge  — fusionner dans une autre valeur
+GET    /admin/variant-options                               — options and values,
+                                                              with their usage
+POST   /admin/variant-options                               — new option (“Colour”)
+PATCH  /admin/variant-options/{id}                          — rename, translate, colour
+PUT    /admin/variant-options/order                         — order of the options
+DELETE /admin/variant-options/{id}                          — delete an unused option
+POST   /admin/variant-options/{id}/merge                    — merge into another option
+POST   /admin/variant-options/{id}/values                   — new value (“Black”)
+PATCH  /admin/variant-options/{id}/values/{value_id}        — rename, translate, swatch
+PUT    /admin/variant-options/{id}/values/order             — order of the values
+DELETE /admin/variant-options/{id}/values/{value_id}        — delete an unused value
+POST   /admin/variant-options/{id}/values/{value_id}/merge  — merge into another value
 
-Renommer ou fusionner réécrit le texte que les variantes stockent (et leur nom
-quand il était composé de leurs options) ; factures et devis gardent le texte
-qu'ils ont figé.
+Renaming or merging rewrites the text the variants store (and their name
+when it was made up of their options); invoices and quotes keep the text
+they froze.
 """
 
 from __future__ import annotations

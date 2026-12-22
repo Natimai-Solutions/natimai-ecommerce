@@ -161,7 +161,7 @@
             />
           </div>
           <p v-if="detail" class="app-dialog__text">
-            {{ $t('quotes.received_on', { date: formatDate(detail.created_at) }) }}
+            {{ $t('quotes.received_on', { date: formatDateTime(detail.created_at) }) }}
             {{ detail.is_registered_customer ? $t('quotes.registered') : $t('quotes.anonymous') }}
             <span v-if="detail.phone"> — {{ detail.phone }}</span>
             <br />
@@ -231,7 +231,7 @@
               {{ $t('quotes.quote') }}
               <span v-if="detail.quote_number" class="font-mono">{{ detail.quote_number }}</span>
               <span v-if="detail.quoted_at" class="text-caption text-muted text-weight-regular">
-                {{ $t('quotes.issued_on', { date: formatDate(detail.quoted_at) }) }}
+                {{ $t('quotes.issued_on', { date: formatDateTime(detail.quoted_at) }) }}
               </span>
             </h3>
             <q-btn
@@ -510,7 +510,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { intlLocale } from '@app/utils';
+import { formatDateTime } from '@app/utils';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import type { QTableColumn } from 'quasar';
@@ -690,27 +690,13 @@ const editComment = ref('');
 const saving = ref(false);
 const saveError = ref<string | null>(null);
 
-function formatDate(raw: string | null): string {
-  if (!raw) return '—';
-  const parsed = new Date(raw);
-  return Number.isNaN(parsed.getTime())
-    ? raw
-    : parsed.toLocaleString(intlLocale(), {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-}
-
 const columns = computed<QTableColumn[]>(() => [
   {
     name: 'created_at',
     label: t('quotes.col_received'),
     field: 'created_at',
     align: 'left',
-    format: (v: string | null) => formatDate(v),
+    format: (v: string | null) => formatDateTime(v),
   },
   {
     name: 'client',

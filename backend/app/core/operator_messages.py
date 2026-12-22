@@ -384,6 +384,172 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "Le retour {number} est remboursé mais son avoir n'a pas pu être "
         "émis : {error}",
     ),
+    # --- Journal lines (task runs, event queue, shipping history) ----------
+    # Written into a journal the operator reads in the back office, so in the
+    # operator's language at the time of the event.
+    "tasks.run.errors": (
+        "{count} error(s) during the run",
+        "{count} erreur(s) pendant l'exécution",
+    ),
+    "tasks.run.interrupted": (
+        "interrupted (timeout or shutdown)",
+        "interrompue (délai ou arrêt)",
+    ),
+    "tasks.run.abandoned": (
+        "abandoned before running: {reason}",
+        "abandonnée avant exécution : {reason}",
+    ),
+    "outbox.event.abandoned_note": (
+        "abandoned: its processing never completes (poller interrupted)",
+        "abandonné : son traitement n'aboutit jamais (poller interrompu)",
+    ),
+    "outbox.event.dismissed_note": (
+        "dismissed by {admin} — ",
+        "écarté par {admin} — ",
+    ),
+    "shipping.leg.next": (
+        "Moved on to the next leg",
+        "Passage au tronçon suivant",
+    ),
+    "shipping.leg.next_batch": (
+        "Moved on to the next leg (lot)",
+        "Passage au tronçon suivant (lot)",
+    ),
+    "shipping.leg.completed": (
+        "Leg completed, moving on to the next leg",
+        "Tronçon terminé, progression vers le tronçon suivant",
+    ),
+    "shipping.leg.activated": (
+        "Leg activated in the sequence",
+        "Tronçon activé dans la séquence",
+    ),
+    "shipping.consolidation.warehouse": (
+        "Warehouse consolidation {order}",
+        "Regroupement entrepôt {order}",
+    ),
+    "gift_card.note.bought": (
+        "Bought — order {order}",
+        "Achetée — commande {order}",
+    ),
+    "payments.amount_mismatch_reason": (
+        "Amount received {received} {currency} != order total {expected}: "
+        "order held in {status}, stock not confirmed.",
+        "Montant encaissé {received} {currency} != total commande {expected} : "
+        "commande bloquée en {status}, stock non confirmé.",
+    ),
+    # --- Readiness report (python -m app.scripts.release_readiness) --------
+    "readiness.title": ("Readiness before opening", "Préparation à l'ouverture"),
+    "readiness.line": ("{marker}{name}: {value}", "{marker}{name} : {value}"),
+    "readiness.failed": (
+        "{count} check(s) to deal with before opening.",
+        "{count} contrôle(s) à traiter avant ouverture.",
+    ),
+    "readiness.passed": ("Every check passes.", "Tous les contrôles passent."),
+    "readiness.enrichment.name": ("Icecat enrichment", "Enrichissement Icecat"),
+    "readiness.enrichment.none": ("no active product", "aucun produit actif"),
+    "readiness.enrichment.none_hint": (
+        "The catalogue is empty: run a supplier synchronisation.",
+        "Le catalogue est vide : lancer une synchronisation fournisseur.",
+    ),
+    "readiness.enrichment.value": (
+        "{enriched}/{total} active products ({pct} %)",
+        "{enriched}/{total} produits actifs ({pct} %)",
+    ),
+    "readiness.enrichment.hint": (
+        "Below {threshold} %, the storefront is nearly empty: widen Icecat "
+        "(Full offer) or plan a display without specifications.",
+        "Sous {threshold} %, la vitrine est presque vide : élargir Icecat "
+        "(offre Full) ou prévoir un affichage sans specs.",
+    ),
+    "readiness.categories.name": (
+        "Products attached to a category",
+        "Rattachement des catégories",
+    ),
+    "readiness.categories.value": (
+        "{count} active product(s) without category_id",
+        "{count} produit(s) actif(s) sans category_id",
+    ),
+    "readiness.categories.hint": (
+        "Without a category, a product escapes the filters and gets no default "
+        "tax rate: run the backfill.",
+        "Sans catégorie, le produit échappe aux filtres et ne bénéficie "
+        "d'aucun taux de taxe par défaut : faire le backfill.",
+    ),
+    "readiness.fx.name": ("Age of exchange rates", "Fraîcheur des taux de change"),
+    "readiness.fx.none": ("no active rate", "aucun taux actif"),
+    "readiness.fx.none_hint": (
+        "No conversion possible: create at least the rate of the currency of "
+        "supplier costs.",
+        "Aucune conversion possible : créer au moins le taux de la devise "
+        "des coûts fournisseurs.",
+    ),
+    "readiness.fx.stale_item": ("{code} ({days} d)", "{code} ({days} j)"),
+    "readiness.fx.all_recent": ("all recent", "tous récents"),
+    "readiness.fx.value": (
+        "{count} currency(ies): {detail}",
+        "{count} devise(s) — {detail}",
+    ),
+    "readiness.fx.hint": (
+        "A rate older than {days} days skews selling prices: refresh it from "
+        "the admin screen.",
+        "Un taux de plus de {days} jours fausse les prix de vente : le "
+        "rafraîchir depuis l'écran admin.",
+    ),
+    "readiness.publication.name": (
+        "Publication of the catalogue",
+        "Publication du catalogue",
+    ),
+    "readiness.publication.none": ("no enriched product", "aucun produit enrichi"),
+    "readiness.publication.none_hint": (
+        "Nothing to publish: see the enrichment check above.",
+        "Rien à publier : voir le contrôle d'enrichissement ci-dessus.",
+    ),
+    "readiness.publication.value": (
+        "{blocked}/{enriched} enriched product(s) hidden: {no_customs} without "
+        "a resolved customs rate, {no_weight} without a weight",
+        "{blocked}/{enriched} produit(s) enrichi(s) masqué(s) — {no_customs} "
+        "sans taux de douane résolu, {no_weight} sans poids",
+    ),
+    "readiness.publication.hint": (
+        "Enter the customs rate by category (PUT "
+        "/admin/categories/<id>/customs-rate, effective rate duties + TDL) and "
+        "fill in the missing weights. Detail by category: GET "
+        "/admin/catalog/publication-report.",
+        "Saisir le taux de douane par catégorie (PUT "
+        "/admin/categories/<id>/customs-rate, taux effectif droits + TDL) et "
+        "compléter les poids manquants. Détail par catégorie : GET "
+        "/admin/catalog/publication-report.",
+    ),
+    "readiness.import_costs.name": (
+        "Import cost parameters",
+        "Coûts d'import paramétrés",
+    ),
+    "readiness.import_costs.value": (
+        "declaration fee: {configured}/{places} customs clearance place(s); "
+        "insurance: {insurance} % (0 = not charged)",
+        "frais de déclaration : {configured}/{places} lieu(x) de "
+        "dédouanement ; assurance : {insurance} % (0 = non facturée)",
+    ),
+    "readiness.import_costs.hint": (
+        "Fill in places.customs_declaration_fee on the customs clearance place "
+        "(charged once per shipment) and the transport insurance (Settings → "
+        "Prices) at the real rate of the policy.",
+        "Renseigner places.customs_declaration_fee sur le lieu de dédouanement "
+        "(facturé une fois par expédition) et l'assurance transport "
+        "(Réglages → Prix) au taux réel de la police.",
+    ),
+    "readiness.storage.name": (
+        "Volume of attachments",
+        "Volumétrie des pièces jointes",
+    ),
+    "readiness.storage.value": (
+        "{count} file(s), {megabytes} MB",
+        "{count} fichier(s), {megabytes} Mo",
+    ),
+    "readiness.storage.hint": (
+        "Informative: compare with the space of the storage volume.",
+        "Informatif : à comparer à l'espace du volume de stockage.",
+    ),
 }
 
 

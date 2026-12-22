@@ -380,7 +380,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { formatDateTime } from '@app/utils';
+import { apiErrorCode, formatDateTime } from '@app/utils';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import type { StatusTone } from '@app/ui/statusTone';
@@ -582,8 +582,7 @@ function select(id: string | null) {
 }
 
 function isConflict(err: unknown): boolean {
-  const code = (err as { response?: { data?: { error?: { code?: string } } } })?.response?.data
-    ?.error?.code;
+  const code = apiErrorCode(err);
   return code === 'messaging.already_claimed' || code === 'messaging.held_by_other';
 }
 

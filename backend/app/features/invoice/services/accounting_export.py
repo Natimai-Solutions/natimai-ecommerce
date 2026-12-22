@@ -1,24 +1,24 @@
-"""Export comptable des factures émises — format FEC (M3).
+"""Accounting export of the issued invoices — FEC format (M3).
 
-Produit les 18 colonnes du *Fichier des Écritures Comptables* dans leur ordre
-imposé, séparées par des barres verticales : c'est la forme que tout logiciel
-comptable français (Sage compris) sait importer. Une facture devient une
-écriture équilibrée :
+Produces the 18 columns of the *Fichier des Écritures Comptables* in their
+imposed order, separated by vertical bars: it is the form that every French
+accounting software (Sage included) knows how to import. An invoice becomes a
+balanced entry:
 
-* une ligne au débit du compte client (total TTC),
-* une ligne au crédit du compte de ventes par taux (base HT),
-* une ligne au crédit du compte de taxe par taux (montant de taxe).
+* one line on the debit of the customer account (total including taxes),
+* one line on the credit of the sales account per rate (base excluding taxes),
+* one line on the credit of the tax account per rate (tax amount).
 
-À distinguer de l'export CSV de `admin_invoices` : celui-ci liste les factures
-à plat pour vérifier d'un coup d'œil la continuité de la numérotation, il n'est
-pas importable comme un journal.
+To be distinguished from the CSV export of `admin_invoices`: that one lists the
+invoices flat to check at a glance the continuity of the numbering, it cannot
+be imported as a journal.
 
-Les numéros de compte viennent du plan comptable général et restent des
-constantes de module : le comptable peut les mapper autrement, et un seul
-endroit à changer vaut mieux que des littéraux disséminés.
+The account numbers come from the « plan comptable général » and remain
+module constants: the accountant can map them otherwise, and a single place
+to change is better than scattered literals.
 
-Les montants utilisent la virgule décimale et les dates la forme ``AAAAMMJJ``,
-toutes deux exigées par la spécification.
+The amounts use the decimal comma and the dates the ``AAAAMMJJ`` form,
+both required by the specification.
 """
 
 from __future__ import annotations
@@ -65,17 +65,17 @@ ACCOUNT_TAX_LABEL = "Taxe collectee"
 
 
 def _amount(value: Decimal | str | int) -> str:
-    """Montants FEC : deux décimales, séparateur virgule."""
+    """FEC amounts: two decimals, comma separator."""
     return f"{Decimal(str(value)):.2f}".replace(".", ",")
 
 
 def _date(value: datetime.datetime) -> str:
-    """Dates FEC : AAAAMMJJ, à l'heure de la boutique (comme le numéro)."""
+    """FEC dates: AAAAMMJJ, in the shop's time (like the number)."""
     return shop_local(value).strftime("%Y%m%d")
 
 
 def invoice_to_fec_rows(invoice: Invoice) -> list[dict[str, str]]:
-    """Déplie une facture en son jeu d'écritures équilibrées."""
+    """Unfolds an invoice into its set of balanced entries."""
     entry_date = _date(invoice.issued_at)
     label = f"Facture {invoice.invoice_number}"
 
@@ -145,7 +145,7 @@ def invoice_to_fec_rows(invoice: Invoice) -> list[dict[str, str]]:
 
 
 def export_invoices_to_fec(invoices: list[Invoice]) -> str:
-    """Rend les factures en un fichier FEC séparé par des barres verticales."""
+    """Renders the invoices as a FEC file separated by vertical bars."""
     buffer = io.StringIO()
     writer = csv.DictWriter(
         buffer,

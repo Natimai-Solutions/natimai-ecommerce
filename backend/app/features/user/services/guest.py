@@ -1,22 +1,23 @@
-"""Commande sans compte : le compte « invité » ouvert au paiement.
+"""Order without an account: the “guest” account opened at payment.
 
-Le tunnel de commande (adresses, devis, livraison, paiement, suivi) repose sur
-un compte. Plutôt que d'en écrire un second pour les visiteurs, le paiement
-ouvre un compte **sans mot de passe**, marqué ``is_guest``, et la session du
-navigateur qui l'a créé : la suite est le tunnel de tout le monde.
+The order funnel (addresses, quote, delivery, payment, tracking) relies on
+an account. Rather than writing a second one for the visitors, the payment
+opens an account **without a password**, marked ``is_guest``, and the session
+of the browser that created it: what follows is everyone's funnel.
 
-Trois règles en découlent :
+Three rules follow from this:
 
-* **Jamais de session sur un compte existant.** Une adresse e-mail déjà
-  connue n'ouvre rien : sans quoi taper l'e-mail d'un autre suffirait à lire
-  ses commandes et ses adresses. Un ancien invité reçoit un lien pour
-  reprendre son compte ; un client se connecte.
-* **Le compte devient un compte client par la preuve de l'adresse** : le lien
-  reçu par e-mail (même jeton que l'invitation admin, A15), l'inscription par
-  code e-mail ou une connexion OAuth vérifiée. Les sessions ouvertes jusque-là
-  tombent : rien ne prouvait que le navigateur de départ était le sien.
-* **Le compte est proposé, pas imposé** : après la commande, la vitrine offre
-  d'envoyer ce lien ; le suivi passe sinon par le lien signé des e-mails.
+* **Never a session on an existing account.** An e-mail address already
+  known opens nothing: otherwise typing someone else's e-mail would be enough
+  to read their orders and their addresses. A former guest receives a link
+  to take their account back; a customer signs in.
+* **The account becomes a customer account by the proof of the address**: the
+  link received by e-mail (same token as the admin invitation, A15), the
+  sign-up by e-mail code or a verified OAuth sign-in. The sessions opened
+  until then fall: nothing proved that the starting browser was theirs.
+* **The account is offered, not imposed**: after the order, the storefront
+  offers to send this link; otherwise the tracking goes through the signed
+  link of the e-mails.
 """
 
 from __future__ import annotations

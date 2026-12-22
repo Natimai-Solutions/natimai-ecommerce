@@ -15,11 +15,6 @@ from app.features.payment.providers.document_validated import (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _request(order_id: str = "order-1") -> InitiationRequest:
     return InitiationRequest(
         amount=10_000,

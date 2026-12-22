@@ -1,4 +1,5 @@
-import { api } from '@/boot/api';
+import type { Page } from '@app/api-client';
+import { http } from '@/boot/api';
 
 export interface AdminAddress {
   id: string;
@@ -13,16 +14,11 @@ export interface AdminAddress {
   is_validated: boolean;
 }
 
-interface Paginated<T> {
-  data: T[];
-  count: number;
-}
-
 export async function listAddresses(params: {
   validated?: boolean | null;
   skip?: number;
   limit?: number;
-}): Promise<Paginated<AdminAddress>> {
+}): Promise<Page<AdminAddress>> {
   const query: Record<string, unknown> = {
     skip: params.skip ?? 0,
     limit: params.limit ?? 100,
@@ -30,13 +26,9 @@ export async function listAddresses(params: {
   if (params.validated != null) query.validated = params.validated;
   // The address router is mounted under the `/address` prefix (BaseRouter), so
   // its admin endpoints live at `/address/admin/addresses…`.
-  const { data } = await api.get<Paginated<AdminAddress>>('/address/admin/addresses', {
-    params: query,
-  });
-  return data;
+  return http.page<AdminAddress>('/address/admin/addresses', { params: query });
 }
 
 export async function validateAddress(id: string): Promise<AdminAddress> {
-  const { data } = await api.post<AdminAddress>(`/address/admin/addresses/${id}/validate`);
-  return data;
+  return http.post<AdminAddress>(`/address/admin/addresses/${id}/validate`);
 }

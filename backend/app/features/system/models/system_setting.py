@@ -15,8 +15,8 @@ class SystemSetting(SQLModel, table=True):
 
     __tablename__ = "system_settings"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, index=True)
-    key: str = Field(max_length=100, unique=True, index=True)
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    key: str = Field(max_length=100, unique=True)
     value: str = Field(sa_column=Column(Text, nullable=False))
     description: str | None = Field(default=None, max_length=500)
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

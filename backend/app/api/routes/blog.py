@@ -28,6 +28,7 @@ from app.api.deps import (
     SessionDep,
     module_required,
 )
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.api.routes.brand_pages import BrandLogo, _media_image
 from app.api.routes.media import request_origin
 from app.core.config import settings
@@ -43,6 +44,7 @@ from app.core.errors import AppError
 from app.core.html_clean import clean_html, clean_html_translations
 from app.core.i18n import request_locale
 from app.core.security import create_preview_token, decode_token
+from app.features.base.page import Page
 from app.features.blog import maintenance as blog_maintenance
 from app.features.blog import service as blog_service
 from app.features.blog.models import (
@@ -127,11 +129,8 @@ class BlogPostCard(BaseModel):
     lang: str
 
 
-class BlogPostList(BaseModel):
-    items: list[BlogPostCard]
-    total: int
-    page: int
-    size: int
+class BlogPostList(Page[BlogPostCard]):
+    """A page of the visible articles, the latest first."""
 
 
 class BlogPostPublic(BaseModel):
@@ -231,11 +230,8 @@ class AdminBlogPost(AdminBlogPostRow):
     can_publish: bool = False
 
 
-class AdminBlogPostList(BaseModel):
-    items: list[AdminBlogPostRow]
-    total: int
-    page: int
-    size: int
+class AdminBlogPostList(Page[AdminBlogPostRow]):
+    """A page of the articles of the back office."""
 
 
 class AdminBlogAuthor(BaseModel):
@@ -476,11 +472,10 @@ async def _related(
 async def list_posts(
     request: Request,
     session: SessionDep,
+    page: Annotated[Pagination, Depends(pagination(default=12, maximum=48))],
     kind: BlogPostKind | None = None,
     brand_id: uuid.UUID | None = None,
     product_id: uuid.UUID | None = None,
-    page: Annotated[int, Query(ge=1, le=1000)] = 1,
-    size: Annotated[int, Query(ge=1, le=48)] = 12,
 ) -> BlogPostList:
     """The visible articles, the latest first — of a section, of a brand, or
     citing a product (or one of its variants)."""
@@ -499,26 +494,15 @@ async def list_posts(
                 )
             )
         )
-    total = (
-        await session.exec(
-            select(func.count()).select_from(BlogPost).where(*conditions)
-        )
-    ).one()
-    rows = (
-        await session.exec(
-            select(BlogPost)
-            .where(*conditions)
-            .order_by(col(BlogPost.published_at).desc(), col(BlogPost.slug))
-            .offset((page - 1) * size)
-            .limit(size)
-        )
-    ).all()
+    rows, count = await fetch_page(
+        session,
+        select(BlogPost).where(*conditions),
+        page,
+        (col(BlogPost.published_at).desc(), col(BlogPost.slug)),
+    )
     base_url = public_base_url(request_origin(request))
     return BlogPostList(
-        items=[await _card(p, base_url, session) for p in rows],
-        total=int(total),
-        page=page,
-        size=size,
+        data=[await _card(p, base_url, session) for p in rows], count=count
     )
 
 
@@ -564,7 +548,7 @@ async def track_post_view(post_id: uuid.UUID, session: SessionDep) -> Response:
         statement = pg_insert(BlogPostViewDaily).values(
             id=uuid.uuid4(), post_id=post_id, day=utcnow().date(), views=1
         )
-        await session.execute(
+        await session.exec(
             statement.on_conflict_do_update(
                 index_elements=["post_id", "day"],
                 set_={"views": BlogPostViewDaily.views + 1},
@@ -1096,6 +1080,7 @@ async def admin_list_posts(
     request: Request,
     session: SessionDep,
     user: CurrentEditorialStaff,
+    page: Annotated[Pagination, Depends(pagination(default=25, maximum=100))],
     search: Annotated[str | None, Query(max_length=100)] = None,
     kind: BlogPostKind | None = None,
     state: PostState | None = None,
@@ -1103,8 +1088,6 @@ async def admin_list_posts(
     lang_status: Literal["missing", "stale", "ok"] | None = None,
     needs_review: bool | None = None,
     issues: bool | None = None,
-    page: Annotated[int, Query(ge=1, le=1000)] = 1,
-    size: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> AdminBlogPostList:
     """Every article — search in the title and the address, by section,
     state (``scheduled``: published with a future date), author, state of a
@@ -1170,8 +1153,8 @@ async def admin_list_posts(
         found = await blog_maintenance.issues_of(session, candidates, today)
         flagged = {pid for pid, found_issues in found.items() if found_issues.any}
         posts = [p for p in posts if (p.id in flagged) is issues]
-    total = len(posts)
-    shown = posts[(page - 1) * size : page * size]
+    count = len(posts)
+    shown = posts[page.skip : page.skip + page.limit]
     base_url = public_base_url(request_origin(request))
     names = await _names(session, {p.author_id for p in shown if p.author_id})
     hidden = await blog_maintenance.hidden_product_counts(
@@ -1195,7 +1178,7 @@ async def admin_list_posts(
         )
         for p in shown
     ]
-    return AdminBlogPostList(items=items, total=total, page=page, size=size)
+    return AdminBlogPostList(data=items, count=count)
 
 
 @admin_router.get(

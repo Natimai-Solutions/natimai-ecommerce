@@ -26,6 +26,7 @@ The catalogue of settings lives in ``app.features.system.settings_catalog``
 
 from __future__ import annotations
 
+import functools
 import logging
 import time
 import uuid
@@ -91,6 +92,10 @@ class SettingSpec:
     order: int = 0
     #: Extra metadata for the admin screen (unit, placeholder…).
     extra: dict[str, Any] = field(default_factory=dict)
+    #: Entry of the back office's settings catalogue that translates ``label``
+    #: and ``description``, when it is not ``key`` (a wording that depends on
+    #: the territory).
+    text_key: str | None = None
     #: Further validation of the typed value: raises ``ValueError`` to refuse
     #: it (the opening hours of the shop must parse).
     check: Callable[[Any], None] | None = None
@@ -126,7 +131,6 @@ class Resolved:
 
 _REGISTRY: dict[str, SettingSpec] = {}
 _HOOKS: dict[str, Callable[..., Any]] = {}
-_catalog_loaded = False
 
 
 def register(*specs: SettingSpec) -> None:
@@ -146,11 +150,10 @@ def hook(name: str) -> Callable[..., Any] | None:
     return _HOOKS.get(name)
 
 
+@functools.cache
 def _ensure_catalog() -> None:
-    global _catalog_loaded
-    if not _catalog_loaded:
-        _catalog_loaded = True
-        import app.features.system.settings_catalog  # noqa: F401
+    """Load the settings catalogue, once (it registers its specs)."""
+    import app.features.system.settings_catalog  # noqa: F401
 
 
 def specs() -> list[SettingSpec]:
@@ -183,16 +186,16 @@ def _number(spec: SettingSpec, raw: Any) -> Decimal:
     try:
         value = Decimal(text)
     except (InvalidOperation, ValueError) as exc:
-        raise ValueError(f"« {raw} » n'est pas un nombre") from exc
+        raise ValueError(f"“{raw}” is not a number") from exc
     if not value.is_finite():
-        raise ValueError(f"« {raw} » n'est pas un nombre")
+        raise ValueError(f"“{raw}” is not a number")
     if spec.minimum is not None and value < spec.minimum:
-        raise ValueError(f"la valeur doit être au moins {spec.minimum}, reçu {value}")
+        raise ValueError(f"the value must be at least {spec.minimum}, got {value}")
     if spec.maximum is not None and value > spec.maximum:
-        raise ValueError(f"la valeur doit être au plus {spec.maximum}, reçu {value}")
+        raise ValueError(f"the value must be at most {spec.maximum}, got {value}")
     if spec.below is not None and value >= spec.below:
         raise ValueError(
-            f"la valeur doit être inférieure à {spec.below} (exclu), reçu {value}"
+            f"the value must be below {spec.below} (excluded), got {value}"
         )
     return value
 
@@ -214,11 +217,11 @@ def _parse(spec: SettingSpec, raw: str) -> Any:
             return True
         if lowered in _FALSE:
             return False
-        raise ValueError("la valeur doit être « true » ou « false »")
+        raise ValueError("the value must be “true” or “false”")
     if spec.kind == "int":
         number = _number(spec, text)
         if number != number.to_integral_value():
-            raise ValueError(f"« {raw} » n'est pas un nombre entier")
+            raise ValueError(f"“{raw}” is not a whole number")
         return int(number)
     if spec.kind == "decimal":
         return _number(spec, text)
@@ -236,18 +239,18 @@ def _parse(spec: SettingSpec, raw: str) -> Any:
         if spec.choices is not None:
             unknown = [item for item in items if item not in spec.choices]
             if unknown:
-                raise ValueError(f"valeur(s) inconnue(s) : {', '.join(unknown)}")
+                raise ValueError(f"unknown value(s): {', '.join(unknown)}")
         return items
     # str / text
     value = text.upper() if spec.upper else text
     if len(value) > spec.max_length:
-        raise ValueError(f"texte trop long ({len(value)} > {spec.max_length})")
+        raise ValueError(f"text too long ({len(value)} > {spec.max_length})")
     if spec.choices is not None and value not in spec.choices:
-        raise ValueError(f"valeur attendue parmi : {', '.join(spec.choices)}")
+        raise ValueError(f"expected one of: {', '.join(spec.choices)}")
     if spec.format == "email" and ("@" not in value or " " in value):
-        raise ValueError(f"« {value} » n'est pas une adresse e-mail")
+        raise ValueError(f"“{value}” is not an e-mail address")
     if spec.format == "url" and not value.lower().startswith(("https://", "http://")):
-        raise ValueError("l'adresse doit commencer par https://")
+        raise ValueError("the address must start with https://")
     return value
 
 
@@ -356,10 +359,11 @@ class _Snapshot:
     rows: dict[str, str]
     loaded_at: float
     version: int | None
+    #: Last comparison of ``version`` with the shared one (Redis); 0: never.
+    checked_at: float = 0.0
 
 
 _snapshot: _Snapshot | None = None
-_version_checked_at: float = 0.0
 _redis: Any = None
 
 
@@ -418,21 +422,26 @@ async def _load_rows(session: Any | None) -> dict[str, str]:
 
 
 async def _rows(session: Any | None, *, fresh: bool) -> dict[str, str]:
-    global _snapshot, _version_checked_at
+    global _snapshot
     now = time.monotonic()
     snap = _snapshot
     if not fresh and snap is not None and now - snap.loaded_at < CACHE_TTL_SECONDS:
-        if now - _version_checked_at < VERSION_CHECK_SECONDS:
+        if now - snap.checked_at < VERSION_CHECK_SECONDS:
             return snap.rows
-        _version_checked_at = now
+        snap.checked_at = now
         remote = await _remote_version()
         if remote is None or remote == snap.version:
             return snap.rows
     version = await _remote_version()
-    _version_checked_at = time.monotonic()
+    checked_at = time.monotonic()
     rows = await _load_rows(session)
     if CACHE_TTL_SECONDS > 0:
-        _snapshot = _Snapshot(rows=rows, loaded_at=time.monotonic(), version=version)
+        _snapshot = _Snapshot(
+            rows=rows,
+            loaded_at=time.monotonic(),
+            version=version,
+            checked_at=checked_at,
+        )
     return rows
 
 

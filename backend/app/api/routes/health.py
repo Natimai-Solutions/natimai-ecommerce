@@ -46,7 +46,7 @@ async def healthz_ready(session: SessionDep) -> ReadinessResponse | JSONResponse
     redis_ok = False
 
     try:
-        await session.execute(text("SELECT 1"))
+        await session.scalar(text("SELECT 1"))
         database_ok = True
     except Exception:  # noqa: BLE001
         database_ok = False

@@ -1,6 +1,7 @@
 import uuid
 from decimal import Decimal
 
+from sqlalchemy import Index, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 SPEC_SOURCE_ICECAT = "icecat"
@@ -16,10 +17,17 @@ class ProductSpec(SQLModel, table=True):
     """
 
     __tablename__ = "product_specs"
+    __table_args__ = (
+        UniqueConstraint("product_id", "spec_key", name="uq_product_spec_product_key"),
+        # The facet queries: one spec key, filtered on its value.
+        Index("ix_product_specs_key_numeric", "spec_key", "value_numeric"),
+        Index("ix_product_specs_key_text", "spec_key", "value_text"),
+    )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, index=True)
     product_id: uuid.UUID = Field(
         foreign_key="products.id",
+        ondelete="CASCADE",
         index=True,
         description="Product this spec belongs to",
     )

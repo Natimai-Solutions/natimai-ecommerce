@@ -50,4 +50,3 @@ class NotificationProvider(ABC):
     @abstractmethod
     async def send(self, message: NotificationMessage) -> NotificationResult:
         """Send a notification message through the provider."""
-        ...

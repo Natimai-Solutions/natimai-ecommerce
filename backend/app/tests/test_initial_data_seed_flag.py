@@ -30,11 +30,6 @@ _CLASSIC = (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _stub_all(monkeypatch: pytest.MonkeyPatch) -> dict[str, AsyncMock]:
     mocks: dict[str, AsyncMock] = {}
     for name in (*_ALWAYS, *_POLYNESIA, *_CLASSIC):

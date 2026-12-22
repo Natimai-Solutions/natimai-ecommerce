@@ -137,7 +137,7 @@ async def test_a_paid_ipn_is_journaled_once_and_its_replay_is_acknowledged(
     replay = await _send_ipn(db_session, monkeypatch, payment_id, trans_status="PAID")
 
     assert first == {"status": "ok"}
-    assert replay["message"] == "IPN deja traite"
+    assert replay["message"] == "IPN already processed"
     published.assert_awaited_once()
     journal = await _journal(db_session, payment_id)
     assert [

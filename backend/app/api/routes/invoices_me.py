@@ -9,12 +9,14 @@ says so, not just to the money.
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
 import anyio
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Depends, Response
 from sqlmodel import col, select
 
 from app.api.deps import CurrentUser, SessionDep
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.core.errors import AppError
 from app.features.invoice.models.credit_note import CreditNote, CreditNotePublic
 from app.features.invoice.models.invoice import (
@@ -76,22 +78,17 @@ async def _load_own_invoice(
 async def list_my_invoices(
     session: SessionDep,
     current_user: CurrentUser,
-    skip: int = 0,
-    limit: int = 50,
+    page: Annotated[Pagination, Depends(pagination(default=50, maximum=200))],
 ) -> InvoicesPublic:
     """List the authenticated customer's invoices, most recent first."""
-    statement = (
-        select(Invoice)
-        .where(Invoice.user_id == current_user.id)
-        .order_by(col(Invoice.issued_at).desc())
-        .offset(skip)
-        .limit(limit)
+    invoices, count = await fetch_page(
+        session,
+        select(Invoice).where(Invoice.user_id == current_user.id),
+        page,
+        (col(Invoice.issued_at).desc(), col(Invoice.id)),
     )
-    result = await session.exec(statement)
-    invoices = list(result.all())
     return InvoicesPublic(
-        data=[_to_public(invoice) for invoice in invoices],
-        count=len(invoices),
+        data=[_to_public(invoice) for invoice in invoices], count=count
     )
 
 
@@ -173,18 +170,15 @@ async def _load_own_credit_note(
 async def list_my_credit_notes(
     session: SessionDep,
     current_user: CurrentUser,
-    skip: int = 0,
-    limit: int = 50,
+    page: Annotated[Pagination, Depends(pagination(default=50, maximum=200))],
 ) -> list[CreditNotePublic]:
     """List the authenticated customer's credit notes, most recent first."""
     statement = (
         select(CreditNote)
         .where(CreditNote.user_id == current_user.id)
-        .order_by(col(CreditNote.issued_at).desc())
-        .offset(skip)
-        .limit(limit)
+        .order_by(col(CreditNote.issued_at).desc(), col(CreditNote.id))
     )
-    result = await session.exec(statement)
+    result = await session.exec(page.apply(statement))
     return [credit_note_to_public(note) for note in result.all()]
 
 

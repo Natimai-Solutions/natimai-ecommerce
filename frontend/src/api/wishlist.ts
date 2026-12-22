@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 /** Un article de la liste de favoris (`WishlistItemDetail`). */
 export interface WishlistItem {
@@ -15,16 +15,13 @@ export interface Wishlist {
 }
 
 export async function getMyWishlist(): Promise<Wishlist> {
-  const { data } = await api.get<Wishlist>('/wishlist/me');
-  return data;
+  return http.get<Wishlist>('/wishlist/me');
 }
 
 export async function addToMyWishlist(productId: string): Promise<Wishlist> {
-  const { data } = await api.post<Wishlist>('/wishlist/me/items', { product_id: productId });
-  return data;
+  return http.post<Wishlist>('/wishlist/me/items', { product_id: productId });
 }
 
 export async function removeFromMyWishlist(productId: string): Promise<Wishlist> {
-  const { data } = await api.delete<Wishlist>(`/wishlist/me/items/${productId}`);
-  return data;
+  return http.delete<Wishlist>(`/wishlist/me/items/${productId}`);
 }

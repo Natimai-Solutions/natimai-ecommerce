@@ -61,11 +61,6 @@ async def test_cron_follows_the_delay_setting(monkeypatch: pytest.MonkeyPatch) -
     assert await cart_tasks.remind_abandoned_carts_task({}) == {"status": "disabled"}
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _payload(cart_id: Any, user_id: Any) -> dict[str, Any]:
     return {
         "cart_id": str(cart_id),

@@ -18,17 +18,17 @@ from app.api.routes.admin_product import (
     admin_detach_supplier,
 )
 from app.core.errors import AppError
+from app.features.integrations import suppliers as registry
 from app.features.integrations.models.supplier import Supplier, SupplierKind
 from app.features.integrations.models.supplier_sync import SupplierProductMapping
-from app.features.product.models.product import Product
-from app.features.user.models.user import User
-from app.services import suppliers as registry
-from app.services.suppliers.base import (
+from app.features.integrations.suppliers.base import (
     NormalizedPricing,
     NormalizedProductData,
     SupplierAdapter,
     SupplierHealth,
 )
+from app.features.product.models.product import Product
+from app.features.user.models.user import User
 
 ADMIN = cast(User, SimpleNamespace(id=uuid.uuid4(), is_superuser=True))
 

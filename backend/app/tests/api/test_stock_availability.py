@@ -6,16 +6,11 @@ from uuid import uuid4
 
 import pytest
 
-from app.api.routes.cart import _reserve_stock_for_checkout
 from app.core.errors import AppError
 from app.features.inventory.crud import crud_inventory, crud_stock_movement
+from app.features.order.services.stock_reservation import reserve_stock_for_checkout
 from app.features.product.models.product import Product
 from app.features.user.models.user import User
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 @pytest.mark.anyio
@@ -46,7 +41,7 @@ async def test_reserve_stock_uses_local_inventory_first(
     )
     monkeypatch.setattr(crud_stock_movement, "create_draft", movement_mock)
 
-    await _reserve_stock_for_checkout(
+    await reserve_stock_for_checkout(
         session=session,
         order_id=order_id,
         product=product,
@@ -89,7 +84,7 @@ async def test_reserve_stock_falls_back_to_supplier_when_local_is_insufficient(
     )
     monkeypatch.setattr(crud_stock_movement, "create_draft", movement_mock)
 
-    await _reserve_stock_for_checkout(
+    await reserve_stock_for_checkout(
         session=session,
         order_id=order_id,
         product=product,
@@ -135,7 +130,7 @@ async def test_reserve_stock_uses_supplier_only_when_no_local_inventory(
     )
     monkeypatch.setattr(crud_stock_movement, "create_draft", movement_mock)
 
-    await _reserve_stock_for_checkout(
+    await reserve_stock_for_checkout(
         session=session,
         order_id=order_id,
         product=product,
@@ -177,7 +172,7 @@ async def test_reserve_stock_raises_when_local_and_supplier_are_insufficient(
     monkeypatch.setattr(crud_stock_movement, "create_draft", movement_mock)
 
     with pytest.raises(AppError) as exc_info:
-        await _reserve_stock_for_checkout(
+        await reserve_stock_for_checkout(
             session=session,
             order_id=uuid4(),
             product=product,

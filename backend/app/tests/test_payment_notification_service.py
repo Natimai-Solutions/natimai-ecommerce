@@ -15,11 +15,6 @@ from app.features.notification.providers.base import (
 from app.features.payment.services.notifications import send_payment_event_notifications
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _user(email: str, *, uid: uuid.UUID | None = None) -> Any:
     return SimpleNamespace(id=uid or uuid.uuid4(), email=email)
 

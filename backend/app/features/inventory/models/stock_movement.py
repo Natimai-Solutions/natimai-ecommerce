@@ -4,9 +4,10 @@ from decimal import Decimal
 from enum import StrEnum
 
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlmodel import Column, Field, SQLModel
+from sqlmodel import Column, Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 # Written by the checkout in the movement reason ("… (segment=local)").
 # Movements without this marker are supplier-side reservations.
@@ -192,12 +193,5 @@ class InventoryStockMovementPublic(InventoryStockMovementBase, BasePublic):
 
 
 # Collection schemas
-class InventoryStockMovementsPublic(SQLModel):
+class InventoryStockMovementsPublic(Page[InventoryStockMovementPublic]):
     """Schema for multiple inventory stock movements response."""
-
-    data: list[InventoryStockMovementPublic] = Field(
-        default_factory=list, description="List of inventory stock movements"
-    )
-    count: int = Field(
-        default=0, description="Total number of inventory stock movements"
-    )

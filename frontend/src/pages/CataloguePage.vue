@@ -434,7 +434,7 @@ import {
 } from '@/utils/categories';
 import { categoryHref, isPlainClick, PAGE_QUERY, pageQuery } from '@/utils/catalogueLinks';
 import { useI18n } from 'vue-i18n';
-import { intlLocale } from '@app/utils';
+import { formatNumber } from '@app/utils';
 import { useShopModulesStore } from '@/stores/shopModules';
 import { useModalSheet } from '@/composables/useModalSheet';
 import { specSelectionsFromQuery } from '@/utils/catalogueQuery';
@@ -611,11 +611,7 @@ const pageTitle = computed(() => {
 });
 
 const resultLabel = computed(() =>
-  t(
-    'catalogue.results',
-    { n: new Intl.NumberFormat(intlLocale()).format(store.count) },
-    store.count,
-  ),
+  t('catalogue.results', { n: formatNumber(store.count) }, store.count),
 );
 
 const manufacturerOptions = computed(() => {

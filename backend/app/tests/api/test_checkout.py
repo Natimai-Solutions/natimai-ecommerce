@@ -13,7 +13,9 @@ from app.features.cart.crud.cart import crud_cart, crud_cart_item
 from app.features.cart.models.cart import CheckoutRequest
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_line_crud import crud_order_line
+from app.features.order.crud.order_status_crud import crud_order_status
 from app.features.payment.crud.payment import crud_payment
+from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.user.models.user import User
 
 
@@ -21,10 +23,13 @@ from app.features.user.models.user import User
 def _no_delivery_mode_offered(monkeypatch: pytest.MonkeyPatch) -> None:
     """These mock sessions serve no shipping route: no mode to require."""
     monkeypatch.setattr(
-        "app.api.routes.cart._delivery_modes_offered", AsyncMock(return_value=False)
+        "app.features.order.services.checkout.delivery_modes_offered",
+        AsyncMock(return_value=False),
     )
     # …nor any import route: the mode recorded on the order line is none.
-    monkeypatch.setattr("app.api.routes.cart._line_level", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.line_level", AsyncMock(return_value=None)
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -36,14 +41,9 @@ def _stub_order_number(monkeypatch: pytest.MonkeyPatch) -> None:
     the integration suite.
     """
     monkeypatch.setattr(
-        "app.api.routes.cart.allocate_order_number",
+        "app.features.order.services.checkout.allocate_order_number",
         AsyncMock(return_value="CMD-2026-00001"),
     )
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 @pytest.mark.anyio
@@ -100,15 +100,14 @@ async def test_checkout_creates_order_payment_and_marks_cart_checked_out(
         AsyncMock(return_value=[item]),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_order_pending_status",
-        AsyncMock(return_value=order_status),
+        crud_order_status, "get_by_name", AsyncMock(return_value=order_status)
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_active_product_or_404",
+        "app.features.order.services.checkout.get_active_product_or_404",
         AsyncMock(return_value=product),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._reserve_stock_for_checkout",
+        "app.features.order.services.checkout.reserve_stock_for_checkout",
         AsyncMock(return_value=None),
     )
     create_order_mock = AsyncMock(return_value=order)
@@ -123,8 +122,7 @@ async def test_checkout_creates_order_payment_and_marks_cart_checked_out(
         AsyncMock(return_value=SimpleNamespace(id=uuid4())),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_payment_pending_status",
-        AsyncMock(return_value=payment_status),
+        crud_payment_status, "get_by_name", AsyncMock(return_value=payment_status)
     )
     monkeypatch.setattr(
         crud_payment,
@@ -134,19 +132,19 @@ async def test_checkout_creates_order_payment_and_marks_cart_checked_out(
     # resolve_default_price_group queries through the raw session, which an
     # AsyncMock cannot serve (result.first() would be a stray coroutine).
     monkeypatch.setattr(
-        "app.api.routes.cart.resolve_default_price_group",
+        "app.features.order.services.checkout.resolve_default_price_group",
         AsyncMock(return_value=None),
     )
     # Same for the grouped-departure attachment (real queries live in
     # tests/integration/test_grouped_departures.py).
     monkeypatch.setattr(
-        "app.api.routes.cart.crud_grouped_departure.get_next_open",
+        "app.features.order.services.checkout.crud_grouped_departure.get_next_open",
         AsyncMock(return_value=None),
     )
     # Same for the per-declaration customs fees (F3) — covered on their own in
     # test_checkout_customs_declaration_fee.py.
     monkeypatch.setattr(
-        "app.api.routes.cart._customs_declaration_fees",
+        "app.features.order.services.checkout_pricing.customs_declaration_fees",
         AsyncMock(return_value=[]),
     )
 
@@ -229,19 +227,19 @@ async def test_checkout_refuses_without_cgv_acceptance(
         crud_cart_item, "get_by_cart_id", AsyncMock(return_value=[item])
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_active_product_or_404",
+        "app.features.order.services.checkout.get_active_product_or_404",
         AsyncMock(return_value=product),
     )
     create_order_mock = AsyncMock()
     monkeypatch.setattr(crud_order, "create_draft", create_order_mock)
     reserve_stock = AsyncMock(return_value=[])
     monkeypatch.setattr(
-        "app.api.routes.cart._reserve_stock_for_checkout", reserve_stock
+        "app.features.order.services.checkout.reserve_stock_for_checkout", reserve_stock
     )
     # Priced before the CGV check; queries the raw session, which an AsyncMock
     # cannot serve (see test_checkout_customs_declaration_fee.py for its tests).
     monkeypatch.setattr(
-        "app.api.routes.cart._customs_declaration_fees",
+        "app.features.order.services.checkout_pricing.customs_declaration_fees",
         AsyncMock(return_value=[]),
     )
 
@@ -310,15 +308,16 @@ async def test_checkout_with_payment_method_runs_single_payment_initiation(
         crud_cart_item, "get_by_cart_id", AsyncMock(return_value=[item])
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_order_pending_status",
+        crud_order_status,
+        "get_by_name",
         AsyncMock(return_value=SimpleNamespace(id=uuid4())),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_active_product_or_404",
+        "app.features.order.services.checkout.get_active_product_or_404",
         AsyncMock(return_value=product),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._reserve_stock_for_checkout",
+        "app.features.order.services.checkout.reserve_stock_for_checkout",
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(crud_order, "create_draft", AsyncMock(return_value=order))
@@ -331,10 +330,7 @@ async def test_checkout_with_payment_method_runs_single_payment_initiation(
     # The placeholder path must NOT be taken.
     placeholder_status = AsyncMock()
     placeholder_payment = AsyncMock()
-    monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_payment_pending_status",
-        placeholder_status,
-    )
+    monkeypatch.setattr(crud_payment_status, "get_by_name", placeholder_status)
     monkeypatch.setattr(crud_payment, "create_draft", placeholder_payment)
 
     init_mock = AsyncMock(
@@ -349,19 +345,21 @@ async def test_checkout_with_payment_method_runs_single_payment_initiation(
             instructions="Réglez par chèque à l'ordre de…",
         )
     )
-    monkeypatch.setattr("app.api.routes.cart.initiate_payment_for_method", init_mock)
     monkeypatch.setattr(
-        "app.api.routes.cart.resolve_default_price_group",
+        "app.features.order.services.checkout.initiate_payment_for_method", init_mock
+    )
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.resolve_default_price_group",
         AsyncMock(return_value=None),
     )
     # Same for the grouped-departure attachment (real queries live in
     # tests/integration/test_grouped_departures.py).
     monkeypatch.setattr(
-        "app.api.routes.cart.crud_grouped_departure.get_next_open",
+        "app.features.order.services.checkout.crud_grouped_departure.get_next_open",
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._customs_declaration_fees",
+        "app.features.order.services.checkout_pricing.customs_declaration_fees",
         AsyncMock(return_value=[]),
     )
 
@@ -369,7 +367,7 @@ async def test_checkout_with_payment_method_runs_single_payment_initiation(
     # serve that lookup, and the resolution itself is covered by
     # test_checkout_payment_fee.py.
     monkeypatch.setattr(
-        "app.api.routes.cart._resolve_payment_fee",
+        "app.features.order.services.checkout_pricing._resolve_payment_fee",
         AsyncMock(return_value=Decimal("0.00")),
     )
 
@@ -484,15 +482,16 @@ async def test_the_card_provider_is_called_after_the_order_commits(
         crud_cart_item, "get_by_cart_id", AsyncMock(return_value=[item])
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_order_pending_status",
+        crud_order_status,
+        "get_by_name",
         AsyncMock(return_value=SimpleNamespace(id=uuid4())),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_active_product_or_404",
+        "app.features.order.services.checkout.get_active_product_or_404",
         AsyncMock(return_value=product),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._reserve_stock_for_checkout",
+        "app.features.order.services.checkout.reserve_stock_for_checkout",
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(crud_order, "create_draft", AsyncMock(return_value=order))
@@ -505,10 +504,7 @@ async def test_the_card_provider_is_called_after_the_order_commits(
     # The placeholder path must NOT be taken.
     placeholder_status = AsyncMock()
     placeholder_payment = AsyncMock()
-    monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_payment_pending_status",
-        placeholder_status,
-    )
+    monkeypatch.setattr(crud_payment_status, "get_by_name", placeholder_status)
     monkeypatch.setattr(crud_payment, "create_draft", placeholder_payment)
 
     init_mock = AsyncMock(
@@ -524,7 +520,9 @@ async def test_the_card_provider_is_called_after_the_order_commits(
             pending_api_request=object(),
         )
     )
-    monkeypatch.setattr("app.api.routes.cart.initiate_payment_for_method", init_mock)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.initiate_payment_for_method", init_mock
+    )
     calls: list[int] = []
 
     async def complete(_session: object, _result: object) -> object:
@@ -543,19 +541,21 @@ async def test_the_card_provider_is_called_after_the_order_commits(
             instructions=None,
         )
 
-    monkeypatch.setattr("app.api.routes.cart.complete_api_initiation", complete)
     monkeypatch.setattr(
-        "app.api.routes.cart.resolve_default_price_group",
+        "app.features.order.services.checkout.complete_api_initiation", complete
+    )
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.resolve_default_price_group",
         AsyncMock(return_value=None),
     )
     # Same for the grouped-departure attachment (real queries live in
     # tests/integration/test_grouped_departures.py).
     monkeypatch.setattr(
-        "app.api.routes.cart.crud_grouped_departure.get_next_open",
+        "app.features.order.services.checkout.crud_grouped_departure.get_next_open",
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._customs_declaration_fees",
+        "app.features.order.services.checkout_pricing.customs_declaration_fees",
         AsyncMock(return_value=[]),
     )
 
@@ -563,7 +563,7 @@ async def test_the_card_provider_is_called_after_the_order_commits(
     # serve that lookup, and the resolution itself is covered by
     # test_checkout_payment_fee.py.
     monkeypatch.setattr(
-        "app.api.routes.cart._resolve_payment_fee",
+        "app.features.order.services.checkout_pricing._resolve_payment_fee",
         AsyncMock(return_value=Decimal("0.00")),
     )
 
@@ -705,7 +705,8 @@ async def test_checkout_rolls_back_when_stock_reservation_fails(
         AsyncMock(return_value=[item]),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_order_pending_status",
+        crud_order_status,
+        "get_by_name",
         AsyncMock(return_value=SimpleNamespace(id=uuid4())),
     )
     monkeypatch.setattr(
@@ -716,11 +717,11 @@ async def test_checkout_rolls_back_when_stock_reservation_fails(
         ),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_active_product_or_404",
+        "app.features.order.services.checkout.get_active_product_or_404",
         AsyncMock(return_value=product),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._reserve_stock_for_checkout",
+        "app.features.order.services.checkout.reserve_stock_for_checkout",
         AsyncMock(
             side_effect=AppError(
                 code="cart.stock.insufficient",
@@ -733,17 +734,17 @@ async def test_checkout_rolls_back_when_stock_reservation_fails(
     # Reached before the stock reservation raises; queries the raw session,
     # which an AsyncMock cannot serve (result.first() would be a stray coroutine).
     monkeypatch.setattr(
-        "app.api.routes.cart.resolve_default_price_group",
+        "app.features.order.services.checkout.resolve_default_price_group",
         AsyncMock(return_value=None),
     )
     # Same for the grouped-departure attachment (real queries live in
     # tests/integration/test_grouped_departures.py).
     monkeypatch.setattr(
-        "app.api.routes.cart.crud_grouped_departure.get_next_open",
+        "app.features.order.services.checkout.crud_grouped_departure.get_next_open",
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._customs_declaration_fees",
+        "app.features.order.services.checkout_pricing.customs_declaration_fees",
         AsyncMock(return_value=[]),
     )
 
@@ -808,35 +809,40 @@ async def test_checkout_applies_a_promo_code_and_consumes_it(
         crud_cart_item, "get_by_cart_id", AsyncMock(return_value=[item])
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_order_pending_status",
+        crud_order_status,
+        "get_by_name",
         AsyncMock(return_value=SimpleNamespace(id=uuid4())),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_active_product_or_404",
+        "app.features.order.services.checkout.get_active_product_or_404",
         AsyncMock(return_value=product),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._reserve_stock_for_checkout", AsyncMock(return_value=None)
+        "app.features.order.services.checkout.reserve_stock_for_checkout",
+        AsyncMock(return_value=None),
     )
     create_order_mock = AsyncMock(return_value=order)
     monkeypatch.setattr(crud_order, "create_draft", create_order_mock)
     create_line_mock = AsyncMock(return_value=SimpleNamespace(id=uuid4()))
     monkeypatch.setattr(crud_order_line, "create_draft", create_line_mock)
     monkeypatch.setattr(
-        "app.api.routes.cart._get_or_create_payment_pending_status",
+        crud_payment_status,
+        "get_by_name",
         AsyncMock(return_value=SimpleNamespace(id=uuid4())),
     )
     monkeypatch.setattr(crud_payment, "create_draft", AsyncMock(return_value=payment))
     monkeypatch.setattr(
-        "app.api.routes.cart.resolve_default_price_group", AsyncMock(return_value=None)
+        "app.features.order.services.checkout.resolve_default_price_group",
+        AsyncMock(return_value=None),
     )
     # The grouped-departure attachment queries the raw session too.
     monkeypatch.setattr(
-        "app.api.routes.cart.crud_grouped_departure.get_next_open",
+        "app.features.order.services.checkout.crud_grouped_departure.get_next_open",
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._customs_declaration_fees", AsyncMock(return_value=[])
+        "app.features.order.services.checkout_pricing.customs_declaration_fees",
+        AsyncMock(return_value=[]),
     )
     applied = AppliedDiscount(
         discount_id=discount_id,
@@ -846,9 +852,13 @@ async def test_checkout_applies_a_promo_code_and_consumes_it(
         line_amounts={item.id: Decimal("200")},
     )
     resolve_mock = AsyncMock(return_value=applied)
-    monkeypatch.setattr("app.api.routes.cart.resolve_coupon", resolve_mock)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout_pricing.resolve_coupon", resolve_mock
+    )
     consume_mock = AsyncMock()
-    monkeypatch.setattr("app.api.routes.cart.consume_coupon", consume_mock)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.consume_coupon", consume_mock
+    )
 
     response = await checkout_my_cart(
         session=session,
@@ -915,11 +925,11 @@ async def test_checkout_refuses_a_bad_promo_code_before_touching_anything(
         crud_cart_item, "get_by_cart_id", AsyncMock(return_value=[item])
     )
     monkeypatch.setattr(
-        "app.api.routes.cart._get_active_product_or_404",
+        "app.features.order.services.checkout.get_active_product_or_404",
         AsyncMock(return_value=product),
     )
     monkeypatch.setattr(
-        "app.api.routes.cart.resolve_coupon",
+        "app.features.order.services.checkout_pricing.resolve_coupon",
         AsyncMock(side_effect=DiscountRefused("expired", "Ce code a expiré")),
     )
     create_order_mock = AsyncMock()

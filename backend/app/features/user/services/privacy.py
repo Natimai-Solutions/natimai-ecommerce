@@ -275,7 +275,7 @@ async def erase_account(session: AsyncSession, user: User) -> None:
     # What only served the account.
     await erase_conversations(session, uid)
     wishlist_ids = select(Wishlist.id).where(col(Wishlist.user_id) == uid)
-    await session.execute(
+    await session.exec(
         sa_delete(WishlistItem).where(col(WishlistItem.wishlist_id).in_(wishlist_ids))
     )
     for model in (
@@ -286,27 +286,27 @@ async def erase_account(session: AsyncSession, user: User) -> None:
         Review,
         GroupUpgradeRequest,
     ):
-        await session.execute(sa_delete(model).where(col(model.user_id) == uid))
+        await session.exec(sa_delete(model).where(col(model.user_id) == uid))
     # Carts never ordered (an ordered cart documents the order and stays).
     open_cart_ids = select(Cart.id).where(
         col(Cart.user_id) == uid, col(Cart.is_checked_out).is_not(True)
     )
-    await session.execute(
+    await session.exec(
         sa_delete(CartItem).where(col(CartItem.cart_id).in_(open_cart_ids))
     )
-    await session.execute(
+    await session.exec(
         sa_delete(Cart).where(
             col(Cart.user_id) == uid, col(Cart.is_checked_out).is_not(True)
         )
     )
     # What stays for the shop's books, without the person.
     placeholder = anonymised_email(uid)
-    await session.execute(
+    await session.exec(
         sa_update(StockAlert)
         .where(col(StockAlert.user_id) == uid)
         .values(status="cancelled", email=placeholder)
     )
-    await session.execute(
+    await session.exec(
         sa_update(QuoteRequest)
         .where(col(QuoteRequest.user_id) == uid)
         .values(
@@ -343,7 +343,7 @@ async def erase_account(session: AsyncSession, user: User) -> None:
         session.add(request)
     # The e-mails sent to the person: address and bodies are personal data.
     if user.email:
-        await session.execute(
+        await session.exec(
             sa_delete(EmailLog).where(
                 func.lower(col(EmailLog.recipient)) == user.email.lower()
             )

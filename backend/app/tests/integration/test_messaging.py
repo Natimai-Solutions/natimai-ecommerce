@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.pagination import Pagination
 from app.api.routes import admin_messaging as staff_routes
 from app.api.routes import messaging as routes
 from app.core.config import settings
@@ -25,7 +26,7 @@ from app.features.order.models.order_status import OrderStatus
 from app.features.user.models.user import User
 from app.features.user.models.user_preference import UserPreference
 
-pytestmark = pytest.mark.asyncio
+pytestmark = pytest.mark.usefixtures("no_rate_limit")
 
 
 async def _user(session: AsyncSession, key: str, *, staff: bool = False) -> User:
@@ -57,14 +58,6 @@ async def _open(session: AsyncSession, customer: User, **fields: Any) -> uuid.UU
     return created.id
 
 
-@pytest.fixture(autouse=True)
-def _no_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def never(*_args: Any, **_kwargs: Any) -> bool:
-        return False
-
-    monkeypatch.setattr(routes, "hit_rate_limit", never)
-
-
 @pytest.fixture
 def sent(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     outbox: list[dict[str, Any]] = []
@@ -77,6 +70,7 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     return outbox
 
 
+@pytest.mark.asyncio
 async def test_a_customer_reaches_only_their_conversations(
     db_session: AsyncSession,
 ) -> None:
@@ -104,6 +98,7 @@ async def test_a_customer_reaches_only_their_conversations(
     assert await routes.list_my_conversations(db_session, bob) == []
 
 
+@pytest.mark.asyncio
 async def test_a_customer_attaches_only_their_own_order(
     db_session: AsyncSession,
 ) -> None:
@@ -131,6 +126,7 @@ async def test_a_customer_attaches_only_their_own_order(
     assert detail.context_id == order_id
 
 
+@pytest.mark.asyncio
 async def test_notes_stay_internal_and_move_nothing(
     db_session: AsyncSession, sent: list[dict[str, Any]]
 ) -> None:
@@ -168,6 +164,7 @@ async def test_notes_stay_internal_and_move_nothing(
     assert [m.kind for m in staff_view.messages] == ["message", "note"]
 
 
+@pytest.mark.asyncio
 async def test_taking_answering_resolving_and_reopening(
     db_session: AsyncSession,
 ) -> None:
@@ -224,7 +221,9 @@ async def test_taking_answering_resolving_and_reopening(
     )
     assert reopened.status == "open"
     await _fresh(db_session, first)
-    todo = await staff_routes.list_conversations(db_session, first, tab="todo")
+    todo = await staff_routes.list_conversations(
+        db_session, first, page=Pagination(skip=0, limit=50), tab="todo"
+    )
     assert [c.id for c in todo.data] == [conversation_id]
     assert todo.data[0].assigned_to_id is None
 
@@ -240,6 +239,7 @@ async def test_taking_answering_resolving_and_reopening(
     assert invalid.value.code == "messaging.invalid_assignee"
 
 
+@pytest.mark.asyncio
 async def test_resolving_a_free_conversation_gives_it_a_holder(
     db_session: AsyncSession,
 ) -> None:
@@ -255,6 +255,7 @@ async def test_resolving_a_free_conversation_gives_it_a_holder(
     assert events == ["resolved"]
 
 
+@pytest.mark.asyncio
 async def test_unread_notices_once_per_wave(
     db_session: AsyncSession,
     sent: list[dict[str, Any]],
@@ -296,6 +297,7 @@ async def test_unread_notices_once_per_wave(
     assert str(talking) in replies[0]["text"]
 
 
+@pytest.mark.asyncio
 async def test_a_failure_after_the_marker_does_not_send_twice(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -324,6 +326,7 @@ async def test_a_failure_after_the_marker_does_not_send_twice(
     assert calls == []
 
 
+@pytest.mark.asyncio
 async def test_stale_conversations_go_back_to_the_queue(
     db_session: AsyncSession,
 ) -> None:
@@ -345,6 +348,7 @@ async def test_stale_conversations_go_back_to_the_queue(
     )
 
 
+@pytest.mark.asyncio
 async def test_business_hours_and_response_steps() -> None:
     tahiti = ZoneInfo("Pacific/Tahiti")
     hours = Hours(
@@ -381,6 +385,7 @@ def test_next_opening_outside_the_hours() -> None:
     )
 
 
+@pytest.mark.asyncio
 async def test_export_holds_messages_never_notes_and_erasure_removes_all(
     db_session: AsyncSession,
 ) -> None:
@@ -410,6 +415,7 @@ async def test_export_holds_messages_never_notes_and_erasure_removes_all(
     assert await export_conversations(db_session, alice_id) == []
 
 
+@pytest.mark.asyncio
 async def test_retention_notice_then_deletion_and_keeping_longer(
     db_session: AsyncSession,
     sent: list[dict[str, Any]],
@@ -464,6 +470,7 @@ async def test_retention_notice_then_deletion_and_keeping_longer(
     assert await db_session.get(Conversation, kept_id) is not None
 
 
+@pytest.mark.asyncio
 async def test_the_customer_downloads_messages_only(db_session: AsyncSession) -> None:
     alice = await _user(db_session, "alice")
     agent = await _user(db_session, "agent", staff=True)
@@ -521,6 +528,7 @@ def local_files(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     reset_file_storage_cache()
 
 
+@pytest.mark.asyncio
 @pytest.mark.usefixtures("local_files")
 async def test_photos_lose_their_metadata_and_notes_keep_their_files(
     db_session: AsyncSession,
@@ -592,6 +600,7 @@ async def test_photos_lose_their_metadata_and_notes_keep_their_files(
     assert all(a.id != note_file.id for m in seen.messages for a in m.attachments)
 
 
+@pytest.mark.asyncio
 async def test_erasing_an_account_removes_its_files(
     db_session: AsyncSession, local_files: Any
 ) -> None:
@@ -614,6 +623,7 @@ async def test_erasing_an_account_removes_its_files(
     assert [p for p in local_files.rglob("*") if p.is_file()] == []
 
 
+@pytest.mark.asyncio
 async def test_the_team_sees_the_customer_beside_the_thread(
     db_session: AsyncSession,
 ) -> None:
@@ -639,6 +649,7 @@ async def test_the_team_sees_the_customer_beside_the_thread(
     assert [o.number for o in detail.customer_panel.orders] == ["CMD-2026-00042"]
 
 
+@pytest.mark.asyncio
 async def test_a_conversation_resolved_again_gets_a_new_notice(
     db_session: AsyncSession,
     sent: list[dict[str, Any]],
@@ -702,6 +713,7 @@ def test_an_oversized_image_is_refused_before_decoding() -> None:
     assert refused.value.code == "messaging.attachment.unreadable"
 
 
+@pytest.mark.asyncio
 async def test_a_holder_who_answers_keeps_the_conversation(
     db_session: AsyncSession,
 ) -> None:
@@ -746,6 +758,7 @@ async def test_a_holder_who_answers_keeps_the_conversation(
     )
 
 
+@pytest.mark.asyncio
 async def test_writing_again_does_not_push_the_release_back(
     db_session: AsyncSession,
 ) -> None:
@@ -778,6 +791,7 @@ async def test_writing_again_does_not_push_the_release_back(
     assert await notify.release_stale(db_session, now=later) == 1
 
 
+@pytest.mark.asyncio
 async def test_hours_ending_before_they_start_fall_back_to_the_usual(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

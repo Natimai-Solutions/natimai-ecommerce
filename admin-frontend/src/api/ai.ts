@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 import type { components } from '@app/api-types';
 
 /** AI writing (module « ai_writing »): drafts a human reviews (lot 1:
@@ -13,8 +13,7 @@ export type AiGenerationCreate = components['schemas']['GenerationCreate'];
 export const AI_OPEN_STATUSES = new Set(['queued', 'running']);
 
 export async function getAiEstimate(): Promise<AiEstimate> {
-  const { data } = await api.get<AiEstimate>('/admin/ai/estimate');
-  return data;
+  return http.get<AiEstimate>('/admin/ai/estimate');
 }
 
 /** The journal's task names (lots 1-5; lot 6: plain strings on the API). */
@@ -54,8 +53,7 @@ export async function requestAiDraft(
     human_facts: payload.human_facts || null,
     force: payload.force ?? false,
   };
-  const { data } = await api.post<AiGeneration>('/admin/ai/generations', body);
-  return data;
+  return http.post<AiGeneration>('/admin/ai/generations', body);
 }
 
 /** Ask for the translation of an entity's accepted texts (effort low; by
@@ -74,8 +72,7 @@ export async function requestAiTranslation(
     instructions: options.instructions || null,
     force: false,
   };
-  const { data } = await api.post<AiGeneration>('/admin/ai/generations', body);
-  return data;
+  return http.post<AiGeneration>('/admin/ai/generations', body);
 }
 
 /* ── Lot 6: the shared base (one button, one panel, every content type) ── */
@@ -89,25 +86,21 @@ export type AiAssistMode = 'fill' | 'advise';
 
 /** What the AI help offers on each content type, for the current user. */
 export async function getAiContentTypes(): Promise<AiContentType[]> {
-  const { data } = await api.get<AiContentType[]>('/admin/ai/content-types');
-  return data;
+  return http.get<AiContentType[]>('/admin/ai/content-types');
 }
 
 /** Ask for a fill or an advice (the generic payload of lot 6). */
 export async function requestAiAssist(body: AiGenerationCreate): Promise<AiGeneration> {
-  const { data } = await api.post<AiGeneration>('/admin/ai/generations', body);
-  return data;
+  return http.post<AiGeneration>('/admin/ai/generations', body);
 }
 
 /** The facts the model would see and what it would cost: no call, no journal. */
 export async function previewAiAssist(body: AiGenerationCreate): Promise<AiPreview> {
-  const { data } = await api.post<AiPreview>('/admin/ai/preview', body);
-  return data;
+  return http.post<AiPreview>('/admin/ai/preview', body);
 }
 
 export async function getAiGeneration(id: string): Promise<AiGeneration> {
-  const { data } = await api.get<AiGeneration>(`/admin/ai/generations/${id}`);
-  return data;
+  return http.get<AiGeneration>(`/admin/ai/generations/${id}`);
 }
 
 /** The open draft of an entity, if any (newest first): a writing draft
@@ -117,18 +110,17 @@ export async function findOpenDraft(
   entityId: string,
   kind: AiDraftKind = 'write',
 ): Promise<AiDraft | null> {
-  const { data } = await api.get<{ items: AiDraft[] }>('/admin/ai/drafts', {
-    params: { entity_type: entityType, entity_id: entityId, status: 'proposed', kind, size: 1 },
+  const data = await http.get<{ data: AiDraft[] }>('/admin/ai/drafts', {
+    params: { entity_type: entityType, entity_id: entityId, status: 'proposed', kind, limit: 1 },
   });
-  const first = data.items[0];
+  const first = data.data[0];
   return first ? getAiDraft(first.id) : null;
 }
 
 export type AiDraftKind = 'write' | 'translate';
 
 export async function getAiDraft(id: string): Promise<AiDraft> {
-  const { data } = await api.get<AiDraft>(`/admin/ai/drafts/${id}`);
-  return data;
+  return http.get<AiDraft>(`/admin/ai/drafts/${id}`);
 }
 
 /** Keep the fields given (final text; `null` = ignored). `translate`: once
@@ -140,17 +132,15 @@ export async function acceptAiDraft(
   force = false,
   translate = false,
 ): Promise<AiDraft> {
-  const { data } = await api.post<AiDraft>(`/admin/ai/drafts/${id}/accept`, {
+  return http.post<AiDraft>(`/admin/ai/drafts/${id}/accept`, {
     fields,
     force,
     translate,
   });
-  return data;
 }
 
 export async function rejectAiDraft(id: string): Promise<AiDraft> {
-  const { data } = await api.post<AiDraft>(`/admin/ai/drafts/${id}/reject`);
-  return data;
+  return http.post<AiDraft>(`/admin/ai/drafts/${id}/reject`);
 }
 
 /* ── Lot 3: the review queue, catalogue batches and costs ─────────────── */
@@ -177,6 +167,11 @@ export const AI_CONTENT_FILTERS: AiContentFilter[] = [
 /** Batch states still moving (the « Lots » tab keeps refreshing them). */
 export const AI_OPEN_BATCH_STATUSES = new Set(['building', 'submitted']);
 
+/** `skip` / `limit` of page `page` (from 1) of `size` rows. */
+function pageParams(page: number, size: number): { skip: number; limit: number } {
+  return { skip: (page - 1) * size, limit: size };
+}
+
 export interface AiDraftFilters {
   status?: string;
   task?: string | null;
@@ -194,18 +189,18 @@ export interface AiDraftFilters {
 
 /** The review queue (drop the empty filters: the server reads « » as a value). */
 export async function listAiDrafts(filters: AiDraftFilters = {}): Promise<AiDraftPage> {
-  const params: Record<string, string | number | boolean> = {};
-  for (const [key, value] of Object.entries(filters)) {
+  const { page = 1, size = 20, ...rest } = filters;
+  const params: Record<string, string | number | boolean> = pageParams(page, size);
+  for (const [key, value] of Object.entries(rest)) {
     if (value !== null && value !== undefined && value !== '') params[key] = value;
   }
-  const { data } = await api.get<AiDraftPage>('/admin/ai/drafts', { params });
-  return data;
+  return http.get<AiDraftPage>('/admin/ai/drafts', { params });
 }
 
 /** How many drafts wait for review (the menu counter). */
 export async function countPendingDrafts(): Promise<number> {
   const page = await listAiDrafts({ status: 'proposed', size: 1 });
-  return page.total;
+  return page.count;
 }
 
 /** Which of `ids` have a draft waiting (the list badges). */
@@ -217,7 +212,7 @@ export async function pendingAiEntities(
   // Repeated `entity_id=…`: the API client has no parameter serializer.
   const params = new URLSearchParams({ entity_type: entityType });
   for (const id of ids.slice(0, 200)) params.append('entity_id', id);
-  const { data } = await api.get<string[]>('/admin/ai/pending', { params });
+  const data = await http.get<string[]>('/admin/ai/pending', { params });
   return new Set(data);
 }
 
@@ -230,38 +225,32 @@ export async function postAiBatch(
   dryRun: boolean,
   task: AiBatchTask = 'product_sheet',
 ): Promise<AiBatchCreated> {
-  const { data } = await api.post<AiBatchCreated>('/admin/ai/batches', {
+  return http.post<AiBatchCreated>('/admin/ai/batches', {
     task,
     selection,
     dry_run: dryRun,
   });
-  return data;
 }
 
 export async function listAiBatches(page = 1, size = 20): Promise<AiBatchPage> {
-  const { data } = await api.get<AiBatchPage>('/admin/ai/batches', { params: { page, size } });
-  return data;
+  return http.get<AiBatchPage>('/admin/ai/batches', { params: pageParams(page, size) });
 }
 
 export async function getAiBatch(id: string): Promise<AiBatchDetail> {
-  const { data } = await api.get<AiBatchDetail>(`/admin/ai/batches/${id}`);
-  return data;
+  return http.get<AiBatchDetail>(`/admin/ai/batches/${id}`);
 }
 
 export async function cancelAiBatch(id: string): Promise<AiBatch> {
-  const { data } = await api.post<AiBatch>(`/admin/ai/batches/${id}/cancel`);
-  return data;
+  return http.post<AiBatch>(`/admin/ai/batches/${id}/cancel`);
 }
 
 /** A new batch with the failed, expired and canceled items of `id`. */
 export async function resubmitAiBatch(id: string): Promise<AiBatchCreated> {
-  const { data } = await api.post<AiBatchCreated>(`/admin/ai/batches/${id}/resubmit-failed`);
-  return data;
+  return http.post<AiBatchCreated>(`/admin/ai/batches/${id}/resubmit-failed`);
 }
 
 export async function getAiUsage(): Promise<AiUsage> {
-  const { data } = await api.get<AiUsage>('/admin/ai/usage');
-  return data;
+  return http.get<AiUsage>('/admin/ai/usage');
 }
 
 /* ── Lot 4: translations ──────────────────────────────────────────────── */
@@ -289,12 +278,12 @@ export interface AiTranslationFilters {
 export async function listAiTranslations(
   filters: AiTranslationFilters = {},
 ): Promise<AiTranslationTodoPage> {
-  const params: Record<string, string | number> = {};
-  for (const [key, value] of Object.entries(filters)) {
+  const { page = 1, size = 50, ...rest } = filters;
+  const params: Record<string, string | number> = pageParams(page, size);
+  for (const [key, value] of Object.entries(rest)) {
     if (value !== null && value !== undefined && value !== '') params[key] = value;
   }
-  const { data } = await api.get<AiTranslationTodoPage>('/admin/ai/translations', { params });
-  return data;
+  return http.get<AiTranslationTodoPage>('/admin/ai/translations', { params });
 }
 
 /* ── Lot 5: the blog « Conseils » assist (editorial roles) ────────────── */

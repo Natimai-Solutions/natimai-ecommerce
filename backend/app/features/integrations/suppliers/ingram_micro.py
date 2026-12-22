@@ -19,6 +19,7 @@ import aiohttp
 from pydantic import BaseModel, Field
 
 from app.core.config import secret_is_set, settings
+from app.core.errors import AppError
 from app.core.http_retry import (
     RETRYABLE_STATUSES,
     AsyncRateLimiter,
@@ -26,7 +27,7 @@ from app.core.http_retry import (
     parse_retry_after,
     request_with_retry,
 )
-from app.services.suppliers.base import (
+from app.features.integrations.suppliers.base import (
     NormalizedPricing,
     NormalizedProductData,
     PurchaseOrderLine,
@@ -503,26 +504,26 @@ class IngramSettings(SupplierSettings):
     """``Supplier.settings`` of an Ingram Micro row (R5 / C4)."""
 
     environment: Literal["sandbox", "production"] | None = Field(
-        default=None, title="Environnement", description="Vide : INGRAM_ENVIRONMENT."
+        default=None, title="Environment", description="Empty: INGRAM_ENVIRONMENT."
     )
     country_code: str | None = Field(
         default=None,
         min_length=2,
         max_length=2,
-        title="Pays du compte",
-        description="Vide : INGRAM_COUNTRY_CODE.",
+        title="Account country",
+        description="Empty: INGRAM_COUNTRY_CODE.",
     )
     ship_to_company_name: str | None = Field(
         default=None,
         max_length=150,
-        title="Société destinataire des commandes",
-        description="Vide : INGRAM_SHIP_TO_COMPANY_NAME, sinon le nom de la boutique.",
+        title="Company receiving the orders",
+        description="Empty: INGRAM_SHIP_TO_COMPANY_NAME, else the shop's name.",
     )
     ship_to_contact: str | None = Field(
-        default=None, max_length=150, title="Contact de livraison"
+        default=None, max_length=150, title="Delivery contact"
     )
     ship_to_phone: str | None = Field(
-        default=None, max_length=50, title="Téléphone de livraison"
+        default=None, max_length=50, title="Delivery phone"
     )
 
 
@@ -720,16 +721,21 @@ class IngramMicroAdapter(SupplierAdapter):
     async def health_check(self) -> SupplierHealth:
         """Execute health check."""
         if not self.is_configured():
-            return SupplierHealth(
-                healthy=False,
+            return SupplierHealth.failed(
+                AppError(
+                    code="supplier.credentials.not_configured",
+                    message="This supplier's credentials are not configured.",
+                    details={"supplier_name": self.name},
+                ),
                 configured=False,
-                message="Ingram Micro credentials not configured",
             )
         if not self.is_sync_enabled():
-            return SupplierHealth(
-                healthy=False,
-                configured=True,
-                message="Ingram Micro synchronization is disabled in settings",
+            return SupplierHealth.failed(
+                AppError(
+                    code="supplier.sync.disabled",
+                    message="This supplier's synchronisation is switched off.",
+                    details={"supplier_name": self.name},
+                )
             )
         try:
             categories = self.default_categories or ["Ordinateur/Serveur"]
@@ -743,8 +749,10 @@ class IngramMicroAdapter(SupplierAdapter):
                 details={"test_products": len(products)},
             )
         except Exception as e:  # noqa: BLE001 - surfaced to the caller
-            return SupplierHealth(
-                healthy=False,
-                configured=True,
-                message=f"API connectivity test failed: {e}",
+            return SupplierHealth.failed(
+                AppError(
+                    code="supplier.health.api_failed",
+                    message="API connectivity test failed: {error}.",
+                    details={"supplier_name": self.name, "error": str(e)},
+                )
             )

@@ -1,4 +1,4 @@
-import { api } from '@/boot/api';
+import { http } from '@/boot/api';
 
 export interface SpecDefinition {
   id: string;
@@ -33,30 +33,22 @@ export interface SpecDefinitionCreate {
 
 export type SpecDefinitionUpdate = Partial<Omit<SpecDefinitionCreate, 'key'>>;
 
-interface SpecDefinitionsResponse {
-  data: SpecDefinition[];
-  count: number;
-}
-
 export async function listSpecDefinitions(): Promise<SpecDefinition[]> {
-  const { data } = await api.get<SpecDefinitionsResponse>('/admin/spec-definitions');
-  return data.data;
+  return http.list<SpecDefinition>('/admin/spec-definitions');
 }
 
 export async function createSpecDefinition(payload: SpecDefinitionCreate): Promise<SpecDefinition> {
-  const { data } = await api.post<SpecDefinition>('/admin/spec-definitions', payload);
-  return data;
+  return http.post<SpecDefinition>('/admin/spec-definitions', payload);
 }
 
 export async function updateSpecDefinition(
   key: string,
   payload: SpecDefinitionUpdate,
 ): Promise<SpecDefinition> {
-  const { data } = await api.put<SpecDefinition>(`/admin/spec-definitions/${key}`, payload);
-  return data;
+  return http.put<SpecDefinition>(`/admin/spec-definitions/${key}`, payload);
 }
 
 /** Soft-delete (sets is_active=false server-side). */
 export async function deleteSpecDefinition(key: string): Promise<void> {
-  await api.delete(`/admin/spec-definitions/${key}`);
+  await http.delete(`/admin/spec-definitions/${key}`);
 }

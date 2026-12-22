@@ -59,18 +59,7 @@ from app.features.product.services.publication import publication_conditions
 from app.features.user.models.user import User
 from app.tasks import supplier_file_import_tasks
 from app.tasks.supplier_file_import_tasks import run_queued_file_import
-
-
-async def _seed_admin(session: AsyncSession) -> User:
-    admin = User(
-        email=f"admin+{uuid.uuid4().hex[:6]}@test.local",
-        is_active=True,
-        is_superuser=True,
-        hashed_password="x",
-    )
-    session.add(admin)
-    await session.flush()
-    return admin
+from app.tests.factories import make_admin
 
 
 async def _fresh(session: AsyncSession, admin: User) -> User:
@@ -103,7 +92,7 @@ def _upload(content: bytes, filename: str = "catalogue.csv") -> UploadFile:
 async def test_admin_declares_a_domestic_file_supplier(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     place = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     place_id = place.id
     await db_session.commit()
@@ -132,7 +121,7 @@ async def test_admin_declares_a_domestic_file_supplier(
 
 @pytest.mark.asyncio
 async def test_supplier_code_is_normalized_and_unique(db_session: AsyncSession) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     await db_session.commit()
 
     with pytest.raises(ValueError):
@@ -159,7 +148,7 @@ async def test_supplier_code_is_normalized_and_unique(db_session: AsyncSession) 
 async def test_api_supplier_needs_a_registered_adapter(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     await db_session.commit()
 
     with pytest.raises(AppError) as exc_info:
@@ -206,7 +195,7 @@ async def test_api_supplier_needs_a_registered_adapter(
 
 @pytest.mark.asyncio
 async def test_update_and_deactivate_keep_the_code(db_session: AsyncSession) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     await db_session.commit()
     await create_supplier(
         payload=SupplierCreate(code="generic_fr", name="Générique France"),
@@ -245,7 +234,7 @@ async def test_update_and_deactivate_keep_the_code(db_session: AsyncSession) -> 
 async def test_file_import_creates_domestic_products_with_cost_and_stock(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -349,6 +338,7 @@ async def test_file_import_creates_domestic_products_with_cost_and_stock(
     # The rejected rows are journaled with their reason, not only counted.
     assert log.statistics["rejected_rows"] == 1
     assert log.statistics["row_errors"][0]["row_number"] == 4
+    assert log.statistics["row_errors"][0]["code"] == "supplier.import.row.sku_missing"
     assert "supplier_sku" in log.statistics["row_errors"][0]["message"]
 
     # A second import of the same file updates instead of duplicating, and a
@@ -387,7 +377,7 @@ async def test_file_import_creates_domestic_products_with_cost_and_stock(
 async def test_manual_product_inherits_origin_and_mode_from_its_supplier(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -543,7 +533,7 @@ async def _products_of(db_session: AsyncSession, code: str) -> list[Product]:
 async def test_reimport_with_a_new_reference_is_recognised_by_barcode(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -592,7 +582,7 @@ async def test_reimport_with_a_new_reference_is_recognised_by_barcode(
 async def test_reimport_recognises_by_manufacturer_part_when_no_barcode(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -615,7 +605,7 @@ async def test_reimport_recognises_by_manufacturer_part_when_no_barcode(
 async def test_manual_product_of_the_supplier_is_adopted_and_keeps_its_content(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -670,7 +660,7 @@ async def test_another_supplier_product_is_never_matched(
     db_session: AsyncSession,
 ) -> None:
     """Same barcode at two suppliers = two products (the customer picks)."""
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -697,7 +687,7 @@ async def test_another_supplier_product_is_never_matched(
 async def test_ambiguous_identity_is_reported_and_leaves_both_untouched(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -725,11 +715,23 @@ async def test_ambiguous_identity_is_reported_and_leaves_both_untouched(
     preview = await _run_import(db_session, admin, row, renumbered, dry_run=True)
     assert preview.resolution["ambiguous"] == 1
     assert preview.sample_resolutions[0].action == "ambiguous"
+    # Why, as a key with its values (the admin words it).
+    assert preview.sample_resolutions[0].reason == "ambiguous"
+    candidates = preview.sample_resolutions[0].reason_details["candidates"]
+    assert "A-1 (" in candidates and "A-2 (" in candidates
 
     result = await _run_import(db_session, admin, row, renumbered, dry_run=False)
     assert result.statistics["ambiguous_products"] == 1
     assert result.statistics["new_products"] == 0
-    assert result.sync_errors and result.sync_errors[0]["sku"] == "A-3"
+    [error] = result.sync_errors
+    assert error.sku == "A-3"
+    assert error.code == "supplier.sync.ambiguous_match"
+    assert error.details["match_key"] == "gtin"
+    assert error.details["candidates"] == candidates
+    # The sync log keeps the same coded entry, for the status endpoint.
+    log = await db_session.get(SupplierSyncLog, uuid.UUID(result.sync_log_id))
+    assert log is not None and log.statistics is not None
+    assert log.statistics["sync_errors"] == [error.model_dump()]
     assert {p.supplier_sku for p in await _products_of(db_session, "distrib_a")} == {
         "A-1",
         "A-2",
@@ -740,7 +742,7 @@ async def test_ambiguous_identity_is_reported_and_leaves_both_untouched(
 async def test_import_can_leave_new_rows_hidden_until_enrichment(
     db_session: AsyncSession,
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -779,7 +781,7 @@ async def test_large_file_is_queued_then_imported_by_the_worker(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
     """Above the inline limit the request only stores and logs; the task imports."""
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -868,7 +870,7 @@ async def test_large_file_is_queued_then_imported_by_the_worker(
 async def test_worker_closes_the_log_when_the_stored_file_is_unreadable(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    admin = await _seed_admin(db_session)
+    admin = await make_admin(db_session)
     origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
     origin_id = origin.id
     await db_session.commit()
@@ -896,3 +898,92 @@ async def test_worker_closes_the_log_when_the_stored_file_is_unreadable(
     await db_session.refresh(log)
     assert log.status == SyncStatus.FAILED
     assert log.error_message
+    assert log.statistics is None  # not a coded error: its text only
+
+
+@pytest.mark.asyncio
+async def test_worker_records_the_code_of_a_refused_file(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """The admin shows why in its own language: the log keeps the code."""
+    admin = await make_admin(db_session)
+    origin = await _seed_place(db_session, code="PPT_DISTRIB", country="PF")
+    origin_id = origin.id
+    await db_session.commit()
+    row = await _seed_file_supplier(
+        db_session, admin, code="distrib_xls", origin_id=origin_id
+    )
+    storage = LocalFileStorage(str(tmp_path))
+    monkeypatch.setattr(supplier_file_import_tasks, "get_file_storage", lambda: storage)
+    key = "supplier-imports/distrib_xls/old.xls"
+    await storage.put_bytes(key=key, data=b"x", content_type="application/vnd.ms-excel")
+    log = await supplier_sync_log_crud.create_sync_log(
+        session=db_session,
+        supplier_name=row.code,
+        sync_type=SyncType.PRODUCT_CATALOG,
+    )
+    log_id = log.id
+
+    outcome = await run_queued_file_import(
+        db_session,
+        sync_log_id=log_id,
+        supplier_code="distrib_xls",
+        storage_key=key,
+        filename="old.xls",
+        mapping={"supplier_sku": "Ref", "name": "Désignation"},
+        publish_new=True,
+    )
+
+    assert outcome["status"] == "error"
+    assert await storage.head(key=key) is None  # discarded all the same
+    await db_session.refresh(row)
+    status = await get_catalog_import_status(
+        supplier=row,
+        session=db_session,
+        _current_user=await _fresh(db_session, admin),
+        sync_log_id=log_id,
+    )
+    assert status.status == SyncStatus.FAILED
+    assert status.error_code == "supplier.import.xls_unsupported"
+    assert status.error_details == {}
+    assert status.error_message == (
+        "The .xls format (Excel 97-2003) is not supported: "
+        "save the file as .xlsx or CSV."
+    )
+
+
+@pytest.mark.asyncio
+async def test_worker_records_an_unknown_supplier_with_its_code(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """A supplier deleted after its file was queued: the log says so in a
+    code the admin translates."""
+    storage = LocalFileStorage(str(tmp_path))
+    monkeypatch.setattr(supplier_file_import_tasks, "get_file_storage", lambda: storage)
+    key = "supplier-imports/ghost/catalogue.csv"
+    await storage.put_bytes(key=key, data=b"Ref;Nom\nA;B\n", content_type="text/csv")
+    log = await supplier_sync_log_crud.create_sync_log(
+        session=db_session,
+        supplier_name="ghost",
+        sync_type=SyncType.PRODUCT_CATALOG,
+    )
+
+    outcome = await run_queued_file_import(
+        db_session,
+        sync_log_id=log.id,
+        supplier_code="ghost",
+        storage_key=key,
+        filename="catalogue.csv",
+        mapping={"supplier_sku": "Ref", "name": "Nom"},
+        publish_new=True,
+    )
+
+    assert outcome["status"] == "error"
+    assert outcome["message"] == "Unknown supplier."
+    assert await storage.head(key=key) is None
+    await db_session.refresh(log)
+    assert log.status == SyncStatus.FAILED
+    assert log.error_message == "Unknown supplier."
+    assert log.statistics == {
+        "error": {"code": "supplier.not_found", "details": {"supplier_name": "ghost"}}
+    }

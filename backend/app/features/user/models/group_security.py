@@ -1,9 +1,10 @@
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlmodel import Field, Relationship, SQLModel
+from sqlmodel import Field, Relationship
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 if TYPE_CHECKING:
     from app.features.user.models.group import Group
@@ -71,7 +72,6 @@ class GroupSecurity(GroupSecurityBase, table=True):
 
     # Relationship
     group: "Group" = Relationship(
-        back_populates="security_rules",
         sa_relationship_kwargs={"lazy": "selectin"},
     )
 
@@ -82,14 +82,5 @@ class GroupSecurityPublic(GroupSecurityBase, BasePublic):
     id: uuid.UUID
 
 
-class GroupSecuritiesPublic(SQLModel):
+class GroupSecuritiesPublic(Page[GroupSecurityPublic]):
     """Paginated list of group security rules"""
-
-    data: list[GroupSecurityPublic] = Field(
-        default_factory=list,
-        description="List of group security rules",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of group security rules",
-    )

@@ -28,7 +28,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
-import httpx
+import httpx2
 
 from app.core.config import settings
 from app.features.payment.providers.base import (
@@ -57,8 +57,8 @@ _BASE_URLS = {
 #: 1 000 XPF = 8,38 EUR (parité fixe du franc Pacifique).
 XPF_PER_EUR_RATE = Decimal("8.38") / Decimal("1000")
 
-#: Test seam: an ``httpx`` transport replacing the network (MockTransport).
-transport: httpx.AsyncBaseTransport | None = None
+#: Test seam: an ``httpx2`` transport replacing the network (MockTransport).
+transport: httpx2.AsyncBaseTransport | None = None
 
 # (client id, mode) → (access token, expiry as time.monotonic()).
 _token_cache: dict[tuple[str, str], tuple[str, float]] = {}
@@ -110,14 +110,14 @@ class PaypalProvider(ApiPaymentProvider):
 
     # -- HTTP ---------------------------------------------------------------
 
-    def _client(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(
+    def _client(self) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(
             base_url=_BASE_URLS[settings.PAYPAL_MODE],
             timeout=20.0,
             transport=transport,
         )
 
-    async def _token(self, client: httpx.AsyncClient) -> str:
+    async def _token(self, client: httpx2.AsyncClient) -> str:
         client_id = settings.PAYPAL_CLIENT_ID or ""
         secret = settings.PAYPAL_CLIENT_SECRET or ""
         if not client_id or not secret:
@@ -151,7 +151,7 @@ class PaypalProvider(ApiPaymentProvider):
         *,
         json_body: dict[str, Any] | None = None,
         request_id: str | None = None,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         async with self._client() as client:
             token = await self._token(client)
             headers = {
@@ -166,10 +166,10 @@ class PaypalProvider(ApiPaymentProvider):
                 return await client.request(
                     method, path, json=json_body, headers=headers
                 )
-            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            except (httpx2.ConnectError, httpx2.ConnectTimeout) as exc:
                 # Never sent: nothing happened at PayPal.
                 raise PaymentProviderError(f"PayPal unreachable: {exc}") from exc
-            except httpx.HTTPError as exc:
+            except httpx2.HTTPError as exc:
                 # Sent, answer lost: PayPal may have run it.
                 raise PaymentProviderOutcomeUnknown(
                     f"PayPal did not answer: {exc}"
@@ -441,14 +441,14 @@ class PaypalProvider(ApiPaymentProvider):
         status = str(capture.get("status"))
         if status not in ("COMPLETED", "PENDING"):
             return CaptureResult(
-                status="failed", message=f"Capture PayPal au statut {status}."
+                status="failed", message=f"PayPal capture in status {status}."
             )
         return CaptureResult(
             status="completed",
             provider_reference=capture.get("id"),
             message="PayPal capture done."
             if status == "COMPLETED"
-            else "Capture PayPal en cours de traitement chez PayPal.",
+            else "PayPal capture being processed at PayPal.",
         )
 
     async def refund(
@@ -495,7 +495,7 @@ class PaypalProvider(ApiPaymentProvider):
             provider_reference=refund.get("id"),
             message="PayPal refund done."
             if status == "COMPLETED"
-            else "Remboursement PayPal en cours de traitement chez PayPal.",
+            else "PayPal refund being processed at PayPal.",
             metadata={
                 "charged_amount": str(value),
                 "charged_currency": charged_currency,
@@ -514,7 +514,7 @@ def _minor(amount: Mapping[str, Any]) -> int | None:
         return None
 
 
-def _issue(response: httpx.Response) -> str | None:
+def _issue(response: httpx2.Response) -> str | None:
     try:
         details = response.json().get("details") or []
     except ValueError:

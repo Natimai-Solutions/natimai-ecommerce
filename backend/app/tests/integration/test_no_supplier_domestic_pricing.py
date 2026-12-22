@@ -13,7 +13,6 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal
 from types import SimpleNamespace
-from typing import cast
 
 import pytest
 from sqlalchemy import text
@@ -34,21 +33,15 @@ from app.features.product.models.product import (
 )
 from app.features.product.services.pricing import calculate_sale_price
 from app.features.user.models.user import User
+from app.tests.factories import actor, make_admin
 
 pytestmark = pytest.mark.asyncio
 
 
 async def _admin(session: AsyncSession) -> User:
-    user = User(
-        email=f"admin+{uuid.uuid4().hex[:6]}@test.local",
-        is_active=True,
-        is_superuser=True,
-        hashed_password="x",
-    )
-    session.add(user)
-    user_id = user.id
+    admin = actor(await make_admin(session))
     await session.commit()
-    return cast(User, SimpleNamespace(id=user_id, is_superuser=True))
+    return admin
 
 
 async def _seed_supplier(session: AsyncSession) -> SimpleNamespace:

@@ -4,7 +4,7 @@ outbound webhook)."""
 
 from __future__ import annotations
 
-import httpx
+import httpx2
 import pytest
 
 from app.core import ssrf
@@ -38,8 +38,8 @@ async def test_a_host_resolving_to_a_private_address_is_refused() -> None:
 
 @pytest.mark.asyncio
 async def test_the_feed_transport_never_dials_a_private_address() -> None:
-    async with httpx.AsyncClient(transport=ssrf.public_only_transport()) as client:
-        with pytest.raises(httpx.ConnectError, match="réseau privé"):
+    async with httpx2.AsyncClient(transport=ssrf.public_only_transport()) as client:
+        with pytest.raises(httpx2.ConnectError, match="private network"):
             await client.get("https://localhost:9/feed.csv")
 
 
@@ -49,9 +49,9 @@ async def test_the_outbound_webhook_never_reaches_the_internal_network(
 ) -> None:
     # Even an allow-listed name resolving to a private address is refused.
     monkeypatch.setattr(settings, "OUTBOUND_WEBHOOK_ALLOWED_HOSTS", ["localhost"])
-    delivered, error = await post_json("https://localhost/hook", {"x": 1})
+    delivered, error, _code = await post_json("https://localhost/hook", {"x": 1})
     assert delivered is False
-    assert error is not None and "privé" in error
+    assert error is not None and "private" in error
 
 
 @pytest.mark.parametrize(
@@ -81,9 +81,10 @@ def test_the_webhook_url_must_be_on_an_allowed_host(
 
 @pytest.mark.asyncio
 async def test_a_refused_webhook_sends_nothing() -> None:
-    delivered, error = await post_json("https://evil.test/hook", {"x": 1})
+    delivered, error, code = await post_json("https://evil.test/hook", {"x": 1})
     assert delivered is False
     assert error is not None and "OUTBOUND_WEBHOOK_ALLOWED_HOSTS" in error
+    assert code == "webhook.url_refused"
 
 
 @pytest.mark.asyncio

@@ -13,11 +13,12 @@ from decimal import Decimal
 from typing import Annotated
 
 import anyio
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
 from sqlmodel import col, select
 
 from app.api.deps import CurrentAccountant, SessionDep
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.core.errors import AppError
 from app.features.invoice.models.invoice import (
     Invoice,
@@ -87,23 +88,18 @@ async def _load_invoice(session: SessionDep, invoice_id: uuid.UUID) -> Invoice:
 async def list_invoices(
     session: SessionDep,
     _current_user: CurrentAccountant,
+    page: Annotated[Pagination, Depends(pagination(default=100, maximum=500))],
     fiscal_year: int | None = None,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> InvoicesPublic:
     """List issued invoices, most recent first (optionally one fiscal year)."""
     statement = select(Invoice)
     if fiscal_year is not None:
         statement = statement.where(Invoice.fiscal_year == fiscal_year)
-    statement = (
-        statement.order_by(col(Invoice.issued_at).desc()).offset(skip).limit(limit)
+    invoices, count = await fetch_page(
+        session, statement, page, (col(Invoice.issued_at).desc(), col(Invoice.id))
     )
-
-    result = await session.exec(statement)
-    invoices = list(result.all())
     return InvoicesPublic(
-        data=[_to_public(invoice) for invoice in invoices],
-        count=len(invoices),
+        data=[_to_public(invoice) for invoice in invoices], count=count
     )
 
 
@@ -173,16 +169,16 @@ async def export_invoices_fec(
     _current_user: CurrentAccountant,
     fiscal_year: int | None = None,
 ) -> Response:
-    """Export au format FEC — écritures comptables importables.
+    """Export in the FEC format — importable accounting entries.
 
-    Complémentaire de ``/export.csv`` et non redondant : le CSV liste les
-    factures à plat pour contrôler la continuité de la numérotation, tandis que
-    celui-ci produit le journal de ventes en écritures équilibrées, tel que les
-    logiciels comptables l'attendent.
+    Complementary to ``/export.csv`` and not redundant: the CSV lists the
+    invoices flat to check the continuity of the numbering, whereas this one
+    produces the sales journal as balanced entries, as accounting software
+    expects it.
 
-    Encodage ISO-8859-15 comme le veut la spécification, avec repli sur les
-    caractères translittérables : un nom de client exotique ne doit pas faire
-    échouer tout l'export.
+    ISO-8859-15 encoding as the specification requires, with a fallback to
+    the transliterable characters: an exotic customer name must not make the
+    whole export fail.
     """
     statement = select(Invoice)
     if fiscal_year is not None:

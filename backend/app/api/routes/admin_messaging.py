@@ -23,6 +23,7 @@ from app.api.deps import (
     SessionDep,
     module_required,
 )
+from app.api.pagination import Pagination, fetch_page, pagination
 from app.api.routes.admin_quote_requests import context_names
 from app.api.routes.messaging import (
     AttachmentPublic,
@@ -34,6 +35,7 @@ from app.api.routes.messaging import (
 from app.core.datetimes import utcnow
 from app.core.errors import AppError
 from app.core.i18n import offered_locales
+from app.features.base.page import Page
 from app.features.cart.models.quote_request import QuoteRequest
 from app.features.messaging import attachments as files
 from app.features.messaging import guests, service
@@ -123,9 +125,8 @@ class StaffConversationDetail(StaffConversation):
     context_label: str | None = None
 
 
-class ConversationPage(BaseModel):
-    data: list[StaffConversation]
-    count: int
+class ConversationPage(Page[StaffConversation]):
+    """One page of a tab of the queue and how many conversations it holds."""
 
 
 class Summary(BaseModel):
@@ -276,11 +277,10 @@ async def _context_label(session: SessionDep, conversation: Conversation) -> str
 async def list_conversations(
     session: SessionDep,
     admin: CurrentMessagingStaff,
+    page: Annotated[Pagination, Depends(pagination(default=50, maximum=200))],
     tab: Annotated[Tab, Query()] = "todo",
     channel: Annotated[str | None, Query(max_length=30)] = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> ConversationPage:
     """The queue: « to do » (open and free), « mine », « waiting for the
     customer », « resolved », « all »; oldest waiting first in « to do »."""
@@ -322,11 +322,6 @@ async def list_conversations(
                 col(Conversation.context_id).in_(order_ids),
             )
         )
-    total = (
-        await session.execute(
-            select(func.count()).select_from(Conversation).where(*conditions)
-        )
-    ).scalar_one()
     # « To do »: the priority groups' customers first, then the oldest.
     default_group = await resolve_default_price_group(session)
     priority = func.coalesce(
@@ -338,17 +333,18 @@ async def list_conversations(
         if tab == "todo"
         else [col(Conversation.last_message_at).desc().nulls_last()]
     )
-    rows = await session.exec(
+    # The joins only read the customer's group: one row per conversation.
+    conversations, total = await fetch_page(
+        session,
         select(Conversation)
         .outerjoin(User, col(User.id) == col(Conversation.customer_id))
         .outerjoin(PriceGroup, col(PriceGroup.id) == col(User.price_group_id))
-        .where(*conditions)
-        .order_by(*order)
-        .offset(skip)
-        .limit(limit)
+        .where(*conditions),
+        page,
+        [*order, col(Conversation.id)],
     )
     return ConversationPage(
-        data=[await _staff_view(session, c) for c in rows.all()], count=int(total)
+        data=[await _staff_view(session, c) for c in conversations], count=total
     )
 
 

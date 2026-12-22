@@ -295,7 +295,7 @@ import { useI18n } from 'vue-i18n';
 import AppNotice from '@app/ui/AppNotice.vue';
 import StatusTag from '@app/ui/StatusTag.vue';
 import { toneIcon, type StatusTone } from '@app/ui/statusTone';
-import { dayBounds, formatDateTime, formatMoney as money } from '@app/utils';
+import { dayBounds, formatDateTime, formatMoney } from '@app/utils';
 import PageHeader from '@/components/PageHeader.vue';
 import HelpPanel from '@/components/HelpPanel.vue';
 import { pricingHelp } from '@/utils/helpTopics';
@@ -379,11 +379,6 @@ const columns = computed<QTableColumn[]>(() => [
   },
   { name: 'actions', label: '', field: 'id', align: 'right' },
 ]);
-
-function formatMoney(amount: string | number, cur?: string | null): string {
-  const value = Number(amount);
-  return Number.isFinite(value) ? money(value, cur || currency.value) : String(amount);
-}
 
 async function load() {
   loading.value = true;

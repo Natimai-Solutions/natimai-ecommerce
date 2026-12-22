@@ -15,6 +15,7 @@ from app.api.routes.system_settings import (
     RuntimeSettingPublic,
     admin_get_setting,
     admin_list_settings,
+    admin_refresh_prices,
     admin_reset_setting,
     admin_upsert_setting,
     get_public_settings,
@@ -22,7 +23,6 @@ from app.api.routes.system_settings import (
 )
 from app.core import runtime_settings as rs
 from app.core.errors import AppError
-from app.core.security import get_password_hash
 from app.features import initial_data as seed
 from app.features.system.models.audit_log import AdminAuditEntry
 from app.features.system.models.system_setting import (
@@ -31,6 +31,7 @@ from app.features.system.models.system_setting import (
 )
 from app.features.system.settings_service import MASK
 from app.features.user.models.user import User
+from app.tests.factories import make_admin
 
 
 def _cfg_request() -> Any:
@@ -41,15 +42,10 @@ def _cfg_request() -> Any:
 
 
 async def _admin(session: AsyncSession) -> User:
-    user = User(
-        email=f"admin-{uuid.uuid4().hex[:6]}@example.com",
-        hashed_password=get_password_hash("x" * 12),
-        is_superuser=True,
-    )
-    session.add(user)
+    admin = await make_admin(session)
     await session.commit()
-    await session.refresh(user)
-    return user
+    await session.refresh(admin)  # expired by the commit
+    return admin
 
 
 @pytest.mark.asyncio
@@ -224,3 +220,36 @@ async def test_seed_copies_the_environment_once_and_never_rewrites(
     await seed._seed_runtime_settings(db_session)
     await db_session.commit()
     assert await rs.get("legal_head_office_address", db_session) == "Adresse saisie"
+
+
+@pytest.mark.asyncio
+async def test_the_price_refresh_button_queues_a_catalogue_wide_refresh(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The route queues the refresh (it does not run it in the request) and
+    says so plainly when the queue cannot be reached."""
+    admin = await _admin(db_session)
+    queued: list[dict[str, Any]] = []
+
+    async def enqueue(function: str, **kwargs: Any) -> str:
+        queued.append({"function": function, **kwargs["job_kwargs"]})
+        return "job"
+
+    monkeypatch.setattr(pricing_tasks, "enqueue_with_dedup", enqueue)
+    assert (await admin_refresh_prices(admin)).queued is True
+    assert queued == [
+        {
+            "function": "refresh_sale_prices_task",
+            "category_id": None,
+            "reason": "admin_request",
+        }
+    ]
+
+    async def unreachable(*_args: Any, **_kwargs: Any) -> str:
+        raise ConnectionError("redis is down")
+
+    monkeypatch.setattr(pricing_tasks, "enqueue_with_dedup", unreachable)
+    with pytest.raises(AppError) as down:
+        await admin_refresh_prices(admin)
+    assert down.value.status_code == 503
+    assert down.value.code == "pricing.refresh.unavailable"

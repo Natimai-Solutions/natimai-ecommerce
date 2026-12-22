@@ -10,6 +10,7 @@ from app.api.deps import get_current_active_superuser
 from app.api.routes import suppliers as suppliers_routes
 from app.core.config import settings
 from app.core.db import get_db
+from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.integrations.crud.supplier_sync import supplier_sync_log_crud
 from app.features.integrations.models.supplier import SupplierKind
@@ -17,6 +18,7 @@ from app.features.integrations.models.supplier_sync import SyncStatus
 from app.features.integrations.services.supplier_sync_orchestrator import (
     SupplierSyncOrchestrator,
 )
+from app.features.integrations.suppliers.base import SupplierHealth
 from app.main import app
 
 
@@ -29,18 +31,24 @@ class DummySupplierAdapter:
         sync_enabled: bool,
         configured: bool,
         default_categories: list[str] | None = None,
+        health: SupplierHealth | None = None,
     ) -> None:
         self.name = name
         self.supplier_display_name = display_name
         self._sync_enabled = sync_enabled
         self._configured = configured
         self.default_categories = default_categories or []
+        self._health = health
 
     def is_sync_enabled(self) -> bool:
         return self._sync_enabled
 
     def is_configured(self) -> bool:
         return self._configured
+
+    async def health_check(self) -> SupplierHealth:
+        assert self._health is not None
+        return self._health
 
 
 def _supplier_row(code: str = "demo_supplier", **overrides: object) -> SimpleNamespace:
@@ -238,6 +246,40 @@ def test_trigger_inventory_sync_queue_failure_returns_error_payload(
     }
 
 
+def test_health_failure_says_why_with_a_code(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter = DummySupplierAdapter(
+        name="demo_supplier",
+        display_name="Demo Supplier",
+        sync_enabled=True,
+        configured=True,
+        health=SupplierHealth.failed(
+            AppError(
+                code="supplier.health.api_failed",
+                message="API connectivity test failed: {error}.",
+                details={"supplier_name": "demo_supplier", "error": "timeout"},
+            )
+        ),
+    )
+    _install_api_supplier(monkeypatch, adapter)
+    monkeypatch.setattr(
+        supplier_sync_log_crud,
+        "get_last_successful_sync",
+        AsyncMock(return_value=None),
+    )
+
+    response = client.get("/api/v1/suppliers/demo/health")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "unhealthy"
+    assert body["code"] == "supplier.health.api_failed"
+    assert body["details"] == {"supplier_name": "demo_supplier", "error": "timeout"}
+    assert body["message"] == "API connectivity test failed: timeout."
+
+
 def test_import_file_rejects_missing_mapping(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -294,11 +336,13 @@ def test_import_file_dry_run_reports_parsed_rows(
                 {
                     "supplier_sku": "A1",
                     "name": "Produit A",
-                    "action": "new",
+                    "action": "below_threshold",
                     "match_key": None,
                     "product_id": None,
                     "product_name": None,
-                    "message": None,
+                    "reason": "below_threshold",
+                    "reason_details": {"min_quantity": "5"},
+                    "message": "Below the minimum (quantity < 5): not created.",
                 }
             ],
         )
@@ -319,10 +363,20 @@ def test_import_file_dry_run_reports_parsed_rows(
     body = response.json()
     assert body["dry_run"] is True
     assert body["resolution"]["new"] == 1
-    assert body["sample_resolutions"][0]["action"] == "new"
+    assert body["sample_resolutions"][0]["action"] == "below_threshold"
+    # The reason is a key with its values, for the admin to word it.
+    assert body["sample_resolutions"][0]["reason"] == "below_threshold"
+    assert body["sample_resolutions"][0]["reason_details"] == {"min_quantity": "5"}
     assert body["parsed_products"] == 1
     assert body["rejected_rows"] == 1
-    assert body["row_errors"][0]["row_number"] == 3
+    assert body["row_errors"] == [
+        {
+            "row_number": 3,
+            "code": "supplier.import.row.name_missing",
+            "message": "Empty name (name).",
+            "details": {},
+        }
+    ]
     assert body["sample"][0] == {
         "supplier_sku": "A1",
         "name": "Produit A",
@@ -349,6 +403,69 @@ def _file_supplier(monkeypatch: pytest.MonkeyPatch) -> None:
             )
         ),
     )
+
+
+def test_import_file_above_the_row_cap_returns_413(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _file_supplier(monkeypatch)
+    monkeypatch.setattr(settings, "SUPPLIER_FILE_IMPORT_MAX_ROWS", 1)
+
+    response = client.post(
+        "/api/v1/suppliers/generic_fr/import-file",
+        files={"file": ("catalogue.csv", b"ref;nom\nA1;X\nA2;Y\n", "text/csv")},
+    )
+
+    assert response.status_code == 413
+    assert response.json()["error"] == {
+        "code": "supplier.import.too_many_rows",
+        "message": "The file has too many rows (2; at most 1).",
+        "details": {"total_rows": 2, "limit": 1, "filename": "catalogue.csv"},
+    }
+
+
+def test_import_file_unreadable_returns_400(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _file_supplier(monkeypatch)
+
+    response = client.post(
+        "/api/v1/suppliers/generic_fr/import-file",
+        files={"file": ("catalogue.xls", b"ref;nom\nA1;X\n", "text/plain")},
+    )
+
+    assert response.status_code == 400
+    # The reader's own code and English text: the admin says why in its
+    # language, never a server text.
+    assert response.json()["error"] == {
+        "code": "supplier.import.xls_unsupported",
+        "message": (
+            "The .xls format (Excel 97-2003) is not supported: "
+            "save the file as .xlsx or CSV."
+        ),
+        "details": {"filename": "catalogue.xls"},
+    }
+
+
+def test_inspect_file_refused_says_why_with_a_code(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _file_supplier(monkeypatch)
+
+    response = client.post(
+        "/api/v1/suppliers/generic_fr/import-file/inspect",
+        files={"file": ("catalogue.csv", b"", "text/csv")},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"] == {
+        "code": "supplier.import.empty_file",
+        "message": "The file is empty.",
+        "details": {"filename": "catalogue.csv"},
+    }
 
 
 def test_import_file_above_the_inline_limit_is_queued(
@@ -428,7 +545,18 @@ def test_import_file_queue_failure_returns_503_and_closes_the_log(
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "supplier.import.queue_unavailable"
     assert complete.await_args is not None
-    assert complete.await_args.kwargs["status"] is SyncStatus.FAILED
+    closed = complete.await_args.kwargs
+    assert closed["status"] is SyncStatus.FAILED
+    # The log keeps the error's code for the admin, its English text aside.
+    assert closed["statistics"] == {
+        "error": {
+            "code": "supplier.import.queue_unavailable",
+            "details": {"supplier_name": "generic_fr", "filename": "catalogue.csv"},
+        }
+    }
+    assert closed["error_message"] == (
+        "Background import is unavailable; try again later."
+    )
     storage.delete.assert_awaited_once()
 
 
@@ -452,8 +580,26 @@ def test_import_status_maps_the_sync_log(
             "filename": "gros.csv",
             "total_rows": 6,
             "parsed_products": 4,
-            "row_errors": [{"row_number": 5, "message": "prix illisible"}],
-            "sync_errors": [{"sku": "X", "error": "boom"}],
+            "row_errors": [
+                {
+                    "row_number": 5,
+                    "code": "supplier.import.row.number_unreadable",
+                    "message": "price: unreadable number “1.2.3”.",
+                    "details": {"field": "price", "value": "1.2.3"},
+                },
+                # Recorded before the rows had a code.
+                {"row_number": 6, "message": "prix illisible"},
+            ],
+            "sync_errors": [
+                {
+                    "sku": "A",
+                    "code": "supplier.sync.ambiguous_match",
+                    "message": "Several products … (gtin): A (1), A (2).",
+                    "details": {"match_key": "gtin", "candidates": "A (1), A (2)"},
+                },
+                # Recorded before the sync errors had a code.
+                {"sku": "X", "error": "boom"},
+            ],
         },
         error_message=None,
         started_at=None,
@@ -471,11 +617,60 @@ def test_import_status_maps_the_sync_log(
     assert body["parsed_products"] == 4
     assert body["rejected_rows"] == 2
     assert body["published_new"] is True
-    assert body["row_errors"] == [{"row_number": 5, "message": "prix illisible"}]
-    assert body["sync_errors"] == [{"sku": "X", "error": "boom"}]
+    assert body["row_errors"] == [
+        {
+            "row_number": 5,
+            "code": "supplier.import.row.number_unreadable",
+            "message": "price: unreadable number “1.2.3”.",
+            "details": {"field": "price", "value": "1.2.3"},
+        },
+        {"row_number": 6, "code": None, "message": "prix illisible", "details": {}},
+    ]
+    assert body["sync_errors"] == [
+        {
+            "sku": "A",
+            "code": "supplier.sync.ambiguous_match",
+            "message": "Several products … (gtin): A (1), A (2).",
+            "details": {"match_key": "gtin", "candidates": "A (1), A (2)"},
+        },
+        {"sku": "X", "code": None, "message": "boom", "details": {}},
+    ]
+    assert body["error_code"] is None
+    assert body["error_details"] == {}
     assert body["statistics"]["new_products"] == 3
     assert "row_errors" not in body["statistics"]
     assert "filename" not in body["statistics"]
+
+
+def test_import_status_of_a_failed_import_gives_its_error_code(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _file_supplier(monkeypatch)
+    log_id = uuid.uuid4()
+    log = SimpleNamespace(
+        id=log_id,
+        supplier_name="generic_fr",
+        status=SyncStatus.FAILED,
+        statistics={
+            "error": {
+                "code": "supplier.import.too_many_rows",
+                "details": {"total_rows": 9, "limit": 5},
+            }
+        },
+        error_message="The file has too many rows (9; at most 5).",
+        started_at=None,
+        completed_at=None,
+    )
+    monkeypatch.setattr(supplier_sync_log_crud, "read", AsyncMock(return_value=log))
+
+    body = client.get(f"/api/v1/suppliers/generic_fr/import-file/{log_id}").json()
+
+    assert body["status"] == "failed"
+    assert body["error_message"] == "The file has too many rows (9; at most 5)."
+    assert body["error_code"] == "supplier.import.too_many_rows"
+    assert body["error_details"] == {"total_rows": 9, "limit": 5}
+    assert body["statistics"] == {}
 
 
 def test_import_status_unknown_or_foreign_log_is_404(

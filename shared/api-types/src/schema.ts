@@ -182,7 +182,7 @@ export interface paths {
         put?: never;
         /**
          * Forgot Password
-         * @description Envoyer un lien de réinitialisation, sans révéler si le compte existe.
+         * @description Send a reset link, without revealing whether the account exists.
          */
         post: operations["login-forgot_password"];
         delete?: never;
@@ -202,7 +202,7 @@ export interface paths {
         put?: never;
         /**
          * Reset Password
-         * @description Poser un nouveau mot de passe à partir du jeton reçu par email.
+         * @description Set a new password from the token received by e-mail.
          */
         post: operations["login-reset_password"];
         delete?: never;
@@ -375,7 +375,8 @@ export interface paths {
         };
         /**
          * Get Multiple Places
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["place-get_multiple_Places"];
         put?: never;
@@ -427,7 +428,7 @@ export interface paths {
         };
         /**
          * Geographic zone tree
-         * @description Arbre des zones géographiques (pays → région/archipel → île → commune) pour les sélecteurs en cascade. Les nœuds opérationnels (entrepôts, boutiques...) sont exclus.
+         * @description Tree of the geographic zones (country → region/archipelago → island → municipality) for the cascading selectors. Operational nodes (warehouses, shops...) are excluded.
          */
         get: operations["place-get_geo_tree"];
         put?: never;
@@ -447,7 +448,7 @@ export interface paths {
         };
         /**
          * Postal code directory of a country
-         * @description Tous les codes postaux enregistrés d'un pays avec leur zone (île, commune...). Alimente l'autocomplete du formulaire d'adresse — sélectionner un code = sélectionner sa zone.
+         * @description Every registered postal code of a country with its zone (island, municipality...). Feeds the autocomplete of the address form — selecting a code = selecting its zone.
          */
         get: operations["place-list_postal_codes"];
         put?: never;
@@ -467,7 +468,7 @@ export interface paths {
         };
         /**
          * Resolve a postal code to its zone
-         * @description Déduit la zone (île, commune...) d'un code postal exact. Renvoie place=null si le code postal est inconnu.
+         * @description Deduces the zone (island, municipality...) from an exact postal code. Returns place=null if the postal code is unknown.
          */
         get: operations["place-resolve_postal_code"];
         put?: never;
@@ -513,7 +514,7 @@ export interface paths {
         put?: never;
         /**
          * Flag this place as the main warehouse
-         * @description L'entrepôt principal est celui où convergent les articles fournisseur et d'où part le dernier tronçon vers le client. Il n'y en a qu'un : l'ancien est déflaggé.
+         * @description The main warehouse is the one where the supplier items converge and from which the last leg to the customer leaves. There is only one: the former one is unflagged.
          */
         post: operations["place-set_main_warehouse_endpoint"];
         delete?: never;
@@ -531,7 +532,8 @@ export interface paths {
         };
         /**
          * Get Multiple Payments
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["payment-get_multiple_Payments"];
         put?: never;
@@ -583,7 +585,8 @@ export interface paths {
         };
         /**
          * Get Multiple Payment Methods
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["payment-get_multiple_Payment_Methods"];
         put?: never;
@@ -1319,11 +1322,11 @@ export interface paths {
         };
         /**
          * List Quote Requests
-         * @description Lister les demandes, les plus récentes d'abord.
+         * @description List the requests, most recent first.
          *
-         *     ``open_only`` masque les demandes closes : c'est la vue de travail
-         *     quotidienne, où une demande traitée n'a plus à encombrer la file.
-         *     ``search`` cherche dans l'email et le nom, en insensible à la casse.
+         *     ``open_only`` hides the closed requests: it is the daily working view,
+         *     where a handled request no longer has to clutter the queue.
+         *     ``search`` looks in the e-mail and the name, case-insensitively.
          */
         get: operations["admin-quote-requests-list_quote_requests"];
         put?: never;
@@ -1367,7 +1370,7 @@ export interface paths {
         };
         /**
          * Get Quote Request
-         * @description Le détail d'une demande, panier figé compris.
+         * @description The detail of a request, frozen cart included.
          */
         get: operations["admin-quote-requests-get_quote_request"];
         put?: never;
@@ -1377,10 +1380,10 @@ export interface paths {
         head?: never;
         /**
          * Update Quote Request
-         * @description Faire avancer le suivi d'une demande.
+         * @description Move the follow-up of a request forward.
          *
-         *     Le contenu de la demande (contact, panier figé, message du client) n'est
-         *     jamais modifiable : c'est ce que le client a effectivement envoyé.
+         *     The content of the request (contact, frozen cart, customer's message) can
+         *     never be edited: it is what the customer actually sent.
          */
         patch: operations["admin-quote-requests-update_quote_request"];
         trace?: never;
@@ -1396,9 +1399,9 @@ export interface paths {
         put?: never;
         /**
          * Issue Quote Request
-         * @description Émettre (ou ré-émettre) le devis : lignes au prix consenti, livraison,
-         *     validité, message ; numéro DEV alloué la première fois ; PDF envoyé au
-         *     client par e-mail quand ``send_email`` est vrai.
+         * @description Issue (or re-issue) the quote: lines at the agreed price, delivery,
+         *     validity, message; DEV number allocated the first time; PDF sent to the
+         *     customer by e-mail when ``send_email`` is true.
          */
         post: operations["admin-quote-requests-issue_quote_request"];
         delete?: never;
@@ -1416,7 +1419,7 @@ export interface paths {
         };
         /**
          * Download Quote Pdf
-         * @description Le PDF du devis émis.
+         * @description The PDF of the issued quote.
          */
         get: operations["admin-quote-requests-download_quote_pdf"];
         put?: never;
@@ -2251,16 +2254,16 @@ export interface paths {
         };
         /**
          * Export Invoices Fec
-         * @description Export au format FEC — écritures comptables importables.
+         * @description Export in the FEC format — importable accounting entries.
          *
-         *     Complémentaire de ``/export.csv`` et non redondant : le CSV liste les
-         *     factures à plat pour contrôler la continuité de la numérotation, tandis que
-         *     celui-ci produit le journal de ventes en écritures équilibrées, tel que les
-         *     logiciels comptables l'attendent.
+         *     Complementary to ``/export.csv`` and not redundant: the CSV lists the
+         *     invoices flat to check the continuity of the numbering, whereas this one
+         *     produces the sales journal as balanced entries, as accounting software
+         *     expects it.
          *
-         *     Encodage ISO-8859-15 comme le veut la spécification, avec repli sur les
-         *     caractères translittérables : un nom de client exotique ne doit pas faire
-         *     échouer tout l'export.
+         *     ISO-8859-15 encoding as the specification requires, with a fallback to
+         *     the transliterable characters: an exotic customer name must not make the
+         *     whole export fail.
          */
         get: operations["admin-invoices-export_invoices_fec"];
         put?: never;
@@ -3621,16 +3624,17 @@ export interface paths {
         };
         /**
          * List Users
-         * @description Lister les comptes, les plus récents d'abord.
+         * @description List the accounts, most recent first.
          */
         get: operations["admin-users-list_users"];
         put?: never;
         /**
          * Create User
-         * @description Créer un compte et, sauf demande contraire, envoyer l'invitation.
+         * @description Create an account and, unless asked otherwise, send the invitation.
          *
-         *     Le compte est créé **avant** l'envoi : un email qui ne part pas n'annule
-         *     pas la création, l'admin le voit (``email_sent``) et peut renvoyer.
+         *     The account is created **before** the sending: an e-mail that does not go
+         *     out does not cancel the creation, the admin sees it (``email_sent``) and
+         *     can resend.
          */
         post: operations["admin-users-create_user"];
         delete?: never;
@@ -3650,11 +3654,11 @@ export interface paths {
         put?: never;
         /**
          * Resend Invitation
-         * @description Renvoyer un lien d'invitation (le précédent cesse de fonctionner).
+         * @description Resend an invitation link (the previous one stops working).
          *
-         *     Refusé dès que le compte a été ouvert une fois : à partir de là, c'est
-         *     « mot de passe oublié » qui s'applique, à l'initiative de la personne —
-         *     un admin ne doit pas pouvoir reprendre la main sur un compte actif.
+         *     Refused as soon as the account has been opened once: from then on,
+         *     “forgotten password” applies, at the person's initiative — an admin
+         *     must not be able to take back control of an active account.
          */
         post: operations["admin-users-resend_invitation"];
         delete?: never;
@@ -3678,10 +3682,10 @@ export interface paths {
         head?: never;
         /**
          * Update User
-         * @description Modifier nom, téléphone, groupe de prix ou activation.
+         * @description Edit the name, phone, price group or activation.
          *
-         *     Désactiver un compte coupe aussi ses sessions ouvertes : sans cela la
-         *     personne resterait connectée jusqu'à expiration de son refresh token.
+         *     Deactivating an account also cuts its open sessions: otherwise the
+         *     person would stay signed in until their refresh token expires.
          */
         patch: operations["admin-users-update_user"];
         trace?: never;
@@ -3742,16 +3746,16 @@ export interface paths {
         };
         /**
          * List Categories
-         * @description Toutes les catégories, y compris inactives et fusionnées.
+         * @description All the categories, including the inactive and the merged ones.
          */
         get: operations["admin-categories-list_categories"];
         put?: never;
         /**
          * Create Category
-         * @description Créer une catégorie (cible d'un mappage fournisseur, rayon manuel…).
+         * @description Create a category (target of a supplier mapping, manual section…).
          *
-         *     Le nom est unique sans tenir compte de la casse, catégories fusionnées ou
-         *     inactives comprises : la synchronisation les résout par leur nom.
+         *     The name is unique regardless of case, merged or inactive categories
+         *     included: the synchronisation resolves them by their name.
          */
         post: operations["admin-categories-create_category"];
         delete?: never;
@@ -3772,21 +3776,21 @@ export interface paths {
         post?: never;
         /**
          * Delete Category
-         * @description Supprimer une catégorie que rien n'utilise (créée par erreur, mal nommée).
+         * @description Delete a category that nothing uses (created by mistake, badly named).
          *
-         *     Refusée tant qu'un produit, une sous-catégorie, un miroir, une règle fournisseur, une
-         *     remise, une caractéristique, une suggestion d'une autre catégorie, un
-         *     article de blog ou une section d'accueil s'y rattache, et pour
-         *     une catégorie fusionnée : sa ligne est ce qui envoie encore son nom
-         *     fournisseur vers la cible. Si un fournisseur envoie de nouveau ce nom, la
-         *     synchronisation recrée la catégorie.
+         *     Refused as long as a product, a subcategory, a mirror, a supplier rule, a
+         *     discount, a specification, a suggestion from another category, a blog
+         *     post or a homepage section is attached to it, and for a merged category:
+         *     its row is what still sends its supplier name to the target. If a
+         *     supplier sends this name again, the synchronisation recreates the
+         *     category.
          */
         delete: operations["admin-categories-delete_category"];
         options?: never;
         head?: never;
         /**
          * Update Category
-         * @description Personnaliser une catégorie sans toucher à sa clé de rapprochement.
+         * @description Customise a category without touching its matching key.
          */
         patch: operations["admin-categories-update_category"];
         trace?: never;
@@ -3802,13 +3806,13 @@ export interface paths {
         put?: never;
         /**
          * Merge Category
-         * @description Fusionner ``category_id`` dans ``target_id``.
+         * @description Merge ``category_id`` into ``target_id``.
          *
-         *     Les produits et les remises ciblant la source passent sur la cible ; la
-         *     source reste en base, inactive, avec ``merged_into_id`` posé, pour que la
-         *     prochaine synchronisation continue de résoudre son nom vers la cible au
-         *     lieu de la recréer. Les produits sans taux de douane propre héritent dès
-         *     lors de celui de la cible.
+         *     The products and the discounts targeting the source move to the target;
+         *     the source stays in the database, inactive, with ``merged_into_id`` set,
+         *     so that the next synchronisation keeps resolving its name to the target
+         *     instead of recreating it. The products without a customs rate of their
+         *     own inherit the target's from then on.
          */
         post: operations["admin-categories-merge_category"];
         delete?: never;
@@ -5199,7 +5203,8 @@ export interface paths {
         };
         /**
          * Get Multiple Discounts
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["discount-get_multiple_Discounts"];
         put?: never;
@@ -5253,8 +5258,8 @@ export interface paths {
         put?: never;
         /**
          * Validate Coupon
-         * @description Valider un code coupon.
-         *     Retourne les informations du coupon si valide.
+         * @description Validate a coupon code.
+         *     Returns the coupon's information if valid.
          */
         post: operations["discount-validate_coupon"];
         delete?: never;
@@ -5633,11 +5638,11 @@ export interface paths {
         put?: never;
         /**
          * Create Guest Quote Request
-         * @description Enregistrer puis transmettre une demande de devis d'un visiteur.
+         * @description Record then forward a visitor's quote request.
          *
-         *     La demande est **persistée avant l'envoi** : auparavant elle n'existait que
-         *     sous forme d'email, et un échec d'envoi la perdait définitivement alors que
-         *     l'endpoint répondait 201. Le back-office (A11) est désormais le filet.
+         *     The request is **persisted before the sending**: previously it only existed
+         *     as an e-mail, and a failed sending lost it for good while the endpoint
+         *     answered 201. The back office (A11) is now the safety net.
          */
         post: operations["cart-create_guest_quote_request"];
         delete?: never;
@@ -5870,7 +5875,8 @@ export interface paths {
         };
         /**
          * Get Multiple Brands
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["brand-get_multiple_Brands"];
         put?: never;
@@ -7198,7 +7204,8 @@ export interface paths {
         };
         /**
          * Get Multiple Groups
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["group-get_multiple_Groups"];
         put?: never;
@@ -7334,7 +7341,8 @@ export interface paths {
         };
         /**
          * Get Multiple Group Securitys
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["group-security-get_multiple_Group_Securitys"];
         put?: never;
@@ -7446,7 +7454,8 @@ export interface paths {
         };
         /**
          * Get Multiple Order-Statuss
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["order-status-get_multiple_Order-statuss"];
         put?: never;
@@ -7498,7 +7507,8 @@ export interface paths {
         };
         /**
          * Get Multiple Orders
-         * @description List orders (own orders unless superuser).
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["order-get_multiple_Orders"];
         put?: never;
@@ -7590,7 +7600,7 @@ export interface paths {
         };
         /**
          * List my orders
-         * @description List the authenticated user's orders (most recent first).
+         * @description A page of the authenticated user's orders (most recent first).
          */
         get: operations["order-list_my_orders"];
         put?: never;
@@ -7954,7 +7964,8 @@ export interface paths {
         };
         /**
          * Get Multiple Order-Lines
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["order-line-get_multiple_Order-lines"];
         put?: never;
@@ -8026,7 +8037,7 @@ export interface paths {
         };
         /**
          * Get Product Order Lines
-         * @description Get product order lines.
+         * @description A page of a product's order lines, most recent first.
          */
         get: operations["order-line-get_product_order_lines"];
         put?: never;
@@ -8066,7 +8077,8 @@ export interface paths {
         };
         /**
          * Get Multiple Addresss
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["address-get_multiple_Addresss"];
         put?: never;
@@ -8118,7 +8130,7 @@ export interface paths {
         };
         /**
          * Get My Addresses
-         * @description List all addresses belonging to the authenticated user.
+         * @description A page of the authenticated user's addresses, oldest first.
          */
         get: operations["address-get_my_addresses"];
         put?: never;
@@ -8172,7 +8184,7 @@ export interface paths {
         };
         /**
          * Get User Addresses
-         * @description Get all addresses for a specific user.
+         * @description A page of a user's addresses, oldest first.
          */
         get: operations["address-get_user_addresses"];
         put?: never;
@@ -8247,7 +8259,8 @@ export interface paths {
         };
         /**
          * Admin List Addresses
-         * @description List addresses across all users for the admin validation screen.
+         * @description List addresses across all users for the admin validation screen,
+         *     newest first.
          */
         get: operations["address-admin_list_addresses"];
         put?: never;
@@ -8287,7 +8300,8 @@ export interface paths {
         };
         /**
          * Get Multiple Reviews
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["review-get_multiple_Reviews"];
         put?: never;
@@ -8339,7 +8353,7 @@ export interface paths {
         };
         /**
          * Get User Reviews
-         * @description Get all reviews for a specific user.
+         * @description A page of a user's reviews, newest first.
          */
         get: operations["review-get_user_reviews"];
         put?: never;
@@ -8391,7 +8405,8 @@ export interface paths {
         };
         /**
          * Get Product Reviews
-         * @description Get all reviews for a specific product (no account ids: public).
+         * @description A page of a product's approved reviews, newest first (no account ids:
+         *     public).
          */
         get: operations["review-get_product_reviews"];
         put?: never;
@@ -8451,7 +8466,8 @@ export interface paths {
         };
         /**
          * List Published Product Reviews
-         * @description The approved reviews of a product, newest first, with their summary.
+         * @description A page of the approved reviews of a product, newest first, with their
+         *     summary (``summary.count``: how many in all).
          */
         get: operations["review-list_published_product_reviews"];
         put?: never;
@@ -8595,7 +8611,7 @@ export interface paths {
         };
         /**
          * Get User Wishlists
-         * @description Get all wishlists for a specific user.
+         * @description A page of a user's wishlists, newest first.
          */
         get: operations["wishlist-get_user_wishlists"];
         put?: never;
@@ -8639,7 +8655,7 @@ export interface paths {
         };
         /**
          * Get Public Wishlists
-         * @description Get all public wishlists (no owner ids).
+         * @description A page of the public wishlists, newest first (no owner ids).
          */
         get: operations["wishlist-get_public_wishlists"];
         put?: never;
@@ -8659,7 +8675,8 @@ export interface paths {
         };
         /**
          * Get Multiple Wishlists
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["wishlist-get_multiple_Wishlists"];
         put?: never;
@@ -9054,6 +9071,30 @@ export interface paths {
          * @description Forget the stored value: the environment variable or the default applies.
          */
         delete: operations["system-admin_reset_setting"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/pricing/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Refresh Prices
+         * @description Recompute the stored price of every product, in the background.
+         *
+         *     The listing, the search and the price sorts read the stored price; the
+         *     worker recomputes it within minutes. A second request within ten seconds
+         *     joins the first. 503 when the queue cannot be reached.
+         */
+        post: operations["system-admin_refresh_prices"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -9894,7 +9935,8 @@ export interface paths {
         };
         /**
          * Get Multiple Routes
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Routes"];
         put?: never;
@@ -9948,7 +9990,7 @@ export interface paths {
         put?: never;
         /**
          * Quote shipping paths
-         * @description Étape 'devis shipping' : recalcule côté serveur le coût détaillé tronçon par tronçon de chaque chemin candidat.
+         * @description 'Shipping quote' step: recomputes server-side the detailed cost, leg by leg, of each candidate path.
          */
         post: operations["shipping-quote_shipping_paths"];
         delete?: never;
@@ -9966,7 +10008,7 @@ export interface paths {
         };
         /**
          * Get all paths between places
-         * @description Récupère tous les chemins possibles entre deux lieux. Si total_weight_kg / declared_value / currency sont fournis, chaque chemin est aussi chiffré (coûts détaillés par tronçon).
+         * @description Retrieves every possible path between two places. If total_weight_kg / declared_value / currency are provided, each path is also quoted (detailed costs per leg).
          */
         get: operations["shipping-get_all_paths"];
         put?: never;
@@ -9986,7 +10028,7 @@ export interface paths {
         };
         /**
          * Get optimal path between places
-         * @description Récupère le chemin optimal entre deux lieux
+         * @description Retrieves the optimal path between two places
          */
         get: operations["shipping-get_optimal_path"];
         put?: never;
@@ -10006,7 +10048,7 @@ export interface paths {
         };
         /**
          * Get routing statistics
-         * @description Récupère des statistiques sur les chemins disponibles entre deux lieux
+         * @description Retrieves statistics on the paths available between two places
          */
         get: operations["shipping-get_routing_statistics"];
         put?: never;
@@ -10026,7 +10068,7 @@ export interface paths {
         };
         /**
          * Zones served by a route
-         * @description Zones géographiques desservies par ce trajet (îles, communes, archipels). Une zone parente couvre toutes ses zones enfants.
+         * @description Geographic zones served by this route (islands, municipalities, archipelagos). A parent zone covers all its child zones.
          */
         get: operations["shipping-get_served_places"];
         /**
@@ -10050,7 +10092,8 @@ export interface paths {
         };
         /**
          * Get Multiple Status Definitions
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Status_Definitions"];
         put?: never;
@@ -10102,7 +10145,8 @@ export interface paths {
         };
         /**
          * Get Multiple Status Transitions
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Status_Transitions"];
         put?: never;
@@ -10154,7 +10198,8 @@ export interface paths {
         };
         /**
          * Get Multiple Delivery Tasks
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Delivery_Tasks"];
         put?: never;
@@ -10206,7 +10251,8 @@ export interface paths {
         };
         /**
          * Get Multiple Trackings
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Trackings"];
         put?: never;
@@ -10258,7 +10304,7 @@ export interface paths {
         };
         /**
          * Get order tracking
-         * @description Récupère le suivi complet d'une commande avec tous ses trackings
+         * @description Retrieves the full tracking of an order with all its trackings
          */
         get: operations["shipping-get_order_tracking"];
         put?: never;
@@ -10278,7 +10324,7 @@ export interface paths {
         };
         /**
          * Get tracking status
-         * @description Récupère le statut actuel d'un tracking
+         * @description Retrieves the current status of a tracking
          */
         get: operations["shipping-get_tracking_status"];
         put?: never;
@@ -10300,7 +10346,7 @@ export interface paths {
         put?: never;
         /**
          * Update tracking status
-         * @description Met à jour le statut d'un tracking avec validation des transitions
+         * @description Updates the status of a tracking, validating the transitions
          */
         post: operations["shipping-update_tracking_status"];
         delete?: never;
@@ -10318,7 +10364,7 @@ export interface paths {
         };
         /**
          * Get tracking history
-         * @description Récupère l'historique complet des changements de statut
+         * @description Retrieves the full history of the status changes
          */
         get: operations["shipping-get_tracking_history"];
         put?: never;
@@ -10340,7 +10386,7 @@ export interface paths {
         put?: never;
         /**
          * Activate next route
-         * @description Active la prochaine route dans la séquence pour progression multi-hop
+         * @description Activates the next route in the sequence for multi-hop progression
          */
         post: operations["shipping-activate_next_route"];
         delete?: never;
@@ -10358,7 +10404,8 @@ export interface paths {
         };
         /**
          * Get Multiple Consolidations
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["shipping-get_multiple_Consolidations"];
         put?: never;
@@ -10410,7 +10457,7 @@ export interface paths {
         };
         /**
          * Get tracking logs
-         * @description Récupère les logs pour un tracking spécifique
+         * @description Retrieves the logs for a specific tracking
          */
         get: operations["shipping-get_tracking_logs"];
         put?: never;
@@ -10861,7 +10908,8 @@ export interface paths {
         };
         /**
          * Get Multiple Inventorys
-         * @description Read multi.
+         * @description One page of the rows the caller may read, and how many there
+         *     are in all.
          */
         get: operations["inventory-get_multiple_Inventorys"];
         put?: never;
@@ -10910,13 +10958,16 @@ export interface components {
     schemas: {
         /**
          * AbandonedCartsResponse
-         * @description Open carts with their owner, plus the reminder counters.
+         * @description A page of the open carts with their owner, plus the reminder counters
+         *     (``counters.open`` is ``count``).
          */
         AbandonedCartsResponse: {
             /** Data */
-            data?: {
+            data: {
                 [key: string]: unknown;
             }[];
+            /** Count */
+            count: number;
             /** Counters */
             counters?: {
                 [key: string]: number;
@@ -10972,7 +11023,7 @@ export interface components {
         };
         /**
          * AdapterDescriptor
-         * @description Une intégration disponible dans le code, pour le menu déroulant admin.
+         * @description An integration available in the code, for the admin dropdown.
          */
         AdapterDescriptor: {
             /** Key */
@@ -10981,23 +11032,23 @@ export interface components {
             display_name: string;
             /**
              * Configured
-             * @description Les identifiants requis sont présents dans l'environnement
+             * @description The required credentials are present in the environment
              */
             configured: boolean;
             /**
              * Settings Keys
-             * @description Clés acceptées dans Supplier.settings pour cette intégration
+             * @description Keys accepted in Supplier.settings for this integration
              */
             settings_keys?: string[];
             /**
              * Supports Purchase Orders
-             * @description L'intégration sait passer une commande fournisseur
+             * @description The integration can place a purchase order
              * @default false
              */
             supports_purchase_orders: boolean;
             /**
              * Settings Schema
-             * @description Schéma JSON de Supplier.settings (formulaire admin)
+             * @description JSON schema of Supplier.settings (admin form)
              */
             settings_schema?: {
                 [key: string]: unknown;
@@ -11276,16 +11327,9 @@ export interface components {
          * @description Represents addresses public.
          */
         AddressesPublic: {
-            /**
-             * Data
-             * @description List of addresses
-             */
-            data?: components["schemas"]["AddressPublic"][];
-            /**
-             * Count
-             * @description Total number of addresses
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["AddressPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -11379,12 +11423,8 @@ export interface components {
          */
         AdminAddressesPublic: {
             /** Data */
-            data?: components["schemas"]["AdminAddressPublic"][];
-            /**
-             * Count
-             * @description Total number of addresses
-             * @default 0
-             */
+            data: components["schemas"]["AdminAddressPublic"][];
+            /** Count */
             count: number;
         };
         /** AdminAuditEntryPublic */
@@ -11420,7 +11460,10 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
-        /** AdminAuditPage */
+        /**
+         * AdminAuditPage
+         * @description One page of the audit trail and how many entries the filters match.
+         */
         AdminAuditPage: {
             /** Data */
             data: components["schemas"]["AdminAuditEntryPublic"][];
@@ -11579,16 +11622,15 @@ export interface components {
              */
             can_publish: boolean;
         };
-        /** AdminBlogPostList */
+        /**
+         * AdminBlogPostList
+         * @description A page of the articles of the back office.
+         */
         AdminBlogPostList: {
-            /** Items */
-            items: components["schemas"]["AdminBlogPostRow"][];
-            /** Total */
-            total: number;
-            /** Page */
-            page: number;
-            /** Size */
-            size: number;
+            /** Data */
+            data: components["schemas"]["AdminBlogPostRow"][];
+            /** Count */
+            count: number;
         };
         /** AdminBlogPostRow */
         AdminBlogPostRow: {
@@ -11841,7 +11883,7 @@ export interface components {
         };
         /**
          * AdminCategoriesPublic
-         * @description Liste complète (pas de pagination : quelques dizaines de lignes).
+         * @description Full list (no pagination: a few dozen rows).
          */
         AdminCategoriesPublic: {
             /** Data */
@@ -11851,7 +11893,7 @@ export interface components {
         };
         /**
          * AdminCategoryCreate
-         * @description Une catégorie créée à la main (le nom devient sa clé de rapprochement).
+         * @description A category created by hand (the name becomes its matching key).
          */
         AdminCategoryCreate: {
             /** Name */
@@ -11867,7 +11909,7 @@ export interface components {
         };
         /**
          * AdminCategoryItem
-         * @description Une catégorie vue du back-office.
+         * @description A category as seen from the back office.
          */
         AdminCategoryItem: {
             /**
@@ -11956,8 +11998,8 @@ export interface components {
         };
         /**
          * AdminCategoryUpdate
-         * @description Champs personnalisables. ``name`` n'en fait pas partie : c'est la clé
-         *     de rapprochement de la sync. Pour renommer côté vitrine, ``display_name``.
+         * @description Customisable fields. ``name`` is not one of them: it is the matching
+         *     key of the sync. To rename on the storefront side, ``display_name``.
          */
         AdminCategoryUpdate: {
             /** Display Name */
@@ -12595,20 +12637,20 @@ export interface components {
             tracking_ref?: string | null;
             /**
              * Is Final Leg
-             * @description Last leg of the order's journey (customer delivery route or highest sequence) — close it with « Livrer », not « Tronçon suivant ».
+             * @description Last leg of the order's journey (customer delivery route or highest sequence) — close it with “Deliver”, not “Next leg”.
              * @default false
              */
             is_final_leg: boolean;
             /**
              * Order Status
-             * @description Status of the leg's order (« Cancelled », « Refunded »…): a leg of a cancelled or refunded order can be cancelled by hand.
+             * @description Status of the leg's order (“Cancelled”, “Refunded”…): a leg of a cancelled or refunded order can be cancelled by hand.
              */
             order_status?: string | null;
         };
         /**
          * AdminQuoteRequestDetail
-         * @description Le détail, avec le panier figé au moment de la demande et, une fois
-         *     émis, le devis lui-même (numéro, validité, lignes consenties).
+         * @description The detail, with the cart frozen at the time of the request and, once
+         *     issued, the quote itself (number, validity, agreed lines).
          */
         AdminQuoteRequestDetail: {
             /**
@@ -12679,7 +12721,7 @@ export interface components {
         };
         /**
          * AdminQuoteRequestListItem
-         * @description Une ligne de la liste des demandes de devis.
+         * @description A row of the list of quote requests.
          */
         AdminQuoteRequestListItem: {
             /**
@@ -13153,8 +13195,8 @@ export interface components {
         };
         /**
          * AdminUserCreate
-         * @description Création d'un compte par un admin. Pas de mot de passe : l'invité le
-         *     choisit lui-même via le lien reçu.
+         * @description Creation of an account by an admin. No password: the invited person
+         *     chooses it themselves through the link they receive.
          */
         AdminUserCreate: {
             /**
@@ -13181,11 +13223,11 @@ export interface components {
         };
         /**
          * AdminUserItem
-         * @description Un compte tel que le back-office le voit.
+         * @description An account as the back office sees it.
          *
-         *     Rien de secret n'en sort : ni empreinte, ni jeton. ``invitation_expires_at``
-         *     n'est renseigné que tant que le compte n'a jamais été ouvert — c'est ce
-         *     qui distingue « invité, en attente » de « client actif ».
+         *     Nothing secret leaves it: neither hash nor token. ``invitation_expires_at``
+         *     is only set as long as the account has never been opened — this is what
+         *     tells “invited, pending” from “active customer”.
          */
         AdminUserItem: {
             /**
@@ -13231,7 +13273,7 @@ export interface components {
         };
         /**
          * AdminUserUpdate
-         * @description Champs modifiables. Tous optionnels : seuls ceux fournis changent.
+         * @description Editable fields. All optional: only those provided change.
          */
         AdminUserUpdate: {
             /** Full Name */
@@ -13247,7 +13289,7 @@ export interface components {
         };
         /**
          * AdminUsersPublic
-         * @description Page de résultats.
+         * @description Page of results.
          */
         AdminUsersPublic: {
             /** Data */
@@ -13266,6 +13308,25 @@ export interface components {
              * @default false
              */
             ungroup: boolean;
+        };
+        /**
+         * AdvanceConsolidationResponse
+         * @description Outcome of advancing a consolidation: what the admin is told.
+         */
+        AdvanceConsolidationResponse: {
+            /** Message */
+            message: string;
+            /** Advanced */
+            advanced: number;
+            /** Total */
+            total: number;
+            /** Regrouped Into */
+            regrouped_into?: string | null;
+            /**
+             * Not Grouped
+             * @default false
+             */
+            not_grouped: boolean;
         };
         /**
          * AdvanceResponse
@@ -13766,16 +13827,15 @@ export interface components {
             /** Draft Status */
             draft_status: string | null;
         };
-        /** BatchPage */
+        /**
+         * BatchPage
+         * @description A page of the batches, the latest first.
+         */
         BatchPage: {
-            /** Items */
-            items: components["schemas"]["BatchPublic"][];
-            /** Total */
-            total: number;
-            /** Page */
-            page: number;
-            /** Size */
-            size: number;
+            /** Data */
+            data: components["schemas"]["BatchPublic"][];
+            /** Count */
+            count: number;
         };
         /** BatchPublic */
         BatchPublic: {
@@ -14039,16 +14099,15 @@ export interface components {
          * @enum {string}
          */
         BlogPostKind: "guide" | "comparatif" | "actualite" | "cas_client";
-        /** BlogPostList */
+        /**
+         * BlogPostList
+         * @description A page of the visible articles, the latest first.
+         */
         BlogPostList: {
-            /** Items */
-            items: components["schemas"]["BlogPostCard"][];
-            /** Total */
-            total: number;
-            /** Page */
-            page: number;
-            /** Size */
-            size: number;
+            /** Data */
+            data: components["schemas"]["BlogPostCard"][];
+            /** Count */
+            count: number;
         };
         /**
          * BlogPostProductRef
@@ -14732,16 +14791,9 @@ export interface components {
          * @description Represents brands public.
          */
         BrandsPublic: {
-            /**
-             * Data
-             * @description List of brands
-             */
-            data?: components["schemas"]["BrandPublic"][];
-            /**
-             * Count
-             * @description Total number of brands
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["BrandPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -15032,16 +15084,9 @@ export interface components {
          * @description Represents categories public.
          */
         CategoriesPublic: {
-            /**
-             * Data
-             * @description List of categories
-             */
-            data?: components["schemas"]["CategoryPublic"][];
-            /**
-             * Count
-             * @description Total number of categories
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["CategoryPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -15098,7 +15143,7 @@ export interface components {
             };
             /**
              * Parent Id
-             * @description Parent category (« Réseau > WiFi > Point d'accès WiFi »). None = a top-level category. A child inherits the defaults its chain leaves unset (tax rate, customs rate, margin) and is listed under its ancestors in the storefront.
+             * @description Parent category (“Networking > WiFi > WiFi access point”). None = a top-level category. A child inherits the defaults its chain leaves unset (tax rate, customs rate, margin) and is listed under its ancestors in the storefront.
              */
             parent_id?: string | null;
             /**
@@ -15119,7 +15164,7 @@ export interface components {
         };
         /**
          * CategoryMappingAction
-         * @description Sort des articles d'un couple (catégorie, sous-catégorie) fournisseur.
+         * @description Fate of the items of a supplier (category, subcategory) pair.
          * @enum {string}
          */
         CategoryMappingAction: "import" | "draft" | "deactivate" | "skip";
@@ -15147,7 +15192,7 @@ export interface components {
         };
         /**
          * CategoryMappingWrite
-         * @description Une règle envoyée par l'admin (créée ou remplacée selon sa clé).
+         * @description A rule sent by the admin (created or replaced according to its key).
          */
         CategoryMappingWrite: {
             /** Source Category */
@@ -15213,7 +15258,7 @@ export interface components {
             };
             /**
              * Parent Id
-             * @description Parent category (« Réseau > WiFi > Point d'accès WiFi »). None = a top-level category. A child inherits the defaults its chain leaves unset (tax rate, customs rate, margin) and is listed under its ancestors in the storefront.
+             * @description Parent category (“Networking > WiFi > WiFi access point”). None = a top-level category. A child inherits the defaults its chain leaves unset (tax rate, customs rate, margin) and is listed under its ancestors in the storefront.
              */
             parent_id?: string | null;
             /**
@@ -15492,41 +15537,41 @@ export interface components {
             currency: string;
             /**
              * Subtotal Amount
-             * @description Articles, taxes incluses
+             * @description Items, taxes included
              */
             subtotal_amount: string;
             /**
              * Shipping Fee Amount
-             * @description Livraison (tronçon choisi) + frais de dédouanement
+             * @description Delivery (chosen leg) + customs clearance fees
              */
             shipping_fee_amount: string;
             /**
              * Customs Declaration Fee
-             * @description Part de shipping_fee_amount due au dédouanement (0 = aucun)
+             * @description Share of shipping_fee_amount due to customs clearance (0 = none)
              * @default 0.00
              */
             customs_declaration_fee: string;
             /**
              * Payment Fee Amount
-             * @description Frais du moyen de paiement
+             * @description Fee of the payment method
              */
             payment_fee_amount: string;
             /** Total Fees Amount */
             total_fees_amount: string;
             /**
              * Discount Code
-             * @description Code promo appliqué (normalisé)
+             * @description Promo code applied (normalised)
              */
             discount_code?: string | null;
             /**
              * Discount Amount
-             * @description Remise déduite des articles
+             * @description Discount deducted from the items
              * @default 0.00
              */
             discount_amount: string;
             /**
              * Discount Label
-             * @description Nom de la remise, pour le récapitulatif
+             * @description Name of the discount, for the summary
              */
             discount_label?: string | null;
             /**
@@ -15544,12 +15589,12 @@ export interface components {
             pack_discount_amount: string;
             /**
              * Discount Notice Code
-             * @description Why a valid promo code is not used, as a reason code the interfaces translate (« overridden_by_configuration »: the configuration discount is at least as large on every line)
+             * @description Why a valid promo code is not used, as a reason code the interfaces translate (“overridden_by_configuration”: the configuration discount is at least as large on every line)
              */
             discount_notice_code?: string | null;
             /**
              * Discount Error Code
-             * @description Why the code was not applied, as a reason code the interfaces translate (checkout.discount.refused.<reason>; « throttled »)
+             * @description Why the code was not applied, as a reason code the interfaces translate (checkout.discount.refused.<reason>; “throttled”)
              */
             discount_error_code?: string | null;
             /**
@@ -15561,7 +15606,7 @@ export interface components {
             } | null;
             /**
              * Total Amount
-             * @description Montant qui sera débité
+             * @description Amount that will be charged
              */
             total_amount: string;
             /** Delivery Type */
@@ -15570,7 +15615,7 @@ export interface components {
             shipping_eta_days?: number | null;
             /**
              * Free Shipping Applied
-             * @description Le franco a mis la livraison à 0
+             * @description Free shipping brought the delivery to 0
              * @default false
              */
             free_shipping_applied: boolean;
@@ -15659,7 +15704,7 @@ export interface components {
             discount_code?: string | null;
             /**
              * Payment Plan
-             * @description « deposit » to pay a deposit now and the balance at reception, « full » (default) to pay everything now. Subject to the deposit policy of the customer's price group.
+             * @description “deposit” to pay a deposit now and the balance at reception, “full” (default) to pay everything now. Subject to the deposit policy of the customer's price group.
              */
             payment_plan?: string | null;
             /**
@@ -15786,7 +15831,7 @@ export interface components {
             shipping_carbon_footprint_kg_co2e?: number | null;
             /**
              * Shipping Cost Breakdown
-             * @description Snapshot detaille des couts de livraison par troncon (meme contenu que sur la commande)
+             * @description Detailed snapshot of the delivery costs per leg (same content as on the order)
              */
             shipping_cost_breakdown?: {
                 [key: string]: unknown;
@@ -16239,7 +16284,10 @@ export interface components {
              */
             messages: components["schemas"]["MessagePublic"][];
         };
-        /** ConversationPage */
+        /**
+         * ConversationPage
+         * @description One page of a tab of the queue and how many conversations it holds.
+         */
         ConversationPage: {
             /** Data */
             data: components["schemas"]["StaffConversation"][];
@@ -16471,9 +16519,13 @@ export interface components {
         };
         /**
          * CurrencyRatesPublic
-         * @description Represents currency rates public.
+         * @description The currency rates, with the storefront's display settings.
          */
         CurrencyRatesPublic: {
+            /** Data */
+            data: components["schemas"]["CurrencyRatePublic"][];
+            /** Count */
+            count: number;
             /**
              * Reference Currency
              * @default
@@ -16486,13 +16538,6 @@ export interface components {
             default_display_currency: string;
             /** Hidden Display Currencies */
             hidden_display_currencies?: string[];
-            /** Data */
-            data?: components["schemas"]["CurrencyRatePublic"][];
-            /**
-             * Count
-             * @default 0
-             */
-            count: number;
         };
         /**
          * CustomerOrderTrackingResponse
@@ -16680,6 +16725,16 @@ export interface components {
             returns_requested: number;
         };
         /**
+         * DeliverConsolidationResponse
+         * @description Outcome of delivering a consolidation.
+         */
+        DeliverConsolidationResponse: {
+            /** Message */
+            message: string;
+            /** Delivered */
+            delivered: number;
+        };
+        /**
          * DeliveryTaskCreate
          * @description Represents delivery task create.
          */
@@ -16849,16 +16904,9 @@ export interface components {
          * @description Represents delivery tasks public.
          */
         DeliveryTasksPublic: {
-            /**
-             * Data
-             * @description List of delivery tasks
-             */
-            data?: components["schemas"]["DeliveryTaskPublic"][];
-            /**
-             * Count
-             * @description Total number of delivery tasks
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["DeliveryTaskPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -16962,8 +17010,16 @@ export interface components {
             scheduled_at: string;
             /** Sent At */
             sent_at?: string | null;
-            /** Error */
+            /**
+             * Error
+             * @description Why it did not go: English diagnostic (status, exception)
+             */
             error?: string | null;
+            /**
+             * Error Code
+             * @description Code of the API error catalogue, when the cause is a known one
+             */
+            error_code?: string | null;
             /**
              * Id
              * Format: uuid
@@ -17059,77 +17115,77 @@ export interface components {
             modify_by_id?: string | null;
             /**
              * Name
-             * @description Nom de la réduction
+             * @description Name of the discount
              */
             name: string;
             /**
              * Description
-             * @description Description de la réduction
+             * @description Description of the discount
              */
             description?: string | null;
-            /** @description Type de réduction (coupon ou promotion) */
+            /** @description Type of discount (coupon or promotion) */
             discount_type: components["schemas"]["DiscountType"];
             /**
              * Code
-             * @description Code du coupon (uniquement pour les coupons)
+             * @description Coupon code (for coupons only)
              */
             code?: string | null;
             /**
              * Percentage
-             * @description Pourcentage de réduction (0.01-100.00) — ou `amount`
+             * @description Discount percentage (0.01-100.00) — or `amount`
              */
             percentage?: number | string | null;
             /**
              * Amount
-             * @description Remise en montant fixe (devise de référence) — ou `percentage`
+             * @description Fixed-amount discount (reference currency) — or `percentage`
              */
             amount?: number | string | null;
             /**
              * Min Order Amount
-             * @description Montant minimum des articles éligibles pour appliquer la remise
+             * @description Minimum amount of the eligible items for the discount to apply
              */
             min_order_amount?: number | string | null;
             /**
              * Max Uses Per Customer
-             * @description Utilisations maximum par client (None = illimité)
+             * @description Maximum uses per customer (None = unlimited)
              */
             max_uses_per_customer?: number | null;
-            /** @description Cible de la réduction */
+            /** @description Target of the discount */
             target: components["schemas"]["DiscountTarget"];
             /**
              * Product Id
-             * @description ID du produit ciblé (si target=PRODUCT)
+             * @description ID of the targeted product (if target=PRODUCT)
              */
             product_id?: string | null;
             /**
              * Category Id
-             * @description ID de la catégorie ciblée (si target=CATEGORY)
+             * @description ID of the targeted category (if target=CATEGORY)
              */
             category_id?: string | null;
             /**
              * Start Date
-             * @description Date de début de validité
+             * @description Start date of validity
              */
             start_date?: string | null;
             /**
              * End Date
-             * @description Date de fin de validité
+             * @description End date of validity
              */
             end_date?: string | null;
             /**
              * Max Uses
-             * @description Nombre maximum d'utilisations (None = illimité)
+             * @description Maximum number of uses (None = unlimited)
              */
             max_uses?: number | null;
             /**
              * Current Uses
-             * @description Nombre d'utilisations actuelles
+             * @description Current number of uses
              * @default 0
              */
             current_uses: number;
             /**
              * Applies To Promoted
-             * @description Code promo : s'applique aussi aux articles concernés par une promotion en cours (faux = ces articles sont exclus du code)
+             * @description Promo code: also applies to the items covered by a running promotion (false = these items are excluded from the code)
              * @default true
              */
             applies_to_promoted: boolean;
@@ -17159,77 +17215,77 @@ export interface components {
             is_admin_active: boolean;
             /**
              * Name
-             * @description Nom de la réduction
+             * @description Name of the discount
              */
             name: string;
             /**
              * Description
-             * @description Description de la réduction
+             * @description Description of the discount
              */
             description?: string | null;
-            /** @description Type de réduction (coupon ou promotion) */
+            /** @description Type of discount (coupon or promotion) */
             discount_type: components["schemas"]["DiscountType"];
             /**
              * Code
-             * @description Code du coupon (uniquement pour les coupons)
+             * @description Coupon code (for coupons only)
              */
             code?: string | null;
             /**
              * Percentage
-             * @description Pourcentage de réduction (0.01-100.00) — ou `amount`
+             * @description Discount percentage (0.01-100.00) — or `amount`
              */
             percentage?: string | null;
             /**
              * Amount
-             * @description Remise en montant fixe (devise de référence) — ou `percentage`
+             * @description Fixed-amount discount (reference currency) — or `percentage`
              */
             amount?: string | null;
             /**
              * Min Order Amount
-             * @description Montant minimum des articles éligibles pour appliquer la remise
+             * @description Minimum amount of the eligible items for the discount to apply
              */
             min_order_amount?: string | null;
             /**
              * Max Uses Per Customer
-             * @description Utilisations maximum par client (None = illimité)
+             * @description Maximum uses per customer (None = unlimited)
              */
             max_uses_per_customer?: number | null;
-            /** @description Cible de la réduction */
+            /** @description Target of the discount */
             target: components["schemas"]["DiscountTarget"];
             /**
              * Product Id
-             * @description ID du produit ciblé (si target=PRODUCT)
+             * @description ID of the targeted product (if target=PRODUCT)
              */
             product_id?: string | null;
             /**
              * Category Id
-             * @description ID de la catégorie ciblée (si target=CATEGORY)
+             * @description ID of the targeted category (if target=CATEGORY)
              */
             category_id?: string | null;
             /**
              * Start Date
-             * @description Date de début de validité
+             * @description Start date of validity
              */
             start_date?: string | null;
             /**
              * End Date
-             * @description Date de fin de validité
+             * @description End date of validity
              */
             end_date?: string | null;
             /**
              * Max Uses
-             * @description Nombre maximum d'utilisations (None = illimité)
+             * @description Maximum number of uses (None = unlimited)
              */
             max_uses?: number | null;
             /**
              * Current Uses
-             * @description Nombre d'utilisations actuelles
+             * @description Current number of uses
              * @default 0
              */
             current_uses: number;
             /**
              * Applies To Promoted
-             * @description Code promo : s'applique aussi aux articles concernés par une promotion en cours (faux = ces articles sont exclus du code)
+             * @description Promo code: also applies to the items covered by a running promotion (false = these items are excluded from the code)
              * @default true
              */
             applies_to_promoted: boolean;
@@ -17294,16 +17350,9 @@ export interface components {
          * @description Represents discounts public.
          */
         DiscountsPublic: {
-            /**
-             * Data
-             * @description Liste des réductions
-             */
-            data?: components["schemas"]["DiscountPublic"][];
-            /**
-             * Count
-             * @description Nombre total de réductions
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["DiscountPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -17397,16 +17446,15 @@ export interface components {
              */
             translate: boolean;
         };
-        /** DraftPage */
+        /**
+         * DraftPage
+         * @description A page of the review queue.
+         */
         DraftPage: {
-            /** Items */
-            items: components["schemas"]["DraftPublic"][];
-            /** Total */
-            total: number;
-            /** Page */
-            page: number;
-            /** Size */
-            size: number;
+            /** Data */
+            data: components["schemas"]["DraftPublic"][];
+            /** Count */
+            count: number;
         };
         /** DraftPublic */
         DraftPublic: {
@@ -17634,6 +17682,12 @@ export interface components {
             product_id?: string | null;
             /** Product Name */
             product_name?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Reason Details */
+            reason_details?: {
+                [key: string]: string;
+            };
             /** Message */
             message?: string | null;
         };
@@ -17661,9 +17715,7 @@ export interface components {
                 [key: string]: number;
             };
             /** Sync Errors */
-            sync_errors?: {
-                [key: string]: string;
-            }[];
+            sync_errors?: components["schemas"]["FileImportSyncError"][];
             /** Sync Log Id */
             sync_log_id?: string | null;
             /**
@@ -17697,13 +17749,19 @@ export interface components {
         };
         /**
          * FileImportRowError
-         * @description A rejected row.
+         * @description A rejected row: why, as an API error (code, English text, details).
          */
         FileImportRowError: {
             /** Row Number */
             row_number: number;
+            /** Code */
+            code?: string | null;
             /** Message */
             message: string;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
         };
         /**
          * FileImportStatusResponse
@@ -17730,9 +17788,7 @@ export interface components {
                 [key: string]: number;
             };
             /** Sync Errors */
-            sync_errors?: {
-                [key: string]: string;
-            }[];
+            sync_errors?: components["schemas"]["FileImportSyncError"][];
             /**
              * Published New
              * @default false
@@ -17740,10 +17796,32 @@ export interface components {
             published_new: boolean;
             /** Error Message */
             error_message?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Details */
+            error_details?: {
+                [key: string]: unknown;
+            };
             /** Started At */
             started_at?: string | null;
             /** Completed At */
             completed_at?: string | null;
+        };
+        /**
+         * FileImportSyncError
+         * @description A product the import could not write: why, as an API error.
+         */
+        FileImportSyncError: {
+            /** Sku */
+            sku: string;
+            /** Code */
+            code?: string | null;
+            /** Message */
+            message: string;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
         };
         /**
          * FileInspectResponse
@@ -17769,7 +17847,7 @@ export interface components {
         };
         /**
          * ForgotPasswordRequest
-         * @description Demande d'envoi d'un lien de réinitialisation.
+         * @description Request to send a reset link.
          */
         ForgotPasswordRequest: {
             /**
@@ -18154,16 +18232,9 @@ export interface components {
          * @description Paginated list of group security rules
          */
         GroupSecuritiesPublic: {
-            /**
-             * Data
-             * @description List of group security rules
-             */
-            data?: components["schemas"]["GroupSecurityPublic"][];
-            /**
-             * Count
-             * @description Total number of group security rules
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["GroupSecurityPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -18385,11 +18456,8 @@ export interface components {
          */
         GroupUpgradeRequestsPublic: {
             /** Data */
-            data?: components["schemas"]["GroupUpgradeRequestPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["GroupUpgradeRequestPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -18417,23 +18485,23 @@ export interface components {
             modify_by_id?: string | null;
             /**
              * Name
-             * @description Ex. « Départ d'octobre »
+             * @description E.g. “October departure”
              */
             name: string;
             /**
              * Order Cutoff At
              * Format: date-time
-             * @description Date limite de commande — la date affichée en vitrine
+             * @description Order deadline — the date shown on the storefront
              */
             order_cutoff_at: string;
             /**
              * Estimated Delivery At
-             * @description Date de remise estimée au client
+             * @description Estimated date of handover to the customer
              */
             estimated_delivery_at?: string | null;
             /**
              * Departure At
-             * @description Départ physique du groupage, si différent de la clôture
+             * @description Physical departure of the grouped shipment, if different from the closing
              */
             departure_at?: string | null;
             /**
@@ -18444,57 +18512,57 @@ export interface components {
             status: string;
             /**
              * Is Published
-             * @description Visible en vitrine (bandeau, fiche produit, checkout)
+             * @description Visible on the storefront (banner, product page, checkout)
              * @default false
              */
             is_published: boolean;
             /**
              * Min Amount
-             * @description Seuil de montant en dessous duquel le départ est reporté
+             * @description Amount threshold below which the departure is postponed
              */
             min_amount?: number | string | null;
             /**
              * Min Units
-             * @description Seuil de pièces en dessous duquel le départ est reporté
+             * @description Unit threshold below which the departure is postponed
              */
             min_units?: number | null;
             /**
              * Recurrence Days
-             * @description À la clôture, crée le départ suivant N jours plus tard
+             * @description At closing, creates the next departure N days later
              */
             recurrence_days?: number | null;
             /**
              * Service Level
-             * @description Mode d'import du départ (null = tous modes)
+             * @description Import mode of the departure (null = all modes)
              */
             service_level?: string | null;
             /** Notes */
             notes?: string | null;
             /**
              * Supplier Orders
-             * @description Bons de commande passés
+             * @description Purchase orders placed
              */
             supplier_orders?: {
                 [key: string]: unknown;
             }[] | null;
             /**
              * Consolidation Id
-             * @description Consolidation logistique portant le transport de ce départ
+             * @description Logistics consolidation carrying the transport of this departure
              */
             consolidation_id?: string | null;
             /**
              * Freight Cost
-             * @description Fret réel
+             * @description Actual freight
              */
             freight_cost?: number | string | null;
             /**
              * Customs Cost
-             * @description Douane réelle
+             * @description Actual customs
              */
             customs_cost?: number | string | null;
             /**
              * Other Costs
-             * @description Autres frais réels (assurance, transitaire…)
+             * @description Other actual costs (insurance, freight forwarder…)
              */
             other_costs?: number | string | null;
         };
@@ -18523,23 +18591,23 @@ export interface components {
             is_admin_active: boolean;
             /**
              * Name
-             * @description Ex. « Départ d'octobre »
+             * @description E.g. “October departure”
              */
             name: string;
             /**
              * Order Cutoff At
              * Format: date-time
-             * @description Date limite de commande — la date affichée en vitrine
+             * @description Order deadline — the date shown on the storefront
              */
             order_cutoff_at: string;
             /**
              * Estimated Delivery At
-             * @description Date de remise estimée au client
+             * @description Estimated date of handover to the customer
              */
             estimated_delivery_at?: string | null;
             /**
              * Departure At
-             * @description Départ physique du groupage, si différent de la clôture
+             * @description Physical departure of the grouped shipment, if different from the closing
              */
             departure_at?: string | null;
             /**
@@ -18550,57 +18618,57 @@ export interface components {
             status: string;
             /**
              * Is Published
-             * @description Visible en vitrine (bandeau, fiche produit, checkout)
+             * @description Visible on the storefront (banner, product page, checkout)
              * @default false
              */
             is_published: boolean;
             /**
              * Min Amount
-             * @description Seuil de montant en dessous duquel le départ est reporté
+             * @description Amount threshold below which the departure is postponed
              */
             min_amount?: string | null;
             /**
              * Min Units
-             * @description Seuil de pièces en dessous duquel le départ est reporté
+             * @description Unit threshold below which the departure is postponed
              */
             min_units?: number | null;
             /**
              * Recurrence Days
-             * @description À la clôture, crée le départ suivant N jours plus tard
+             * @description At closing, creates the next departure N days later
              */
             recurrence_days?: number | null;
             /**
              * Service Level
-             * @description Mode d'import du départ (null = tous modes)
+             * @description Import mode of the departure (null = all modes)
              */
             service_level?: string | null;
             /** Notes */
             notes?: string | null;
             /**
              * Supplier Orders
-             * @description Bons de commande passés
+             * @description Purchase orders placed
              */
             supplier_orders?: {
                 [key: string]: unknown;
             }[] | null;
             /**
              * Consolidation Id
-             * @description Consolidation logistique portant le transport de ce départ
+             * @description Logistics consolidation carrying the transport of this departure
              */
             consolidation_id?: string | null;
             /**
              * Freight Cost
-             * @description Fret réel
+             * @description Actual freight
              */
             freight_cost?: string | null;
             /**
              * Customs Cost
-             * @description Douane réelle
+             * @description Actual customs
              */
             customs_cost?: string | null;
             /**
              * Other Costs
-             * @description Autres frais réels (assurance, transitaire…)
+             * @description Other actual costs (insurance, freight forwarder…)
              */
             other_costs?: string | null;
             /**
@@ -18697,16 +18765,9 @@ export interface components {
          * @description Paginated list of groups
          */
         GroupsPublic: {
-            /**
-             * Data
-             * @description List of groups
-             */
-            data?: components["schemas"]["GroupPublic"][];
-            /**
-             * Count
-             * @description Total number of groups
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["GroupPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -18807,6 +18868,8 @@ export interface components {
             last_sync?: string | null;
             /** Message */
             message: string;
+            /** Code */
+            code?: string | null;
             /** Details */
             details?: {
                 [key: string]: unknown;
@@ -19195,16 +19258,9 @@ export interface components {
          * @description Represents inventories public.
          */
         InventoriesPublic: {
-            /**
-             * Data
-             * @description List of inventories
-             */
-            data?: components["schemas"]["InventoryPublic"][];
-            /**
-             * Count
-             * @description Total number of inventories
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["InventoryPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -19361,7 +19417,7 @@ export interface components {
         };
         /**
          * InvitationResult
-         * @description Acquittement de l'envoi d'une invitation.
+         * @description Acknowledgement of the sending of an invitation.
          */
         InvitationResult: {
             user: components["schemas"]["AdminUserItem"];
@@ -19409,11 +19465,8 @@ export interface components {
          */
         InvoicesPublic: {
             /** Data */
-            data?: components["schemas"]["InvoicePublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["InvoicePublic"][];
+            /** Count */
             count: number;
         };
         /** KeptUntil */
@@ -19460,7 +19513,7 @@ export interface components {
             options?: components["schemas"]["LastLegOption"][];
             /**
              * Customs Declaration Fee
-             * @description Frais de dédouanement facturés une fois par expédition, quel que soit le nombre d'articles (0 = aucun frais paramétré). Ils s'ajoutent au total au checkout, en plus du mode de livraison.
+             * @description Customs clearance fees charged once per shipment, whatever the number of items (0 = no fee configured). They are added to the total at checkout, on top of the delivery mode.
              * @default 0.00
              */
             customs_declaration_fee: string;
@@ -19507,7 +19560,7 @@ export interface components {
             points: number;
             /**
              * Credit Value
-             * @description Valeur en avoir du solde de points
+             * @description Store credit value of the points balance
              */
             credit_value: string;
             rules: components["schemas"]["LoyaltyRules"];
@@ -19564,7 +19617,7 @@ export interface components {
             user_id: string;
             /**
              * Points
-             * @description Signé : positif gagné, négatif converti ou repris
+             * @description Signed: positive earned, negative converted or revoked
              */
             points: number;
             /**
@@ -19576,12 +19629,12 @@ export interface components {
             reason?: string | null;
             /**
              * Order Id
-             * @description Commande à l'origine des points (gain ou reprise)
+             * @description Order at the origin of the points (earning or revocation)
              */
             order_id?: string | null;
             /**
              * Store Credit Entry Id
-             * @description Avoir créé par une conversion
+             * @description Store credit created by a conversion
              */
             store_credit_entry_id?: string | null;
             /**
@@ -19601,12 +19654,12 @@ export interface components {
             currency: string;
             /**
              * Amount Per Point
-             * @description Montant d'achat qui vaut 1 point
+             * @description Purchase amount worth 1 point
              */
             amount_per_point: string;
             /**
              * Point Value
-             * @description Valeur d'un point converti en avoir
+             * @description Value of a point converted into store credit
              */
             point_value: string;
             /** Min Points To Convert */
@@ -19637,6 +19690,15 @@ export interface components {
             markup_pct: string | null;
             /** Currency */
             currency: string;
+            /** Note Code */
+            note_code?: string | null;
+            /**
+             * Note Details
+             * @default {}
+             */
+            note_details: {
+                [key: string]: string;
+            };
             /** Note */
             note?: string | null;
             /** Price Before Rounding */
@@ -19792,7 +19854,7 @@ export interface components {
         };
         /**
          * MergeBody
-         * @description Cible d'une fusion.
+         * @description Target of a merge.
          */
         MergeBody: {
             /**
@@ -19803,7 +19865,7 @@ export interface components {
         };
         /**
          * MergeResult
-         * @description Bilan d'une fusion.
+         * @description Outcome of a merge.
          */
         MergeResult: {
             source: components["schemas"]["AdminCategoryItem"];
@@ -19957,58 +20019,58 @@ export interface components {
             /**
              * User Id
              * Format: uuid
-             * @description ID de l'utilisateur qui a passé la commande
+             * @description ID of the user who placed the order
              */
             user_id: string;
             /**
              * Order Status Id
              * Format: uuid
-             * @description ID du statut de la commande
+             * @description ID of the order status
              */
             order_status_id: string;
             /**
              * Total Amount
-             * @description Montant total de la commande
+             * @description Total amount of the order
              * @default 0.00
              */
             total_amount: string;
             /**
              * Subtotal Amount
-             * @description Sous-total des lignes au checkout
+             * @description Subtotal of the lines at checkout
              * @default 0.00
              */
             subtotal_amount: string;
             /**
              * Shipping Fee Amount
-             * @description Frais de livraison figes au checkout
+             * @description Delivery fee frozen at checkout
              * @default 0.00
              */
             shipping_fee_amount: string;
             /**
              * Payment Fee Amount
-             * @description Frais de paiement figes au checkout
+             * @description Payment fee frozen at checkout
              * @default 0.00
              */
             payment_fee_amount: string;
             /**
              * Total Fees Amount
-             * @description Total des frais figes au checkout
+             * @description Total of the fees frozen at checkout
              * @default 0.00
              */
             total_fees_amount: string;
             /**
              * Discount Id
-             * @description Remise appliquée au checkout (code promo)
+             * @description Discount applied at checkout (promo code)
              */
             discount_id?: string | null;
             /**
              * Discount Code
-             * @description Code promo tel que saisi (figé, même si la remise change)
+             * @description Promo code as typed (frozen, even if the discount changes)
              */
             discount_code?: string | null;
             /**
              * Discount Amount
-             * @description Remise totale déduite des articles au checkout
+             * @description Total discount deducted from the items at checkout
              * @default 0.00
              */
             discount_amount: string;
@@ -20027,74 +20089,74 @@ export interface components {
             }[] | null;
             /**
              * Currency
-             * @description Devise de facturation figée au checkout (null pour les commandes antérieures — on retombe alors sur la devise du paiement)
+             * @description Invoicing currency frozen at checkout (null for the earlier orders — the currency of the payment is then the fallback)
              */
             currency?: string | null;
             /**
              * Shipping Address
-             * @description Adresse de livraison (société, rue, ville, pays), figée à la commande ; construite par le serveur depuis l'adresse enregistrée
+             * @description Delivery address (company, street, city, country), frozen at the order; built by the server from the saved address
              */
             shipping_address?: string | null;
             /**
              * Shipping Recipient
-             * @description Destinataire du colis, figé à la commande
+             * @description Recipient of the parcel, frozen at the order
              */
             shipping_recipient?: string | null;
             /**
              * Shipping Phone
-             * @description Téléphone du destinataire pour le transporteur
+             * @description Phone of the recipient for the carrier
              */
             shipping_phone?: string | null;
             /**
              * Billing Name
-             * @description Nom facturé (société ou personne)
+             * @description Name invoiced (company or person)
              */
             billing_name?: string | null;
             /**
              * Billing Address
-             * @description Adresse de facturation figée
+             * @description Frozen billing address
              */
             billing_address?: string | null;
             /**
              * Billing Tax Id
-             * @description Identifiant de l'acheteur (n° TAHITI, SIRET, TVA)
+             * @description Identifier of the buyer (TAHITI number, SIRET, TVA)
              */
             billing_tax_id?: string | null;
             /**
              * Shipping Cost Breakdown
-             * @description Snapshot detaille des couts de livraison par troncon au checkout (routes selectionnees, forfait/poids/valeur, ETA, empreinte carbone)
+             * @description Detailed snapshot of the delivery costs per leg at checkout (selected routes, flat fee/weight/value, ETA, carbon footprint)
              */
             shipping_cost_breakdown?: {
                 [key: string]: unknown;
             } | null;
             /**
              * Notes
-             * @description Notes sur la commande
+             * @description Notes on the order
              */
             notes?: string | null;
             /**
              * Delivery Type
-             * @description Mode de livraison du dernier tronçon choisi au checkout
+             * @description Delivery mode of the last leg chosen at checkout
              */
             delivery_type?: string | null;
             /**
              * Grouped Departure Id
-             * @description Départ groupé de rattachement
+             * @description Grouped departure it is attached to
              */
             grouped_departure_id?: string | null;
             /**
              * Cgv Accepted At
-             * @description Horodatage UTC de l'acceptation des CGV au checkout
+             * @description UTC timestamp of the acceptance of the CGV at checkout
              */
             cgv_accepted_at?: string | null;
             /**
              * Cgv Version
-             * @description Version des CGV acceptée au checkout
+             * @description Version of the CGV accepted at checkout
              */
             cgv_version?: string | null;
             /**
              * Locale
-             * @description Langue de la commande (fr, en…)
+             * @description Language of the order (fr, en…)
              */
             locale?: string | null;
             /**
@@ -20105,29 +20167,29 @@ export interface components {
             payment_plan: string;
             /**
              * Deposit Amount
-             * @description Acompte versé à la commande (0 en plan full)
+             * @description Deposit paid at the order (0 on the full plan)
              * @default 0.00
              */
             deposit_amount: string;
             /**
              * Deposit Fee Amount
-             * @description Frais de l'option acompte, inclus dans total_fees_amount
+             * @description Fee of the deposit option, included in total_fees_amount
              * @default 0.00
              */
             deposit_fee_amount: string;
             /**
              * Balance Requested At
-             * @description Envoi de la demande de solde au client
+             * @description Sending of the balance request to the customer
              */
             balance_requested_at?: string | null;
             /**
              * Balance Paid At
-             * @description Encaissement du solde
+             * @description Collection of the balance
              */
             balance_paid_at?: string | null;
             /**
              * Balance Cancelled At
-             * @description Solde abandonné : toute la commande est revenue (retour) avant que le solde soit payé
+             * @description Balance waived: the whole order came back (return) before the balance was paid
              */
             balance_cancelled_at?: string | null;
             /**
@@ -20262,58 +20324,58 @@ export interface components {
             /**
              * User Id
              * Format: uuid
-             * @description ID de l'utilisateur qui a passé la commande
+             * @description ID of the user who placed the order
              */
             user_id: string;
             /**
              * Order Status Id
              * Format: uuid
-             * @description ID du statut de la commande
+             * @description ID of the order status
              */
             order_status_id: string;
             /**
              * Total Amount
-             * @description Montant total de la commande
+             * @description Total amount of the order
              * @default 0.00
              */
             total_amount: string;
             /**
              * Subtotal Amount
-             * @description Sous-total des lignes au checkout
+             * @description Subtotal of the lines at checkout
              * @default 0.00
              */
             subtotal_amount: string;
             /**
              * Shipping Fee Amount
-             * @description Frais de livraison figes au checkout
+             * @description Delivery fee frozen at checkout
              * @default 0.00
              */
             shipping_fee_amount: string;
             /**
              * Payment Fee Amount
-             * @description Frais de paiement figes au checkout
+             * @description Payment fee frozen at checkout
              * @default 0.00
              */
             payment_fee_amount: string;
             /**
              * Total Fees Amount
-             * @description Total des frais figes au checkout
+             * @description Total of the fees frozen at checkout
              * @default 0.00
              */
             total_fees_amount: string;
             /**
              * Discount Id
-             * @description Remise appliquée au checkout (code promo)
+             * @description Discount applied at checkout (promo code)
              */
             discount_id?: string | null;
             /**
              * Discount Code
-             * @description Code promo tel que saisi (figé, même si la remise change)
+             * @description Promo code as typed (frozen, even if the discount changes)
              */
             discount_code?: string | null;
             /**
              * Discount Amount
-             * @description Remise totale déduite des articles au checkout
+             * @description Total discount deducted from the items at checkout
              * @default 0.00
              */
             discount_amount: string;
@@ -20332,74 +20394,74 @@ export interface components {
             }[] | null;
             /**
              * Currency
-             * @description Devise de facturation figée au checkout (null pour les commandes antérieures — on retombe alors sur la devise du paiement)
+             * @description Invoicing currency frozen at checkout (null for the earlier orders — the currency of the payment is then the fallback)
              */
             currency?: string | null;
             /**
              * Shipping Address
-             * @description Adresse de livraison (société, rue, ville, pays), figée à la commande ; construite par le serveur depuis l'adresse enregistrée
+             * @description Delivery address (company, street, city, country), frozen at the order; built by the server from the saved address
              */
             shipping_address?: string | null;
             /**
              * Shipping Recipient
-             * @description Destinataire du colis, figé à la commande
+             * @description Recipient of the parcel, frozen at the order
              */
             shipping_recipient?: string | null;
             /**
              * Shipping Phone
-             * @description Téléphone du destinataire pour le transporteur
+             * @description Phone of the recipient for the carrier
              */
             shipping_phone?: string | null;
             /**
              * Billing Name
-             * @description Nom facturé (société ou personne)
+             * @description Name invoiced (company or person)
              */
             billing_name?: string | null;
             /**
              * Billing Address
-             * @description Adresse de facturation figée
+             * @description Frozen billing address
              */
             billing_address?: string | null;
             /**
              * Billing Tax Id
-             * @description Identifiant de l'acheteur (n° TAHITI, SIRET, TVA)
+             * @description Identifier of the buyer (TAHITI number, SIRET, TVA)
              */
             billing_tax_id?: string | null;
             /**
              * Shipping Cost Breakdown
-             * @description Snapshot detaille des couts de livraison par troncon au checkout (routes selectionnees, forfait/poids/valeur, ETA, empreinte carbone)
+             * @description Detailed snapshot of the delivery costs per leg at checkout (selected routes, flat fee/weight/value, ETA, carbon footprint)
              */
             shipping_cost_breakdown?: {
                 [key: string]: unknown;
             } | null;
             /**
              * Notes
-             * @description Notes sur la commande
+             * @description Notes on the order
              */
             notes?: string | null;
             /**
              * Delivery Type
-             * @description Mode de livraison du dernier tronçon choisi au checkout
+             * @description Delivery mode of the last leg chosen at checkout
              */
             delivery_type?: string | null;
             /**
              * Grouped Departure Id
-             * @description Départ groupé de rattachement
+             * @description Grouped departure it is attached to
              */
             grouped_departure_id?: string | null;
             /**
              * Cgv Accepted At
-             * @description Horodatage UTC de l'acceptation des CGV au checkout
+             * @description UTC timestamp of the acceptance of the CGV at checkout
              */
             cgv_accepted_at?: string | null;
             /**
              * Cgv Version
-             * @description Version des CGV acceptée au checkout
+             * @description Version of the CGV accepted at checkout
              */
             cgv_version?: string | null;
             /**
              * Locale
-             * @description Langue de la commande (fr, en…)
+             * @description Language of the order (fr, en…)
              */
             locale?: string | null;
             /**
@@ -20410,29 +20472,29 @@ export interface components {
             payment_plan: string;
             /**
              * Deposit Amount
-             * @description Acompte versé à la commande (0 en plan full)
+             * @description Deposit paid at the order (0 on the full plan)
              * @default 0.00
              */
             deposit_amount: string;
             /**
              * Deposit Fee Amount
-             * @description Frais de l'option acompte, inclus dans total_fees_amount
+             * @description Fee of the deposit option, included in total_fees_amount
              * @default 0.00
              */
             deposit_fee_amount: string;
             /**
              * Balance Requested At
-             * @description Envoi de la demande de solde au client
+             * @description Sending of the balance request to the customer
              */
             balance_requested_at?: string | null;
             /**
              * Balance Paid At
-             * @description Encaissement du solde
+             * @description Collection of the balance
              */
             balance_paid_at?: string | null;
             /**
              * Balance Cancelled At
-             * @description Solde abandonné : toute la commande est revenue (retour) avant que le solde soit payé
+             * @description Balance waived: the whole order came back (return) before the balance was paid
              */
             balance_cancelled_at?: string | null;
             /**
@@ -20461,6 +20523,17 @@ export interface components {
              * @default false
              */
             balance_due: boolean;
+        };
+        /**
+         * MyOrdersPage
+         * @description A page of the customer's orders, most recent first, and how many they
+         *     have in all.
+         */
+        MyOrdersPage: {
+            /** Data */
+            data: components["schemas"]["MyOrderPublic"][];
+            /** Count */
+            count: number;
         };
         /**
          * MyPasswordChange
@@ -20591,7 +20664,7 @@ export interface components {
         };
         /**
          * ObservedCategory
-         * @description Un couple (catégorie, sous-catégorie) vu chez un fournisseur.
+         * @description A (category, subcategory) pair seen at a supplier.
          */
         ObservedCategory: {
             /** Source Category */
@@ -20608,6 +20681,14 @@ export interface components {
              * @default import
              */
             effect: string;
+        };
+        /**
+         * OkMessage
+         * @description Generic acknowledgement.
+         */
+        OkMessage: {
+            /** Message */
+            message: string;
         };
         /**
          * OkResponse
@@ -20655,58 +20736,58 @@ export interface components {
             /**
              * User Id
              * Format: uuid
-             * @description ID de l'utilisateur qui a passé la commande
+             * @description ID of the user who placed the order
              */
             user_id: string;
             /**
              * Order Status Id
              * Format: uuid
-             * @description ID du statut de la commande
+             * @description ID of the order status
              */
             order_status_id: string;
             /**
              * Total Amount
-             * @description Montant total de la commande
+             * @description Total amount of the order
              * @default 0.00
              */
             total_amount: number | string;
             /**
              * Subtotal Amount
-             * @description Sous-total des lignes au checkout
+             * @description Subtotal of the lines at checkout
              * @default 0.00
              */
             subtotal_amount: number | string;
             /**
              * Shipping Fee Amount
-             * @description Frais de livraison figes au checkout
+             * @description Delivery fee frozen at checkout
              * @default 0.00
              */
             shipping_fee_amount: number | string;
             /**
              * Payment Fee Amount
-             * @description Frais de paiement figes au checkout
+             * @description Payment fee frozen at checkout
              * @default 0.00
              */
             payment_fee_amount: number | string;
             /**
              * Total Fees Amount
-             * @description Total des frais figes au checkout
+             * @description Total of the fees frozen at checkout
              * @default 0.00
              */
             total_fees_amount: number | string;
             /**
              * Discount Id
-             * @description Remise appliquée au checkout (code promo)
+             * @description Discount applied at checkout (promo code)
              */
             discount_id?: string | null;
             /**
              * Discount Code
-             * @description Code promo tel que saisi (figé, même si la remise change)
+             * @description Promo code as typed (frozen, even if the discount changes)
              */
             discount_code?: string | null;
             /**
              * Discount Amount
-             * @description Remise totale déduite des articles au checkout
+             * @description Total discount deducted from the items at checkout
              * @default 0.00
              */
             discount_amount: number | string;
@@ -20725,74 +20806,74 @@ export interface components {
             }[] | null;
             /**
              * Currency
-             * @description Devise de facturation figée au checkout (null pour les commandes antérieures — on retombe alors sur la devise du paiement)
+             * @description Invoicing currency frozen at checkout (null for the earlier orders — the currency of the payment is then the fallback)
              */
             currency?: string | null;
             /**
              * Shipping Address
-             * @description Adresse de livraison (société, rue, ville, pays), figée à la commande ; construite par le serveur depuis l'adresse enregistrée
+             * @description Delivery address (company, street, city, country), frozen at the order; built by the server from the saved address
              */
             shipping_address?: string | null;
             /**
              * Shipping Recipient
-             * @description Destinataire du colis, figé à la commande
+             * @description Recipient of the parcel, frozen at the order
              */
             shipping_recipient?: string | null;
             /**
              * Shipping Phone
-             * @description Téléphone du destinataire pour le transporteur
+             * @description Phone of the recipient for the carrier
              */
             shipping_phone?: string | null;
             /**
              * Billing Name
-             * @description Nom facturé (société ou personne)
+             * @description Name invoiced (company or person)
              */
             billing_name?: string | null;
             /**
              * Billing Address
-             * @description Adresse de facturation figée
+             * @description Frozen billing address
              */
             billing_address?: string | null;
             /**
              * Billing Tax Id
-             * @description Identifiant de l'acheteur (n° TAHITI, SIRET, TVA)
+             * @description Identifier of the buyer (TAHITI number, SIRET, TVA)
              */
             billing_tax_id?: string | null;
             /**
              * Shipping Cost Breakdown
-             * @description Snapshot detaille des couts de livraison par troncon au checkout (routes selectionnees, forfait/poids/valeur, ETA, empreinte carbone)
+             * @description Detailed snapshot of the delivery costs per leg at checkout (selected routes, flat fee/weight/value, ETA, carbon footprint)
              */
             shipping_cost_breakdown?: {
                 [key: string]: unknown;
             } | null;
             /**
              * Notes
-             * @description Notes sur la commande
+             * @description Notes on the order
              */
             notes?: string | null;
             /**
              * Delivery Type
-             * @description Mode de livraison du dernier tronçon choisi au checkout
+             * @description Delivery mode of the last leg chosen at checkout
              */
             delivery_type?: string | null;
             /**
              * Grouped Departure Id
-             * @description Départ groupé de rattachement
+             * @description Grouped departure it is attached to
              */
             grouped_departure_id?: string | null;
             /**
              * Cgv Accepted At
-             * @description Horodatage UTC de l'acceptation des CGV au checkout
+             * @description UTC timestamp of the acceptance of the CGV at checkout
              */
             cgv_accepted_at?: string | null;
             /**
              * Cgv Version
-             * @description Version des CGV acceptée au checkout
+             * @description Version of the CGV accepted at checkout
              */
             cgv_version?: string | null;
             /**
              * Locale
-             * @description Langue de la commande (fr, en…)
+             * @description Language of the order (fr, en…)
              */
             locale?: string | null;
             /**
@@ -20803,29 +20884,29 @@ export interface components {
             payment_plan: string;
             /**
              * Deposit Amount
-             * @description Acompte versé à la commande (0 en plan full)
+             * @description Deposit paid at the order (0 on the full plan)
              * @default 0.00
              */
             deposit_amount: number | string;
             /**
              * Deposit Fee Amount
-             * @description Frais de l'option acompte, inclus dans total_fees_amount
+             * @description Fee of the deposit option, included in total_fees_amount
              * @default 0.00
              */
             deposit_fee_amount: number | string;
             /**
              * Balance Requested At
-             * @description Envoi de la demande de solde au client
+             * @description Sending of the balance request to the customer
              */
             balance_requested_at?: string | null;
             /**
              * Balance Paid At
-             * @description Encaissement du solde
+             * @description Collection of the balance
              */
             balance_paid_at?: string | null;
             /**
              * Balance Cancelled At
-             * @description Solde abandonné : toute la commande est revenue (retour) avant que le solde soit payé
+             * @description Balance waived: the whole order came back (return) before the balance was paid
              */
             balance_cancelled_at?: string | null;
         };
@@ -20877,39 +20958,39 @@ export interface components {
             /**
              * Order Id
              * Format: uuid
-             * @description ID de la commande
+             * @description ID of the order
              */
             order_id: string;
             /**
              * Product Id
              * Format: uuid
-             * @description ID du produit
+             * @description ID of the product
              */
             product_id: string;
             /**
              * Quantity
-             * @description Quantité du produit
+             * @description Quantity of the product
              */
             quantity: number;
             /**
              * Unit Price
-             * @description Prix unitaire au moment de la commande
+             * @description Unit price at the time of the order
              */
             unit_price: number | string;
             /**
              * Discount Amount
-             * @description Montant de la réduction appliquée
+             * @description Amount of the discount applied
              * @default 0.00
              */
             discount_amount: number | string;
             /**
              * Notes
-             * @description Notes sur cette ligne de commande
+             * @description Notes on this order line
              */
             notes?: string | null;
             /**
              * Tax Rate Id
-             * @description Snapshot du taux de taxe applique a la ligne
+             * @description Snapshot of the tax rate applied to the line
              */
             tax_rate_id?: string | null;
             /**
@@ -20919,42 +21000,42 @@ export interface components {
             import_service_level?: string | null;
             /**
              * Cost Amount Snapshot
-             * @description Snapshot du coût produit au moment de la commande
+             * @description Snapshot of the product cost at the time of the order
              */
             cost_amount_snapshot?: number | string | null;
             /**
              * Cost Currency Snapshot
-             * @description Devise du coût fournisseur au moment de la commande
+             * @description Currency of the supplier cost at the time of the order
              */
             cost_currency_snapshot?: string | null;
             /**
              * Fx Rate Used
-             * @description Taux FX utilisé pour la conversion en XPF. Null si déjà en XPF.
+             * @description FX rate used for the conversion to XPF. Null if already in XPF.
              */
             fx_rate_used?: number | string | null;
             /**
              * Customs Rate Pct Snapshot
-             * @description Snapshot du taux de douane appliqué
+             * @description Snapshot of the customs rate applied
              */
             customs_rate_pct_snapshot?: number | string | null;
             /**
              * Margin Rate Pct Snapshot
-             * @description Snapshot du taux de marge appliqué
+             * @description Snapshot of the margin rate applied
              */
             margin_rate_pct_snapshot?: number | string | null;
             /**
              * Price Group Id Snapshot
-             * @description Snapshot de l'ID du groupe de prix appliqué
+             * @description Snapshot of the ID of the price group applied
              */
             price_group_id_snapshot?: string | null;
             /**
              * Unit Cost Snapshot
-             * @description Coût de revient unitaire HT au moment de la commande, en devise de référence (coût converti, assurance et douane en import). Base de la marge de la ligne ; None = coût inconnu.
+             * @description Unit cost price excluding tax at the time of the order, in the reference currency (converted cost, insurance and customs on import). Basis of the margin of the line; None = unknown cost.
              */
             unit_cost_snapshot?: number | string | null;
             /**
              * Serial Numbers
-             * @description Numéros de série des exemplaires remis au client
+             * @description Serial numbers of the units handed over to the customer
              */
             serial_numbers?: string[] | null;
         };
@@ -20984,39 +21065,39 @@ export interface components {
             /**
              * Order Id
              * Format: uuid
-             * @description ID de la commande
+             * @description ID of the order
              */
             order_id: string;
             /**
              * Product Id
              * Format: uuid
-             * @description ID du produit
+             * @description ID of the product
              */
             product_id: string;
             /**
              * Quantity
-             * @description Quantité du produit
+             * @description Quantity of the product
              */
             quantity: number;
             /**
              * Unit Price
-             * @description Prix unitaire au moment de la commande
+             * @description Unit price at the time of the order
              */
             unit_price: string;
             /**
              * Discount Amount
-             * @description Montant de la réduction appliquée
+             * @description Amount of the discount applied
              * @default 0.00
              */
             discount_amount: string;
             /**
              * Notes
-             * @description Notes sur cette ligne de commande
+             * @description Notes on this order line
              */
             notes?: string | null;
             /**
              * Tax Rate Id
-             * @description Snapshot du taux de taxe applique a la ligne
+             * @description Snapshot of the tax rate applied to the line
              */
             tax_rate_id?: string | null;
             /**
@@ -21026,42 +21107,42 @@ export interface components {
             import_service_level?: string | null;
             /**
              * Cost Amount Snapshot
-             * @description Snapshot du coût produit au moment de la commande
+             * @description Snapshot of the product cost at the time of the order
              */
             cost_amount_snapshot?: string | null;
             /**
              * Cost Currency Snapshot
-             * @description Devise du coût fournisseur au moment de la commande
+             * @description Currency of the supplier cost at the time of the order
              */
             cost_currency_snapshot?: string | null;
             /**
              * Fx Rate Used
-             * @description Taux FX utilisé pour la conversion en XPF. Null si déjà en XPF.
+             * @description FX rate used for the conversion to XPF. Null if already in XPF.
              */
             fx_rate_used?: string | null;
             /**
              * Customs Rate Pct Snapshot
-             * @description Snapshot du taux de douane appliqué
+             * @description Snapshot of the customs rate applied
              */
             customs_rate_pct_snapshot?: string | null;
             /**
              * Margin Rate Pct Snapshot
-             * @description Snapshot du taux de marge appliqué
+             * @description Snapshot of the margin rate applied
              */
             margin_rate_pct_snapshot?: string | null;
             /**
              * Price Group Id Snapshot
-             * @description Snapshot de l'ID du groupe de prix appliqué
+             * @description Snapshot of the ID of the price group applied
              */
             price_group_id_snapshot?: string | null;
             /**
              * Unit Cost Snapshot
-             * @description Coût de revient unitaire HT au moment de la commande, en devise de référence (coût converti, assurance et douane en import). Base de la marge de la ligne ; None = coût inconnu.
+             * @description Unit cost price excluding tax at the time of the order, in the reference currency (converted cost, insurance and customs on import). Basis of the margin of the line; None = unknown cost.
              */
             unit_cost_snapshot?: string | null;
             /**
              * Serial Numbers
-             * @description Numéros de série des exemplaires remis au client
+             * @description Serial numbers of the units handed over to the customer
              */
             serial_numbers?: string[] | null;
             /**
@@ -21097,16 +21178,9 @@ export interface components {
          * @description Represents order lines public.
          */
         OrderLinesPublic: {
-            /**
-             * Data
-             * @description Liste des lignes de commande
-             */
-            data?: components["schemas"]["OrderLinePublic"][];
-            /**
-             * Count
-             * @description Nombre total de lignes de commande
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["OrderLinePublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -21159,58 +21233,58 @@ export interface components {
             /**
              * User Id
              * Format: uuid
-             * @description ID de l'utilisateur qui a passé la commande
+             * @description ID of the user who placed the order
              */
             user_id: string;
             /**
              * Order Status Id
              * Format: uuid
-             * @description ID du statut de la commande
+             * @description ID of the order status
              */
             order_status_id: string;
             /**
              * Total Amount
-             * @description Montant total de la commande
+             * @description Total amount of the order
              * @default 0.00
              */
             total_amount: string;
             /**
              * Subtotal Amount
-             * @description Sous-total des lignes au checkout
+             * @description Subtotal of the lines at checkout
              * @default 0.00
              */
             subtotal_amount: string;
             /**
              * Shipping Fee Amount
-             * @description Frais de livraison figes au checkout
+             * @description Delivery fee frozen at checkout
              * @default 0.00
              */
             shipping_fee_amount: string;
             /**
              * Payment Fee Amount
-             * @description Frais de paiement figes au checkout
+             * @description Payment fee frozen at checkout
              * @default 0.00
              */
             payment_fee_amount: string;
             /**
              * Total Fees Amount
-             * @description Total des frais figes au checkout
+             * @description Total of the fees frozen at checkout
              * @default 0.00
              */
             total_fees_amount: string;
             /**
              * Discount Id
-             * @description Remise appliquée au checkout (code promo)
+             * @description Discount applied at checkout (promo code)
              */
             discount_id?: string | null;
             /**
              * Discount Code
-             * @description Code promo tel que saisi (figé, même si la remise change)
+             * @description Promo code as typed (frozen, even if the discount changes)
              */
             discount_code?: string | null;
             /**
              * Discount Amount
-             * @description Remise totale déduite des articles au checkout
+             * @description Total discount deducted from the items at checkout
              * @default 0.00
              */
             discount_amount: string;
@@ -21229,74 +21303,74 @@ export interface components {
             }[] | null;
             /**
              * Currency
-             * @description Devise de facturation figée au checkout (null pour les commandes antérieures — on retombe alors sur la devise du paiement)
+             * @description Invoicing currency frozen at checkout (null for the earlier orders — the currency of the payment is then the fallback)
              */
             currency?: string | null;
             /**
              * Shipping Address
-             * @description Adresse de livraison (société, rue, ville, pays), figée à la commande ; construite par le serveur depuis l'adresse enregistrée
+             * @description Delivery address (company, street, city, country), frozen at the order; built by the server from the saved address
              */
             shipping_address?: string | null;
             /**
              * Shipping Recipient
-             * @description Destinataire du colis, figé à la commande
+             * @description Recipient of the parcel, frozen at the order
              */
             shipping_recipient?: string | null;
             /**
              * Shipping Phone
-             * @description Téléphone du destinataire pour le transporteur
+             * @description Phone of the recipient for the carrier
              */
             shipping_phone?: string | null;
             /**
              * Billing Name
-             * @description Nom facturé (société ou personne)
+             * @description Name invoiced (company or person)
              */
             billing_name?: string | null;
             /**
              * Billing Address
-             * @description Adresse de facturation figée
+             * @description Frozen billing address
              */
             billing_address?: string | null;
             /**
              * Billing Tax Id
-             * @description Identifiant de l'acheteur (n° TAHITI, SIRET, TVA)
+             * @description Identifier of the buyer (TAHITI number, SIRET, TVA)
              */
             billing_tax_id?: string | null;
             /**
              * Shipping Cost Breakdown
-             * @description Snapshot detaille des couts de livraison par troncon au checkout (routes selectionnees, forfait/poids/valeur, ETA, empreinte carbone)
+             * @description Detailed snapshot of the delivery costs per leg at checkout (selected routes, flat fee/weight/value, ETA, carbon footprint)
              */
             shipping_cost_breakdown?: {
                 [key: string]: unknown;
             } | null;
             /**
              * Notes
-             * @description Notes sur la commande
+             * @description Notes on the order
              */
             notes?: string | null;
             /**
              * Delivery Type
-             * @description Mode de livraison du dernier tronçon choisi au checkout
+             * @description Delivery mode of the last leg chosen at checkout
              */
             delivery_type?: string | null;
             /**
              * Grouped Departure Id
-             * @description Départ groupé de rattachement
+             * @description Grouped departure it is attached to
              */
             grouped_departure_id?: string | null;
             /**
              * Cgv Accepted At
-             * @description Horodatage UTC de l'acceptation des CGV au checkout
+             * @description UTC timestamp of the acceptance of the CGV at checkout
              */
             cgv_accepted_at?: string | null;
             /**
              * Cgv Version
-             * @description Version des CGV acceptée au checkout
+             * @description Version of the CGV accepted at checkout
              */
             cgv_version?: string | null;
             /**
              * Locale
-             * @description Langue de la commande (fr, en…)
+             * @description Language of the order (fr, en…)
              */
             locale?: string | null;
             /**
@@ -21307,29 +21381,29 @@ export interface components {
             payment_plan: string;
             /**
              * Deposit Amount
-             * @description Acompte versé à la commande (0 en plan full)
+             * @description Deposit paid at the order (0 on the full plan)
              * @default 0.00
              */
             deposit_amount: string;
             /**
              * Deposit Fee Amount
-             * @description Frais de l'option acompte, inclus dans total_fees_amount
+             * @description Fee of the deposit option, included in total_fees_amount
              * @default 0.00
              */
             deposit_fee_amount: string;
             /**
              * Balance Requested At
-             * @description Envoi de la demande de solde au client
+             * @description Sending of the balance request to the customer
              */
             balance_requested_at?: string | null;
             /**
              * Balance Paid At
-             * @description Encaissement du solde
+             * @description Collection of the balance
              */
             balance_paid_at?: string | null;
             /**
              * Balance Cancelled At
-             * @description Solde abandonné : toute la commande est revenue (retour) avant que le solde soit payé
+             * @description Balance waived: the whole order came back (return) before the balance was paid
              */
             balance_cancelled_at?: string | null;
             /**
@@ -21416,7 +21490,7 @@ export interface components {
             modify_by_id?: string | null;
             /**
              * Name
-             * @description Nom du statut (ex: 'En attente', 'Expédiée')
+             * @description Name of the status (e.g. 'Pending', 'Shipped')
              */
             name: string;
         };
@@ -21445,7 +21519,7 @@ export interface components {
             is_admin_active: boolean;
             /**
              * Name
-             * @description Nom du statut (ex: 'En attente', 'Expédiée')
+             * @description Name of the status (e.g. 'Pending', 'Shipped')
              */
             name: string;
             /**
@@ -21470,12 +21544,8 @@ export interface components {
          */
         OrderStatusesPublic: {
             /** Data */
-            data?: components["schemas"]["OrderStatusPublic"][];
-            /**
-             * Count
-             * @description Nombre total de statuts
-             * @default 0
-             */
+            data: components["schemas"]["OrderStatusPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -21486,32 +21556,32 @@ export interface components {
             /**
              * Order Id
              * Format: uuid
-             * @description ID de la commande
+             * @description Order ID
              */
             order_id: string;
             /**
              * Trackings
-             * @description Liste des trackings pour cette commande
+             * @description List of the trackings for this order
              */
             trackings: components["schemas"]["ShippingRouteTrackingPublic"][];
             /**
              * Current Route Sequence
-             * @description Séquence de route actuelle
+             * @description Current route sequence
              */
             current_route_sequence?: number | null;
             /**
              * Overall Status
-             * @description Statut global de la commande
+             * @description Overall status of the order
              */
             overall_status: string;
             /**
              * Exception Scenarios
-             * @description Scenarios d'exception detectes pour la commande
+             * @description Exception scenarios detected for the order
              */
             exception_scenarios?: string[];
             /**
              * Consolidations
-             * @description Consolidations associées
+             * @description Associated consolidations
              */
             consolidations?: components["schemas"]["ShippingRouteTrackingConsolidationPublic"][];
         };
@@ -21558,16 +21628,9 @@ export interface components {
          * @description Represents orders public.
          */
         OrdersPublic: {
-            /**
-             * Data
-             * @description Liste des commandes
-             */
-            data?: components["schemas"]["OrderPublic"][];
-            /**
-             * Count
-             * @description Nombre total de commandes
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["OrderPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -22041,11 +22104,8 @@ export interface components {
          */
         PaymentListResponse: {
             /** Data */
-            data?: components["schemas"]["PaymentListItem"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["PaymentListItem"][];
+            /** Count */
             count: number;
             /** Statuses */
             statuses?: string[];
@@ -22291,16 +22351,9 @@ export interface components {
          * @description Represents payment methods public.
          */
         PaymentMethodsPublic: {
-            /**
-             * Data
-             * @description List of payment methods
-             */
-            data?: components["schemas"]["PaymentMethodPublic"][];
-            /**
-             * Count
-             * @description Total number of payment methods
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["PaymentMethodPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -22486,7 +22539,7 @@ export interface components {
         PaymentRefundRequest: {
             /**
              * Amount
-             * @description Montant à rembourser ; total remboursable si omis
+             * @description Amount to refund; the whole refundable amount if omitted
              */
             amount?: number | string | null;
             /** Reason */
@@ -22740,16 +22793,9 @@ export interface components {
          * @description Represents payments public.
          */
         PaymentsPublic: {
-            /**
-             * Data
-             * @description List of payments
-             */
-            data?: components["schemas"]["PaymentPublic"][];
-            /**
-             * Count
-             * @description Total number of payments
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["PaymentPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -22818,7 +22864,7 @@ export interface components {
             parent_id?: string | null;
             /**
              * Code
-             * @description Code IATA/UN/LOCODE/autre
+             * @description IATA/UN/LOCODE/other code
              */
             code?: string | null;
             /**
@@ -22846,12 +22892,12 @@ export interface components {
             postal_code?: string | null;
             /**
              * Country
-             * @description Code Country ISO
+             * @description ISO country code
              */
             country?: string | null;
             /**
              * Region
-             * @description Region/État
+             * @description Region/State
              */
             region?: string | null;
             /**
@@ -22879,23 +22925,23 @@ export interface components {
             dropship_enabled: boolean;
             /**
              * Max Capacity M3
-             * @description Capacité max en m³
+             * @description Max capacity in m³
              */
             max_capacity_m3?: number | null;
             /**
              * Current Capacity M3
-             * @description Capacité actuelle en m³
+             * @description Current capacity in m³
              */
             current_capacity_m3?: number | null;
             /**
              * Customs Clearance
-             * @description Dédouanement disponible
+             * @description Customs clearance available
              * @default false
              */
             customs_clearance: boolean;
             /**
              * Customs Declaration Fee
-             * @description Frais fixes dus par déclaration en douane franchie ici (redevances, participations, frais de dossier transitaire), exprimés dans la devise de référence. Facturés UNE FOIS par expédition, jamais au prorata des articles (écart F3). NULL = non renseigné, donc rien n'est facturé.
+             * @description Fixed fees due per customs declaration cleared here (levies, contributions, freight forwarder's handling fees), expressed in the reference currency. Charged ONCE per shipment, never pro rata of the items (gap F3). NULL = not filled in, so nothing is charged.
              */
             customs_declaration_fee?: number | string | null;
             /**
@@ -22983,7 +23029,7 @@ export interface components {
             parent_id?: string | null;
             /**
              * Code
-             * @description Code IATA/UN/LOCODE/autre
+             * @description IATA/UN/LOCODE/other code
              */
             code?: string | null;
             /**
@@ -23011,12 +23057,12 @@ export interface components {
             postal_code?: string | null;
             /**
              * Country
-             * @description Code Country ISO
+             * @description ISO country code
              */
             country?: string | null;
             /**
              * Region
-             * @description Region/État
+             * @description Region/State
              */
             region?: string | null;
             /**
@@ -23044,23 +23090,23 @@ export interface components {
             dropship_enabled: boolean;
             /**
              * Max Capacity M3
-             * @description Capacité max en m³
+             * @description Max capacity in m³
              */
             max_capacity_m3?: number | null;
             /**
              * Current Capacity M3
-             * @description Capacité actuelle en m³
+             * @description Current capacity in m³
              */
             current_capacity_m3?: number | null;
             /**
              * Customs Clearance
-             * @description Dédouanement disponible
+             * @description Customs clearance available
              * @default false
              */
             customs_clearance: boolean;
             /**
              * Customs Declaration Fee
-             * @description Frais fixes dus par déclaration en douane franchie ici (redevances, participations, frais de dossier transitaire), exprimés dans la devise de référence. Facturés UNE FOIS par expédition, jamais au prorata des articles (écart F3). NULL = non renseigné, donc rien n'est facturé.
+             * @description Fixed fees due per customs declaration cleared here (levies, contributions, freight forwarder's handling fees), expressed in the reference currency. Charged ONCE per shipment, never pro rata of the items (gap F3). NULL = not filled in, so nothing is charged.
              */
             customs_declaration_fee?: string | null;
             /**
@@ -23228,16 +23274,9 @@ export interface components {
          * @description Represents places public.
          */
         PlacesPublic: {
-            /**
-             * Data
-             * @description List of places
-             */
-            data?: components["schemas"]["PlacePublic"][];
-            /**
-             * Count
-             * @description Total number of places
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["PlacePublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -23369,7 +23408,7 @@ export interface components {
             margin_rate_pct: string;
             /**
              * Discount Pct
-             * @description Remise du groupe en % du prix de référence (tous les articles, prix calculés comme prix fixés) ; un prix saisi pour le groupe sur l'article passe avant
+             * @description Discount of the group in % of the reference price (all the items, computed prices as well as fixed prices); a price entered for the group on the item takes precedence
              * @default 0.00
              */
             discount_pct: string;
@@ -23387,24 +23426,24 @@ export interface components {
             requires_validation: boolean;
             /**
              * Deposit Pct
-             * @description Part du total versée à la commande (%) ; null = pas d'acompte
+             * @description Share of the total paid at the order (%); null = no deposit
              */
             deposit_pct?: string | null;
             /**
              * Deposit Fee Pct
-             * @description Frais liés à l'option acompte, en % du total
+             * @description Fee tied to the deposit option, in % of the total
              * @default 0.00
              */
             deposit_fee_pct: string;
             /**
              * Deposit Fee Fixed
-             * @description Frais fixes liés à l'option acompte (devise de référence)
+             * @description Fixed fee tied to the deposit option (reference currency)
              * @default 0.00
              */
             deposit_fee_fixed: string;
             /**
              * Deposit Required
-             * @description L'acompte est imposé (sinon au choix du client)
+             * @description The deposit is imposed (otherwise at the customer's choice)
              * @default false
              */
             deposit_required: boolean;
@@ -23456,12 +23495,20 @@ export interface components {
          */
         PriceGroupsPublic: {
             /** Data */
-            data?: components["schemas"]["PriceGroupPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["PriceGroupPublic"][];
+            /** Count */
             count: number;
+        };
+        /**
+         * PriceRefreshQueued
+         * @description The catalogue-wide price refresh is queued for the worker.
+         */
+        PriceRefreshQueued: {
+            /**
+             * Queued
+             * @default true
+             */
+            queued: boolean;
         };
         /**
          * PricingMode
@@ -23571,7 +23618,7 @@ export interface components {
              */
             sale_mode: components["schemas"]["SaleMode"];
             /**
-             * @description Sold on quote: show the price as « from » (from) or not at all (none)
+             * @description Sold on quote: show the price as “from” (from) or not at all (none)
              * @default from
              */
             quote_price_hint: components["schemas"]["QuotePriceHint"];
@@ -23647,12 +23694,12 @@ export interface components {
             variants_optional: boolean;
             /**
              * Price Extra
-             * @description Variant only (R9 / T6): supplement over the parent's fixed price (« i7 : + 10 000 »). When set, base_price = parent.base_price + price_extra, recomputed whenever the parent price changes; the storefront shows « + 10 000 » in the selector. None: the variant has a price of its own.
+             * @description Variant only (R9 / T6): supplement over the parent's fixed price (“i7: + 10 000”). When set, base_price = parent.base_price + price_extra, recomputed whenever the parent price changes; the storefront shows “+ 10 000” in the selector. None: the variant has a price of its own.
              */
             price_extra?: number | string | null;
             /**
              * Gift Card Amount
-             * @description Set: buying one unit of this product issues a gift card of this amount (reference currency) to the buyer once the order is paid (R8 / confort). The product is sold like any other (price, tax, availability « on_demand » since nothing ships).
+             * @description Set: buying one unit of this product issues a gift card of this amount (reference currency) to the buyer once the order is paid (R8 / confort). The product is sold like any other (price, tax, availability “on_demand” since nothing ships).
              */
             gift_card_amount?: number | string | null;
             /**
@@ -23762,7 +23809,7 @@ export interface components {
             is_supplier_managed: boolean;
             /**
              * Is Draft
-             * @description Brouillon : créé par une synchronisation ou un import chez un fournisseur réglé « nouveaux articles en brouillon », jamais montré en vitrine tant que l'admin ne l'a pas publié. Les syncs et l'enrichissement continuent de l'alimenter.
+             * @description Draft: created by a synchronisation or an import from a supplier set to “new items as drafts”, never shown on the storefront until the admin has published it. The syncs and the enrichment keep feeding it.
              * @default false
              */
             is_draft: boolean;
@@ -23778,7 +23825,7 @@ export interface components {
             overridden_fields?: string[] | null;
             /**
              * Identity Key
-             * @description Same-physical-item key across suppliers: canonical barcode ('gtin:…'), else manufacturer + part number ('mpn:…'). Maintained automatically on every write (see identity listeners); drives the storefront grouping and the « autres offres ».
+             * @description Same-physical-item key across suppliers: canonical barcode ('gtin:…'), else manufacturer + part number ('mpn:…'). Maintained automatically on every write (see identity listeners); drives the storefront grouping and the “other offers”.
              */
             identity_key?: string | null;
             /**
@@ -24170,7 +24217,7 @@ export interface components {
              */
             sale_mode: components["schemas"]["SaleMode"];
             /**
-             * @description Sold on quote: show the price as « from » (from) or not at all (none)
+             * @description Sold on quote: show the price as “from” (from) or not at all (none)
              * @default from
              */
             quote_price_hint: components["schemas"]["QuotePriceHint"];
@@ -24246,12 +24293,12 @@ export interface components {
             variants_optional: boolean;
             /**
              * Price Extra
-             * @description Variant only (R9 / T6): supplement over the parent's fixed price (« i7 : + 10 000 »). When set, base_price = parent.base_price + price_extra, recomputed whenever the parent price changes; the storefront shows « + 10 000 » in the selector. None: the variant has a price of its own.
+             * @description Variant only (R9 / T6): supplement over the parent's fixed price (“i7: + 10 000”). When set, base_price = parent.base_price + price_extra, recomputed whenever the parent price changes; the storefront shows “+ 10 000” in the selector. None: the variant has a price of its own.
              */
             price_extra?: string | null;
             /**
              * Gift Card Amount
-             * @description Set: buying one unit of this product issues a gift card of this amount (reference currency) to the buyer once the order is paid (R8 / confort). The product is sold like any other (price, tax, availability « on_demand » since nothing ships).
+             * @description Set: buying one unit of this product issues a gift card of this amount (reference currency) to the buyer once the order is paid (R8 / confort). The product is sold like any other (price, tax, availability “on_demand” since nothing ships).
              */
             gift_card_amount?: string | null;
             /**
@@ -24318,7 +24365,7 @@ export interface components {
             is_supplier_managed: boolean;
             /**
              * Is Draft
-             * @description Brouillon : créé par une synchronisation ou un import chez un fournisseur réglé « nouveaux articles en brouillon », jamais montré en vitrine tant que l'admin ne l'a pas publié. Les syncs et l'enrichissement continuent de l'alimenter.
+             * @description Draft: created by a synchronisation or an import from a supplier set to “new items as drafts”, never shown on the storefront until the admin has published it. The syncs and the enrichment keep feeding it.
              * @default false
              */
             is_draft: boolean;
@@ -24334,7 +24381,7 @@ export interface components {
             overridden_fields?: string[] | null;
             /**
              * Identity Key
-             * @description Same-physical-item key across suppliers: canonical barcode ('gtin:…'), else manufacturer + part number ('mpn:…'). Maintained automatically on every write (see identity listeners); drives the storefront grouping and the « autres offres ».
+             * @description Same-physical-item key across suppliers: canonical barcode ('gtin:…'), else manufacturer + part number ('mpn:…'). Maintained automatically on every write (see identity listeners); drives the storefront grouping and the “other offers”.
              */
             identity_key?: string | null;
             /**
@@ -24648,11 +24695,8 @@ export interface components {
          */
         ProductSearchResponse: {
             /** Data */
-            data?: components["schemas"]["ProductPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["ProductPublic"][];
+            /** Count */
             count: number;
             facets?: components["schemas"]["ProductSearchFacets"];
             /**
@@ -24830,7 +24874,7 @@ export interface components {
             is_supplier_managed?: boolean | null;
             /**
              * Is Draft
-             * @description Brouillon : créé par une synchronisation ou un import chez un fournisseur réglé « nouveaux articles en brouillon », jamais montré en vitrine tant que l'admin ne l'a pas publié. Les syncs et l'enrichissement continuent de l'alimenter.
+             * @description Draft: created by a synchronisation or an import from a supplier set to “new items as drafts”, never shown on the storefront until the admin has published it. The syncs and the enrichment keep feeding it.
              * @default false
              */
             is_draft: boolean;
@@ -24840,7 +24884,7 @@ export interface components {
             overridden_fields?: string[] | null;
             /**
              * Identity Key
-             * @description Same-physical-item key across suppliers: canonical barcode ('gtin:…'), else manufacturer + part number ('mpn:…'). Maintained automatically on every write (see identity listeners); drives the storefront grouping and the « autres offres ».
+             * @description Same-physical-item key across suppliers: canonical barcode ('gtin:…'), else manufacturer + part number ('mpn:…'). Maintained automatically on every write (see identity listeners); drives the storefront grouping and the “other offers”.
              */
             identity_key?: string | null;
             /**
@@ -25001,16 +25045,9 @@ export interface components {
          * @description Represents products public.
          */
         ProductsPublic: {
-            /**
-             * Data
-             * @description List of products
-             */
-            data?: components["schemas"]["ProductPublic"][];
-            /**
-             * Count
-             * @description Total number of products
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["ProductPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -25169,7 +25206,7 @@ export interface components {
         };
         /**
          * QuoteIssueResponse
-         * @description Le détail après émission, avec le sort de l'e-mail au client.
+         * @description The detail after issuing, with the fate of the e-mail to the customer.
          */
         QuoteIssueResponse: {
             /**
@@ -25286,11 +25323,11 @@ export interface components {
         };
         /**
          * QuoteRequestStatus
-         * @description Cycle de vie d'une demande de devis, côté back-office.
+         * @description Life cycle of a quote request, on the back-office side.
          *
-         *     Volontairement court : le devis lui-même se négocie hors de l'application
-         *     (email, téléphone). Ce qui doit être traçable ici, c'est qu'une demande a
-         *     bien été prise en charge et comment elle s'est terminée.
+         *     Deliberately short: the quote itself is negotiated outside the application
+         *     (e-mail, phone). What must be traceable here is that a request was indeed
+         *     taken charge of and how it ended.
          * @enum {string}
          */
         QuoteRequestStatus: "requested" | "email_failed" | "in_progress" | "quoted" | "won" | "lost" | "cancelled";
@@ -25306,7 +25343,7 @@ export interface components {
         };
         /**
          * QuoteRequestUpdateBody
-         * @description Mise à jour du suivi. Les deux champs sont indépendants.
+         * @description Update of the follow-up. The two fields are independent.
          */
         QuoteRequestUpdateBody: {
             status?: components["schemas"]["QuoteRequestStatus"] | null;
@@ -25410,25 +25447,25 @@ export interface components {
         ReceiptLineWrite: {
             /**
              * Quantity Received
-             * @description Exemplaires reçus (tous états)
+             * @description Units received (any condition)
              */
             quantity_received: number;
             /**
              * Quantity Damaged
-             * @description Dont endommagés / non conformes
+             * @description Of which damaged / non-compliant
              * @default 0
              */
             quantity_damaged: number;
             /**
              * Serial Numbers
-             * @description Numéros de série des exemplaires conformes
+             * @description Serial numbers of the compliant units
              */
             serial_numbers?: string[];
             /** Notes */
             notes?: string | null;
             /**
              * Received At
-             * @description Date de réception (défaut : maintenant)
+             * @description Reception date (default: now)
              */
             received_at?: string | null;
         };
@@ -25650,7 +25687,7 @@ export interface components {
         };
         /**
          * ResetPasswordRequest
-         * @description Nouveau mot de passe, accompagné du jeton reçu par email.
+         * @description New password, together with the token received by e-mail.
          */
         ResetPasswordRequest: {
             /** Token */
@@ -26240,14 +26277,14 @@ export interface components {
             /** Comment */
             comment?: string | null;
         };
-        /** ReviewsAnonymousPublic */
+        /**
+         * ReviewsAnonymousPublic
+         * @description A page of a product's published reviews, without their authors.
+         */
         ReviewsAnonymousPublic: {
             /** Data */
-            data?: components["schemas"]["ReviewAnonymousPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["ReviewAnonymousPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -26255,26 +26292,19 @@ export interface components {
          * @description Represents reviews public.
          */
         ReviewsPublic: {
-            /**
-             * Data
-             * @description List of reviews
-             */
-            data?: components["schemas"]["ReviewPublic"][];
-            /**
-             * Count
-             * @description Total number of reviews
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["ReviewPublic"][];
+            /** Count */
             count: number;
         };
-        /** ReviewsToModerate */
+        /**
+         * ReviewsToModerate
+         * @description One page of the reviews to moderate and how many the status matches.
+         */
         ReviewsToModerate: {
             /** Data */
-            data?: components["schemas"]["ReviewToModerate"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["ReviewToModerate"][];
+            /** Count */
             count: number;
         };
         /**
@@ -26284,25 +26314,25 @@ export interface components {
         RoutePathResponse: {
             /**
              * Hops
-             * @description Nombre d'étapes dans le chemin
+             * @description Number of hops in the path
              */
             hops: number;
             /**
              * Routes
-             * @description Liste des routes composant le chemin
+             * @description List of the routes making up the path
              */
             routes: components["schemas"]["ShippingRoutePublic"][];
             /**
              * Total Priority
-             * @description Priorité totale du chemin
+             * @description Total priority of the path
              */
             total_priority: number;
             /**
              * Operators
-             * @description Liste des opérateurs impliqués
+             * @description List of the operators involved
              */
             operators?: string[];
-            /** @description Coût détaillé du chemin si les paramètres de chiffrage (total_weight_kg / declared_value / currency) sont fournis */
+            /** @description Detailed cost of the path if the quoting parameters (total_weight_kg / declared_value / currency) are provided */
             cost?: components["schemas"]["ShippingPathQuoteResponse"] | null;
         };
         /**
@@ -26312,12 +26342,12 @@ export interface components {
         RoutePathsResponse: {
             /**
              * Paths
-             * @description Liste de tous les chemins disponibles
+             * @description List of all the available paths
              */
             paths: components["schemas"]["RoutePathResponse"][];
             /**
              * Total Count
-             * @description Nombre total de chemins trouvés
+             * @description Total number of paths found
              */
             total_count: number;
         };
@@ -26352,37 +26382,37 @@ export interface components {
         RoutingStatisticsResponse: {
             /**
              * Total Paths
-             * @description Nombre total de chemins
+             * @description Total number of paths
              */
             total_paths: number;
             /**
              * Direct Paths
-             * @description Nombre de chemins directs
+             * @description Number of direct paths
              */
             direct_paths: number;
             /**
              * Min Hops
-             * @description Nombre minimum d'étapes
+             * @description Minimum number of hops
              */
             min_hops: number;
             /**
              * Max Hops
-             * @description Nombre maximum d'étapes
+             * @description Maximum number of hops
              */
             max_hops: number;
             /**
              * Avg Hops
-             * @description Nombre moyen d'étapes
+             * @description Average number of hops
              */
             avg_hops: number;
             /**
              * Has Direct Route
-             * @description Existence d'une route directe
+             * @description Whether a direct route exists
              */
             has_direct_route: boolean;
             /**
              * Path Details
-             * @description Détails des premiers chemins
+             * @description Details of the first paths
              */
             path_details?: {
                 [key: string]: unknown;
@@ -26401,6 +26431,8 @@ export interface components {
             label: string;
             /** Description */
             description: string;
+            /** Text Key */
+            text_key: string;
             /** Type */
             type: string;
             /** Value */
@@ -26569,14 +26601,14 @@ export interface components {
             label?: string | null;
             /**
              * Route Ids
-             * @description Routes ordonnées du chemin
+             * @description Ordered routes of the path
              */
             route_ids: string[];
             /** Currency */
             currency: string;
             /**
              * Total Fee
-             * @description Coût total du chemin
+             * @description Total cost of the path
              */
             total_fee: string;
             /** Eta Days */
@@ -26593,12 +26625,12 @@ export interface components {
         ShippingQuotePathRequest: {
             /**
              * Label
-             * @description Libellé optionnel du chemin
+             * @description Optional label of the path
              */
             label?: string | null;
             /**
              * Route Ids
-             * @description Routes ordonnées composant ce chemin (Route 1, Route 2, ...)
+             * @description Ordered routes making up this path (Route 1, Route 2, ...)
              */
             route_ids: string[];
         };
@@ -26609,18 +26641,18 @@ export interface components {
         ShippingQuoteRequest: {
             /**
              * Paths
-             * @description Chemins candidats à chiffrer (un chemin par expédition)
+             * @description Candidate paths to quote (one path per shipment)
              */
             paths: components["schemas"]["ShippingQuotePathRequest"][];
             /**
              * Total Weight Kg
-             * @description Poids total facturable en kg
+             * @description Total billable weight in kg
              * @default 0
              */
             total_weight_kg: number | string;
             /**
              * Declared Value
-             * @description Valeur marchandise déclarée
+             * @description Declared goods value
              * @default 0
              */
             declared_value: number | string;
@@ -26631,7 +26663,7 @@ export interface components {
             currency: string;
             /**
              * As Of
-             * @description Date d'effet pour la sélection du tarif (défaut: maintenant)
+             * @description Effective date for the rate selection (default: now)
              */
             as_of?: string | null;
         };
@@ -27206,16 +27238,9 @@ export interface components {
          * @description Represents shipping route tracking consolidations public.
          */
         ShippingRouteTrackingConsolidationsPublic: {
-            /**
-             * Data
-             * @description List of shipping route tracking consolidations
-             */
-            data?: components["schemas"]["ShippingRouteTrackingConsolidationPublic"][];
-            /**
-             * Count
-             * @description Total number of shipping route tracking consolidations
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["ShippingRouteTrackingConsolidationPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -27525,16 +27550,9 @@ export interface components {
          * @description Represents shipping route trackings public.
          */
         ShippingRouteTrackingsPublic: {
-            /**
-             * Data
-             * @description List of shipping route trackings
-             */
-            data?: components["schemas"]["ShippingRouteTrackingPublic"][];
-            /**
-             * Count
-             * @description Total number of shipping route trackings
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["ShippingRouteTrackingPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -27636,16 +27654,9 @@ export interface components {
          * @description Represents shipping routes public.
          */
         ShippingRoutesPublic: {
-            /**
-             * Data
-             * @description List of shipping routes
-             */
-            data?: components["schemas"]["ShippingRoutePublic"][];
-            /**
-             * Count
-             * @description Total number of shipping routes
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["ShippingRoutePublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -27662,32 +27673,32 @@ export interface components {
             route_name?: string | null;
             /**
              * Fixed Fee
-             * @description Forfait du tronçon
+             * @description Flat fee of the leg
              */
             fixed_fee: string;
             /**
              * Weight Fee
-             * @description Part au poids facturable
+             * @description Share based on the billable weight
              */
             weight_fee: string;
             /**
              * Value Fee
-             * @description Part à la valeur marchandise
+             * @description Share based on the goods value
              */
             value_fee: string;
             /**
              * Total Fee
-             * @description Coût total du tronçon (bornes appliquées)
+             * @description Total cost of the leg (bounds applied)
              */
             total_fee: string;
             /**
              * Weight Unit
-             * @description Unité de poids facturée (kg/lb)
+             * @description Billed weight unit (kg/lb)
              */
             weight_unit: string;
             /**
              * Billable Weight
-             * @description Poids facturable dans l'unité du tronçon
+             * @description Billable weight in the leg's unit
              */
             billable_weight: string;
             /** Eta Days */
@@ -27696,7 +27707,7 @@ export interface components {
             carbon_footprint_kg_co2e?: number | null;
             /**
              * Pricing Effective
-             * @description Le tarif du tronçon était-il dans sa fenêtre de date d'effet ?
+             * @description Was the leg's rate within its effective-date window?
              */
             pricing_effective: boolean;
         };
@@ -28063,14 +28074,14 @@ export interface components {
                 };
             } | null;
         };
-        /** SpecDefinitionsPublic */
+        /**
+         * SpecDefinitionsPublic
+         * @description Every spec definition (no pagination).
+         */
         SpecDefinitionsPublic: {
             /** Data */
-            data?: components["schemas"]["SpecDefinitionPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["SpecDefinitionPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -28540,16 +28551,9 @@ export interface components {
          * @description Represents status definitions public.
          */
         StatusDefinitionsPublic: {
-            /**
-             * Data
-             * @description List of status definitions
-             */
-            data?: components["schemas"]["StatusDefinitionPublic"][];
-            /**
-             * Count
-             * @description Total number of status definitions
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["StatusDefinitionPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -28724,16 +28728,9 @@ export interface components {
          * @description Represents status transitions public.
          */
         StatusTransitionsPublic: {
-            /**
-             * Data
-             * @description List of status transitions
-             */
-            data?: components["schemas"]["StatusTransitionPublic"][];
-            /**
-             * Count
-             * @description Total number of status transitions
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["StatusTransitionPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -28849,7 +28846,7 @@ export interface components {
             user_id: string;
             /**
              * Amount
-             * @description Signé : positif pour un octroi, négatif pour une utilisation
+             * @description Signed: positive for a grant, negative for a use
              */
             amount: string;
             /** Currency */
@@ -28863,12 +28860,12 @@ export interface components {
             reason?: string | null;
             /**
              * Order Id
-             * @description Commande d'origine (octroi) ou réglée (utilisation)
+             * @description Order of origin (grant) or order paid (use)
              */
             order_id?: string | null;
             /**
              * Payment Id
-             * @description Paiement « store_credit » créé par une utilisation
+             * @description “store_credit” payment created by a use
              */
             payment_id?: string | null;
             /**
@@ -28920,104 +28917,104 @@ export interface components {
         };
         /**
          * SupplierCreate
-         * @description Création d'un fournisseur (le code est choisi une fois pour toutes).
+         * @description Creation of a supplier (the code is chosen once and for all).
          */
         SupplierCreate: {
             /**
              * Name
-             * @description Nom affiché du fournisseur
+             * @description Displayed name of the supplier
              */
             name: string;
             /**
-             * @description Méthode d'approvisionnement : manual | file | api
+             * @description Sourcing method: manual | file | api
              * @default manual
              */
             kind: components["schemas"]["SupplierKind"];
             /**
              * Adapter Key
-             * @description Pour kind=api : clé de l'intégration enregistrée dans le code (ex. 'ingram_micro'). Ignoré pour les autres méthodes.
+             * @description For kind=api: key of the integration registered in the code (e.g. 'ingram_micro'). Ignored for the other methods.
              */
             adapter_key?: string | null;
             /**
              * Origin Place Id
-             * @description Entrepôt d'expédition du fournisseur (Place). Recopié sur Product.supplier_place_id à la création des articles : il pilote le premier tronçon logistique et le suivi.
+             * @description Warehouse the supplier ships from (Place). Copied to Product.supplier_place_id when products are created: it drives the first logistics leg and the tracking.
              */
             origin_place_id?: string | null;
             /**
              * Is Domestic
-             * @description Fournisseur du même territoire douanier que notre entrepôt : ni droits de douane ni fret import dans le prix. Les articles créés depuis ce fournisseur prennent le mode de prix 'domestic'.
+             * @description Supplier of the same customs territory as our warehouse: no customs duties and no import freight in the price. Products created from this supplier take the 'domestic' pricing mode.
              * @default false
              */
             is_domestic: boolean;
             /**
              * Sync Enabled
-             * @description Autorise les synchronisations (planifiées et manuelles)
+             * @description Allows synchronisations (scheduled and manual)
              * @default true
              */
             sync_enabled: boolean;
             /**
              * Lead Time Days
-             * @description Délai d'approvisionnement (jours) avant le départ, ajouté au délai affiché d'un article qui n'est pas en stock local
+             * @description Sourcing lead time (days) before departure, added to the delay shown for a product that is not in local stock
              */
             lead_time_days?: number | null;
             /**
              * Sync Interval Hours
-             * @description Cadence de la synchronisation catalogue planifiée, en heures (kind=api uniquement ; 0 = jamais planifiée, manuelle seulement)
+             * @description Interval of the scheduled catalogue synchronisation, in hours (kind=api only; 0 = never scheduled, manual only)
              * @default 0
              */
             sync_interval_hours: number;
             /**
              * Default Categories
-             * @description Catégories fournisseur synchronisées par défaut (kind=api)
+             * @description Supplier categories synchronised by default (kind=api)
              */
             default_categories?: string[] | null;
             /**
              * Price Currency
-             * @description Devise des prix du fournisseur quand la source ne la précise pas (fichier sans colonne devise, prix saisis à la main)
+             * @description Currency of the supplier's prices when the source does not say (file without a currency column, prices typed by hand)
              */
             price_currency?: string | null;
             /**
              * Column Mapping
-             * @description kind=file : mapping {champ interne: en-tête de colonne du fichier}. Champs internes possibles : FILE_MAPPING_TARGETS.
+             * @description kind=file: mapping {internal field: column header of the file}. Possible internal fields: FILE_MAPPING_TARGETS.
              */
             column_mapping?: {
                 [key: string]: string;
             } | null;
             /**
              * Auto Purchase Order
-             * @description kind=api, intégration qui sait commander : la commande fournisseur est passée automatiquement à l'encaissement d'une commande client (hors départ groupé), livrée à l'entrepôt principal.
+             * @description kind=api, integration able to order: the purchase order is placed automatically when a customer order is paid (grouped departures excepted), delivered to the main warehouse.
              * @default false
              */
             auto_purchase_order: boolean;
             /**
              * Import As Draft
-             * @description Les articles créés par une synchronisation ou un import de ce fournisseur arrivent en brouillon (Product.is_draft) : enrichis et rafraîchis, mais invisibles en vitrine tant que l'admin ne les publie pas. Les articles existants ne sont pas concernés.
+             * @description Products created by a synchronisation or an import of this supplier arrive as drafts (Product.is_draft): enriched and refreshed, but hidden from the storefront until the admin publishes them. Existing products are not concerned.
              * @default false
              */
             import_as_draft: boolean;
             /**
-             * @description Sort d'un article dont la catégorie fournisseur n'a pas de mappage : auto (catégorie au nom de la sous-catégorie, comportement historique) | draft | deactivate | skip
+             * @description What happens to a product whose supplier category has no mapping: auto (a category named after the subcategory, the historical behaviour) | draft | deactivate | skip
              * @default auto
              */
             unmapped_category_action: components["schemas"]["UnmappedCategoryAction"];
             /**
              * Min Quantity
-             * @description Import fichier : quantité minimale d'une ligne. En dessous, une référence nouvelle n'est pas créée et un article existant est mis à jour puis retiré de la vitrine (is_active=False). Une ligne sans quantité n'est pas jugée. Vide = pas de seuil.
+             * @description File import: minimum quantity of a row. Below it, a new reference is not created and an existing product is updated, then taken off the storefront (is_active=False). A row without a quantity is not judged. Empty = no threshold.
              */
             min_quantity?: number | string | null;
             /**
              * Min Price
-             * @description Import fichier : prix d'achat minimal d'une ligne, dans la devise du fichier (même règle que la quantité minimale). Vide = pas de seuil.
+             * @description File import: minimum purchase price of a row, in the file's currency (same rule as the minimum quantity). Empty = no threshold.
              */
             min_price?: number | string | null;
             /**
              * Sku Allowlist
-             * @description Liste blanche de références fournisseur (SKU). Vide ou absente : tout le catalogue synchronisé est suivi. Renseignée : seules ces références sont créées et rafraîchies (prix / stock) ; les articles gérés par ce fournisseur hors liste sont retirés de la vitrine. Modifiée par PUT /admin/suppliers/{code}/sku-allowlist.
+             * @description Allowlist of supplier references (SKU). Empty or absent: the whole synchronised catalogue is followed. Filled in: only these references are created and refreshed (price / stock); the products this supplier manages outside the list are taken off the storefront. Changed by PUT /admin/suppliers/{code}/sku-allowlist.
              */
             sku_allowlist?: string[] | null;
             /**
              * Settings
-             * @description Configuration non secrète propre à l'intégration (ex. environment, country_code pour Ingram). Jamais d'identifiants.
+             * @description Non-secret configuration of the integration (e.g. environment, country_code for Ingram). Never credentials.
              */
             settings?: {
                 [key: string]: unknown;
@@ -29048,7 +29045,7 @@ export interface components {
         };
         /**
          * SupplierKind
-         * @description Méthode d'approvisionnement d'un fournisseur.
+         * @description Sourcing method of a supplier.
          * @enum {string}
          */
         SupplierKind: "manual" | "file" | "api";
@@ -29099,6 +29096,12 @@ export interface components {
             supplier_status_label: string | null;
             /** Error Message */
             error_message: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Details */
+            error_details?: {
+                [key: string]: unknown;
+            } | null;
             /** Attempts */
             attempts: number;
             /** Estimated Delivery */
@@ -29119,116 +29122,116 @@ export interface components {
          * @enum {string}
          */
         SupplierOrderStatus: "pending" | "submitted" | "error" | "skipped";
-        /** SupplierOrdersPublic */
+        /**
+         * SupplierOrdersPublic
+         * @description One page of the supplier orders and how many the filters match.
+         */
         SupplierOrdersPublic: {
             /** Data */
-            data?: components["schemas"]["SupplierOrderPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["SupplierOrderPublic"][];
+            /** Count */
             count: number;
         };
         /**
          * SupplierPublic
-         * @description Représentation renvoyée par l'API admin.
+         * @description Representation returned by the admin API.
          */
         SupplierPublic: {
             /**
              * Name
-             * @description Nom affiché du fournisseur
+             * @description Displayed name of the supplier
              */
             name: string;
             /**
-             * @description Méthode d'approvisionnement : manual | file | api
+             * @description Sourcing method: manual | file | api
              * @default manual
              */
             kind: components["schemas"]["SupplierKind"];
             /**
              * Adapter Key
-             * @description Pour kind=api : clé de l'intégration enregistrée dans le code (ex. 'ingram_micro'). Ignoré pour les autres méthodes.
+             * @description For kind=api: key of the integration registered in the code (e.g. 'ingram_micro'). Ignored for the other methods.
              */
             adapter_key?: string | null;
             /**
              * Origin Place Id
-             * @description Entrepôt d'expédition du fournisseur (Place). Recopié sur Product.supplier_place_id à la création des articles : il pilote le premier tronçon logistique et le suivi.
+             * @description Warehouse the supplier ships from (Place). Copied to Product.supplier_place_id when products are created: it drives the first logistics leg and the tracking.
              */
             origin_place_id?: string | null;
             /**
              * Is Domestic
-             * @description Fournisseur du même territoire douanier que notre entrepôt : ni droits de douane ni fret import dans le prix. Les articles créés depuis ce fournisseur prennent le mode de prix 'domestic'.
+             * @description Supplier of the same customs territory as our warehouse: no customs duties and no import freight in the price. Products created from this supplier take the 'domestic' pricing mode.
              * @default false
              */
             is_domestic: boolean;
             /**
              * Sync Enabled
-             * @description Autorise les synchronisations (planifiées et manuelles)
+             * @description Allows synchronisations (scheduled and manual)
              * @default true
              */
             sync_enabled: boolean;
             /**
              * Lead Time Days
-             * @description Délai d'approvisionnement (jours) avant le départ, ajouté au délai affiché d'un article qui n'est pas en stock local
+             * @description Sourcing lead time (days) before departure, added to the delay shown for a product that is not in local stock
              */
             lead_time_days?: number | null;
             /**
              * Sync Interval Hours
-             * @description Cadence de la synchronisation catalogue planifiée, en heures (kind=api uniquement ; 0 = jamais planifiée, manuelle seulement)
+             * @description Interval of the scheduled catalogue synchronisation, in hours (kind=api only; 0 = never scheduled, manual only)
              * @default 0
              */
             sync_interval_hours: number;
             /**
              * Default Categories
-             * @description Catégories fournisseur synchronisées par défaut (kind=api)
+             * @description Supplier categories synchronised by default (kind=api)
              */
             default_categories?: string[] | null;
             /**
              * Price Currency
-             * @description Devise des prix du fournisseur quand la source ne la précise pas (fichier sans colonne devise, prix saisis à la main)
+             * @description Currency of the supplier's prices when the source does not say (file without a currency column, prices typed by hand)
              */
             price_currency?: string | null;
             /**
              * Column Mapping
-             * @description kind=file : mapping {champ interne: en-tête de colonne du fichier}. Champs internes possibles : FILE_MAPPING_TARGETS.
+             * @description kind=file: mapping {internal field: column header of the file}. Possible internal fields: FILE_MAPPING_TARGETS.
              */
             column_mapping?: {
                 [key: string]: string;
             } | null;
             /**
              * Auto Purchase Order
-             * @description kind=api, intégration qui sait commander : la commande fournisseur est passée automatiquement à l'encaissement d'une commande client (hors départ groupé), livrée à l'entrepôt principal.
+             * @description kind=api, integration able to order: the purchase order is placed automatically when a customer order is paid (grouped departures excepted), delivered to the main warehouse.
              * @default false
              */
             auto_purchase_order: boolean;
             /**
              * Import As Draft
-             * @description Les articles créés par une synchronisation ou un import de ce fournisseur arrivent en brouillon (Product.is_draft) : enrichis et rafraîchis, mais invisibles en vitrine tant que l'admin ne les publie pas. Les articles existants ne sont pas concernés.
+             * @description Products created by a synchronisation or an import of this supplier arrive as drafts (Product.is_draft): enriched and refreshed, but hidden from the storefront until the admin publishes them. Existing products are not concerned.
              * @default false
              */
             import_as_draft: boolean;
             /**
-             * @description Sort d'un article dont la catégorie fournisseur n'a pas de mappage : auto (catégorie au nom de la sous-catégorie, comportement historique) | draft | deactivate | skip
+             * @description What happens to a product whose supplier category has no mapping: auto (a category named after the subcategory, the historical behaviour) | draft | deactivate | skip
              * @default auto
              */
             unmapped_category_action: components["schemas"]["UnmappedCategoryAction"];
             /**
              * Min Quantity
-             * @description Import fichier : quantité minimale d'une ligne. En dessous, une référence nouvelle n'est pas créée et un article existant est mis à jour puis retiré de la vitrine (is_active=False). Une ligne sans quantité n'est pas jugée. Vide = pas de seuil.
+             * @description File import: minimum quantity of a row. Below it, a new reference is not created and an existing product is updated, then taken off the storefront (is_active=False). A row without a quantity is not judged. Empty = no threshold.
              */
             min_quantity?: string | null;
             /**
              * Min Price
-             * @description Import fichier : prix d'achat minimal d'une ligne, dans la devise du fichier (même règle que la quantité minimale). Vide = pas de seuil.
+             * @description File import: minimum purchase price of a row, in the file's currency (same rule as the minimum quantity). Empty = no threshold.
              */
             min_price?: string | null;
             /**
              * Sku Allowlist
-             * @description Liste blanche de références fournisseur (SKU). Vide ou absente : tout le catalogue synchronisé est suivi. Renseignée : seules ces références sont créées et rafraîchies (prix / stock) ; les articles gérés par ce fournisseur hors liste sont retirés de la vitrine. Modifiée par PUT /admin/suppliers/{code}/sku-allowlist.
+             * @description Allowlist of supplier references (SKU). Empty or absent: the whole synchronised catalogue is followed. Filled in: only these references are created and refreshed (price / stock); the products this supplier manages outside the list are taken off the storefront. Changed by PUT /admin/suppliers/{code}/sku-allowlist.
              */
             sku_allowlist?: string[] | null;
             /**
              * Settings
-             * @description Configuration non secrète propre à l'intégration (ex. environment, country_code pour Ingram). Jamais d'identifiants.
+             * @description Non-secret configuration of the integration (e.g. environment, country_code for Ingram). Never credentials.
              */
             settings?: {
                 [key: string]: unknown;
@@ -29298,7 +29301,7 @@ export interface components {
         };
         /**
          * SupplierUpdate
-         * @description Mise à jour partielle (tout est optionnel, ``code`` n'y est pas).
+         * @description Partial update (everything is optional, ``code`` is not in it).
          */
         SupplierUpdate: {
             /** Name */
@@ -29348,7 +29351,7 @@ export interface components {
         };
         /**
          * SuppliersPublic
-         * @description Liste paginée.
+         * @description Paginated list.
          */
         SuppliersPublic: {
             /** Data */
@@ -29649,11 +29652,8 @@ export interface components {
          */
         TaxRatesPublic: {
             /** Data */
-            data?: components["schemas"]["TaxRatePublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["TaxRatePublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -29738,17 +29738,17 @@ export interface components {
             /**
              * Tracking Id
              * Format: uuid
-             * @description ID du tracking
+             * @description Tracking ID
              */
             tracking_id: string;
             /**
              * History
-             * @description Historique des changements de statut
+             * @description History of the status changes
              */
             history: components["schemas"]["ShippingRouteTrackingLogsPublic"][];
             /**
              * Total Changes
-             * @description Nombre total de changements
+             * @description Total number of changes
              */
             total_changes: number;
         };
@@ -29760,38 +29760,38 @@ export interface components {
             /**
              * Tracking Id
              * Format: uuid
-             * @description ID du tracking
+             * @description Tracking ID
              */
             tracking_id: string;
             /**
              * Order Id
              * Format: uuid
-             * @description ID de la commande
+             * @description Order ID
              */
             order_id: string;
             /**
              * Current Status
-             * @description Statut actuel
+             * @description Current status
              */
             current_status: string;
             /**
              * Current Status Name
-             * @description Nom du statut actuel
+             * @description Name of the current status
              */
             current_status_name: string;
             /**
              * Sequence Order
-             * @description Ordre dans la séquence
+             * @description Order in the sequence
              */
             sequence_order: number;
             /**
              * Estimated Arrival
-             * @description Arrivée estimée
+             * @description Estimated arrival
              */
             estimated_arrival?: string | null;
             /**
              * Tracking Ref
-             * @description Référence de suivi
+             * @description Tracking reference
              */
             tracking_ref?: string | null;
         };
@@ -29835,16 +29835,15 @@ export interface components {
              */
             in_progress: boolean;
         };
-        /** TranslationTodoPage */
+        /**
+         * TranslationTodoPage
+         * @description A page of the texts left to translate.
+         */
         TranslationTodoPage: {
-            /** Items */
-            items: components["schemas"]["TranslationTodo"][];
-            /** Total */
-            total: number;
-            /** Page */
-            page: number;
-            /** Size */
-            size: number;
+            /** Data */
+            data: components["schemas"]["TranslationTodo"][];
+            /** Count */
+            count: number;
             /** Counts */
             counts: {
                 [key: string]: number;
@@ -29908,7 +29907,7 @@ export interface components {
         };
         /**
          * UnmappedCategoryAction
-         * @description Sort des articles d'une catégorie fournisseur sans mappage.
+         * @description Fate of the items of a supplier category without a mapping.
          * @enum {string}
          */
         UnmappedCategoryAction: "auto" | "draft" | "deactivate" | "skip";
@@ -29925,12 +29924,12 @@ export interface components {
             /**
              * New Status Id
              * Format: uuid
-             * @description Nouveau statut
+             * @description New status
              */
             new_status_id: string;
             /**
              * Reason
-             * @description Raison du changement
+             * @description Reason for the change
              */
             reason?: string | null;
         };
@@ -30046,16 +30045,9 @@ export interface components {
          * @description List of user-group associations
          */
         UserGroupsPublic: {
-            /**
-             * Data
-             * @description List of user-group associations
-             */
-            data?: components["schemas"]["UserGroupPublic"][];
-            /**
-             * Count
-             * @description Total number of associations
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["UserGroupPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -30350,14 +30342,14 @@ export interface components {
                 };
             } | null;
         };
-        /** VariantOptionsPublic */
+        /**
+         * VariantOptionsPublic
+         * @description Every variant option with its values (no pagination).
+         */
         VariantOptionsPublic: {
             /** Data */
-            data?: components["schemas"]["VariantOptionPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["VariantOptionPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -30613,14 +30605,14 @@ export interface components {
             /** Is Public */
             is_public?: boolean | null;
         };
-        /** WishlistsAnonymousPublic */
+        /**
+         * WishlistsAnonymousPublic
+         * @description A page of public wishlists, without their owners.
+         */
         WishlistsAnonymousPublic: {
             /** Data */
-            data?: components["schemas"]["WishlistAnonymousPublic"][];
-            /**
-             * Count
-             * @default 0
-             */
+            data: components["schemas"]["WishlistAnonymousPublic"][];
+            /** Count */
             count: number;
         };
         /**
@@ -30628,33 +30620,10 @@ export interface components {
          * @description Represents wishlists public.
          */
         WishlistsPublic: {
-            /**
-             * Data
-             * @description List of wishlists
-             */
-            data?: components["schemas"]["WishlistPublic"][];
-            /**
-             * Count
-             * @description Total number of wishlists
-             * @default 0
-             */
+            /** Data */
+            data: components["schemas"]["WishlistPublic"][];
+            /** Count */
             count: number;
-        };
-        /**
-         * OkMessage
-         * @description Acquittement générique.
-         */
-        app__api__routes__password_reset__OkMessage: {
-            /** Message */
-            message: string;
-        };
-        /**
-         * OkMessage
-         * @description Generic acknowledgement.
-         */
-        app__api__routes__signup__OkMessage: {
-            /** Message */
-            message: string;
         };
     };
     responses: never;
@@ -30894,7 +30863,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__api__routes__password_reset__OkMessage"];
+                    "application/json": components["schemas"]["OkMessage"];
                 };
             };
             /** @description Validation Error */
@@ -30927,7 +30896,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__api__routes__password_reset__OkMessage"];
+                    "application/json": components["schemas"]["OkMessage"];
                 };
             };
             /** @description Validation Error */
@@ -31026,7 +30995,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__api__routes__signup__OkMessage"];
+                    "application/json": components["schemas"]["OkMessage"];
                 };
             };
             /** @description Validation Error */
@@ -31154,7 +31123,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__api__routes__signup__OkMessage"];
+                    "application/json": components["schemas"]["OkMessage"];
                 };
             };
         };
@@ -31162,11 +31131,18 @@ export interface operations {
     "place-get_multiple_Places": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "code" | "created_at" | "name" | "type";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "code" | "created_at" | "name" | "type";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -31327,7 +31303,7 @@ export interface operations {
     "place-get_geo_tree": {
         parameters: {
             query?: {
-                /** @description Filtre pays ISO */
+                /** @description ISO country filter */
                 country?: string | null;
             };
             header?: never;
@@ -31519,11 +31495,18 @@ export interface operations {
     "payment-get_multiple_Payments": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "amount" | "created_at";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "amount" | "created_at";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -31684,11 +31667,18 @@ export interface operations {
     "payment-get_multiple_Payment_Methods": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name" | "sort_order";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name" | "sort_order";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -32907,12 +32897,12 @@ export interface operations {
     "admin-quote-requests-list_quote_requests": {
         parameters: {
             query?: {
-                skip?: number;
-                limit?: number;
                 status?: components["schemas"]["QuoteRequestStatus"] | null;
                 search?: string | null;
                 open_only?: boolean;
                 context_type?: components["schemas"]["QuoteContext"] | null;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -33109,13 +33099,13 @@ export interface operations {
     "admin-returns-list_returns": {
         parameters: {
             query?: {
-                skip?: number;
-                limit?: number;
                 status?: components["schemas"]["ReturnStatus"] | null;
                 reason?: components["schemas"]["ReturnReason"] | null;
                 order_id?: string | null;
                 search?: string | null;
-                sort_by?: string;
+                skip?: number;
+                limit?: number;
+                sort_by?: "decided_at" | "number" | "received_at" | "requested_at";
                 descending?: boolean;
             };
             header?: never;
@@ -33635,21 +33625,21 @@ export interface operations {
     "admin-order-list_orders": {
         parameters: {
             query?: {
+                /** @description Orders attached to this grouped departure */
+                departure_id?: string | null;
+                /** @description Orders without a grouped departure */
+                unassigned?: boolean;
+                /** @description Name of the order status (e.g. Paid) */
+                status?: string | null;
+                /** @description Orders created from this date onwards */
+                date_from?: string | null;
+                /** @description Orders created up to this date */
+                date_to?: string | null;
+                /** @description Order number, customer name or e-mail (contains) */
+                q?: string | null;
                 skip?: number;
                 limit?: number;
-                /** @description Commandes rattachées à ce départ groupé */
-                departure_id?: string | null;
-                /** @description Commandes sans départ groupé */
-                unassigned?: boolean;
-                /** @description Nom du statut de commande (ex. Paid) */
-                status?: string | null;
-                /** @description Commandes créées à partir de cette date */
-                date_from?: string | null;
-                /** @description Commandes créées jusqu'à cette date */
-                date_to?: string | null;
-                /** @description Numéro de commande, nom ou e-mail du client (contient) */
-                q?: string | null;
-                sort_by?: string;
+                sort_by?: "created_at" | "order_number" | "total_amount";
                 descending?: boolean;
             };
             header?: never;
@@ -33681,17 +33671,17 @@ export interface operations {
     "admin-order-export_orders_csv": {
         parameters: {
             query?: {
-                /** @description Commandes rattachées à ce départ groupé */
+                /** @description Orders attached to this grouped departure */
                 departure_id?: string | null;
-                /** @description Commandes sans départ groupé */
+                /** @description Orders without a grouped departure */
                 unassigned?: boolean;
-                /** @description Nom du statut de commande (ex. Paid) */
+                /** @description Name of the order status (e.g. Paid) */
                 status?: string | null;
-                /** @description Commandes créées à partir de cette date */
+                /** @description Orders created from this date onwards */
                 date_from?: string | null;
-                /** @description Commandes créées jusqu'à cette date */
+                /** @description Orders created up to this date */
                 date_to?: string | null;
-                /** @description Numéro de commande, nom ou e-mail du client (contient) */
+                /** @description Order number, customer name or e-mail (contains) */
                 q?: string | null;
             };
             header?: never;
@@ -33723,15 +33713,15 @@ export interface operations {
     "admin-order-sku_summary": {
         parameters: {
             query?: {
-                /** @description Commandes rattachées à ce départ groupé */
+                /** @description Orders attached to this grouped departure */
                 departure_id?: string | null;
-                /** @description Commandes sans départ groupé */
+                /** @description Orders without a grouped departure */
                 unassigned?: boolean;
-                /** @description Nom du statut de commande (ex. Paid) */
+                /** @description Name of the order status (e.g. Paid) */
                 status?: string | null;
-                /** @description Commandes créées à partir de cette date */
+                /** @description Orders created from this date onwards */
                 date_from?: string | null;
-                /** @description Commandes créées jusqu'à cette date */
+                /** @description Orders created up to this date */
                 date_to?: string | null;
             };
             header?: never;
@@ -33763,15 +33753,15 @@ export interface operations {
     "admin-order-sku_summary_csv": {
         parameters: {
             query?: {
-                /** @description Commandes rattachées à ce départ groupé */
+                /** @description Orders attached to this grouped departure */
                 departure_id?: string | null;
-                /** @description Commandes sans départ groupé */
+                /** @description Orders without a grouped departure */
                 unassigned?: boolean;
-                /** @description Nom du statut de commande (ex. Paid) */
+                /** @description Name of the order status (e.g. Paid) */
                 status?: string | null;
-                /** @description Commandes créées à partir de cette date */
+                /** @description Orders created from this date onwards */
                 date_from?: string | null;
-                /** @description Commandes créées jusqu'à cette date */
+                /** @description Orders created up to this date */
                 date_to?: string | null;
             };
             header?: never;
@@ -35197,7 +35187,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkResponse"];
+                    "application/json": components["schemas"]["AdvanceConsolidationResponse"];
                 };
             };
             /** @description Validation Error */
@@ -35228,7 +35218,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkResponse"];
+                    "application/json": components["schemas"]["DeliverConsolidationResponse"];
                 };
             };
             /** @description Validation Error */
@@ -36804,11 +36794,11 @@ export interface operations {
     "admin-users-list_users": {
         parameters: {
             query?: {
-                /** @description Recherche sur l'email ou le nom (insensible à la casse) */
+                /** @description Search on the e-mail or the name (case-insensitive) */
                 q?: string | null;
                 price_group_id?: string | null;
                 is_active?: boolean | null;
-                /** @description True : invitations en attente ; False : comptes ouverts */
+                /** @description True: pending invitations; False: opened accounts */
                 invitation_pending?: boolean | null;
                 skip?: number;
                 limit?: number;
@@ -37985,12 +37975,12 @@ export interface operations {
                 lang?: string | null;
                 brand_id?: string | null;
                 category_id?: string | null;
-                /** @description A checker code, or « blocking » for any blocking warning */
+                /** @description A checker code, or “blocking” for any blocking warning */
                 warning?: string | null;
                 batch_id?: string | null;
                 oldest_first?: boolean;
-                page?: number;
-                size?: number;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -38150,8 +38140,8 @@ export interface operations {
     "admin-ai-list_batches": {
         parameters: {
             query?: {
-                page?: number;
-                size?: number;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -38312,8 +38302,8 @@ export interface operations {
                 status?: string | null;
                 lang?: string | null;
                 q?: string | null;
-                page?: number;
-                size?: number;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -39502,17 +39492,25 @@ export interface operations {
     "product-get_multiple_products": {
         parameters: {
             query?: {
-                skip?: number;
-                limit?: number;
-                order_by?: string | null;
-                include_archived?: boolean;
                 status?: string | null;
                 search?: string | null;
-                sort?: string | null;
+                /** @description Admin only: a price, cost or margin order (products without the figure last) */
+                sort?: "cost_asc" | "cost_desc" | "margin_asc" | "margin_desc" | "margin_pct_asc" | "margin_pct_desc" | "price_asc" | "price_desc";
                 /** @description Admin only: direct sale or sold on quote, as the storefront applies it (a variant follows its parent) */
                 sale_mode?: components["schemas"]["SaleMode"] | null;
                 /** @description Admin only: content filters, combined — ai_draft (an AI draft waits for review), no_long_text, raw_title (supplier title as it came), no_icecat */
                 content?: string[] | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "modify_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "modify_at" | "name";
+                include_archived?: boolean;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -39673,11 +39671,18 @@ export interface operations {
     "discount-get_multiple_Discounts": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "code" | "created_at" | "current_uses" | "end_date" | "name" | "start_date";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "code" | "created_at" | "current_uses" | "end_date" | "name" | "start_date";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -40511,7 +40516,7 @@ export interface operations {
                 pickup_place_id?: string | null;
                 /** @description Promo code to price */
                 discount_code?: string | null;
-                /** @description « deposit » to quote a deposit at checkout */
+                /** @description “deposit” to quote a deposit at checkout */
                 payment_plan?: string | null;
                 /** @description Issued quote being ordered (its delivery fee) */
                 quote_request_id?: string | null;
@@ -40739,10 +40744,17 @@ export interface operations {
     "category-get_multiple_categorys": {
         parameters: {
             query?: {
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -40903,11 +40915,18 @@ export interface operations {
     "brand-get_multiple_Brands": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -41744,8 +41763,8 @@ export interface operations {
                 kind?: components["schemas"]["BlogPostKind"] | null;
                 brand_id?: string | null;
                 product_id?: string | null;
-                page?: number;
-                size?: number;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -41896,8 +41915,8 @@ export interface operations {
                 lang_status?: ("missing" | "stale" | "ok") | null;
                 needs_review?: boolean | null;
                 issues?: boolean | null;
-                page?: number;
-                size?: number;
+                skip?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -43287,11 +43306,18 @@ export interface operations {
     "group-get_multiple_Groups": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name" | "priority";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name" | "priority";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -43615,11 +43641,18 @@ export interface operations {
     "group-security-get_multiple_Group_Securitys": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "table_name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "table_name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -43875,11 +43908,18 @@ export interface operations {
     "order-status-get_multiple_Order-statuss": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -44040,6 +44080,16 @@ export interface operations {
     "order-get_multiple_Orders": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "order_number" | "total_amount";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "order_number" | "total_amount";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
             };
@@ -44285,7 +44335,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MyOrderPublic"][];
+                    "application/json": components["schemas"]["MyOrdersPage"];
                 };
             };
             /** @description Validation Error */
@@ -44842,11 +44892,18 @@ export interface operations {
     "order-line-get_multiple_Order-lines": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "quantity" | "unit_price";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "quantity" | "unit_price";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -45105,11 +45162,18 @@ export interface operations {
     "address-get_multiple_Addresss": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "city" | "created_at" | "postal_code";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "city" | "created_at" | "postal_code";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -45430,9 +45494,7 @@ export interface operations {
     "address-get_user_addresses": {
         parameters: {
             query?: {
-                /** @description Number of addresses to skip */
                 skip?: number;
-                /** @description Number of addresses to return */
                 limit?: number;
             };
             header?: never;
@@ -45696,11 +45758,18 @@ export interface operations {
     "review-get_multiple_Reviews": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "moderated_at" | "rating" | "status";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "moderated_at" | "rating" | "status";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -45861,9 +45930,7 @@ export interface operations {
     "review-get_user_reviews": {
         parameters: {
             query?: {
-                /** @description Number of reviews to skip */
                 skip?: number;
-                /** @description Number of reviews to return */
                 limit?: number;
             };
             header?: never;
@@ -46030,9 +46097,7 @@ export interface operations {
     "review-get_product_reviews": {
         parameters: {
             query?: {
-                /** @description Number of reviews to skip */
                 skip?: number;
-                /** @description Number of reviews to return */
                 limit?: number;
             };
             header?: never;
@@ -46412,9 +46477,7 @@ export interface operations {
     "wishlist-get_user_wishlists": {
         parameters: {
             query?: {
-                /** @description Number of wishlists to skip */
                 skip?: number;
-                /** @description Number of wishlists to return */
                 limit?: number;
             };
             header?: never;
@@ -46515,9 +46578,7 @@ export interface operations {
     "wishlist-get_public_wishlists": {
         parameters: {
             query?: {
-                /** @description Number of wishlists to skip */
                 skip?: number;
-                /** @description Number of wishlists to return */
                 limit?: number;
             };
             header?: never;
@@ -46549,11 +46610,18 @@ export interface operations {
     "wishlist-get_multiple_Wishlists": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -47287,6 +47355,26 @@ export interface operations {
             };
         };
     };
+    "system-admin_refresh_prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceRefreshQueued"];
+                };
+            };
+        };
+    };
     "currency-get_display_rates": {
         parameters: {
             query?: never;
@@ -47483,8 +47571,8 @@ export interface operations {
                 unused?: boolean;
                 since?: string | null;
                 sort?: "newest" | "oldest" | "largest" | "name";
+                skip?: number;
                 limit?: number;
-                offset?: number;
             };
             header?: never;
             path?: never;
@@ -48637,11 +48725,18 @@ export interface operations {
     "shipping-get_multiple_Routes": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "name" | "priority";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "name" | "priority";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -48835,17 +48930,17 @@ export interface operations {
     "shipping-get_all_paths": {
         parameters: {
             query?: {
-                /** @description Filtrer par type de destination */
+                /** @description Filter by destination type */
                 is_to_customer?: boolean | null;
-                /** @description Nombre maximum d'étapes */
+                /** @description Maximum number of hops */
                 max_hops?: number;
-                /** @description Poids total facturable (active le chiffrage) */
+                /** @description Total billable weight (enables quoting) */
                 total_weight_kg?: number | string | null;
-                /** @description Valeur marchandise déclarée */
+                /** @description Declared goods value */
                 declared_value?: number | string | null;
-                /** @description Devise du chiffrage (ex: EUR, XPF) */
+                /** @description Quoting currency (e.g. EUR, XPF) */
                 currency?: string | null;
-                /** @description Date d'effet pour la sélection du tarif */
+                /** @description Effective date for the rate selection */
                 as_of?: string | null;
             };
             header?: never;
@@ -48880,9 +48975,9 @@ export interface operations {
     "shipping-get_optimal_path": {
         parameters: {
             query?: {
-                /** @description Filtrer par type de destination */
+                /** @description Filter by destination type */
                 is_to_customer?: boolean | null;
-                /** @description Privilégier les routes directes */
+                /** @description Prefer direct routes */
                 prefer_direct?: boolean;
             };
             header?: never;
@@ -48917,7 +49012,7 @@ export interface operations {
     "shipping-get_routing_statistics": {
         parameters: {
             query?: {
-                /** @description Filtrer par type de destination */
+                /** @description Filter by destination type */
                 is_to_customer?: boolean | null;
             };
             header?: never;
@@ -49018,11 +49113,18 @@ export interface operations {
     "shipping-get_multiple_Status_Definitions": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "code" | "entity" | "name" | "sequence_order";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "code" | "entity" | "name" | "sequence_order";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -49183,11 +49285,18 @@ export interface operations {
     "shipping-get_multiple_Status_Transitions": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "entity" | "from_code" | "to_code";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "entity" | "from_code" | "to_code";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -49348,11 +49457,18 @@ export interface operations {
     "shipping-get_multiple_Delivery_Tasks": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "delivered_at" | "scheduled_at";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "delivered_at" | "scheduled_at";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -49513,11 +49629,18 @@ export interface operations {
     "shipping-get_multiple_Trackings": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "estimated_delivery" | "last_status_update";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "estimated_delivery" | "last_status_update";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -49775,7 +49898,7 @@ export interface operations {
     "shipping-get_tracking_history": {
         parameters: {
             query?: {
-                /** @description Nombre maximum d'entrées */
+                /** @description Maximum number of entries */
                 limit?: number;
             };
             header?: never;
@@ -49840,11 +49963,18 @@ export interface operations {
     "shipping-get_multiple_Consolidations": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "consolidation_code" | "created_at" | "name";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "consolidation_code" | "created_at" | "name";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -50624,11 +50754,18 @@ export interface operations {
     "inventory-get_multiple_Inventorys": {
         parameters: {
             query?: {
+                filter?: string | null;
+                /** @description Column to sort on. */
+                sort_by?: "created_at" | "modify_at" | "quantity";
+                descending?: boolean;
+                /**
+                 * @deprecated
+                 * @description Former name of sort_by.
+                 */
+                order_by?: "created_at" | "modify_at" | "quantity";
+                include_archived?: boolean;
                 skip?: number;
                 limit?: number;
-                filter?: string | null;
-                order_by?: string | null;
-                include_archived?: boolean;
             };
             header?: never;
             path?: never;

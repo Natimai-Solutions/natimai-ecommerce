@@ -14,6 +14,8 @@ from typing import Any, cast
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.base_router import ListQuery
+from app.api.pagination import Pagination
 from app.api.routes.admin_product import ProductSaleModeRequest, admin_set_sale_mode
 from app.api.routes.cart import estimate_product_shipping
 from app.api.routes.product import router as product_router
@@ -364,10 +366,7 @@ async def test_the_admin_list_filters_by_sale_mode(db_session: AsyncSession) -> 
     async def listed(sale_mode: SaleMode | None) -> set[uuid.UUID]:
         listing = await read_multi(
             session=db_session,
-            skip=0,
-            limit=100,
-            order_by=None,
-            include_archived=True,
+            query=ListQuery(page=Pagination(skip=0, limit=100), include_archived=True),
             status=None,
             search=None,
             sort=None,

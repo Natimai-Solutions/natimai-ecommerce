@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class BrandBase(Base):
@@ -135,14 +136,5 @@ class BrandPublic(BrandBase, BasePublic):
     id: uuid.UUID
 
 
-class BrandsPublic(SQLModel):
+class BrandsPublic(Page[BrandPublic]):
     """Represents brands public."""
-
-    data: list[BrandPublic] = Field(
-        default_factory=list,
-        description="List of brands",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of brands",
-    )

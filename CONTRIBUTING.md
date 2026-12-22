@@ -49,7 +49,7 @@ Node, say so in the PR and a maintainer will regenerate it.
 
 ### I only want to work on the storefront or the admin
 
-You need Node 22+ with pnpm 10+ and Docker. **No Python**: the API runs from
+You need Node 26 with pnpm 10+ and Docker. **No Python**: the API runs from
 the image published from `main` on every push
 (`ghcr.io/natimai-solutions/natimai-ecommerce/api:main`).
 
@@ -86,7 +86,7 @@ See [`README.md`](README.md) and [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 | Check | Command | CI job |
 |---|---|---|
 | Lint | `make lint` (ruff, eslint) | backend, frontend |
-| Types | `make typecheck` (mypy strict, vue-tsc) | backend, frontend |
+| Types | `make typecheck` (mypy strict, vue-tsc, tsc of `shared/`) | backend, frontend |
 | Unit / integration tests | `make test` | backend, frontend |
 | API types in sync | `make check-types` | frontend |
 | End-to-end | `make e2e` (stack running) | e2e |

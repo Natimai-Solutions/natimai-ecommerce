@@ -10,8 +10,9 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.alerting import send_alert
-from app.core.operator_messages import alert
+from app.core.operator_messages import alert, operator_text
 from app.features.base.crud import RecordNotFoundError
+from app.features.base.status import get_or_create_status
 from app.features.inventory.services.stock_release import (
     release_order_stock,
     secure_order_stock,
@@ -25,7 +26,7 @@ from app.features.invoice.services.invoice_service import issue_invoice_for_orde
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_status_crud import crud_order_status
 from app.features.order.models.order import Order
-from app.features.order.models.order_status import OrderStatus, OrderStatusCreate
+from app.features.order.models.order_status import OrderStatus
 from app.features.order.services.status import (
     EVENT_ORDER_STATUS_CHANGED,
     OrderStatusTransitionError,
@@ -135,23 +136,6 @@ def _parse_order_id(payload: dict[str, Any]) -> uuid.UUID | None:
         return None
 
 
-async def _get_or_create_order_status_id(
-    session: AsyncSession, *, name: str
-) -> uuid.UUID:
-    """Get or create order status id."""
-    status = await crud_order_status.get_by_name(session, name=name)
-    if status is not None:
-        return status.id
-
-    created = await crud_order_status.create_draft(
-        session=session,
-        data=OrderStatusCreate(name=name),
-        user=None,
-    )
-    await session.flush()
-    return created.id
-
-
 async def _sync_order_status(
     session: AsyncSession,
     *,
@@ -212,8 +196,8 @@ async def _sync_order_status(
             )
             return
 
-    status_id = await _get_or_create_order_status_id(session, name=target_status_name)
-    order.order_status_id = status_id
+    target = await get_or_create_status(session, crud_order_status, target_status_name)
+    order.order_status_id = target.id
     session.add(order)
     await session.commit()
 
@@ -374,11 +358,12 @@ async def _handle_captured_amount_mismatch(
             **payload,
             "amount": mismatch["received_amount"],
             "currency": mismatch["currency"],
-            "reason": (
-                f"Montant encaisse {mismatch['received_amount']} "
-                f"{mismatch['currency']} != total commande "
-                f"{mismatch['expected_amount']} — commande bloquee en "
-                f"{ORDER_STATUS_PAYMENT_REVIEW}, stock non confirme."
+            "reason": operator_text(
+                "payments.amount_mismatch_reason",
+                received=mismatch["received_amount"],
+                currency=mismatch["currency"],
+                expected=mismatch["expected_amount"],
+                status=ORDER_STATUS_PAYMENT_REVIEW,
             ),
         },
     )
@@ -513,7 +498,6 @@ async def _close_superseded_payments(
     nothing (no « paiement échoué » for the customer).
     """
     from app.features.payment.crud.payment_status import crud_payment_status
-    from app.features.payment.models.payment_status import PaymentStatus
     from app.features.payment.services.receipts import received_by_payment
 
     kind = _payment_kind(paid)
@@ -531,13 +515,7 @@ async def _close_superseded_payments(
     if not waiting:
         return False
     received = await received_by_payment(session, [p.id for p in waiting])
-    cancelled = await crud_payment_status.get_by_name(session, name="Cancelled")
-    if cancelled is None:
-        cancelled = PaymentStatus(
-            name="Cancelled", description="Order cancelled before any payment"
-        )
-        session.add(cancelled)
-        await session.flush()
+    cancelled = await get_or_create_status(session, crud_payment_status, "Cancelled")
     closed = 0
     kept: list[tuple[uuid.UUID, Any]] = []
     for payment in waiting:
@@ -1277,7 +1255,10 @@ async def on_payment_document_uploaded(
         try:
             await storage.delete(key=attachment.file_key)
         except Exception:
-            pass
+            # The document is marked infected whatever happens to the file.
+            logger.warning(
+                "Infected attachment %s left in storage", attachment_id, exc_info=True
+            )
         await mark_document_infected(
             session,
             payment=payment,

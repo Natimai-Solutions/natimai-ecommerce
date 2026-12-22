@@ -1,9 +1,10 @@
 import uuid
 from decimal import Decimal
 
-from sqlmodel import Field, SQLModel, UniqueConstraint
+from sqlmodel import Field, UniqueConstraint
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class InventoryBase(Base):
@@ -67,14 +68,5 @@ class InventoryPublic(InventoryBase, BasePublic):
     id: uuid.UUID
 
 
-class InventoriesPublic(SQLModel):
+class InventoriesPublic(Page[InventoryPublic]):
     """Represents inventories public."""
-
-    data: list[InventoryPublic] = Field(
-        default_factory=list,
-        description="List of inventories",
-    )
-    count: int = Field(
-        default=0,
-        description="Total number of inventories",
-    )

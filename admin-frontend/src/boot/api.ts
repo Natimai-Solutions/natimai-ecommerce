@@ -1,7 +1,8 @@
 import { defineBoot } from '#q-app';
 import { ref } from 'vue';
-import { createApiClient } from '@app/api-client';
-import type { AxiosInstance } from '@app/api-client';
+import { createApiClient, createBaseApi } from '@app/api-client';
+import type { AxiosInstance, BaseApi } from '@app/api-client';
+import { apiErrorCode } from '@app/utils';
 
 /**
  * Access token kept in memory only — never localStorage. An XSS payload can't
@@ -37,10 +38,8 @@ export const api: AxiosInstance = createApiClient({
  * screen they can use, where they enrol.
  */
 api.interceptors.response.use(undefined, (error: unknown) => {
-  const code = (error as { response?: { data?: { error?: { code?: unknown } } } }).response?.data
-    ?.error?.code;
   if (
-    code === 'auth.totp.enrollment_required' &&
+    apiErrorCode(error) === 'auth.totp.enrollment_required' &&
     typeof window !== 'undefined' &&
     !window.location.hash.includes('/security')
   ) {
@@ -48,6 +47,9 @@ api.interceptors.response.use(undefined, (error: unknown) => {
   }
   return Promise.reject(error instanceof Error ? error : new Error(String(error)));
 });
+
+/** The api modules' client: the response body, not axios' response. */
+export const http: BaseApi = createBaseApi(api);
 
 export default defineBoot(() => {
   // api is a singleton — boot exists just to participate in the app lifecycle.

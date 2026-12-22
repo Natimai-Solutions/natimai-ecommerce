@@ -37,19 +37,20 @@ from collections.abc import AsyncIterator
 from typing import Any, Literal
 from urllib.parse import urljoin, urlsplit
 
-import httpx
+import httpx2
 from pydantic import Field
 
 from app.core.config import settings
+from app.core.errors import AppError
 from app.core.ssrf import is_public_address, public_only_transport
-from app.services.suppliers.base import (
+from app.features.integrations.suppliers.base import (
     NormalizedPricing,
     NormalizedProductData,
     SupplierAdapter,
     SupplierHealth,
     SupplierSettings,
 )
-from app.services.suppliers.file_import import (
+from app.features.integrations.suppliers.file_import import (
     FileImportError,
     read_scanned_tabular_file,
     rows_to_products,
@@ -67,8 +68,20 @@ PAGE_SIZE = 200
 HEALTH_PROBE_BYTES = 64 * 1024
 
 
-class FeedError(RuntimeError):
-    """The feed could not be fetched or read (message shown to the admin)."""
+class FeedError(AppError, RuntimeError):
+    """The feed could not be fetched or read: a stable ``code``, its English
+    ``message`` and the ``details`` filling it, for the admin to translate.
+    The API answers 502: the supplier's side failed."""
+
+    def __init__(
+        self, *, code: str, message: str, details: dict[str, Any] | None = None
+    ) -> None:
+        super().__init__(code=code, status_code=502, message=message, details=details)
+
+    @classmethod
+    def from_file_error(cls, exc: FileImportError) -> FeedError:
+        """The feed's file was refused by the reader: same code and details."""
+        return cls(code=exc.code, message=exc.message, details=exc.details)
 
 
 def _is_public_address(address: str) -> bool:
@@ -79,16 +92,28 @@ async def check_public_https_url(url: str) -> None:
     """Refuse anything but https towards a public address (SSRF guard)."""
     parts = urlsplit(url)
     if parts.scheme != "https" or not parts.hostname:
-        raise FeedError(f"Adresse refusée (https obligatoire) : {url}")
+        raise FeedError(
+            code="supplier.feed.address_not_https",
+            message="Address refused (https required): {url}.",
+            details={"url": url},
+        )
     try:
         infos = await asyncio.get_running_loop().getaddrinfo(
             parts.hostname, parts.port or 443, type=socket.SOCK_STREAM
         )
     except socket.gaierror as exc:
-        raise FeedError(f"Hôte introuvable : {parts.hostname}") from exc
+        raise FeedError(
+            code="supplier.feed.host_not_found",
+            message="Host not found: {host}.",
+            details={"host": parts.hostname},
+        ) from exc
     addresses = {str(info[4][0]) for info in infos}
     if not addresses or not all(_is_public_address(a) for a in addresses):
-        raise FeedError(f"Adresse refusée (réseau privé) : {parts.hostname}")
+        raise FeedError(
+            code="supplier.feed.address_private",
+            message="Address refused (private network): {host}.",
+            details={"host": parts.hostname},
+        )
 
 
 class FileFeedSettings(SupplierSettings):
@@ -98,38 +123,38 @@ class FileFeedSettings(SupplierSettings):
         default=None,
         max_length=1000,
         pattern=r"^[Hh][Tt][Tt][Pp][Ss]://",
-        title="Adresse du fichier",
-        description="Lien https du fichier catalogue.",
+        title="File address",
+        description="https link of the catalogue file.",
     )
     auth_mode: Literal["none", "basic", "form"] | None = Field(
-        default=None, title="Authentification"
+        default=None, title="Authentication"
     )
     login_url: str | None = Field(
-        default=None, max_length=1000, title="Page de connexion (mode formulaire)"
+        default=None, max_length=1000, title="Login page (form mode)"
     )
     username_field: str | None = Field(
-        default=None, max_length=100, title="Champ identifiant du formulaire"
+        default=None, max_length=100, title="Username field of the form"
     )
     password_field: str | None = Field(
-        default=None, max_length=100, title="Champ mot de passe du formulaire"
+        default=None, max_length=100, title="Password field of the form"
     )
     file_format: Literal["auto", "csv", "xlsx"] | None = Field(
-        default=None, title="Format du fichier"
+        default=None, title="File format"
     )
-    sheet_name: str | None = Field(default=None, max_length=100, title="Feuille")
+    sheet_name: str | None = Field(default=None, max_length=100, title="Sheet")
 
 
 class FileFeedAdapter(SupplierAdapter):
     """Catalogue file fetched from a URL, optionally behind a login."""
 
     adapter_key = "file_feed"
-    display_name = "Fichier en ligne (lien)"
+    display_name = "Online file (link)"
     settings_schema = FileFeedSettings
     supports_live_availability = False
     single_source = True
     applies_file_thresholds = True
-    #: Tests swap the network for an ``httpx.MockTransport``.
-    transport: httpx.AsyncBaseTransport | None = None
+    #: Tests swap the network for an ``httpx2.MockTransport``.
+    transport: httpx2.AsyncBaseTransport | None = None
 
     # -- configuration ----------------------------------------------------
 
@@ -152,20 +177,26 @@ class FileFeedAdapter(SupplierAdapter):
         # pass of the orchestrator.
         return ["feed"]
 
-    def configuration_problems(self) -> list[str]:
+    def _download_problems(self) -> list[str]:
+        """What keeps the file from being downloaded (English)."""
         problems: list[str] = []
         if not self.feed_url:
-            problems.append("feed_url manquant")
+            problems.append("feed_url missing")
         elif not self.feed_url.lower().startswith("https://"):
-            problems.append("feed_url doit être en https")
+            problems.append("feed_url must be https")
         if self.auth_mode in ("basic", "form"):
             creds = self.config.credentials
             if not creds.get("username") or not creds.get("password"):
-                problems.append("identifiants manquants")
+                problems.append("credentials missing")
         if self.auth_mode == "form" and not self._setting("login_url"):
-            problems.append("login_url manquant (mode formulaire)")
+            problems.append("login_url missing (form mode)")
+        return problems
+
+    def configuration_problems(self) -> list[str]:
+        """What keeps the feed from being imported (English)."""
+        problems = self._download_problems()
         if not self.config.column_mapping:
-            problems.append("mapping de colonnes manquant")
+            problems.append("column mapping missing")
         else:
             problems.extend(validate_mapping(self.config.column_mapping))
         return problems
@@ -176,7 +207,7 @@ class FileFeedAdapter(SupplierAdapter):
     # -- download ---------------------------------------------------------
 
     async def _get(
-        self, client: httpx.AsyncClient, url: str, *, limit: int
+        self, client: httpx2.AsyncClient, url: str, *, limit: int
     ) -> tuple[bytes, str]:
         """GET ``url`` following redirects by hand (each hop checked)."""
         for _ in range(MAX_REDIRECTS + 1):
@@ -185,11 +216,18 @@ class FileFeedAdapter(SupplierAdapter):
                 if response.is_redirect:
                     location = response.headers.get("location")
                     if not location:
-                        raise FeedError("Redirection sans destination")
+                        raise FeedError(
+                            code="supplier.feed.redirect_without_location",
+                            message="Redirect without a destination.",
+                        )
                     url = urljoin(url, location)
                     continue
                 if response.status_code >= 400:
-                    raise FeedError(f"Le serveur a répondu HTTP {response.status_code}")
+                    raise FeedError(
+                        code="supplier.feed.http_error",
+                        message="The server answered HTTP {status}.",
+                        details={"status": response.status_code},
+                    )
                 chunks: list[bytes] = []
                 size = 0
                 async for chunk in response.aiter_bytes():
@@ -199,15 +237,21 @@ class FileFeedAdapter(SupplierAdapter):
                             chunks.append(chunk)
                             break
                         raise FeedError(
-                            f"Fichier trop volumineux (plus de "
-                            f"{settings.SUPPLIER_FEED_MAX_BYTES // (1024 * 1024)} Mo)"
+                            code="supplier.feed.too_large",
+                            message="File too large (more than {max_mb} MB).",
+                            details={
+                                "max_mb": settings.SUPPLIER_FEED_MAX_BYTES
+                                // (1024 * 1024)
+                            },
                         )
                     chunks.append(chunk)
                 content_type = response.headers.get("content-type", "")
                 return b"".join(chunks)[:limit], content_type
-        raise FeedError("Trop de redirections")
+        raise FeedError(
+            code="supplier.feed.too_many_redirects", message="Too many redirects."
+        )
 
-    async def _login(self, client: httpx.AsyncClient) -> None:
+    async def _login(self, client: httpx2.AsyncClient) -> None:
         creds = self.config.credentials
         login_url = self._setting("login_url")
         await check_public_https_url(login_url)
@@ -224,27 +268,35 @@ class FileFeedAdapter(SupplierAdapter):
             hops += 1
         if response.status_code >= 400:
             raise FeedError(
-                f"Connexion refusée par le portail (HTTP {response.status_code})"
+                code="supplier.feed.login_refused",
+                message="Login refused by the portal (HTTP {status}).",
+                details={"status": response.status_code},
             )
 
     async def download(self, *, limit: int | None = None) -> tuple[bytes, str]:
         """The feed's bytes and a file name telling its format."""
-        problems = [p for p in self.configuration_problems() if "mapping" not in p]
+        problems = self._download_problems()
         if problems:
-            raise FeedError("Flux mal configuré : " + ", ".join(problems))
+            raise FeedError(
+                code="supplier.feed.misconfigured",
+                message="Feed misconfigured: {problems}.",
+                details={"problems": ", ".join(problems)},
+            )
         cap = limit or int(settings.SUPPLIER_FEED_MAX_BYTES)
-        auth: httpx.BasicAuth | None = None
+        auth: httpx2.BasicAuth | None = None
         if self.auth_mode == "basic":
             creds = self.config.credentials
-            auth = httpx.BasicAuth(creds.get("username", ""), creds.get("password", ""))
-        async with httpx.AsyncClient(
+            auth = httpx2.BasicAuth(
+                creds.get("username", ""), creds.get("password", "")
+            )
+        async with httpx2.AsyncClient(
             auth=auth,
             # The default transport dials only validated public addresses:
             # the check and the connection are one resolution (no DNS
             # rebinding window, audit 2026-11).
             transport=self.transport or public_only_transport(),
             follow_redirects=False,
-            timeout=httpx.Timeout(float(settings.SUPPLIER_FEED_TIMEOUT_SECONDS)),
+            timeout=httpx2.Timeout(float(settings.SUPPLIER_FEED_TIMEOUT_SECONDS)),
             headers={"User-Agent": "catalogue-sync"},
         ) as client:
             try:
@@ -253,8 +305,12 @@ class FileFeedAdapter(SupplierAdapter):
                 content, content_type = await self._get(
                     client, self.feed_url, limit=cap
                 )
-            except httpx.HTTPError as exc:
-                raise FeedError(f"Téléchargement impossible : {exc}") from exc
+            except httpx2.HTTPError as exc:
+                raise FeedError(
+                    code="supplier.feed.unreachable",
+                    message="The supplier's file could not be fetched.",
+                    details={"error": str(exc)},
+                ) from exc
         return content, self._file_name(content_type)
 
     def _file_name(self, content_type: str) -> str:
@@ -281,11 +337,15 @@ class FileFeedAdapter(SupplierAdapter):
         try:
             parsed = await read_scanned_tabular_file(content, filename)
         except FileImportError as exc:
-            raise FeedError(str(exc)) from exc
+            raise FeedError.from_file_error(exc) from exc
         mapping = self.config.column_mapping or {}
         problems = validate_mapping(mapping, parsed.headers)
         if problems:
-            raise FeedError("; ".join(problems))
+            raise FeedError(
+                code="supplier.feed.mapping_mismatch",
+                message="The column mapping does not fit the file: {problems}.",
+                details={"problems": "; ".join(problems)},
+            )
         result = rows_to_products(
             parsed.rows, mapping, default_currency=self.config.price_currency
         )
@@ -310,19 +370,22 @@ class FileFeedAdapter(SupplierAdapter):
     async def health_check(self) -> SupplierHealth:
         problems = self.configuration_problems()
         if problems:
-            return SupplierHealth(
-                healthy=False,
+            return SupplierHealth.failed(
+                FeedError(
+                    code="supplier.feed.misconfigured",
+                    message="Feed misconfigured: {problems}.",
+                    details={"problems": ", ".join(problems)},
+                ),
                 configured=False,
-                message="Feed misconfigured: " + ", ".join(problems),
             )
         try:
             content, filename = await self.download(limit=HEALTH_PROBE_BYTES)
         except FeedError as exc:
-            return SupplierHealth(healthy=False, configured=True, message=str(exc))
+            return SupplierHealth.failed(exc)
         return SupplierHealth(
             healthy=True,
             configured=True,
-            message="Fichier accessible",
+            message="File reachable",
             details={
                 "format": filename.rsplit(".", 1)[-1],
                 "probe_bytes": len(content),
@@ -335,7 +398,7 @@ class FileFeedAdapter(SupplierAdapter):
         try:
             parsed = await read_scanned_tabular_file(content, filename, max_rows=5)
         except FileImportError as exc:
-            raise FeedError(str(exc)) from exc
+            raise FeedError.from_file_error(exc) from exc
         return parsed.headers, parsed.rows, parsed.total_rows
 
 

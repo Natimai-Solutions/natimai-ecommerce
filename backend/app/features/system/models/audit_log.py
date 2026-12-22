@@ -20,6 +20,8 @@ from pydantic import BaseModel
 from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
 
+from app.features.base.page import Page
+
 
 class AdminAuditEntry(SQLModel, table=True):
     __tablename__ = "admin_audit_log"
@@ -54,9 +56,8 @@ class AdminAuditEntryPublic(BaseModel):
     details: dict[str, Any] | None = None
 
 
-class AdminAuditPage(BaseModel):
-    data: list[AdminAuditEntryPublic]
-    count: int
+class AdminAuditPage(Page[AdminAuditEntryPublic]):
+    """One page of the audit trail and how many entries the filters match."""
 
 
 __all__ = ["AdminAuditEntry", "AdminAuditEntryPublic", "AdminAuditPage"]

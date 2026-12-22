@@ -4,9 +4,10 @@ import uuid
 from typing import Any
 
 from sqlalchemy import JSON, Column
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class PaymentValidationBase(Base):
@@ -75,8 +76,5 @@ class PaymentValidationPublic(PaymentValidationBase, BasePublic):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
 
 
-class PaymentValidationsPublic(SQLModel):
+class PaymentValidationsPublic(Page[PaymentValidationPublic]):
     """Represents payment validations public."""
-
-    data: list[PaymentValidationPublic] = Field(default_factory=list)
-    count: int = Field(default=0)

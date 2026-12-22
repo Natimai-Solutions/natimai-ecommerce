@@ -26,11 +26,6 @@ from app.features.product.services.publication import (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _product(
     *,
     customs_rate_pct: str | None = None,

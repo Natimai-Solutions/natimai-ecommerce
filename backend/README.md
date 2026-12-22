@@ -50,6 +50,7 @@ uv run pytest                     # integration tests need TEST_DATABASE_URL, el
 uv run pytest -n auto             # in parallel, one test database per process
 uv run coverage run -m pytest && uv run coverage report
 uv run alembic heads              # must print exactly one head
+uv run alembic check              # models and migrations describe the same schema (on a migrated database)
 ```
 
 From the root, `make lint typecheck test-backend` runs the same.
@@ -77,7 +78,6 @@ app/
 ├── features/      # one self-contained domain per folder: models/, crud/, services/
 ├── handlers/      # outbox event handlers (emails, status syncs…)
 ├── outbox/        # transactional outbox: poller, loader, health
-├── services/      # cross-domain services
 ├── tasks/         # ARQ tasks (supplier sync, enrichment)
 ├── templates/     # transactional e-mail templates, per language
 ├── utils/         # helpers shared across features

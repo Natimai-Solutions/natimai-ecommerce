@@ -331,7 +331,7 @@ async def build_invoice_snapshot(
     tax_breakdown: list[dict[str, str]] = []
     total_excl = _ZERO
     total_tax = _ZERO
-    for rate_key in sorted(incl_by_rate, key=lambda value: Decimal(value)):
+    for rate_key in sorted(incl_by_rate, key=Decimal):
         incl = quantize_amount(incl_by_rate[rate_key], currency)
         if incl == _ZERO:
             continue

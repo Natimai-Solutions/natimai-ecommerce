@@ -11,7 +11,8 @@
         </h2>
         <p class="app-dialog__text">
           <template v-if="method">
-            {{ $t('method.type_word') }} <strong>{{ method.type_label }}</strong>
+            {{ $t('method.type_word') }}
+            <strong>{{ methodTypeLabel(method.provider_code, method.type_label) }}</strong>
             {{ $t('method.type_fixed') }}
           </template>
           <template v-else>
@@ -129,7 +130,8 @@
             <div class="method-form__fallback">
               <template v-if="!form.instructions.trim()">
                 {{ $t('method.fallback') }}
-                <strong>{{ selectedType.label }}</strong> {{ $t('method.fallback_src') }}
+                <strong>{{ methodTypeLabel(selectedType.code, selectedType.label) }}</strong>
+                {{ $t('method.fallback_src') }}
               </template>
               <template v-else>{{ $t('method.overridden') }}</template>
               <blockquote class="method-form__quote">
@@ -192,6 +194,7 @@ import {
   type PaymentMethodWrite,
 } from '@/api/eligibility';
 import { useDialogGuard, useFormSnapshot } from '@/composables/useUnsavedGuard';
+import { methodTypeLabel } from '@/utils/payments';
 import { listCurrencyRates } from '@/api/currencyRates';
 
 const { t } = useI18n();
@@ -257,7 +260,9 @@ const saving = ref(false);
 const deleting = ref(false);
 const error = ref<string | null>(null);
 
-const typeOptions = computed(() => props.types.map((t) => ({ value: t.code, label: t.label })));
+const typeOptions = computed(() =>
+  props.types.map((t) => ({ value: t.code, label: methodTypeLabel(t.code, t.label) })),
+);
 const selectedType = computed(() =>
   props.types.find((t) => t.code === (props.method?.provider_code ?? form.providerCode)),
 );

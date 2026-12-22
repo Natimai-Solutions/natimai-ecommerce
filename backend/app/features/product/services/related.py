@@ -216,9 +216,9 @@ async def replace_product_links(
         linked = item.linked_product_id
         kind = str(item.kind)
         if linked == product.id:
-            raise ValueError("un article ne peut pas être lié à lui-même")
+            raise ValueError("a product cannot be linked to itself")
         if kind not in LINK_KINDS:
-            raise ValueError(f"type de lien inconnu : {kind}")
+            raise ValueError(f"unknown link kind: {kind}")
         if (linked, kind) not in [(w[0], w[1]) for w in wanted]:
             wanted.append((linked, kind, int(item.position)))
     targets: set[uuid.UUID] = set()
@@ -234,7 +234,7 @@ async def replace_product_links(
         )
     missing = [w[0] for w in wanted if w[0] not in targets]
     if missing:
-        raise ValueError(f"article introuvable : {missing[0]}")
+        raise ValueError(f"product not found: {missing[0]}")
 
     existing = list(
         (

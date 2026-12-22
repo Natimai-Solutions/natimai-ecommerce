@@ -36,7 +36,7 @@ const requestScopes = new AsyncLocalStorage<Record<string, unknown>>();
 export default defineSsrMiddleware(({ app, resolve, render, serve }) => {
   // we capture any other Express route and hand it
   // over to Vue and Vue Router to render our page
-  app.get(resolve.urlPath('*'), async (req: Request, res: Response) => {
+  app.get(resolve.urlPath('{*path}'), async (req: Request, res: Response) => {
     res.setHeader('Content-Type', 'text/html');
     // The language of a page without `?lang=` follows the visitor's cookie,
     // else their `Accept-Language`: a shared cache (CDN, proxy) must never

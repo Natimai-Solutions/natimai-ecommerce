@@ -6,51 +6,71 @@ description = ""
 # que la CI et l'image (python:3.14-slim) exercent, +1 mineure.
 requires-python = ">=3.11,<3.15"
 dependencies = [
-    # `standard` embarque depuis la 0.13x un CLI de déploiement FastAPI Cloud
-    # (fastapi-cloud-cli, fastar, rignore). Ce projet se déploie par docker
-    # compose : autant ne pas l'embarquer dans l'image de production.
-    "fastapi[standard-no-fastapi-cloud-cli]>=0.162.7,<1.0.0",
+    # Bounds policy: every direct dependency is capped at its next major (next
+    # minor for a 0.x version), the version nobody has tested here yet; uv.lock
+    # pins the exact versions. Dependabot (uv ecosystem) widens the cap when a
+    # major comes out: that pull request is where the major gets checked.
+    # Exceptions are explained next to the dependency.
+    # FastAPI without its `standard` extra, which also brought fastapi-cli,
+    # httpx 0.x, pydantic-extra-types and the OpenTelemetry SDK and exporter,
+    # none of them used here. What the app does use of that extra is declared
+    # on its own: uvicorn, python-multipart (Form, File), email-validator
+    # (EmailStr), jinja2, pydantic-settings.
+    "fastapi>=0.162.7,<1.0.0",
+    # The API server: app/scripts/entrypoint.sh runs uvicorn with uvloop and
+    # httptools (watchfiles for --reload), which the `standard` extra brings.
+    "uvicorn[standard]>=0.35.0,<0.36",
     "python-multipart>=0.0.33,<1.0.0",
     "email-validator<3.0.0.0,>=2.1.0.post1",
     "tenacity>=9.2.1,<10.0.0",
-    "pydantic>=2.14.3",
+    "pydantic>=2.14.3,<3",
     "jinja2<4.0.0,>=3.1.4",
     "alembic>=1.20.1,<2.0.0",
-    "httpx>=0.25.1,<1.0.0",
+    # HTTP client of the app, of anthropic and of Starlette's TestClient
+    # (httpx 0.x is no longer installed). httpcore2, which ssrf.py builds on,
+    # comes with it at the same version. TLS goes through truststore: the
+    # system CA store (ca-certificates).
+    "httpx2>=2.16.0,<3",
     "psycopg[binary]>=3.3.8,<4.0.0",
     "sqlmodel>=0.0.49,<1.0.0",
+    # Declared although sqlmodel and alembic bring it: from 2.1, greenlet (the
+    # bridge every AsyncSession call goes through) only comes with the
+    # `asyncio` extra. Capped at the next minor, as sqlmodel caps it: a
+    # SQLAlchemy minor deprecates and changes behaviour (2.1: DISTINCT ON
+    # through `postgresql.distinct_on`, autoflush before every statement).
+    "sqlalchemy[asyncio]>=2.1.10,<2.2",
     # Plus de pin figé : le pin existait parce que passlib lisait
     # bcrypt.__about__, disparu en 4.1. passlib est retiré, la contrainte
     # tombe avec lui.
     "bcrypt>=4.0.1,<6.0.0",
     "pydantic-settings>=2.16.3,<3.0.0",
-    "sentry-sdk[fastapi]>=2.75.0",
+    "sentry-sdk>=3.1,<4",
     "pyjwt>=2.15.1,<3.0.0",
-    "arq>=0.28.0",
+    "arq>=0.28.0,<0.29",
     # Borne haute alignée sur ce qu'arq autorise réellement : toutes ses
     # versions, 0.28.0 comprise, exigent `redis[hiredis]>=4.2.0,<6`. Sans cette
     # borne, la déclaration laisse croire que redis 6/7/8 est possible et
     # Dependabot échoue en boucle à résoudre le fichier. Ne la retirer que le
     # jour où arq élargira sa propre contrainte.
     "redis>=5.0.0,<6.0.0",
-    "aiohttp>=3.14.5", # Pour les appels API REST Ingram Micro
-    "boto3>=1.44.2", # S3 file storage for payment attachments
-    "clamd>=1.0.2", # ClamAV antivirus scanner for uploaded documents
-    "pyyaml>=6.0.3", # Lecture de spec_definitions.yaml pour les specs filtrables
+    "aiohttp>=3.14.5,<4", # Pour les appels API REST Ingram Micro
+    "boto3>=1.44.2,<2", # S3 file storage for payment attachments
+    "clamd>=1.0.2,<2", # ClamAV antivirus scanner for uploaded documents
+    "pyyaml>=6.0.3,<7", # Lecture de spec_definitions.yaml pour les specs filtrables
     # Rendu PDF des factures (M3). Nécessite des libs système (pango, cairo,
     # gdk-pixbuf) présentes dans l'image backend ; l'import est paresseux dans
     # app/features/invoice/services/pdf.py pour qu'un poste dev sans GTK
     # (Windows) ne casse que le rendu PDF.
-    "weasyprint>=70.0",
-    "openpyxl>=3.1.5",
-    "pillow>=13.0.0",
+    "weasyprint>=70.0,<71",
+    "openpyxl>=3.1.5,<4",
+    "pillow>=13.0.0,<14",
     # Chiffrement (Fernet) des identifiants des fournisseurs par flux fichier
     # (app/core/secrets_box.py).
-    "cryptography>=44.0.0",
+    "cryptography>=50.0.2,<51",
     # QR code (SVG) of the administrators' two-factor enrolment; pure Python.
-    "segno>=1.6.0",
-    "pillow-heif>=0.18",
-    "nh3>=0.3.8",
+    "segno>=1.6.0,<2",
+    "pillow-heif>=1.8.1,<2",
+    "nh3>=0.3.8,<0.4",
     # Claude (AI writing drafts, app/features/ai_writing). Version pinned in
     # uv.lock; see docs/internal/ecommerce/chantiers/CHANTIER_IA_REDACTION.md (decision 17).
     "anthropic>=2.16,<3",
@@ -58,15 +78,14 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "pytest>=9.2.0",
+    "pytest>=9.2.0,<10",
     # Tests only: kept out of the production image (uv sync --no-dev).
-    "pytest-asyncio>=1.5.0",
-    "pytest-mock>=3.17.0",
-    "mypy>=2.4.1",
+    "pytest-asyncio>=1.5.0,<2",
+    "pytest-mock>=3.17.0,<4",
+    "mypy>=2.4.1,<3",
     "ruff>=0.17.5,<1.0.0",
     "coverage>=7.17.3,<8.0.0",
-    "httpx2>=2.16.0",
-    "pytest-xdist>=3.8.0",
+    "pytest-xdist>=3.8.0,<4",
 ]
 
 [build-system]
@@ -77,10 +96,16 @@ build-backend = "hatchling.build"
 markers = [
     "shipped_price_rounding: keep the shipped default of pricing_rounding_step (100) instead of the suite's \"0\" (see app/tests/conftest.py)",
 ]
+asyncio_default_fixture_loop_scope = "function"
+# A DeprecationWarning raised from the application's code fails the test
+# (third-party warnings are left as they are).
+filterwarnings = ["error::DeprecationWarning:app\\."]
 
 [tool.mypy]
 strict = true
 exclude = ["venv", ".venv", "alembic"]
+# A call to an API marked @deprecated (e.g. SQLModel's session.execute) fails.
+enable_error_code = ["deprecated"]
 
 [[tool.mypy.overrides]]
 # WeasyPrint ships no type stubs; it is imported lazily in one place
@@ -90,14 +115,12 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 # openpyxl ships no type stubs; it is imported lazily behind a typed wrapper
-# in app/services/suppliers/file_import.py (Excel catalog imports).
+# in app/features/integrations/suppliers/file_import.py (Excel catalog imports).
 module = ["openpyxl.*"]
 ignore_missing_imports = true
 
 [tool.ruff]
-# Reste « py310 » : « py311 » active UP042 (StrEnum) sur 23 énumérations
-# `(str, Enum)` dont `str()` sert dans des libellés et des journaux ; la
-# migration vers StrEnum change ce rendu et se fera à part, pas en lint.
+# The lowest Python of requires-python.
 target-version = "py311"
 exclude = ["alembic"]
 
@@ -138,8 +161,8 @@ omit = [
     "app/scripts/*",
     # External API clients & background tasks: exercised via integration/manual
     # tests, not unit tests (unit-testing them is just HTTP mocking).
-    "app/services/icecat_service.py",
-    "app/services/suppliers/ingram_micro.py",
+    "app/features/integrations/services/icecat_service.py",
+    "app/features/integrations/suppliers/ingram_micro.py",
     # app/tasks/* measured since R8 / U10 (the sweeps, syncs and pricing
     # refreshes have integration tests of their own); only the two external
     # clients above stay out.

@@ -2,7 +2,10 @@ import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 
+from sqlalchemy import Enum as SAEnum
 from sqlmodel import Field, SQLModel
+
+from app.features.base.page import Page
 
 
 class UpgradeRequestStatus(StrEnum):
@@ -17,16 +20,22 @@ class GroupUpgradeRequest(SQLModel, table=True):
     __tablename__ = "group_upgrade_requests"
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, index=True)
-    user_id: uuid.UUID = Field(foreign_key="users.id", nullable=False, index=True)
+    user_id: uuid.UUID = Field(
+        foreign_key="users.id", ondelete="CASCADE", nullable=False, index=True
+    )
     price_group_id: uuid.UUID = Field(
         foreign_key="price_groups.id", nullable=False, index=True
     )
     status: UpgradeRequestStatus = Field(
-        default=UpgradeRequestStatus.pending, index=True
+        default=UpgradeRequestStatus.pending,
+        # A plain VARCHAR holding the member's name ('pending'), not a
+        # PostgreSQL enum type: that is what the migrations created.
+        sa_type=SAEnum(UpgradeRequestStatus, native_enum=False, length=20),
+        index=True,
     )
     business_registration_number: str = Field(
         max_length=100,
-        description="Numéro TAHITI or equivalent local registration identifier",
+        description="TAHITI number or equivalent local registration identifier",
     )
     attestation_notes: str | None = Field(
         default=None,
@@ -68,8 +77,5 @@ class GroupUpgradeRequestCreate(SQLModel):
     attestation_notes: str | None = Field(default=None, max_length=2000)
 
 
-class GroupUpgradeRequestsPublic(SQLModel):
+class GroupUpgradeRequestsPublic(Page[GroupUpgradeRequestPublic]):
     """Paginated list."""
-
-    data: list[GroupUpgradeRequestPublic] = Field(default_factory=list)
-    count: int = Field(default=0)

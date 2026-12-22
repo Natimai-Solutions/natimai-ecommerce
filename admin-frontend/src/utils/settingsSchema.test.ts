@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { fieldsFromSchema, fromFormValue, toFormValue } from './settingsSchema';
+import {
+  InvalidJsonFieldError,
+  fieldsFromSchema,
+  fromFormValue,
+  toFormValue,
+} from './settingsSchema';
 
-// Forme réelle d'un schéma Pydantic `X | None` (anyOf avec null).
+// The real shape of a Pydantic `X | None` schema (anyOf with null).
 const schema = {
   properties: {
     environment: {
       anyOf: [{ enum: ['sandbox', 'production'], type: 'string' }, { type: 'null' }],
-      title: 'Environnement',
+      title: 'Environment',
+      description: 'Empty: INGRAM_ENVIRONMENT.',
     },
     subcategory_allowlist: {
       anyOf: [{ type: 'array', items: { type: 'string' } }, { type: 'null' }],
-      title: 'Sous-catégories autorisées',
-      description: 'Vide : la liste de l’environnement.',
+      title: 'Allowed subcategories',
+      description: "Empty: the environment's list.",
     },
     filter_rules: {
       anyOf: [{ type: 'array', items: { $ref: '#/$defs/ProductFilterRule' } }, { type: 'null' }],
@@ -24,7 +30,11 @@ const schema = {
 };
 
 describe('fieldsFromSchema', () => {
-  const fields = fieldsFromSchema(schema, { feed_url: 'Adresse du fichier' });
+  const fields = fieldsFromSchema(
+    schema,
+    { feed_url: 'Adresse du fichier' },
+    { environment: 'Vide : INGRAM_ENVIRONMENT.' },
+  );
   const byKey = Object.fromEntries(fields.map((f) => [f.key, f]));
 
   it('reads kinds, choices and labels', () => {
@@ -34,6 +44,15 @@ describe('fieldsFromSchema', () => {
     expect(byKey.sync_min_price?.kind).toBe('number');
     expect(byKey.feed_url).toMatchObject({ kind: 'text', label: 'Adresse du fichier' });
     expect(byKey.filter_rules?.label).toBe('filter_rules');
+  });
+
+  it('prefers the given labels and hints to the English schema texts', () => {
+    expect(byKey.environment).toMatchObject({
+      label: 'Environment',
+      hint: 'Vide : INGRAM_ENVIRONMENT.',
+    });
+    expect(byKey.subcategory_allowlist?.hint).toBe("Empty: the environment's list.");
+    expect(byKey.feed_url?.hint).toBe('');
   });
 
   it('round-trips values through the form', () => {
@@ -50,6 +69,14 @@ describe('fieldsFromSchema', () => {
     const rules = byKey.filter_rules;
     const value = [{ action: 'skip', field: 'name', contains: 'refurb' }];
     expect(fromFormValue(rules, toFormValue(rules, value))).toEqual(value);
-    expect(() => fromFormValue(rules, '{oops')).toThrow(/JSON invalide/);
+    // Unreadable JSON names its field, for the page to say it in its language.
+    let thrown: unknown = null;
+    try {
+      fromFormValue(rules, '{oops');
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(InvalidJsonFieldError);
+    expect((thrown as InvalidJsonFieldError).field).toBe(rules);
   });
 });

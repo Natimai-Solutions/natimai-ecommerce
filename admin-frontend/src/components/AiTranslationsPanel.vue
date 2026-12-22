@@ -209,9 +209,9 @@ async function load(more = false) {
     });
     if (mine !== run) return;
     page.value = next;
-    total.value = data.total;
+    total.value = data.count;
     counts.value = data.counts;
-    rows.value = more ? [...rows.value, ...data.items] : data.items;
+    rows.value = more ? [...rows.value, ...data.data] : data.data;
     if (!more) selected.value = [];
   } catch (err) {
     if (mine === run) error.value = extractApiError(err) ?? t('common.network_error');

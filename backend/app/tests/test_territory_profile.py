@@ -83,11 +83,6 @@ def _session_adding() -> tuple[Any, list[Any]]:
     return session, added
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.mark.anyio
 async def test_tax_rates_are_seeded_from_the_profile(
     monkeypatch: pytest.MonkeyPatch,

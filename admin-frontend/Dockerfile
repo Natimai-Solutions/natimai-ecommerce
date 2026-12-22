@@ -1,9 +1,11 @@
 # ── Build stage ────────────────────────────────────────────────────────────────
-FROM node:24-alpine AS builder
+FROM node:26-alpine AS builder
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+# Node 26 no longer ships corepack: pnpm comes from npm, at the version of
+# `packageManager` in the root package.json (keep the two in step).
+RUN npm install -g pnpm@10.0.0
 
 WORKDIR /workspace
 
@@ -16,7 +18,9 @@ COPY shared/api-client/package.json ./shared/api-client/
 COPY shared/utils/package.json      ./shared/utils/
 COPY shared/ui/package.json         ./shared/ui/
 
-# Full source only for what we're building
+# Full source only for what we're building, and the base tsconfig the shared/*
+# packages extend (Vite reads it when it compiles them).
+COPY tsconfig.base.json ./
 COPY shared/         ./shared/
 COPY admin-frontend/ ./admin-frontend/
 

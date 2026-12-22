@@ -26,11 +26,6 @@ from app.features.product.models.tax_rate import TaxRate, TaxRateCreate, TaxRate
 from app.features.user.models.user import User
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _admin() -> User:
     return cast(User, SimpleNamespace(id=uuid4()))
 

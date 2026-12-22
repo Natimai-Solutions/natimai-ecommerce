@@ -3,9 +3,10 @@
 import uuid
 
 from pydantic import field_validator
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 def validate_address_type(v: str, field_name: str = "Address type") -> str:
@@ -107,13 +108,8 @@ class AddressPublic(AddressBase, BasePublic):
     is_validated: bool = False
 
 
-class AddressesPublic(SQLModel):
+class AddressesPublic(Page[AddressPublic]):
     """Represents addresses public."""
-
-    data: list[AddressPublic] = Field(
-        default_factory=list, description="List of addresses"
-    )
-    count: int = Field(default=0, description="Total number of addresses")
 
 
 class AdminAddressPublic(AddressPublic):
@@ -122,8 +118,5 @@ class AdminAddressPublic(AddressPublic):
     user_email: str | None = None
 
 
-class AdminAddressesPublic(SQLModel):
+class AdminAddressesPublic(Page[AdminAddressPublic]):
     """Paginated admin address listing."""
-
-    data: list[AdminAddressPublic] = Field(default_factory=list)
-    count: int = Field(default=0, description="Total number of addresses")

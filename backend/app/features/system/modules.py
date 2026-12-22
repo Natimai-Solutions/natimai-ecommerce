@@ -86,171 +86,170 @@ class ModuleSpec:
 MODULES: tuple[ModuleSpec, ...] = (
     ModuleSpec(
         key="suppliers",
-        label="Fournisseurs et synchronisations",
+        label="Suppliers and synchronisations",
         description=(
-            "Déclarer des fournisseurs, synchroniser leurs catalogues et "
-            "rattacher des articles à leurs références. Éteint : écran "
-            "Fournisseurs et bloc Approvisionnement masqués, synchronisations "
-            "planifiées en pause."
+            "Declare suppliers, synchronise their catalogues and attach items to "
+            "their references. Off: Suppliers screen and Supply block hidden, "
+            "scheduled synchronisations paused."
         ),
-        group="Approvisionnement",
+        group="supply",
         simple_default=True,
         legacy_simple=True,
     ),
     ModuleSpec(
         key="file_import",
-        label="Import de catalogue (CSV / Excel)",
-        description="Importer le catalogue d'un fournisseur depuis un fichier.",
-        group="Approvisionnement",
+        label="Catalogue import (CSV / Excel)",
+        description="Import a supplier's catalogue from a file.",
+        group="supply",
         simple_default=True,
         legacy_simple=True,
     ),
     ModuleSpec(
         key="supplier_orders",
-        label="Commandes fournisseurs",
+        label="Supplier orders",
         description=(
-            "Commandes passées automatiquement aux fournisseurs à "
-            "l'encaissement, et leur suivi."
+            "Orders placed automatically with suppliers when payment is "
+            "received, and their follow-up."
         ),
-        group="Approvisionnement",
+        group="supply",
     ),
     ModuleSpec(
         key="icecat",
-        label="Enrichissement Icecat",
+        label="Icecat enrichment",
         description=(
-            "Fiches techniques, images et caractéristiques récupérées chez "
-            "Icecat pour les articles des fournisseurs. Éteint : aucun appel à "
-            "Icecat, les articles importés gardent le contenu du fournisseur."
+            "Data sheets, images and specifications fetched from Icecat for "
+            "supplier items. Off: no call to Icecat, imported items keep the "
+            "supplier's content."
         ),
-        group="Intégrations",
+        group="integrations",
         simple_default=False,
         env_gate=_icecat_env_allows,
         env_gate_name="ICECAT_ENABLED",
     ),
     ModuleSpec(
         key="specs",
-        label="Caractéristiques filtrables",
+        label="Filterable specifications",
         description=(
-            "Caractéristiques techniques (processeur, mémoire…) comme filtres "
-            "du catalogue, et leur écran de réglage."
+            "Technical specifications (processor, memory…) as catalogue filters, "
+            "and their settings screen."
         ),
-        group="Catalogue",
+        group="catalogue",
     ),
     ModuleSpec(
         key="quotes",
-        label="Devis",
+        label="Quotes",
         description=(
-            "Demandes de devis des clients, devis émis et commande au prix du "
-            "devis. Éteint : plus de nouvelle demande, onglet Devis masqué."
+            "Customers' quote requests, quotes issued and ordering at the quoted "
+            "price. Off: no new request, Quotes tab hidden."
         ),
-        group="Ventes",
+        group="sales",
         legacy_simple=True,
     ),
     ModuleSpec(
         key="messaging",
-        label="Messagerie",
+        label="Messaging",
         description=(
-            "Les clients écrivent au service client, au support technique ou "
-            "au service commercial depuis leur compte, et l'équipe leur répond "
-            "dans l'administration. Éteint : onglet Messages et bouton « Nous "
-            "écrire » masqués, écran Messagerie fermé."
+            "Customers write to customer service, technical support or the sales "
+            "department from their account, and the team answers them in the "
+            "back office. Off: Messages tab and “Write to us” button hidden, "
+            "Messaging screen closed."
         ),
-        group="Ventes",
+        group="sales",
     ),
     ModuleSpec(
         key="deposits",
-        label="Acompte à la commande",
+        label="Deposit at order",
         description=(
-            "Paiement d'un acompte à la commande et du solde à réception, "
-            "selon le groupe tarifaire. Éteint : tout est payé à la commande."
+            "Payment of a deposit at order and of the balance on receipt, "
+            "depending on the price group. Off: everything is paid at order."
         ),
-        group="Ventes",
+        group="sales",
         legacy_simple=True,
     ),
     ModuleSpec(
         key="returns",
-        label="Retours et rétractation",
+        label="Returns and withdrawal",
         description=(
-            "Demande de retour depuis « Mes commandes » (rétractation des "
-            "particuliers, défaut, erreur de livraison), traitement dans "
-            "l'écran Retours, remboursement et avoir. Régler d'abord le délai "
-            "et l'adresse de retour (Réglages → Commandes et stock)."
+            "Return request from “My orders” (withdrawal of private customers, "
+            "defect, delivery error), handling in the Returns screen, refund and "
+            "credit note. Set the period and the return address first (Settings "
+            "→ Orders and stock)."
         ),
-        group="Ventes",
+        group="sales",
         full_default=False,
     ),
     ModuleSpec(
         key="abandoned_carts",
-        label="Relance des paniers abandonnés",
-        description="Suivi des paniers abandonnés et e-mail de relance.",
-        group="Ventes",
+        label="Abandoned cart reminders",
+        description="Follow-up of abandoned carts and reminder e-mail.",
+        group="sales",
         legacy_simple=True,
     ),
     ModuleSpec(
         key="price_groups",
-        label="Groupes tarifaires côté client",
+        label="Price groups on the customer side",
         description=(
-            "Onglet « Groupe tarifaire » du compte client et demandes de "
-            "changement de groupe. Les groupes et leurs prix restent actifs."
+            "“Price group” tab of the customer account and requests to change "
+            "group. Groups and their prices stay active."
         ),
-        group="Tarifs",
+        group="pricing",
         legacy_simple=True,
     ),
     ModuleSpec(
         key="customs",
-        label="Douane par catégorie",
-        description="Taux de douane par catégorie pour les articles importés.",
-        group="Tarifs",
+        label="Customs by category",
+        description="Customs rate by category for imported items.",
+        group="pricing",
     ),
     ModuleSpec(
         key="currencies",
-        label="Devises et taux de change",
-        description="Écran des taux de change (prix fournisseurs en devises).",
-        group="Tarifs",
+        label="Currencies and exchange rates",
+        description="Exchange rates screen (supplier prices in foreign currencies).",
+        group="pricing",
     ),
     ModuleSpec(
         key="logistics_multileg",
-        label="Trajets et lieux",
+        label="Routes and places",
         description=(
-            "Logistique à plusieurs étapes : lieux, trajets, tronçons "
-            "d'acheminement. Éteint : écran masqué (la livraison continue)."
+            "Multi-step logistics: places, routes, transport legs. Off: screen "
+            "hidden (delivery goes on)."
         ),
-        group="Logistique",
+        group="logistics",
     ),
     ModuleSpec(
         key="grouped_departures",
-        label="Départs groupés",
+        label="Grouped departures",
         description=(
-            "Départs groupés : commandes rattachées à un départ, bandeau du "
-            "prochain départ en vitrine, rappels. Éteint : plus de "
-            "rattachement ni de bandeau."
+            "Grouped departures: orders attached to a departure, banner of the "
+            "next departure on the storefront, reminders. Off: no more "
+            "attachment or banner."
         ),
-        group="Logistique",
+        group="logistics",
         legacy_simple=True,
     ),
     ModuleSpec(
         key="blog",
-        label="Conseils",
+        label="Advice",
         description=(
-            "Articles de conseil (guides, comparatifs, actualités, cas "
-            "clients) à /conseils, qui citent des produits et des "
-            "configurations ; rôles Rédacteur et Responsable éditorial. "
-            "Éteint : pages Conseils et écran d'administration fermés."
+            "Advice articles (guides, comparisons, news, customer cases) at "
+            "/conseils, which cite products and configurations; roles « "
+            "Rédacteur » and « Responsable éditorial ». Off: Advice pages and "
+            "administration screen closed."
         ),
-        group="Vitrine",
+        group="storefront",
         full_default=False,
     ),
     ModuleSpec(
         key="ai_writing",
-        label="Rédaction IA",
+        label="AI writing",
         description=(
-            "Brouillons de fiches produit proposés par Claude à partir des "
-            "seules données de la base (fournisseur, Icecat, "
-            "caractéristiques), relus et acceptés champ par champ : rien "
-            "n'est publié sans un clic. Nécessite la clé ANTHROPIC_API_KEY ; "
-            "chaque appel est payant (plafond mensuel dans Réglages → IA)."
+            "Drafts of product sheets proposed by Claude from the data of the "
+            "database only (supplier, Icecat, specifications), reviewed and "
+            "accepted field by field: nothing is published without a click. "
+            "Requires the ANTHROPIC_API_KEY key; every call is charged (monthly "
+            "cap in Settings → AI)."
         ),
-        group="Catalogue",
+        group="catalogue",
         simple_default=False,
         full_default=False,
         env_gate=_anthropic_key_present,
@@ -260,13 +259,19 @@ MODULES: tuple[ModuleSpec, ...] = (
 
 _BY_KEY: dict[str, ModuleSpec] = {spec.key: spec for spec in MODULES}
 
-_cache: tuple[float, dict[str, bool]] | None = None
+
+@dataclass
+class _SwitchCache:
+    loaded_at: float = 0.0
+    state: dict[str, bool] | None = None
+
+
+_cache = _SwitchCache()
 
 
 def invalidate_cache() -> None:
     """Forget the cached switches (after a write, and in tests)."""
-    global _cache
-    _cache = None
+    _cache.state = None
 
 
 def spec_for(key: str) -> ModuleSpec:
@@ -292,10 +297,9 @@ def parse_switch(raw: str | None, default: bool) -> bool:
 
 async def stored_switches(session: AsyncSession) -> dict[str, bool]:
     """The value of every switch (stored, else its preset), env gates aside."""
-    global _cache
     now = time.monotonic()
-    if _cache is not None and now - _cache[0] < CACHE_TTL_SECONDS:
-        return dict(_cache[1])
+    if _cache.state is not None and now - _cache.loaded_at < CACHE_TTL_SECONDS:
+        return dict(_cache.state)
     rows = await session.exec(
         select(SystemSetting).where(
             col(SystemSetting.key).in_([spec.setting_key for spec in MODULES])
@@ -306,7 +310,7 @@ async def stored_switches(session: AsyncSession) -> dict[str, bool]:
         spec.key: parse_switch(stored.get(spec.setting_key), spec.preset)
         for spec in MODULES
     }
-    _cache = (now, state)
+    _cache.loaded_at, _cache.state = now, state
     return dict(state)
 
 
@@ -368,7 +372,7 @@ def seed_rows(*, existing_shop: bool = False) -> list[SystemSetting]:
         SystemSetting(
             key=spec.setting_key,
             value="true" if _value(spec) else "false",
-            description=f"Module « {spec.label} » (true / false)",
+            description=f"Module “{spec.label}” (true / false)",
         )
         for spec in MODULES
     ]

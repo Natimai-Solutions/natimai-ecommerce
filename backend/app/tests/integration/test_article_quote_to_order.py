@@ -21,6 +21,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.requests import Request as StarletteRequest
 
+from app.api.pagination import Pagination
 from app.api.routes import admin_messaging as staff_routes
 from app.api.routes import blog as blog_routes
 from app.api.routes import cart as cart_routes
@@ -67,8 +68,10 @@ def mailed(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     async def _nothing(*_args: Any, **_kwargs: Any) -> dict[Any, Any]:
         return {}
 
-    monkeypatch.setattr(quote_direct, "_send_quote_support_email", _deliver)
-    monkeypatch.setattr(cart_routes, "refresh_supplier_availability", _nothing)
+    monkeypatch.setattr(quote_direct, "send_quote_support_email", _deliver)
+    monkeypatch.setattr(
+        "app.features.order.services.checkout.refresh_supplier_availability", _nothing
+    )
     invalidate_cache()
     return sent
 
@@ -227,7 +230,7 @@ async def test_from_an_article_request_to_an_order(
 
     # The back office: « Article » filter, name and storefront link.
     listed = await list_quote_requests(
-        db_session, seed.admin, context_type=QuoteContext.ARTICLE
+        db_session, seed.admin, Pagination(0, 100), context_type=QuoteContext.ARTICLE
     )
     assert [(q.quote_request_id, q.context_name) for q in listed] == [
         (quote_id, seed.title)
@@ -242,9 +245,13 @@ async def test_from_an_article_request_to_an_order(
     admin = await db_session.get(User, seed.admin_id)
     assert admin is not None
     page = await blog_routes.admin_list_posts(
-        _http_request(), db_session, admin, search=seed.tag, size=100
+        _http_request(),
+        db_session,
+        admin,
+        search=seed.tag,
+        page=Pagination(skip=0, limit=100),
     )
-    counts = {p.id: p.quote_requests for p in page.items}
+    counts = {p.id: p.quote_requests for p in page.data}
     assert counts[seed.post] == 1 and counts[seed.draft] == 0
     post = await blog_routes.admin_get_post(
         seed.post, _http_request(), db_session, admin

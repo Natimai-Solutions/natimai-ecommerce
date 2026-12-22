@@ -3,9 +3,10 @@
 import uuid
 from decimal import Decimal
 
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field
 
 from app.features.base.models import Base, BaseCreate, BasePublic, BaseUpdate
+from app.features.base.page import Page
 
 
 class AnalyticsSaleBase(Base):
@@ -61,8 +62,5 @@ class AnalyticsSalePublic(AnalyticsSaleBase, BasePublic):
     id: uuid.UUID
 
 
-class AnalyticsSalesPublic(SQLModel):
+class AnalyticsSalesPublic(Page[AnalyticsSalePublic]):
     """Represents analytics sales public."""
-
-    data: list[AnalyticsSalePublic] = Field(default_factory=list)
-    count: int = Field(default=0, description="Total number of analytics sales")

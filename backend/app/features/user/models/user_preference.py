@@ -2,9 +2,9 @@ import uuid
 
 from sqlmodel import Field, SQLModel
 
-_VALID_SHIPPING_PREFERENCES = {"fastest", "cheapest", "eco_friendly"}
-_VALID_SHIPPING_MODES = {"rapide", "economique", "ecologique"}
-_VALID_LOCALES = {"fr", "en"}
+VALID_SHIPPING_PREFERENCES = {"fastest", "cheapest", "eco_friendly"}
+VALID_SHIPPING_MODES = {"rapide", "economique", "ecologique"}
+VALID_LOCALES = {"fr", "en"}
 
 
 class UserPreferenceBase(SQLModel):
@@ -57,6 +57,7 @@ class UserPreference(UserPreferenceBase, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, index=True)
     user_id: uuid.UUID = Field(
         foreign_key="users.id",
+        ondelete="CASCADE",
         unique=True,
         index=True,
         nullable=False,
