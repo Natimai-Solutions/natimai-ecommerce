@@ -8,6 +8,35 @@ takes a tag as its `ref`.
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-23
+
+### Added
+
+- Admin → Settings → Prices: a "Recalculate prices" button queues the
+  recalculation of the price the catalogue shows for every product
+  (`POST /admin/pricing/refresh`), instead of waiting for the nightly run or
+  editing a pricing setting to provoke it.
+
+### Fixed
+
+- `scripts/deploy/edge.sh`: the direct path's certificate check failed on a
+  server whose `date` is BusyBox's (Alpine Linux), which cannot read the date
+  `openssl x509 -enddate` gives: the certificate was reported as expiring in
+  a negative number of days and the direct path as down. The 21-day threshold
+  is now tested by `openssl x509 -checkend`, and the days left come from the
+  ISO form of the date (`-dateopt iso_8601`) when `date` refuses the other;
+  the expiry date is shown as is.
+- The listing could show another price than the product page after an
+  upgrade. The page prices live; the listing, the search and the price sorts
+  read the stored price (`sale_price_cached`), which was only recomputed on
+  a write or at night. A version that changed a pricing default with no
+  write (rounding by 100) left 163 754 F in the listing and 163 800 F on the
+  page until the nightly refresh. The worker now compares, when it starts,
+  the pricing parameters in force with those the stored prices were computed
+  with, and re-prices the catalogue when they differ (once after this
+  upgrade). A change of the formula itself is declared by
+  `PRICING_FORMULA_VERSION` (`app/tasks/pricing_tasks.py`).
+
 ## [1.0.5] - 2026-12-16
 
 ### Added
@@ -3115,7 +3144,8 @@ synchronisation (Ingram Micro), Icecat enrichment, dynamic pricing with customs
 and FX, PayZen and manual payments, legal invoicing, Docker Compose deployment
 behind Caddy.
 
-[Unreleased]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.5...HEAD
+[Unreleased]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.6...HEAD
+[1.0.6]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/Natimai-Solutions/natimai-ecommerce/compare/v1.0.2...v1.0.3
