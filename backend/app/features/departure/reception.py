@@ -30,7 +30,7 @@ from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine
 from app.features.order.models.order_status import OrderStatus
 from app.features.order.services.fulfillment import supplier_quantity
-from app.features.order.services.status import DEPARTURE_FOLLOWER_STATUSES
+from app.features.order.services.status import SUPPLIER_PURCHASE_STATUSES
 from app.features.payment.models.payment import Payment
 from app.features.payment.models.payment_status import PaymentStatus
 from app.features.payment.models.refund import Refund
@@ -41,12 +41,6 @@ from app.features.product.services.pricing import (
 )
 from app.features.shipping.services.import_routes import import_mode_labels
 
-#: Orders whose goods travel with the departure (paid, on the way, or handed
-#: over): the ones the receipt is matched against.
-RECEIVABLE_STATUSES: frozenset[str] = DEPARTURE_FOLLOWER_STATUSES | {
-    "ReadyForPickup",
-    "Delivered",
-}
 #: Payments that count as money collected (a refund is deducted separately).
 _COLLECTED_PAYMENT_STATUSES: tuple[str, ...] = (
     "Completed",
@@ -147,7 +141,7 @@ async def _receivable_lines(
         col(Order.grouped_departure_id) == departure_id,
         col(Order.is_active).is_(True),
         col(OrderLine.is_active).is_(True),
-        col(OrderStatus.name).in_(RECEIVABLE_STATUSES),
+        col(OrderStatus.name).in_(SUPPLIER_PURCHASE_STATUSES),
     ]
     if not with_services:
         conditions.append(col(Product.is_service).is_(False))
@@ -486,7 +480,6 @@ async def customer_lines(session: AsyncSession, order: Order) -> list[MyOrderLin
 
 
 __all__ = [
-    "RECEIVABLE_STATUSES",
     "DepartureDashboard",
     "MyOrderLine",
     "OrderReconciliation",

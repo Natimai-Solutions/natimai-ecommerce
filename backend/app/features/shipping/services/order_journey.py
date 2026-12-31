@@ -223,6 +223,7 @@ async def link_fulfillment_segments_to_tracking(
     shipping_address_id: uuid.UUID | None = None,
     segment_totals: dict[tuple[FulfillmentSegment, uuid.UUID | None], Decimal],
     last_leg_route: ShippingRoute | None = None,
+    last_leg_arranged: bool = False,
 ) -> None:
     """Create the order's journey (one tracking per leg) from its fulfillment.
 
@@ -233,7 +234,11 @@ async def link_fulfillment_segments_to_tracking(
     the carrier the customer chose; a supplier-sourced order gets
     supplier → warehouse → customer.
 
-    Without it (legacy API callers), each segment keeps its heuristic route.
+    ``last_leg_arranged``: the shop arranges the delivery itself (an issued
+    quote for a destination no mode serves). The upstream legs only, no
+    carrier of another destination in place of the last one.
+
+    With neither, each segment keeps its heuristic route.
     """
     if not segment_totals:
         return
@@ -287,29 +292,30 @@ async def link_fulfillment_segments_to_tracking(
             user=current_user,
         )
 
+    last_leg_known = last_leg_route is not None or last_leg_arranged
     sequence_order = 0
     needs_shared_last_leg = False
     for (segment, origin_place_id), quantity in ordered_segments:
-        if last_leg_route is not None and segment == FulfillmentSegment.LOCAL:
+        if last_leg_known and segment == FulfillmentSegment.LOCAL:
             # Goods already sit in the warehouse: the final leg below is their
             # whole journey.
             needs_shared_last_leg = True
             continue
 
-        if last_leg_route is not None and segment == FulfillmentSegment.SUPPLIER_DIRECT:
+        if last_leg_known and segment == FulfillmentSegment.SUPPLIER_DIRECT:
             # Dropshipping: one leg from the supplier straight to the customer,
             # on the supplier's own customer route when one is configured,
             # else on the delivery mode the customer chose.
-            sequence_order += 1
-            direct_route = await _resolve_dropship_route(
-                session, origin_place_id=origin_place_id
+            direct_route = (
+                await _resolve_dropship_route(session, origin_place_id=origin_place_id)
+                or last_leg_route
             )
-            await _create_leg(
-                direct_route or last_leg_route, sequence_order=sequence_order
-            )
+            if direct_route is not None:
+                sequence_order += 1
+                await _create_leg(direct_route, sequence_order=sequence_order)
             continue
 
-        if last_leg_route is not None:
+        if last_leg_known:
             needs_shared_last_leg = True
             legs = await _resolve_tracking_path_for_segment(
                 session=session,
@@ -328,7 +334,7 @@ async def link_fulfillment_segments_to_tracking(
             legs = [selected_route] if selected_route is not None else []
 
         if not legs:
-            if last_leg_route is None:
+            if not last_leg_known:
                 logger.warning(
                     "D2 skipped: no shipping route available for segment=%s "
                     "order_id=%s",
@@ -385,48 +391,3 @@ async def _resolve_dropship_route(
         session=session, from_place_id=origin_place_id
     )
     return routes[0] if routes else None
-
-
-async def link_selected_routes_to_tracking(
-    session: AsyncSession,
-    *,
-    order_id: uuid.UUID,
-    current_user: User,
-    shipping_address: str | None,
-    shipping_address_id: uuid.UUID | None = None,
-    selected_routes: list[ShippingRoute],
-) -> None:
-    """Execute link selected routes to tracking."""
-    if not selected_routes:
-        return
-
-    shipping_address_record = await _resolve_tracking_address_for_checkout(
-        session=session,
-        current_user=current_user,
-        shipping_address=shipping_address,
-        shipping_address_id=shipping_address_id,
-    )
-
-    route_tracking_status = await get_or_create_status(
-        session, crud_status_definition, ("route_tracking", "pending")
-    )
-
-    for sequence_order, route in enumerate(selected_routes, start=1):
-        await crud_shipping_route_tracking.create_draft(
-            session=session,
-            data=ShippingRouteTrackingCreate(
-                order_id=order_id,
-                route_id=route.id,
-                status_id=route_tracking_status.id,
-                address_id=shipping_address_record.id,
-                consolidation_id=None,
-                selected_at=datetime.now(UTC),
-                sequence_order=sequence_order,
-                last_status_update=None,
-                tracking_ref=None,
-                estimated_delivery=None,
-                # Customer-facing field — no internal linkage metadata here.
-                notes=None,
-            ),
-            user=current_user,
-        )

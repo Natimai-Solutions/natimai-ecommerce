@@ -25,6 +25,7 @@ from app.core.errors import AppError
 from app.features.base.crud import RecordNotFoundError
 from app.features.departure.crud import crud_grouped_departure, utcnow
 from app.features.departure.models import (
+    DEPARTURE_TRANSITIONS,
     DepartureReminder,
     DepartureReminderPublic,
     DepartureReminderWrite,
@@ -46,14 +47,15 @@ from app.features.departure.services import (
     CloseResult,
     add_default_reminders,
     add_reminder,
+    check_departure_transition,
     close_departure,
     load_social_webhook_url,
+    move_departure,
     publish_reminder,
     reminder_fire_time,
     render_reminder,
     reschedule_reminders,
 )
-from app.features.order.services.status import propagate_departure_status
 
 router = APIRouter(
     prefix="/admin/grouped-departures",
@@ -105,6 +107,7 @@ async def _to_public(
     for d in departures:
         item = GroupedDeparturePublic.model_validate(d)
         item.orders_count, item.orders_total = totals.get(d.id, (0, Decimal(0)))
+        item.next_statuses = list(DEPARTURE_TRANSITIONS.get(d.status, ()))
         if not reveal:
             for field in _COST_FIELDS:
                 setattr(item, field, None)
@@ -174,46 +177,35 @@ async def update_departure(
     """Partial update: dates, publication, status, thresholds, notes.
 
     A status change is pushed to the orders that follow the departure
-    (paid or already on the way) and each one e-mails its customer. Closing
-    a draft or open departure is refused here: it goes through
-    ``POST /{id}/close``.
+    (paid or already on the way) and each one e-mails its customer. A draft
+    or open departure cannot go past « open » here: it is closed first, with
+    ``POST /{id}/close``. Then the steps follow one another
+    (``DEPARTURE_TRANSITIONS``).
     """
     reveal = admin.is_superuser
     if not reveal and set(body.model_dump(exclude_unset=True)) & set(_COST_FIELDS):
         raise _costs_reserved()
     departure = await _get_or_404(session, departure_id)
-    previous_status = departure.status
-    # Closing an open departure is the assisted close (thresholds, live stock,
-    # recurrence): a bare status change would skip all of it.
-    if body.status == "closed" and previous_status in ("draft", "open"):
-        raise AppError(
-            code="grouped_departure.close_required",
-            status_code=409,
-            message=(
-                "Close this departure with “Close the departure”: thresholds, supplier stock and the next departure are handled there."
-            ),
-            details={"departure_id": str(departure_id), "status": previous_status},
-        )
     admin_id = admin.id
+    fields = body.model_dump(exclude_unset=True)
+    new_status = fields.pop("status", None)
+    if new_status is not None:
+        check_departure_transition(departure, new_status)
     departure = await crud_grouped_departure.update(
         session,
         id=departure_id,
-        data=body.model_dump(exclude_unset=True),
+        data=fields,
         user=admin,
         record=departure,
     )
-    fields = body.model_dump(exclude_unset=True)
     if "order_cutoff_at" in fields or "departure_at" in fields:
         await reschedule_reminders(session, departure)
         await session.commit()
         departure = await _get_or_404(session, departure_id)
     orders_updated = 0
-    if departure.status != previous_status:
-        orders_updated = await propagate_departure_status(
-            session,
-            departure_id=departure_id,
-            departure_status=departure.status,
-            changed_by_id=admin_id,
+    if new_status is not None and departure.status != new_status:
+        orders_updated = await move_departure(
+            session, departure=departure, status=new_status, changed_by_id=admin_id
         )
         await session.commit()
         departure = await _get_or_404(session, departure_id)
@@ -311,20 +303,19 @@ async def add_supplier_order(
 ) -> GroupedDeparturePublic:
     """Record the real purchase order placed with a supplier (number, date,
     amount). The first one moves the departure to « ordered » (and its
-    orders to « commandée au fournisseur »)."""
+    orders to « commandée au fournisseur »). Refused while the departure
+    still takes orders: it is closed first."""
     departure = await _get_or_404(session, departure_id)
+    if departure.status in ("draft", "open"):
+        check_departure_transition(departure, "ordered")
     entries = list(departure.supplier_orders or [])
     entries.append(body.model_dump(mode="json"))
     departure.supplier_orders = entries
     session.add(departure)
     orders_updated = 0
-    if departure.status in ("draft", "open", "closed"):
-        departure.status = "ordered"
-        orders_updated = await propagate_departure_status(
-            session,
-            departure_id=departure_id,
-            departure_status="ordered",
-            changed_by_id=admin.id,
+    if departure.status == "closed":
+        orders_updated = await move_departure(
+            session, departure=departure, status="ordered", changed_by_id=admin.id
         )
     await session.commit()
     departure = await _get_or_404(session, departure_id)

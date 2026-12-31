@@ -164,6 +164,8 @@
               emit-value
               map-options
               clearable
+              data-testid="address-zone"
+              :rules="zoneRules"
             />
           </template>
         </q-card-section>
@@ -360,6 +362,11 @@ const manualPlaceId = ref<string | null>(null);
 // La ville n'est exigée que si le code postal ne suffit pas à situer la
 // livraison (code inconnu et aucune île choisie à la main).
 const cityRequired = computed(() => !detectedZoneLabel.value && !manualPlaceId.value);
+// Without its zone, a delivery address has no delivery price: the order would
+// be refused at the checkout.
+const zoneRules = computed(() =>
+  addressForm.type === 'shipping' ? [(v: string | null) => !!v || t('addresses.zone_rule')] : [],
+);
 const cityRules = computed(() =>
   cityRequired.value ? [(v: string) => !!v?.trim() || t('addresses.city_rule')] : [],
 );

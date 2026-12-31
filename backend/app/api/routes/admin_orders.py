@@ -34,6 +34,7 @@ from app.core.errors import AppError
 from app.core.i18n import request_locale
 from app.features.base.crud import RecordNotFoundError
 from app.features.base.page import Page
+from app.features.departure.crud import DEAD_ORDER_STATUSES
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_line_crud import crud_order_line
 from app.features.order.models.order import Order
@@ -42,6 +43,7 @@ from app.features.order.models.order_status import OrderStatus
 from app.features.order.services.fulfillment import supplier_quantity
 from app.features.order.services.status import (
     ALL_ORDER_STATUSES,
+    SUPPLIER_PURCHASE_STATUSES,
     OrderStatusTransitionError,
     set_order_status,
 )
@@ -166,8 +168,12 @@ class SkuSummaryRow(BaseModel):
     supplier_sku: str | None = None
     vendor_part_number: str | None = None
     product_name: str
+    #: Units to buy: those of the paid orders still standing.
     quantity: int
     orders_count: int
+    #: Units of the orders not paid yet, for information: never in
+    #: ``quantity``, nor in the CSV sent to the supplier.
+    unpaid_quantity: int = 0
     unit_cost: float | None = None
     cost_currency: str | None = None
     unit_weight_kg: float | None = None
@@ -538,6 +544,7 @@ class _SkuAccumulator:
     name: str
     weight: float | None
     quantity: int = 0
+    unpaid_quantity: int = 0
     orders: set[uuid.UUID] = field(default_factory=set)
     costs: list[Decimal] = field(default_factory=list)
     currency: str | None = None
@@ -560,6 +567,11 @@ async def _sku_summary_rows(
     again, a line served entirely from it is left out (and its order is not
     counted for that product). The split is read from each line's notes, so
     the aggregation is done here rather than in SQL.
+
+    Only the paid orders are bought (``SUPPLIER_PURCHASE_STATUSES``, the set
+    the close and the goods receipt read): the units of the unpaid ones are
+    counted apart (``unpaid_quantity``), a cancelled or refunded order not at
+    all. A product with unpaid units only has a row of quantity 0.
     """
     statement = (
         _order_filters(
@@ -577,13 +589,20 @@ async def _sku_summary_rows(
                 col(OrderLine.notes),
                 col(OrderLine.cost_amount_snapshot),
                 col(OrderLine.cost_currency_snapshot),
+                col(OrderStatus.name),
             )
             .join(OrderLine, col(OrderLine.product_id) == col(Product.id))
             .join(Order, col(Order.id) == col(OrderLine.order_id))
+            .outerjoin(OrderStatus, col(OrderStatus.id) == col(Order.order_status_id))
             # A service article is bought from no supplier.
             .where(
+                col(Order.is_active).is_(True),
                 col(OrderLine.is_active).is_(True),
                 col(Product.is_service).is_(False),
+                or_(
+                    col(OrderStatus.name).is_(None),
+                    col(OrderStatus.name).not_in(DEAD_ORDER_STATUSES),
+                ),
             ),
             departure_id=departure_id,
             unassigned=unassigned,
@@ -609,6 +628,7 @@ async def _sku_summary_rows(
         notes,
         cost,
         currency,
+        status_name,
     ) in rows:
         quantity = supplier_quantity(_SkuLine(int(line_qty or 0), notes))
         if quantity <= 0:
@@ -618,6 +638,9 @@ async def _sku_summary_rows(
             acc = groups[pid] = _SkuAccumulator(
                 supplier=supplier, sku=sku, vpn=vpn, name=name, weight=weight
             )
+        if status_name not in SUPPLIER_PURCHASE_STATUSES:
+            acc.unpaid_quantity += quantity
+            continue
         acc.quantity += quantity
         acc.orders.add(order_id)
         if cost is not None:
@@ -636,6 +659,7 @@ async def _sku_summary_rows(
                 product_name=acc.name,
                 quantity=acc.quantity,
                 orders_count=len(acc.orders),
+                unpaid_quantity=acc.unpaid_quantity,
                 unit_cost=float(unit_cost) if unit_cost is not None else None,
                 cost_currency=acc.currency,
                 unit_weight_kg=acc.weight,
@@ -686,7 +710,7 @@ async def sku_summary_csv(
     date_from: datetime | None = _FromQ,
     date_to: datetime | None = _ToQ,
 ) -> Response:
-    """Same aggregation as ``/sku-summary``, as a downloadable CSV."""
+    """The lines to buy of ``/sku-summary``, as a downloadable CSV."""
     rows = await _sku_summary_rows(
         session,
         departure_id=departure_id,
@@ -713,6 +737,8 @@ async def sku_summary_csv(
                 r.total_weight_kg if r.total_weight_kg is not None else "",
             ]
             for r in rows
+            # Only unpaid units: nothing to buy yet.
+            if r.quantity > 0
         ),
         filename="bon-de-commande-par-sku.csv",
     )

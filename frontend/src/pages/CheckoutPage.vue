@@ -163,7 +163,7 @@
                 color="primary"
                 :label="$t('checkout.add_address')"
                 data-testid="checkout-add-address"
-                @click="addressDialog = true"
+                @click="openAddress()"
               />
             </div>
             <ChoiceList
@@ -188,7 +188,7 @@
               :options="billingChoices"
             />
             <div v-if="addresses.length" class="step__links">
-              <button type="button" class="text-link" @click="addressDialog = true">
+              <button type="button" class="text-link" @click="openAddress()">
                 {{ $t('checkout.add_address') }}
               </button>
               <router-link :to="{ name: 'account', query: { tab: 'addresses' } }" class="text-link">
@@ -212,6 +212,47 @@
               :label="$t('checkout.delivery_retry')"
               @click="loadDeliveryOptions()"
             />
+          </AppNotice>
+          <!-- No price for this destination: a quote, never a free delivery. -->
+          <AppNotice
+            v-if="unservedText"
+            tone="warning"
+            class="q-my-md"
+            data-testid="checkout-unserved"
+          >
+            {{ unservedText }}
+            <div class="q-mt-sm">
+              <q-btn
+                v-if="unservedReason === 'zone_missing'"
+                outline
+                dense
+                no-caps
+                color="primary"
+                class="q-mr-sm q-px-sm"
+                :label="$t('checkout.complete_address')"
+                data-testid="checkout-complete-address"
+                @click="openAddress(selectedAddress)"
+              />
+              <q-btn
+                v-if="unservedReason !== 'quote_destination' && shopModules.isOn('quotes')"
+                outline
+                dense
+                no-caps
+                color="primary"
+                class="q-px-sm"
+                :label="$t('checkout.ask_quote')"
+                data-testid="checkout-ask-quote"
+                @click="quoteDialog = true"
+              />
+            </div>
+          </AppNotice>
+          <AppNotice
+            v-else-if="deliveryArranged"
+            tone="info"
+            class="q-my-md"
+            data-testid="checkout-arranged"
+          >
+            {{ $t('checkout.delivery_arranged') }}
           </AppNotice>
           <section v-if="hasDeliveryStep" class="step">
             <h2 class="step__title">
@@ -421,7 +462,7 @@
               <span>{{ $t('checkout.items') }}</span>
               <span class="font-mono">{{ formatMoney(quote.subtotal_amount) }}</span>
             </div>
-            <div v-if="selectedDelivery" class="app-kv">
+            <div v-if="selectedDelivery || deliveryArranged" class="app-kv">
               <span>{{ $t('checkout.shipping') }}</span>
               <span class="font-mono" data-testid="checkout-quote-shipping">{{
                 shippingOnlyAmount(quote) > 0
@@ -563,7 +604,8 @@
         </div>
       </aside>
     </div>
-    <AddressDialog v-model="addressDialog" @saved="onAddressSaved" />
+    <AddressDialog v-model="addressDialog" :address="addressEdited" @saved="onAddressSaved" />
+    <QuoteRequestDialog v-model="quoteDialog" :address="selectedAddress" />
   </q-page>
 </template>
 
@@ -587,6 +629,8 @@ import { optionEtaDays } from '@/utils/deliveryEstimate';
 
 import AppNotice from '@app/ui/AppNotice.vue';
 import AddressDialog from '@/components/AddressDialog.vue';
+import QuoteRequestDialog from '@/components/QuoteRequestDialog.vue';
+import { useShopModulesStore } from '@/stores/shopModules';
 import CartPriceNotice from '@/components/CartPriceNotice.vue';
 import ChoiceList, { type ChoiceOption } from '@/components/ChoiceList.vue';
 import GuestAccountOffer from '@/components/GuestAccountOffer.vue';
@@ -622,6 +666,7 @@ const authStore = useAuthStore();
 const departureStore = useDepartureStore();
 const { t, locale } = useI18n();
 const { nextDelivery } = useDepartureLabels();
+const shopModules = useShopModulesStore();
 const currencyStore = useCurrencyStore();
 const route = useRoute();
 const router = useRouter();
@@ -734,6 +779,25 @@ const deliveryOptions = ref<DeliveryChoice[]>([]);
 const deliveryLoadFailed = ref(false);
 /** The modes of the selected address are being read. */
 const deliveryLoading = ref(false);
+/** Why no mode is offered for the address (see `unserved_reason`). */
+const unservedReason = ref<string | null>(null);
+/** Zone the issued quote being ordered was made for. */
+const quotedPlaceName = ref<string | null>(null);
+/** The issued quote's delivery is arranged by the shop: a fee, no mode. */
+const deliveryArranged = ref(false);
+const unservedText = computed(() => {
+  if (deliveryLoading.value || !selectedAddressId.value) return null;
+  switch (unservedReason.value) {
+    case null:
+      return null;
+    case 'zone_missing':
+      return t('checkout.zone_missing');
+    case 'quote_destination':
+      return t('checkout.quote_destination', { place: quotedPlaceName.value ?? '—' });
+    default:
+      return t('checkout.not_served');
+  }
+});
 const hasDeliveryStep = computed(() => deliveryOptions.value.length > 0 || deliveryLoading.value);
 const selectedDeliveryKey = ref<string | null>(null);
 const selectedDelivery = computed(
@@ -1109,6 +1173,7 @@ const payBlocker = computed<string | null>(() => {
   if (!selectedAddressId.value) return t('checkout.blocker_address');
   if (deliveryLoadFailed.value) return t('checkout.delivery_load_failed');
   if (deliveryLoading.value) return t('checkout.blocker_quote_loading');
+  if (unservedText.value) return unservedText.value;
   if (deliveryOptions.value.length > 0 && !selectedDelivery.value) {
     return t('checkout.blocker_delivery');
   }
@@ -1178,13 +1243,25 @@ async function onGuestStarted() {
   await cartStore.mergeAfterLogin();
   await prepareCheckout();
   // A new guest has no address yet: ask for it straight away.
-  if (addresses.value.length === 0) addressDialog.value = true;
+  if (addresses.value.length === 0) openAddress();
 }
 
 const addressDialog = ref(false);
+/** The address being completed, or null for a new one. */
+const addressEdited = ref<Address | null>(null);
+const quoteDialog = ref(false);
+function openAddress(address: Address | null = null) {
+  addressEdited.value = address;
+  addressDialog.value = true;
+}
 
 function onAddressSaved(address: Address) {
   addresses.value = [...addresses.value.filter((a) => a.id !== address.id), address];
+  if (selectedAddressId.value === address.id) {
+    // The same address, completed: its zone may have changed.
+    void reloadDestination();
+    return;
+  }
   // The watcher reloads the delivery modes and the quote for it.
   selectedAddressId.value = address.id;
 }
@@ -1230,7 +1307,7 @@ async function loadDeliveryOptions(): Promise<boolean> {
   const call = ++latestDelivery;
   deliveryLoading.value = true;
   try {
-    const res = await getLastLegOptions(selectedAddressId.value);
+    const res = await getLastLegOptions(selectedAddressId.value, null, quoteRequestId.value);
     if (call !== latestDelivery) return false;
     customsDeclarationFee.value = String(res.customs_declaration_fee ?? '0');
     deliveryOptions.value = res.options.map((o) => ({
@@ -1242,6 +1319,10 @@ async function loadDeliveryOptions(): Promise<boolean> {
       etaDays: optionEtaDays(o),
       pickupPlace: o.pickup_place ?? null,
     }));
+    unservedReason.value = res.unserved_reason ?? null;
+    quotedPlaceName.value = res.quoted_place_name ?? null;
+    deliveryArranged.value =
+      res.quoted === true && !res.unserved_reason && res.options.length === 0;
     // Keep the current choice when the new destination still offers it.
     if (!deliveryOptions.value.some((d) => d.value === selectedDeliveryKey.value)) {
       selectedDeliveryKey.value = deliveryOptions.value[0]?.value ?? null;
@@ -1262,19 +1343,22 @@ async function loadDeliveryOptions(): Promise<boolean> {
   return true;
 }
 
-watch(selectedAddressId, async () => {
+async function reloadDestination() {
   if (!isAuthenticated.value) return;
   // Another destination: the modes, prices and recap of the previous one
   // must not stay on screen (nor be paid) while the new ones are computed.
   // The current mode key is kept, to be re-chosen if still offered.
   deliveryOptions.value = [];
   deliveryLoadFailed.value = false;
+  unservedReason.value = null;
+  deliveryArranged.value = false;
   quote.value = null;
   latestQuote += 1; // a quote in flight for the previous address is dropped
   quoteLoading.value = true;
   if (!(await loadDeliveryOptions())) return; // a newer address took over
   await loadQuote();
-});
+}
+watch(selectedAddressId, () => void reloadDestination());
 watch(selectedDeliveryKey, () => {
   if (!isAuthenticated.value) return;
   void loadQuote();

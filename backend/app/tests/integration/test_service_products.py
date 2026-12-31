@@ -34,7 +34,7 @@ from app.api.routes.quote_direct import (
 from app.core.config import settings
 from app.features.cart.models.cart import CartReplaceRequest, CheckoutRequest
 from app.features.cart.models.quote_request import QuoteContext
-from app.features.cart.services.quote import QuoteIssueBody, QuoteLine
+from app.features.cart.services.quote import QuoteDelivery, QuoteIssueBody, QuoteLine
 from app.features.departure.models import GroupedDeparture
 from app.features.departure.reception import dashboard
 from app.features.integrations.services.supplier_order_service import (
@@ -343,6 +343,7 @@ async def test_a_quote_with_a_service_is_ordered(db_session: AsyncSession) -> No
                 ),
             ],
             shipping_fee_amount=Decimal("1500"),
+            delivery=QuoteDelivery(delivery_type=seed.delivery_type),
             send_email=False,
         ),
         db_session,

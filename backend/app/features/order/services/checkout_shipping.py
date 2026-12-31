@@ -1,15 +1,16 @@
 """Delivery of a checkout: the routes billed, and what each delivery mode costs.
 
 The destination chain of an address or a zone, the last-leg route behind the
-customer's ``delivery_type``, the routes an API client names or a preference
-picks (never an import leg: its freight is in the product price), the
-customs declaration fees, and the priced delivery options of a cart or of a
-product page.
+customer's ``delivery_type`` (the import leg is never billed here: its freight
+is in the product price), what a destination no mode serves gets, the customs
+declaration fees, and the priced delivery options of a cart or of a product
+page.
 """
 
 import uuid
 from collections.abc import Sequence
 from decimal import Decimal
+from enum import StrEnum
 from typing import Any
 
 from sqlmodel import col, select
@@ -21,12 +22,17 @@ from app.features.cart.crud.cart import crud_cart_item
 from app.features.cart.models.cart import (
     Cart,
     CartItem,
-    CheckoutShippingPreference,
     LastLegOption,
     LastLegOptionsResponse,
     PickupPlaceInfo,
 )
+from app.features.cart.models.quote_request import QuoteRequest
 from app.features.cart.services.line_pricing import get_active_product_or_404
+from app.features.cart.services.quote import (
+    QuotedDelivery,
+    quote_currency,
+    quoted_delivery,
+)
 from app.features.place.crud import crud_place
 from app.features.place.models import NODE_PLACE_TYPES, Place
 from app.features.product.models.product import Product, is_service_product
@@ -36,110 +42,34 @@ from app.features.product.services.lead_times import (
     with_last_leg,
 )
 from app.features.product.services.pricing import product_applies_customs
-from app.features.shipping.crud import crud_shipping_route
 from app.features.shipping.models.route import ShippingRoute
 from app.features.shipping.services import (
     CustomsDeclarationFee,
     calculate_shipping_for_routes,
 )
-from app.features.shipping.services.last_leg import resolve_last_leg_options
+from app.features.shipping.services.import_routes import import_route_for_level
+from app.features.shipping.services.last_leg import (
+    has_last_leg_modes,
+    resolve_last_leg_options,
+)
 from app.features.shipping.services.origin import load_origin_context
 from app.features.user.models.address import Address
 from app.utils.money import quantize_amount
 
 
-def _route_total_cost(
-    route: ShippingRoute,
-    *,
-    total_weight_kg: Decimal,
-    declared_value: Decimal,
-    currency: str,
-) -> Decimal:
-    """Execute route total cost."""
-    summary = calculate_shipping_for_routes(
-        routes=[route],
-        total_weight_kg=total_weight_kg,
-        declared_value=declared_value,
-        currency=currency,
-    )
-    return summary.total_fee
-
-
-def _route_preference_sort_key(
-    route: ShippingRoute,
-    preference: CheckoutShippingPreference,
-    *,
-    total_weight_kg: Decimal,
-    declared_value: Decimal,
-    currency: str,
-) -> tuple[float, float, float]:
-    """Execute route preference sort key."""
-    route_priority = float(route.priority if route.priority is not None else 999)
-    eta_days = float(route.eta_days if route.eta_days is not None else 9999)
-    carbon = (
-        route.carbon_footprint_kg_co2e
-        if route.carbon_footprint_kg_co2e is not None
-        else 999999.0
-    )
-
-    if preference == CheckoutShippingPreference.FASTEST:
-        return (eta_days, carbon, route_priority)
-
-    if preference == CheckoutShippingPreference.ECO_FRIENDLY:
-        return (carbon, eta_days, route_priority)
-
-    # CHEAPEST: rank by the actually recomputed segment cost (not display priority).
-    route_cost = float(
-        _route_total_cost(
-            route,
-            total_weight_kg=total_weight_kg,
-            declared_value=declared_value,
-            currency=currency,
-        )
-    )
-    return (route_cost, eta_days, route_priority)
-
-
-async def _import_route_ids(
-    session: AsyncSession,
-    routes: list[ShippingRoute],
-) -> set[uuid.UUID]:
-    """Ids of the routes among ``routes`` that cross the customs border.
-
-    A route is an import leg when its destination clears customs
-    (``Place.customs_clearance``) — never a route to the customer: an in-store
-    pickup at the customs warehouse is a last leg, billed as one. Its variable
-    freight already sits inside the product's CAF unit price (see
-    product/services/pricing.py), so billing it again as a cart shipping fee
-    would charge the import twice.
-    """
-    legs = [route for route in routes if not route.is_to_customer]
-    if not legs:
-        return set()
-
-    to_place_ids = {route.to_place_id for route in legs}
-    result = await session.exec(
-        select(col(Place.id)).where(
-            col(Place.id).in_(to_place_ids),
-            col(Place.customs_clearance).is_(True),
-        )
-    )
-    customs_place_ids = set(result.all())
-    return {route.id for route in legs if route.to_place_id in customs_place_ids}
-
-
 async def customs_declaration_fees(
     session: AsyncSession,
-    products: Sequence[Product] = (),
+    lines: Sequence[EstimateLine],
 ) -> list[CustomsDeclarationFee]:
     """Fixed charges owed once per customs declaration for this shipment.
 
     The fee lives on the customs ``Place`` and not on the route: several
     corridors (France, US, Asie…) landing at the same border still produce a
     single declaration, and deduplicating by place is what keeps it that way.
-    Only borders actually served by an active route are billed, and an unset
-    (or zero) fee bills nothing — the amount is a deployment parameter, like
-    the customs rates of F1/F2.
+    Only the borders this shipment crosses are billed — where the import
+    routes of its lines land (each line's mode, the default one without) —
+    and an unset (or zero) fee bills nothing: the amount is a deployment
+    parameter, like the customs rates of F1/F2.
 
     Nothing is billed when every product comes from a domestic origin (a
     supplier in the main warehouse's country — see shipping/services/
@@ -157,181 +87,132 @@ async def customs_declaration_fees(
     A service article clears no customs: a shipment of services only
     declares nothing.
     """
-    if products:
-        physical = [p for p in products if not is_service_product(p)]
-        if not physical:
-            return []
-        origin_context = await load_origin_context(session)
-        crossing = [
-            await product_applies_customs(session, product, context=origin_context)
-            for product in physical
-        ]
-        if not any(crossing):
-            return []
+    physical = [line for line in lines if not is_service_product(line.product)]
+    if not physical:
+        return []
+    origin_context = await load_origin_context(session)
+    crossing = [
+        line
+        for line in physical
+        if await product_applies_customs(session, line.product, context=origin_context)
+    ]
+    if not crossing:
+        return []
 
-    active_route_destinations = select(col(ShippingRoute.to_place_id)).where(
-        col(ShippingRoute.is_active).is_(True)
-    )
-    result = await session.exec(
-        select(Place).where(
-            col(Place.customs_clearance).is_(True),
-            col(Place.customs_declaration_fee) > 0,
-            col(Place.id).in_(active_route_destinations),
+    landing: set[uuid.UUID | None] = set()
+    for level in {line.service_level for line in crossing}:
+        route = await import_route_for_level(session, level)
+        landing.add(route.to_place_id if route is not None else None)
+    places = (
+        await session.exec(
+            select(Place).where(
+                col(Place.id).in_([pid for pid in landing if pid is not None]),
+                col(Place.customs_clearance).is_(True),
+            )
         )
-    )
+    ).all()
+    if len(places) < len(landing):
+        # A shop without import routes, or whose import route lands before
+        # the border: which one is crossed is unknown, so every border an
+        # active route reaches is billed, as before.
+        reached = select(col(ShippingRoute.to_place_id)).where(
+            col(ShippingRoute.is_active).is_(True)
+        )
+        places = (
+            await session.exec(
+                select(Place).where(
+                    col(Place.customs_clearance).is_(True),
+                    col(Place.id).in_(reached),
+                )
+            )
+        ).all()
     return [
         CustomsDeclarationFee(
             place_id=place.id,
             place_name=place.name,
             amount=Decimal(str(place.customs_declaration_fee)),
         )
-        for place in result.all()
+        for place in places
+        if place.customs_declaration_fee and place.customs_declaration_fee > 0
     ]
 
 
-async def _last_legs_serving(
+class DeliveryOffer(StrEnum):
+    """What the shop offers a destination."""
+
+    #: At least one delivery mode serves it.
+    OFFERED = "offered"
+    #: The shop has no delivery mode at all: its deliveries are free (what
+    #: the « Modes de livraison » screen says).
+    FREE = "free"
+    #: Modes exist, none for this destination: only a quote can price it.
+    NOT_SERVED = "not_served"
+    #: Modes exist, but the address has no delivery zone to match them with.
+    ZONE_MISSING = "zone_missing"
+
+
+async def delivery_offer(
     session: AsyncSession, destination_chain: list[uuid.UUID]
-) -> set[uuid.UUID]:
-    """Ids of the last-leg routes the checkout may bill for this destination:
-    the ones the storefront offers (``resolve_last_leg_options``), every
-    pickup point included."""
-    options = await resolve_last_leg_options(
-        session, destination_chain=destination_chain
-    )
-    return {option.route.id for option in options}
+) -> DeliveryOffer:
+    """Whether a destination is served, and why not. An unserved one was
+    delivered free of charge: no mode to choose, hence no fee."""
+    if await resolve_last_leg_options(session, destination_chain=destination_chain):
+        return DeliveryOffer.OFFERED
+    if not await has_last_leg_modes(session):
+        return DeliveryOffer.FREE
+    return DeliveryOffer.NOT_SERVED if destination_chain else DeliveryOffer.ZONE_MISSING
 
 
-async def delivery_modes_offered(
+async def delivery_offer_for_address(
     session: AsyncSession, *, user_id: uuid.UUID, address_id: uuid.UUID | None
-) -> bool:
-    """Whether the storefront offers a delivery mode for this address."""
+) -> DeliveryOffer:
+    """What the storefront offers for this address (:func:`delivery_offer`)."""
     address = await load_user_address(session, user_id=user_id, address_id=address_id)
-    chain = await destination_chain_for_address(session, address=address)
-    return bool(await _last_legs_serving(session, chain))
-
-
-async def resolve_selected_checkout_routes(
-    session: AsyncSession,
-    *,
-    shipping_route_ids: list[uuid.UUID],
-    destination_chain: list[uuid.UUID],
-) -> list[ShippingRoute]:
-    """The routes an API client names, checked: active, not an import leg, and
-    a last leg only if it serves the shipping address — otherwise a caller
-    could bill itself the cheapest last leg of another island."""
-    if not shipping_route_ids:
-        return []
-
-    ordered_route_ids: list[uuid.UUID] = []
-    seen_route_ids: set[uuid.UUID] = set()
-
-    for route_id in shipping_route_ids:
-        if route_id in seen_route_ids:
-            continue
-        seen_route_ids.add(route_id)
-        ordered_route_ids.append(route_id)
-
-    statement = select(ShippingRoute).where(
-        col(ShippingRoute.id).in_(ordered_route_ids),
-        col(ShippingRoute.is_active).is_(True),
+    return await delivery_offer(
+        session, await destination_chain_for_address(session, address=address)
     )
-    result = await session.exec(statement)
-    routes = list(result.all())
 
-    route_by_id = {route.id: route for route in routes}
-    missing_route_ids = [
-        str(route_id) for route_id in ordered_route_ids if route_id not in route_by_id
-    ]
-    if missing_route_ids:
-        raise AppError(
-            code="shipping.route.unknown_or_inactive",
-            status_code=400,
-            message="This delivery mode is no longer available: choose another one.",
-            details={"route_ids": missing_route_ids},
-        )
 
-    import_route_ids = await _import_route_ids(session, routes)
-    if import_route_ids:
+def check_quoted_delivery(
+    quoted: QuotedDelivery,
+    *,
+    delivery_type: str | None,
+    pickup_place_id: uuid.UUID | None,
+    destination_chain: list[uuid.UUID],
+) -> None:
+    """The fee of an issued quote is the price of one delivery: the mode, the
+    pickup point and the zone it was made for. Refused for another one, or a
+    fee agreed for the island next door paid any freight."""
+    if (
+        delivery_type != quoted.delivery_type
+        or (quoted.pickup_place_id and pickup_place_id != quoted.pickup_place_id)
+        or not quoted.serves(destination_chain)
+    ):
         raise AppError(
-            code="shipping.route.import_not_billable",
-            status_code=400,
+            code="quote.delivery_mismatch",
+            status_code=409,
             message=(
-                "An import route is already in the product price: it cannot be billed as shipping."
+                "This quote was made for another delivery mode or destination: ask for a new quote."
             ),
-            details={"route_ids": sorted(str(rid) for rid in import_route_ids)},
+            details={
+                "delivery_type": quoted.delivery_type,
+                "place_name": quoted.pickup_place_name or quoted.place_name,
+            },
         )
 
-    last_legs = [route for route in routes if route.is_to_customer]
-    if last_legs:
-        serving = await _last_legs_serving(session, destination_chain)
-        foreign = sorted(str(r.id) for r in last_legs if r.id not in serving)
-        if foreign:
-            raise AppError(
-                code="shipping.route.destination_not_served",
-                status_code=400,
-                message="This delivery mode does not serve this destination: choose another one.",
-                details={"route_ids": foreign},
-            )
 
-    return [route_by_id[route_id] for route_id in ordered_route_ids]
-
-
-async def select_checkout_routes_by_preference(
-    session: AsyncSession,
-    *,
-    preference: CheckoutShippingPreference | None,
-    total_weight_kg: Decimal,
-    declared_value: Decimal,
-    currency: str,
-    destination_chain: list[uuid.UUID],
-    include_customer_routes: bool = True,
-) -> list[ShippingRoute]:
-    """Automatic route selection for API clients that send a preference.
-
-    ``include_customer_routes=False`` when the checkout carries a
-    ``delivery_type``: the last leg is then the route the customer explicitly
-    chose, and picking "the fastest customer route" here on top of it would
-    bill two last legs (and track the wrong one) whenever they differ.
-    """
-    if preference is None:
-        return []
-
-    def sort_key(route: ShippingRoute) -> tuple[float, float, float]:
-        """Execute sort key."""
-        return _route_preference_sort_key(
-            route,
-            preference,
-            total_weight_kg=total_weight_kg,
-            declared_value=declared_value,
-            currency=currency,
+def lines_of(
+    items: Sequence[CartItem], products_by_id: dict[uuid.UUID, Product]
+) -> list[EstimateLine]:
+    """The cart's lines as the delivery reads them."""
+    return [
+        EstimateLine(
+            product=products_by_id[item.product_id],
+            quantity=item.quantity,
+            service_level=getattr(item, "import_service_level", None),
         )
-
-    selected_routes: list[ShippingRoute] = []
-
-    intermediary_routes = await crud_shipping_route.get_intermediary_routes(
-        session=session,
-    )
-    # Drop the import legs: their freight is already in the product price.
-    import_ids = await _import_route_ids(session, intermediary_routes)
-    intermediary_routes = [r for r in intermediary_routes if r.id not in import_ids]
-    if intermediary_routes:
-        selected_routes.append(min(intermediary_routes, key=sort_key))
-
-    if not include_customer_routes:
-        return selected_routes
-
-    serving = await _last_legs_serving(session, destination_chain)
-    customer_routes = [
-        route
-        for route in await crud_shipping_route.get_customer_routes(session=session)
-        if route.id in serving
+        for item in items
     ]
-    if customer_routes:
-        selected_customer_route = min(customer_routes, key=sort_key)
-        if not selected_routes or selected_routes[-1].id != selected_customer_route.id:
-            selected_routes.append(selected_customer_route)
-
-    return selected_routes
 
 
 def compute_checkout_declared_value_and_weight(
@@ -483,20 +364,73 @@ async def priced_last_leg_options(
     )
     return await price_last_legs(
         session,
-        products=list(products_by_id.values()),
         declared_value=declared_value,
         total_weight_kg=total_weight_kg,
         currency=cart.currency,
         destination_chain=destination_chain,
-        estimate_lines=[
-            EstimateLine(
-                product=products_by_id[item.product_id],
-                quantity=item.quantity,
-                service_level=getattr(item, "import_service_level", None),
-            )
-            for item in items
-        ],
+        lines=lines_of(items, products_by_id),
     )
+
+
+async def _quote_ships_nothing(session: AsyncSession, quote: QuoteRequest) -> bool:
+    """A quote of services only: ordered from any address, whatever its zone."""
+    product_ids = {
+        uuid.UUID(str(line["product_id"]))
+        for line in (quote.quote_snapshot or {}).get("lines") or []
+        if line.get("product_id")
+    }
+    products = (
+        await session.exec(select(Product).where(col(Product.id).in_(product_ids)))
+    ).all()
+    return bool(products) and all(is_service_product(p) for p in products)
+
+
+async def quoted_last_leg_options(
+    session: AsyncSession,
+    quote: QuoteRequest,
+    *,
+    destination_chain: list[uuid.UUID],
+) -> LastLegOptionsResponse | None:
+    """The delivery of an issued quote, for its checkout: the mode it was made
+    for at the fee it names, or no mode when the shop arranges the delivery.
+    ``None`` for a quote issued before the delivery was recorded."""
+    quoted = quoted_delivery(quote)
+    if quoted is None:
+        return None
+    currency = quote_currency(quote)
+    response = LastLegOptionsResponse(currency=currency, quoted=True)
+    if await _quote_ships_nothing(session, quote):
+        return response
+    if not quoted.serves(destination_chain):
+        response.unserved_reason = "quote_destination"
+        response.quoted_place_name = quoted.place_name
+        return response
+    if quoted.delivery_type is None:
+        return response
+    route = await resolve_last_leg_route(
+        session,
+        delivery_type=quoted.delivery_type,
+        destination_chain=destination_chain,
+        pickup_place_id=quoted.pickup_place_id,
+    )
+    if route is None:
+        # The mode was withdrawn since: the checkout would refuse it.
+        response.unserved_reason = DeliveryOffer.NOT_SERVED.value
+        return response
+    response.options = [
+        LastLegOption(
+            delivery_type=quoted.delivery_type,
+            label=quoted.label or route.customer_label,
+            amount=Decimal(
+                str((quote.quote_snapshot or {}).get("shipping_fee_amount") or 0)
+            ),
+            currency=currency,
+            eta_days=route.eta_days,
+            route_name=route.name,
+            pickup_place=_pickup_place_info(route),
+        )
+    ]
+    return response
 
 
 def _pickup_place_info(route: ShippingRoute) -> PickupPlaceInfo | None:
@@ -526,18 +460,18 @@ def _pickup_place_info(route: ShippingRoute) -> PickupPlaceInfo | None:
 async def price_last_legs(
     session: AsyncSession,
     *,
-    products: list[Product],
+    lines: list[EstimateLine],
     declared_value: Decimal,
     total_weight_kg: Decimal,
     currency: str,
     destination_chain: list[uuid.UUID],
-    estimate_lines: list[EstimateLine] | None = None,
 ) -> LastLegOptionsResponse:
     """Price every delivery mode serving the destination for this shipment.
 
-    With ``estimate_lines`` each option also carries the order's delivery
-    estimate (``order_eta_days``, see ``lead_times``): the slowest line's
-    upstream days plus that option's own delay.
+    Each option also carries the order's delivery estimate
+    (``order_eta_days``, see ``lead_times``): the slowest line's upstream days
+    plus that option's own delay. With no option, ``unserved_reason`` says
+    whether the destination is not served or its zone is unknown.
     """
     # Delivery modes are driven by the admin's configured last-leg routes, not a
     # fixed enum: any mode whose route serves this destination appears.
@@ -545,20 +479,20 @@ async def price_last_legs(
         session, destination_chain=destination_chain
     )
     declaration_fee_total = sum(
-        (fee.amount for fee in await customs_declaration_fees(session, products)),
+        (fee.amount for fee in await customs_declaration_fees(session, lines)),
         Decimal("0.00"),
     )
 
     # Services only: nothing ships, every mode is free (as at the checkout).
-    ships_nothing = bool(products) and all(is_service_product(p) for p in products)
+    ships_nothing = bool(lines) and all(is_service_product(ln.product) for ln in lines)
     upstream = (
-        await order_upstream_days(session, estimate_lines)
-        if estimate_lines and not ships_nothing
+        await order_upstream_days(session, lines)
+        if lines and not ships_nothing
         else None
     )
     options: list[LastLegOption] = []
-    for offer in offers:
-        route = offer.route
+    for candidate in offers:
+        route = candidate.route
         summary = calculate_shipping_for_routes(
             routes=[] if ships_nothing else [route],
             total_weight_kg=total_weight_kg,
@@ -567,7 +501,7 @@ async def price_last_legs(
         )
         options.append(
             LastLegOption(
-                delivery_type=offer.delivery_type,
+                delivery_type=candidate.delivery_type,
                 label=route.customer_label,
                 amount=summary.total_fee,
                 currency=currency,
@@ -578,8 +512,14 @@ async def price_last_legs(
             )
         )
 
+    unserved: str | None = None
+    if not offers and not ships_nothing:
+        offer = await delivery_offer(session, destination_chain)
+        if offer in (DeliveryOffer.NOT_SERVED, DeliveryOffer.ZONE_MISSING):
+            unserved = offer.value
     return LastLegOptionsResponse(
         currency=currency,
         options=options,
+        unserved_reason=unserved,
         customs_declaration_fee=quantize_amount(declaration_fee_total, currency),
     )

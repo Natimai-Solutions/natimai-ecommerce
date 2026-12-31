@@ -691,8 +691,15 @@
                 {{ importRatePreview.text }}
               </AppNotice>
             </template>
-            <WeightBandsEditor v-model="routeBands" :currency="shopConfig.currency" />
+            <!-- An import route bills by its price per kg and its fixed cost
+                 only: neither bands nor a free threshold. -->
+            <WeightBandsEditor
+              v-if="!isImportRouteForm"
+              v-model="routeBands"
+              :currency="shopConfig.currency"
+            />
             <q-input
+              v-if="!isImportRouteForm"
               v-model="routeForm.free_shipping_threshold"
               :label="$t('logistics.free_from', { currency: shopConfig.currency })"
               type="number"
@@ -1417,6 +1424,18 @@ function openRouteEdit(r: ShippingRoute) {
 function routeMetadataPayload(): Record<string, unknown> {
   const meta: Record<string, unknown> = { ...routeMetadata.value };
   if (!isImportRouteForm.value) return meta;
+  // Read by the last-leg tariff only; the API refuses them on an import route.
+  for (const key of [
+    'min_total',
+    'max_total',
+    'value_rate',
+    'price_per_value_rate',
+    'value_percent',
+    'price_per_value_percent',
+    'weight_unit',
+  ]) {
+    delete meta[key];
+  }
   meta.billing_basis = routeForm.billing_basis;
   const factor = String(routeForm.dim_factor ?? '').trim();
   if (routeForm.billing_basis === 'volumetric_max' && factor) {
@@ -1456,9 +1475,11 @@ async function submitRoute() {
       routeForm.service_level && !routeForm.is_to_customer
         ? String(routeForm.import_fixed_basis_kg ?? '').trim() || null
         : null,
-    weight_bands: bandsPayload(routeBands.value),
+    weight_bands: isImportRouteForm.value ? null : bandsPayload(routeBands.value),
     // q-input clearable sets null; keep the payload a string or null.
-    free_shipping_threshold: (routeForm.free_shipping_threshold ?? '').trim() || null,
+    free_shipping_threshold: isImportRouteForm.value
+      ? null
+      : (routeForm.free_shipping_threshold ?? '').trim() || null,
     is_to_customer: routeForm.is_to_customer,
     route_metadata: routeMetadataPayload(),
     last_leg_delivery_type: null,

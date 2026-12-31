@@ -255,6 +255,15 @@ const en: MessageSchema = {
     tax_id: 'ID {id}',
     delivery_load_failed: 'The delivery options could not be loaded.',
     delivery_retry: 'Try again',
+    not_served:
+      'No delivery mode serves this address. Ask for a quote: the shop will offer you a carrier and its price.',
+    zone_missing:
+      'This address has no delivery zone (island): complete it to see the delivery modes and prices.',
+    quote_destination:
+      'Your quote was made for a delivery to {place}. Choose an address in this zone, or ask for a new quote.',
+    delivery_arranged: 'The shop arranges the delivery at the price given in your quote.',
+    complete_address: 'Complete the address',
+    ask_quote: 'Ask for a quote',
     edit_cart: 'Edit the cart',
     back_to_cart: 'Cart',
     title_done: 'Order placed',
@@ -369,7 +378,8 @@ const en: MessageSchema = {
     eta: '{n} day | {n} days',
     failed: 'The estimate could not be computed: it will be at checkout.',
     island: 'Your island',
-    none: 'No delivery mode serves this island yet: contact us.',
+    free: 'Free delivery.',
+    none: 'No delivery mode serves this island yet: delivery on quote.',
     pick: 'Pick your island to see the delivery price, no account needed.',
     title: 'Delivery',
   },
@@ -678,6 +688,7 @@ const en: MessageSchema = {
     zone: 'Island / delivery zone',
     zone_detected: 'Delivery zone detected: {zone}',
     zone_unknown: 'Postal code not recognised. Tell us your island or delivery zone.',
+    zone_rule: 'Choose your island or delivery zone.',
   },
   auth: {
     reset_link_sent: 'If an account exists for this address, a reset link has just been sent.',

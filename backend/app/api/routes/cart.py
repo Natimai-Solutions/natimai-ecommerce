@@ -78,6 +78,7 @@ from app.features.order.services.checkout_shipping import (
     load_user_address,
     price_last_legs,
     priced_last_leg_options,
+    quoted_last_leg_options,
 )
 from app.features.order.services.customer_actions import (
     order_line_levels,
@@ -1102,6 +1103,12 @@ async def create_quote_request(
             }
         )
 
+    # The saved address the customer asks a delivery to, when they named one:
+    # its zone is where the quote's delivery starts from.
+    address = await load_user_address(
+        session, user_id=current_user.id, address_id=payload.shipping_address_id
+    )
+
     subject, email_body, email_html = format_quote_support_email(
         current_user=current_user,
         currency=cart.currency,
@@ -1126,6 +1133,9 @@ async def create_quote_request(
                 "currency": cart.currency,
                 "subtotal_amount": str(subtotal_amount),
                 "items": item_snapshots,
+                "destination_place_id": (
+                    str(address.place_id) if address and address.place_id else None
+                ),
             },
         ),
         user=current_user,
@@ -1260,19 +1270,16 @@ async def accept_my_quote(
     """Load the quote into the cart at the quoted prices; the checkout then
     orders it with ``quote_request_id`` (which rebuilds the cart the same way,
     so nothing typed in between can change the amounts)."""
+    user_id = current_user.id  # read before the cart commits expire the user
     quote = await load_convertible_quote(session, quote_id, current_user)
     prices = quoted_prices(quote)  # before the cart commits expire the quote
     levels = quoted_levels(quote)
-    cart = await crud_cart.get_or_create_active_cart(
-        session=session, user_id=current_user.id
-    )
+    cart = await crud_cart.get_or_create_active_cart(session=session, user_id=user_id)
     cart_id = cart.id
     items = await install_quote_in_cart(
         session, cart_id=cart_id, prices=prices, levels=levels
     )
-    cart = await crud_cart.get_or_create_active_cart(
-        session=session, user_id=current_user.id
-    )
+    cart = await crud_cart.get_or_create_active_cart(session=session, user_id=user_id)
     return _build_cart_detail(
         cart, items, import_priced=await _import_priced(session, items)
     )
@@ -1508,6 +1515,10 @@ async def get_last_leg_options(
         default=None,
         description="Destination zone (island) when no address is chosen yet",
     ),
+    quote_request_id: Annotated[
+        uuid.UUID | None,
+        Query(description="Issued quote being ordered: its own delivery, at its fee"),
+    ] = None,
 ) -> LastLegOptionsResponse:
     """Priced last-leg (zone C) delivery options for the current cart.
 
@@ -1528,6 +1539,13 @@ async def get_last_leg_options(
             session, place_id if isinstance(place_id, uuid.UUID) else None
         )
     )
+    if quote_request_id is not None:
+        quote = await load_convertible_quote(session, quote_request_id, current_user)
+        quoted = await quoted_last_leg_options(
+            session, quote, destination_chain=destination_chain
+        )
+        if quoted is not None:
+            return quoted
     return await priced_last_leg_options(
         session, cart=cart, user=current_user, destination_chain=destination_chain
     )
@@ -1607,12 +1625,11 @@ async def estimate_product_shipping(
     )
     return await price_last_legs(
         session,
-        products=[product],
         declared_value=declared_value,
         total_weight_kg=(weight * quantity) if weight > 0 else Decimal("0"),
         currency=settings.REFERENCE_CURRENCY,
         destination_chain=await destination_chain_for_place(session, place_id),
-        estimate_lines=[
+        lines=[
             EstimateLine(
                 product=product,
                 quantity=quantity,

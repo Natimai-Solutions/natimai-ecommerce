@@ -14,6 +14,7 @@ from app.features.cart.models.cart import CheckoutRequest
 from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_line_crud import crud_order_line
 from app.features.order.crud.order_status_crud import crud_order_status
+from app.features.order.services.checkout_shipping import DeliveryOffer
 from app.features.order.services.fulfillment import (
     FulfillmentAllocation,
     FulfillmentSegment,
@@ -31,8 +32,8 @@ from app.features.user.models.user import User
 def _no_delivery_mode_offered(monkeypatch: pytest.MonkeyPatch) -> None:
     """These mock sessions serve no shipping route: no mode to require."""
     monkeypatch.setattr(
-        "app.features.order.services.checkout.delivery_modes_offered",
-        AsyncMock(return_value=False),
+        "app.features.order.services.checkout.delivery_offer_for_address",
+        AsyncMock(return_value=DeliveryOffer.FREE),
     )
     # …nor any import route: the mode recorded on the order line is none.
     monkeypatch.setattr(

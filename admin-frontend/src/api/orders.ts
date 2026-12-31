@@ -52,7 +52,10 @@ export interface SkuSummaryRow {
   supplier_sku: string | null;
   vendor_part_number: string | null;
   product_name: string;
+  /** Units of the paid orders: what is bought from the supplier. */
   quantity: number;
+  /** Units of the orders not paid yet: not to be bought. */
+  unpaid_quantity: number;
   orders_count: number;
   unit_cost: number | null;
   cost_currency: string | null;

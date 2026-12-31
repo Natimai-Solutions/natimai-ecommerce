@@ -176,21 +176,35 @@ async def test_departure_step_moves_only_the_orders_that_follow_it(
 ) -> None:
     seed = await _seed(db_session)
 
-    result = await update_departure(
-        seed.departure_id,
-        GroupedDepartureUpdate(status="in_transit"),
-        db_session,
-        seed.admin,
-    )
-    assert result.status == "in_transit"
-    assert result.orders_updated == 2
+    # The goods do not leave before they were ordered, nor arrive unshipped.
+    for skipped in ("in_transit", "received", "distributed", "draft"):
+        with pytest.raises(AppError) as refused:
+            await update_departure(
+                seed.departure_id,
+                GroupedDepartureUpdate(status=skipped, name="Not saved"),
+                db_session,
+                seed.admin,
+            )
+        assert refused.value.code == "grouped_departure.step_not_allowed"
+
+    for step in ("ordered", "in_transit"):
+        result = await update_departure(
+            seed.departure_id,
+            GroupedDepartureUpdate(status=step),
+            db_session,
+            seed.admin,
+        )
+        assert result.status == step
+        assert result.orders_updated == 2
+    assert result.name != "Not saved"
+    assert result.next_statuses == ["ordered", "at_customs", "received"]
 
     assert await _status_names(db_session, seed.paid_attached) == {"InTransit"}
     # Unpaid, refunded and detached orders are left alone.
     assert await _status_names(db_session, [seed.pending_id]) == {"Pending"}
     assert await _status_names(db_session, [seed.refunded_id]) == {"Refunded"}
     assert await _status_names(db_session, [seed.paid_detached]) == {"Paid"}
-    assert len(await _events(db_session)) == 2
+    assert len(await _events(db_session)) == 4
 
     # A step with no order mapping (draft / open / closed) moves nothing; a
     # rename does not touch the orders either.
@@ -201,14 +215,14 @@ async def test_departure_step_moves_only_the_orders_that_follow_it(
         seed.admin,
     )
     assert renamed.orders_updated == 0
-    closed = await update_departure(
+    # One step back corrects a misclick.
+    back = await update_departure(
         seed.departure_id,
-        GroupedDepartureUpdate(status="closed"),
+        GroupedDepartureUpdate(status="ordered"),
         db_session,
         seed.admin,
     )
-    assert closed.orders_updated == 0
-    assert await _status_names(db_session, seed.paid_attached) == {"InTransit"}
+    assert back.status == "ordered"
 
 
 @pytest.mark.asyncio

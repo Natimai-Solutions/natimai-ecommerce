@@ -14,6 +14,7 @@ from __future__ import annotations
 import functools
 import logging
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -40,8 +41,11 @@ from app.features.invoice.services.pdf import (
 )
 from app.features.notification.email_renderer import render_email
 from app.features.notification.mailer import send_email
+from app.features.place.crud import crud_place
+from app.features.place.models import Place
 from app.features.product.models.product import Product
 from app.features.product.services.publication import publication_blockers
+from app.features.shipping.services.last_leg import resolve_last_leg_options
 from app.utils.money import quantize_amount
 
 logger = logging.getLogger(__name__)
@@ -72,6 +76,38 @@ class QuoteLine(BaseModel):
     import_service_level: str | None = Field(default=None, max_length=50)
 
 
+class QuoteDelivery(BaseModel):
+    """The delivery the quote's fee pays for. No ``delivery_type``: the shop
+    arranges it (a destination no mode serves, a special transport)."""
+
+    delivery_type: str | None = Field(default=None, max_length=50)
+    #: The pickup point of a pickup mode.
+    pickup_place_id: uuid.UUID | None = None
+    #: Destination zone (island) the fee was made for.
+    place_id: uuid.UUID | None = None
+
+
+@dataclass(frozen=True)
+class QuotedDelivery:
+    """The delivery frozen in an issued quote, as the checkout reads it."""
+
+    delivery_type: str | None
+    label: str | None
+    pickup_place_id: uuid.UUID | None
+    pickup_place_name: str | None
+    place_id: uuid.UUID | None
+    place_name: str | None
+
+    def serves(self, destination_chain: list[uuid.UUID]) -> bool:
+        """The zone the fee was made for holds this destination. A pickup is
+        collected at the same counter wherever the customer lives."""
+        return (
+            self.place_id is None
+            or self.pickup_place_id is not None
+            or self.place_id in destination_chain
+        )
+
+
 class QuoteIssueBody(BaseModel):
     """What the admin fills in to issue (or re-issue) the quote."""
 
@@ -79,6 +115,9 @@ class QuoteIssueBody(BaseModel):
     shipping_fee_amount: Decimal = Field(
         default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2
     )
+    #: What the fee pays for; the accepted quote is ordered with it and no
+    #: other. Left out: arranged by the shop, wherever the customer lives.
+    delivery: QuoteDelivery = Field(default_factory=QuoteDelivery)
     valid_until: date | None = None
     customer_message: str | None = Field(default=None, max_length=2000)
     send_email: bool = True
@@ -156,6 +195,84 @@ async def check_lines_orderable(session: AsyncSession, lines: list[QuoteLine]) -
             )
 
 
+async def _delivery_snapshot(
+    session: AsyncSession, delivery: QuoteDelivery
+) -> dict[str, str | None]:
+    """The delivery to freeze in the quote, checked: the zone exists and the
+    mode serves it, as the checkout will require."""
+    chain = (
+        await crud_place.get_ancestor_chain(session, place_id=delivery.place_id)
+        if delivery.place_id is not None
+        else []
+    )
+    if delivery.place_id is not None and not chain:
+        raise AppError(
+            code="shipping.route.served_place_unknown",
+            status_code=400,
+            message="Unknown or inactive places.",
+            details={"place_ids": [str(delivery.place_id)]},
+        )
+    label = pickup_name = None
+    pickup_id: uuid.UUID | None = None
+    if delivery.delivery_type:
+        offer = next(
+            (
+                candidate
+                for candidate in await resolve_last_leg_options(
+                    session, [place.id for place in chain]
+                )
+                if candidate.delivery_type == delivery.delivery_type
+                and (
+                    delivery.pickup_place_id is None
+                    or candidate.pickup_place_id == delivery.pickup_place_id
+                )
+            ),
+            None,
+        )
+        if offer is None:
+            raise AppError(
+                code="checkout.delivery_type.unavailable",
+                status_code=400,
+                message="This delivery mode is not offered for this destination.",
+                details={"delivery_type": delivery.delivery_type},
+            )
+        label = offer.route.customer_label or None
+        pickup_id = offer.pickup_place_id
+        if pickup_id is not None:
+            pickup = await session.get(Place, pickup_id)
+            pickup_name = pickup.name if pickup is not None else None
+    return {
+        "delivery_type": delivery.delivery_type or None,
+        "label": label,
+        "pickup_place_id": str(pickup_id) if pickup_id else None,
+        "pickup_place_name": pickup_name,
+        "place_id": str(delivery.place_id) if delivery.place_id else None,
+        "place_name": chain[0].name if chain else None,
+    }
+
+
+def quoted_delivery(quote: QuoteRequest) -> QuotedDelivery | None:
+    """The delivery an issued quote was made for. ``None`` for a quote issued
+    before it was recorded: ordered as it was promised, its fee whatever the
+    mode chosen, until it expires."""
+    raw = (quote.quote_snapshot or {}).get("delivery")
+    if not isinstance(raw, dict):
+        return None
+
+    def place(key: str) -> uuid.UUID | None:
+        value = raw.get(key)
+        return uuid.UUID(str(value)) if value else None
+
+    return QuotedDelivery(
+        delivery_type=raw.get("delivery_type") or None,
+        label=raw.get("label") or None,
+        pickup_place_id=place("pickup_place_id"),
+        pickup_place_name=raw.get("pickup_place_name") or None,
+        place_id=place("place_id"),
+        place_name=raw.get("place_name") or None,
+    )
+
+
 def quote_currency(quote: QuoteRequest) -> str:
     snapshot = quote.items_snapshot or {}
     return str(snapshot.get("currency") or settings.REFERENCE_CURRENCY)
@@ -168,8 +285,10 @@ async def issue_quote(
     seller and buyer blocks. Status « quoted ». Flushes, no commit.
 
     Refused (``quote.line_not_orderable``) when a catalogue line could not be
-    ordered: see ``check_lines_orderable``."""
+    ordered: see ``check_lines_orderable``; likewise when the delivery mode
+    does not serve the quoted zone."""
     await check_lines_orderable(session, body.lines)
+    delivery = await _delivery_snapshot(session, body.delivery)
     currency = quote_currency(quote)
     now = datetime.now(UTC)
     if not quote.quote_number:
@@ -217,6 +336,7 @@ async def issue_quote(
         },
         "lines": lines,
         "shipping_fee_amount": str(shipping),
+        "delivery": delivery,
         "subtotal_amount": str(quantize_amount(subtotal, currency)),
         "total_amount": str(quantize_amount(subtotal + shipping, currency)),
         "customer_message": (body.customer_message or "").strip(),
@@ -388,8 +508,10 @@ async def quote_pdf_response(quote: QuoteRequest) -> Response:
 
 __all__ = [
     "QUOTE_VALIDITY_DAYS",
+    "QuoteDelivery",
     "QuoteIssueBody",
     "QuoteLine",
+    "QuotedDelivery",
     "check_convertible",
     "default_validity_days",
     "check_lines_orderable",
@@ -397,6 +519,7 @@ __all__ = [
     "order_blocker",
     "proposed_lines",
     "quote_currency",
+    "quoted_delivery",
     "quote_pdf_response",
     "quoted_prices",
     "send_quote_email",

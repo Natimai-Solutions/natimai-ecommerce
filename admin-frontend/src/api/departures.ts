@@ -26,6 +26,8 @@ export interface Departure extends DepartureLike {
   /** Orders attached (active ones) and their total, computed by the backend. */
   orders_count: number;
   orders_total: string | number;
+  /** Steps the departure may be moved to from its current one. */
+  next_statuses?: string[];
   /** Orders moved by a status change (PATCH response only). */
   orders_updated?: number;
 }

@@ -31,6 +31,7 @@ from app.api.pagination import Pagination, pagination
 from app.core.config import settings
 from app.core.errors import AppError
 from app.features.blog.models import BlogPost
+from app.features.cart.models.cart import CartItem, LastLegOptionsResponse
 from app.features.cart.models.quote_request import (
     CLOSED_QUOTE_STATUSES,
     QuoteContext,
@@ -56,9 +57,15 @@ from app.features.messaging.links import (
     quote_email_not_sent,
     quote_issued,
 )
+from app.features.order.services.checkout_shipping import (
+    compute_checkout_declared_value_and_weight,
+    destination_chain_for_place,
+    price_last_legs,
+)
 from app.features.product.models.brand import Brand
 from app.features.product.models.pack import Pack
 from app.features.product.models.product import Product
+from app.features.product.services.lead_times import EstimateLine
 from app.features.product.services.publication import (
     CUSTOMS_RATE_UNRESOLVED,
     WEIGHT_MISSING,
@@ -139,6 +146,9 @@ class AdminQuoteRequestDetail(AdminQuoteRequestListItem):
     #: Validity given when « valid until » is left empty (setting
     #: ``quote_validity_days``).
     default_validity_days: int = QUOTE_VALIDITY_DAYS
+    #: Zone of the address the customer asked a delivery to, when known: the
+    #: starting point of the quote's delivery.
+    destination_place_id: uuid.UUID | None = None
 
 
 class QuoteRequestUpdateBody(BaseModel):
@@ -241,6 +251,11 @@ def _to_list_item(
     )
 
 
+def _destination(snapshot: dict[str, object]) -> uuid.UUID | None:
+    value = snapshot.get("destination_place_id")
+    return uuid.UUID(str(value)) if value else None
+
+
 def _to_detail(
     quote: QuoteRequest, names: dict[uuid.UUID, ContextRef] | None = None
 ) -> AdminQuoteRequestDetail:
@@ -272,6 +287,7 @@ def _to_detail(
         order_id=getattr(quote, "order_id", None),
         quote_snapshot=issued,
         proposed_lines=proposed,
+        destination_place_id=_destination(snapshot),
     )
 
 
@@ -503,6 +519,64 @@ async def update_quote_request(
     await session.commit()
     await session.refresh(quote)
     return await _detail(session, quote)
+
+
+class QuoteDeliveryOptionsBody(BaseModel):
+    """The quote being written: what ships, and where."""
+
+    lines: list[QuoteLine] = Field(min_length=1)
+    place_id: uuid.UUID | None = None
+
+
+@router.post("/{quote_id}/delivery-options", response_model=LastLegOptionsResponse)
+async def quote_delivery_options(
+    quote_id: uuid.UUID,
+    body: QuoteDeliveryOptionsBody,
+    session: SessionDep,
+    _admin: CurrentQuoteStaff,
+) -> LastLegOptionsResponse:
+    """The delivery modes serving a zone, priced for the quote's lines at
+    their quoted prices as the checkout would: the starting point of the
+    quote's delivery fee (declaration fee apart). A free line, which has no
+    weight, is left out. Writes nothing."""
+    quote = await _read_quote(session, quote_id)
+    lines: list[EstimateLine] = []
+    items: list[CartItem] = []
+    products: dict[uuid.UUID, Product] = {}
+    for line in body.lines:
+        product = (
+            await session.get(Product, line.product_id) if line.product_id else None
+        )
+        if product is None:
+            continue
+        products[product.id] = product
+        items.append(
+            # Never saved: only the lines' weight and value are read.
+            CartItem(
+                cart_id=quote.id,
+                product_id=product.id,
+                quantity=line.quantity,
+                unit_price=line.unit_price,
+            )
+        )
+        lines.append(
+            EstimateLine(
+                product=product,
+                quantity=line.quantity,
+                service_level=line.import_service_level,
+            )
+        )
+    declared_value, total_weight_kg = compute_checkout_declared_value_and_weight(
+        items=items, products_by_id=products
+    )
+    return await price_last_legs(
+        session,
+        lines=lines,
+        declared_value=declared_value,
+        total_weight_kg=total_weight_kg,
+        currency=quote_currency(quote),
+        destination_chain=await destination_chain_for_place(session, body.place_id),
+    )
 
 
 class QuoteIssueResponse(AdminQuoteRequestDetail):

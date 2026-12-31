@@ -120,6 +120,53 @@ def _check_freight_billing(route_metadata: Any) -> None:
         )
 
 
+#: ``route_metadata`` keys the last-leg tariff reads and the import freight
+#: does not (a minimum, a maximum, a fee on the value, a tariff per pound).
+_LAST_LEG_TARIFF_KEYS = (
+    "min_total",
+    "max_total",
+    "value_rate",
+    "price_per_value_rate",
+    "value_percent",
+    "price_per_value_percent",
+)
+
+
+def _unread_import_tariff(values: Any) -> list[str]:
+    """The tariff fields of ``values`` an import route would not bill by."""
+    found = [
+        name
+        for name in ("weight_bands", "free_shipping_threshold")
+        # A threshold of 0 is one: free from the first franc.
+        if values.get(name) not in (None, [])
+    ]
+    metadata = values.get("route_metadata")
+    if isinstance(metadata, dict):
+        found += [k for k in _LAST_LEG_TARIFF_KEYS if metadata.get(k) is not None]
+        if str(metadata.get("weight_unit") or "kg").strip().lower() != "kg":
+            found.append("weight_unit")
+    return found
+
+
+def _refuse_unread_import_tariff(values: Any) -> None:
+    """An import route's freight enters the unit price, article by article:
+    its price per kg and its fixed cost spread per kg, nothing else
+    (``import_freight_rate``). A weight grid typed there was ignored without a
+    word, and a grid with no price per kg priced every article freight free."""
+    from app.core.errors import AppError
+
+    unread = _unread_import_tariff(values)
+    if unread:
+        raise AppError(
+            code="shipping_route.import_tariff_unsupported",
+            status_code=400,
+            message=(
+                "The price of an import route is a price per kg and a fixed cost: weight bands, a free-shipping threshold and minimum, maximum or value-based fees do not apply to it."
+            ),
+            details={"fields": unread},
+        )
+
+
 class ShippingRouteCrud(
     CrudBase[ShippingRoute, ShippingRouteCreate, ShippingRouteUpdate]
 ):
@@ -140,6 +187,8 @@ class ShippingRouteCrud(
             is_active=getattr(data, "is_active", True),
             is_to_customer=getattr(data, "is_to_customer", False),
         )
+        if getattr(data, "service_level", None):
+            _refuse_unread_import_tariff(data.model_dump())
 
     async def before_update(
         self,
@@ -165,6 +214,23 @@ class ShippingRouteCrud(
                 "is_to_customer", getattr(current, "is_to_customer", False)
             ),
         )
+        level = sent.get("service_level", getattr(current, "service_level", None))
+        if level:
+            # A route saved with such a tariff before stays editable (switched
+            # off, renamed, cleared); becoming an import route, it is checked
+            # whole.
+            becomes_import = not getattr(current, "service_level", None)
+            _refuse_unread_import_tariff(
+                {
+                    name: sent.get(name, getattr(current, name, None))
+                    for name in (
+                        "weight_bands",
+                        "free_shipping_threshold",
+                        "route_metadata",
+                    )
+                    if becomes_import or name in sent
+                }
+            )
 
     async def create(self, session: AsyncSession, **kwargs: Any) -> ShippingRoute:
         record = await super().create(session, **kwargs)

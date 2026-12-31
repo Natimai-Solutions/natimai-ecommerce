@@ -36,7 +36,10 @@ from app.features.product.services.publication import (
 )
 from app.features.product.services.sale_mode import quote_condition
 from app.features.shipping.models.route import ShippingRoute
-from app.features.shipping.services.import_routes import import_route_conditions
+from app.features.shipping.services.import_routes import (
+    import_freight_rate,
+    import_route_conditions,
+)
 from app.features.system.legal_identity import (
     load_legal_identity,
     missing_for_invoicing,
@@ -249,6 +252,28 @@ async def _build(
             key="import_fixed_cost",
             status="todo" if unspread_fixed else "done",
             count=unspread_fixed,
+            to="/logistics-routes",
+        )
+    )
+
+    # An import route with no freight at all (neither a price per kg nor a
+    # spread fixed cost), or saved with a tariff the unit price does not read
+    # (weight bands, free threshold: refused now), prices the imported
+    # articles freight free.
+    without_freight = sum(
+        1
+        for route in (
+            await session.exec(select(ShippingRoute).where(*import_route_on))
+        ).all()
+        if import_freight_rate(route) <= 0
+        or route.weight_bands
+        or route.free_shipping_threshold is not None
+    )
+    items.append(
+        SetupChecklistItem(
+            key="import_freight_rate",
+            status="todo" if without_freight else "done",
+            count=without_freight,
             to="/logistics-routes",
         )
     )

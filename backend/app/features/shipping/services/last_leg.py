@@ -90,6 +90,21 @@ async def resolve_last_leg_candidates(
     return best_by_mode
 
 
+async def has_last_leg_modes(session: AsyncSession) -> bool:
+    """Whether the shop offers any delivery mode, whatever the destination."""
+    found = await session.exec(
+        select(ShippingRoute.id)
+        .where(
+            col(ShippingRoute.is_to_customer).is_(True),
+            col(ShippingRoute.is_active).is_(True),
+            col(ShippingRoute.last_leg_delivery_type).is_not(None),
+            col(ShippingRoute.last_leg_delivery_type) != "",
+        )
+        .limit(1)
+    )
+    return found.first() is not None
+
+
 async def resolve_last_leg_options(
     session: AsyncSession,
     destination_chain: list[uuid.UUID],
