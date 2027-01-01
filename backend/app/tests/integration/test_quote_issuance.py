@@ -6,7 +6,7 @@ guards that keep an expired or converted quote from being ordered."""
 from __future__ import annotations
 
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, cast
@@ -24,6 +24,7 @@ from app.core.errors import AppError
 from app.features.cart.models.quote_request import QuoteRequest, QuoteRequestStatus
 from app.features.cart.services import quote as quote_service
 from app.features.cart.services.quote import QuoteIssueBody, QuoteLine, quoted_prices
+from app.features.invoice.services.numbering import fiscal_year_of
 from app.features.invoice.services.pdf import PdfRenderingUnavailableError
 from app.features.notification import mailer
 from app.features.notification.providers import NotificationResult
@@ -142,7 +143,8 @@ async def test_issuing_freezes_the_quote_numbers_it_and_mails_the_pdf(
         customer_message="Prix valables pour une commande groupée d'octobre.",
     )
     issued = await issue_quote_request(seed.quote_id, body, db_session, seed.admin)
-    assert issued.quote_number == "DEV-2026-00001"
+    number = f"DEV-{fiscal_year_of(datetime.now(UTC))}-00001"
+    assert issued.quote_number == number
     assert issued.status == QuoteRequestStatus.QUOTED.value
     # The shop setting `quote_validity_days` (15 by default).
     assert issued.valid_until == date.today() + timedelta(days=15)
@@ -154,16 +156,16 @@ async def test_issuing_freezes_the_quote_numbers_it_and_mails_the_pdf(
     assert snapshot["buyer"]["name"] == "Alice Tama"
     assert issued.email_sent
     message = sent[-1]
-    assert "DEV-2026-00001" in message.subject and "229\u202f000 XPF" in message.subject
+    assert number in message.subject and "229\u202f000 XPF" in message.subject
     assert message.recipient == seed.buyer.email
-    assert message.attachments and message.attachments[0][0] == "DEV-2026-00001.pdf"
+    assert message.attachments and message.attachments[0][0] == f"{number}.pdf"
     assert message.attachments[0][1][:4] == b"%PDF"
 
     # Re-issuing corrects the quote and keeps its number.
     body.lines[1].unit_price = Decimal("40000")
     body.send_email = False
     again = await issue_quote_request(seed.quote_id, body, db_session, seed.admin)
-    assert again.quote_number == "DEV-2026-00001" and not again.email_sent
+    assert again.quote_number == number and not again.email_sent
     assert (again.quote_snapshot or {})["total_amount"] == "225000"
 
     # The PDF is served to the admin and to the customer, not to a stranger.
@@ -174,7 +176,7 @@ async def test_issuing_freezes_the_quote_numbers_it_and_mails_the_pdf(
     mine = await cart_routes.download_my_quote_pdf(
         seed.quote_id, db_session, seed.buyer
     )
-    assert 'filename="DEV-2026-00001.pdf"' in mine.headers["content-disposition"]
+    assert f'filename="{number}.pdf"' in mine.headers["content-disposition"]
     with pytest.raises(AppError) as denied:
         await cart_routes.download_my_quote_pdf(
             seed.quote_id, db_session, seed.stranger

@@ -275,7 +275,7 @@
     },
     "payment_auto_capture_status": {
       "label": "Capture automatique des autorisations carte",
-      "description": "Avec la validation manuelle PayZen, la carte est seulement autorisée au checkout : le débit (capture) part de lui-même quand la commande atteint cette étape. Vide = capture à la main depuis Paiements."
+      "description": "Avec la validation manuelle PayZen, la carte est seulement autorisée au checkout : le débit (capture) part de lui-même quand la commande atteint cette étape ou une suivante. Vide = capture à la main depuis Paiements."
     },
     "payment_void_on_cancel": {
       "label": "Libérer l'autorisation carte à l'annulation",

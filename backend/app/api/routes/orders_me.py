@@ -6,6 +6,7 @@ Phase 3: GET /orders/me/{order_id}/tracking
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
@@ -55,9 +56,6 @@ from app.features.shipping.crud import (
 )
 from app.features.shipping.models.route_tracking import (
     ShippingRouteTracking,
-    ShippingRouteTrackingConsolidation,
-    ShippingRouteTrackingConsolidationPublic,
-    ShippingRouteTrackingPublic,
 )
 from app.features.shipping.models.status import StatusDefinition
 from app.features.shipping.services.tracking_url import carrier_tracking_url
@@ -86,17 +84,40 @@ class MyOrderPublic(OrderPublic):
         return [{**entry, "name": snapshot_name(entry, lang)} for entry in value]
 
 
+class CustomerTrackingSegment(SQLModel):
+    """One leg of the journey, as the customer reads it.
+
+    Neither the leg's notes nor the lot it travels in: both are the shop's
+    own working texts (« Leg activated in the sequence », a lot named after
+    other orders)."""
+
+    id: uuid.UUID
+    order_id: uuid.UUID
+    route_id: uuid.UUID
+    status_id: uuid.UUID
+    sequence_order: int
+    selected_at: datetime | None = None
+    last_status_update: datetime | None = None
+    estimated_delivery: datetime | None = None
+    tracking_ref: str | None = None
+    #: The leg, e.g. « France → Papeete (avion) ».
+    from_place_name: str | None = None
+    to_place_name: str | None = None
+    mode: str | None = None
+    route_label: str | None = None
+    #: External carrier and its tracking page (None when self-managed).
+    carrier_name: str | None = None
+    tracking_url: str | None = None
+
+
 class CustomerOrderTrackingResponse(SQLModel):
     """Aggregated tracking view for a customer-owned order."""
 
     order_id: uuid.UUID
-    trackings: list[ShippingRouteTrackingPublic] = Field(default_factory=list)
+    trackings: list[CustomerTrackingSegment] = Field(default_factory=list)
     current_route_sequence: int | None = None
     overall_status: str
     exception_scenarios: list[str] = Field(default_factory=list)
-    consolidations: list[ShippingRouteTrackingConsolidationPublic] = Field(
-        default_factory=list
-    )
 
 
 # Kept under its historical name: the URL builder now lives in the shipping
@@ -106,9 +127,9 @@ _carrier_tracking_url = carrier_tracking_url
 
 def _to_customer_segment(
     tracking: ShippingRouteTracking,
-) -> ShippingRouteTrackingPublic:
+) -> CustomerTrackingSegment:
     """Public tracking segment enriched with the route leg + carrier tracking link."""
-    segment = ShippingRouteTrackingPublic.model_validate(tracking)
+    segment = CustomerTrackingSegment.model_validate(tracking, from_attributes=True)
     route = tracking.route
     if route is not None:
         segment.from_place_name = route.from_place.name if route.from_place else None
@@ -460,13 +481,6 @@ async def _tracking_for(
             overall_status="unknown",
         )
 
-    # Only the consolidations THIS order's trackings actually belong to
-    # (deduplicated) — not every consolidation that shares the route.
-    consolidations_by_id: dict[uuid.UUID, ShippingRouteTrackingConsolidation] = {}
-    for t in trackings:
-        if t.consolidation is not None:
-            consolidations_by_id[t.consolidation.id] = t.consolidation
-
     status_defs = await crud_status_definition.get_by_entity(
         session=session, entity="route_tracking"
     )
@@ -485,8 +499,4 @@ async def _tracking_for(
         current_route_sequence=current_sequence,
         overall_status=overall_status,
         exception_scenarios=exception_scenarios,
-        consolidations=[
-            ShippingRouteTrackingConsolidationPublic.model_validate(c)
-            for c in consolidations_by_id.values()
-        ],
     )

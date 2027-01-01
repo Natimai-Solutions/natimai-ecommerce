@@ -19,6 +19,7 @@ from app.features.shipping.crud import (
     crud_shipping_route_tracking,
     crud_status_definition,
 )
+from app.features.shipping.services.progress import DeliveryBlocker
 from app.features.user.models.user import User
 from app.outbox.registry import outbox_registry
 
@@ -30,7 +31,15 @@ def _live_legs(monkeypatch: pytest.MonkeyPatch) -> None:
     ``integration/test_order_cancel_shipments.py``)."""
     monkeypatch.setattr(
         "app.api.routes.admin_shipping._locked_tracking_or_404",
-        AsyncMock(return_value=SimpleNamespace()),
+        AsyncMock(return_value=SimpleNamespace(order_id=uuid4())),
+    )
+    # The rules between an order and its legs (paid, arrived, delivered) read
+    # the database: covered by ``integration/test_order_follow_up.py``.
+    for name in ("require_paid_order", "require_deliverable"):
+        monkeypatch.setattr(f"app.api.routes.admin_shipping.{name}", AsyncMock())
+    monkeypatch.setattr(
+        "app.api.routes.admin_shipping.deliver_order_if_complete",
+        AsyncMock(return_value=False),
     )
     monkeypatch.setattr(
         "app.api.routes.admin_shipping.tracking_is_cancelled",
@@ -39,7 +48,7 @@ def _live_legs(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _status(code: str, name: str) -> SimpleNamespace:
-    return SimpleNamespace(id=uuid4(), code=code, name=name)
+    return SimpleNamespace(id=uuid4(), code=code, name=name, is_terminal=False)
 
 
 @pytest.mark.anyio
@@ -173,6 +182,16 @@ async def test_pending_grouping_enriches_status_and_flags_final_leg(
     # Third: the order's status (a cancelled order's leg is flagged).
     order_statuses = Mock()
     order_statuses.all = Mock(return_value=[(order_id, "Cancelled")])
+    monkeypatch.setattr(
+        "app.api.routes.admin_shipping.unpaid_order_ids",
+        AsyncMock(return_value=set()),
+    )
+    monkeypatch.setattr(
+        "app.api.routes.admin_shipping.delivery_blockers",
+        AsyncMock(
+            return_value={first_leg.id: DeliveryBlocker.NOT_LAST_LEG, last_leg.id: None}
+        ),
+    )
     session.exec = AsyncMock(
         side_effect=[routes_result, sequences_result, order_statuses]
     )
@@ -188,6 +207,7 @@ async def test_pending_grouping_enriches_status_and_flags_final_leg(
     # delivery → « Livrer ».
     assert items[0].is_final_leg is False
     assert items[1].is_final_leg is True
+    assert [item.can_deliver for item in items] == [False, True]
 
 
 @pytest.mark.anyio
@@ -198,7 +218,7 @@ async def test_advance_tracking_refuses_customer_delivery_leg(
     admin = cast(User, SimpleNamespace(id=uuid4()))
     session = AsyncMock()
 
-    tracking = SimpleNamespace(id=uuid4(), route_id=uuid4())
+    tracking = SimpleNamespace(id=uuid4(), order_id=uuid4(), route_id=uuid4())
     route = SimpleNamespace(id=tracking.route_id, is_to_customer=True)
     monkeypatch.setattr(
         "app.api.routes.admin_shipping._locked_tracking_or_404",

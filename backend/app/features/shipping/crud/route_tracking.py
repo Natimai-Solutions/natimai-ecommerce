@@ -121,7 +121,10 @@ class ShippingRouteTrackingCrud(
         change_type: str = "manual",
         consolidation_id: uuid.UUID | None = None,
     ) -> ShippingRouteTracking | None:
-        """Update tracking status with transition validation and logging"""
+        """Update tracking status with transition validation and logging.
+
+        ``reason`` goes to the history only: the leg's own ``notes`` used to
+        receive it, and the customer read it on their order."""
         if new_status_id is None and new_status is None:
             raise ValueError("Either 'new_status_id' or 'new_status' must be provided")
 
@@ -190,8 +193,6 @@ class ShippingRouteTrackingCrud(
             "status_id": new_status_id_resolved,
             "last_status_update": datetime.now(UTC),
         }
-        if reason:
-            update_data["notes"] = reason
 
         updated_tracking = await self.update(
             session=session,
@@ -413,7 +414,8 @@ class ShippingRouteTrackingCrud(
         order's multi-hop sequence (e.g. Fournisseur → Entrepôt → Client).
 
         Returns the now-active next leg, or None if the current leg was the last
-        — or if the next leg was cancelled with its order: it is not revived.
+        — or if the next leg was cancelled with its order, or has already left: it
+        is not revived nor taken back.
         A cancelled current leg is refused (``TrackingCancelledError``).
         Both legs are read row-locked and fresh: an order cancellation
         committed meanwhile is seen (the session's cached rows would not show
@@ -421,6 +423,7 @@ class ShippingRouteTrackingCrud(
         ``order_id``/``sequence_order`` are read up-front: ``update_status`` commits
         internally, which expires ``current_tracking`` (MissingGreenlet on re-read).
         """
+        from app.features.shipping.models.status import StatusDefinition
         from app.features.shipping.services.cancellation import (
             TrackingCancelledError,
             tracking_is_cancelled,
@@ -465,6 +468,13 @@ class ShippingRouteTrackingCrud(
             return None
         if await tracking_is_cancelled(session, next_tracking):
             return None
+        next_status = await session.get(StatusDefinition, next_tracking.status_id)
+        if next_status is not None and next_status.code in (
+            "shipped",
+            "completed",
+            "delivered",
+        ):
+            return None  # already further on: not brought back to « in progress »
 
         # Activate the next leg; update_status returns the refreshed instance.
         return await self.update_status(

@@ -36,6 +36,7 @@ from app.features.shipping.crud import (
 )
 from app.features.shipping.models.route_tracking import ShippingRouteTracking
 from app.features.shipping.models.status import StatusDefinition
+from app.features.shipping.services.order_journey import JourneyKey
 from app.features.user.crud.refresh_token import crud_user_refresh_token
 from app.features.user.crud.user import crud_user
 from app.features.user.models.user import User
@@ -322,11 +323,14 @@ def test_e1_critical_journey_login_catalog_cart_checkout_payment_tracking_histor
     async def _link_segments(
         *_args: Any,
         order_id: uuid.UUID,
-        segment_totals: dict[tuple[FulfillmentSegment, uuid.UUID | None], Decimal],
+        segment_totals: dict[JourneyKey, Decimal],
         **_kwargs: Any,
     ) -> None:
         trackings: list[ShippingRouteTracking] = []
-        for sequence_order, ((segment, origin_place_id), quantity) in enumerate(
+        for sequence_order, (
+            (segment, origin_place_id, _route_id),
+            quantity,
+        ) in enumerate(
             segment_totals.items(),
             start=1,
         ):

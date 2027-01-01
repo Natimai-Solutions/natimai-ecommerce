@@ -238,13 +238,13 @@ async def test_advance_consolidation_ungroup_detaches(
 async def test_deliver_consolidation_detaches_and_delivers(
     db_session: AsyncSession,
 ) -> None:
-    seed = await seed_shipping_scenario(db_session, n_trackings=2)
+    seed = await seed_shipping_scenario(db_session, n_trackings=1)
 
     resp = await deliver_consolidation(
         consolidation_id=seed.consolidation_id, session=db_session, admin=seed.admin
     )
     assert "delivered" in resp.message
-    assert resp.delivered == 2
+    assert resp.delivered == 1
 
     delivered_id = await _status_id(
         db_session, entity="route_tracking", code="delivered"

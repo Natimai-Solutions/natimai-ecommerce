@@ -53,6 +53,16 @@ SETTING_AUTO_CAPTURE_STATUS = "payment_auto_capture_status"
 SETTING_VOID_ON_CANCEL = "payment_void_on_cancel"
 SETTING_VALIDITY_DAYS = "payment_authorization_validity_days"
 
+#: The steps the capture may be tied to, in the order they are reached.
+_CAPTURE_STEPS: tuple[str, ...] = (
+    "OrderedFromSupplier",
+    "InTransit",
+    "AtCustoms",
+    "Received",
+    "ReadyForPickup",
+    "Delivered",
+)
+
 #: Key kept in ``provider_data`` once the expiry alert went out.
 EXPIRY_ALERTED_KEY = "authorization_expiry_alerted_at"
 
@@ -69,13 +79,23 @@ async def authorized_payments_of_order(
     ]
 
 
+def _from_step(target: str) -> tuple[str, ...]:
+    """``target`` and the steps after it, up to the delivery."""
+    if target not in _CAPTURE_STEPS:
+        return (target,)
+    return _CAPTURE_STEPS[_CAPTURE_STEPS.index(target) :]
+
+
 async def capture_on_status(
     session: AsyncSession, *, order_id: uuid.UUID, new_status: str
 ) -> int:
-    """Capture the order's authorised payments if ``new_status`` is the step
-    configured for the automatic capture. Returns how many were captured."""
+    """Capture the order's authorised payments once it reaches the step
+    configured for the automatic capture, or a later one: an order delivered
+    from the shop's stock never goes through « InTransit », and its
+    authorisation would expire with the goods handed over. Returns how many
+    were captured."""
     target = str(await runtime_settings.get(SETTING_AUTO_CAPTURE_STATUS, session) or "")
-    if not target or new_status != target:
+    if not target or new_status not in _from_step(target):
         return 0
     captured = 0
     for payment in await authorized_payments_of_order(session, order_id):

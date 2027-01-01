@@ -349,7 +349,10 @@
                 class="app-section__action"
               />
             </div>
-            <div v-if="journeyNotice || journeyError" class="admin-notices">
+            <div v-if="journeyUnpaid || journeyNotice || journeyError" class="admin-notices">
+              <AppNotice v-if="journeyUnpaid" tone="warn" dense>
+                {{ $t('shipping.unpaid_blocked') }}
+              </AppNotice>
               <AppNotice v-if="journeyNotice" tone="success" dense>{{ journeyNotice }}</AppNotice>
               <AppNotice v-if="journeyError" tone="error" dense>{{ journeyError }}</AppNotice>
             </div>
@@ -431,7 +434,9 @@
                       no-caps
                       icon="ph:truck"
                       :label="$t('order.hand_over')"
-                      :disable="leg.is_terminal || leg.status_code === 'shipped'"
+                      :disable="
+                        leg.is_terminal || leg.status_code === 'shipped' || leg.order_unpaid
+                      "
                       @click="openShip(leg)"
                     >
                       <q-tooltip max-width="320px">
@@ -445,7 +450,7 @@
                       no-caps
                       icon="ph:skip-forward"
                       :label="$t('order.next_leg')"
-                      :disable="leg.is_terminal"
+                      :disable="leg.is_terminal || leg.order_unpaid"
                       @click="advanceLeg(leg)"
                     />
                     <q-btn
@@ -456,9 +461,16 @@
                       icon="ph:check-circle"
                       color="positive"
                       :label="$t('order.deliver')"
-                      :disable="leg.is_terminal"
+                      :disable="!leg.can_deliver"
                       @click="deliverLeg(leg)"
-                    />
+                    >
+                      <q-tooltip
+                        v-if="!leg.can_deliver && !leg.is_terminal && !leg.order_unpaid"
+                        max-width="280px"
+                      >
+                        {{ $t('shipping.not_arrived') }}
+                      </q-tooltip>
+                    </q-btn>
                   </td>
                 </tr>
                 <tr v-if="journey.length === 0">
@@ -1328,6 +1340,8 @@ async function load() {
 
 // --- Transport (journey legs) ---
 const journey = ref<JourneyLeg[]>([]);
+/** The order is not paid: none of its parcels can leave. */
+const journeyUnpaid = computed(() => journey.value.some((leg) => leg.order_unpaid));
 const journeyLoading = ref(false);
 const journeyError = ref<string | null>(null);
 const journeyNotice = ref<string | null>(null);
@@ -1421,7 +1435,8 @@ async function deliverLeg(leg: JourneyLeg) {
   try {
     await deliverTracking(leg.tracking_id);
     journeyNotice.value = t('order.delivered');
-    await loadJourney();
+    // The last parcel delivered moves the order to « Delivered ».
+    await load();
   } catch (err) {
     journeyError.value = extractApiError(err) ?? t('order.deliver_failed');
   }

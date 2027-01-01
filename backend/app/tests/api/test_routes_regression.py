@@ -39,7 +39,7 @@ def override_dependencies(current_user: SimpleNamespace) -> Generator[None, None
     async def _override_get_db() -> AsyncGenerator[SimpleNamespace, None]:
         # commit is awaited by routes that persist an outbox event after the
         # CRUD's own commit (e.g. tracking update-status).
-        yield SimpleNamespace(commit=AsyncMock())
+        yield SimpleNamespace(commit=AsyncMock(), get=AsyncMock(return_value=None))
 
     app.dependency_overrides[get_current_user] = _override_current_user
     app.dependency_overrides[get_current_user_optional] = (
@@ -131,7 +131,20 @@ async def test_review_update_keeps_product_and_goes_back_to_moderation(
     assert kwargs["comment"] == "much better"
 
 
+@pytest.fixture
+def leg_of_a_paid_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The leg exists and its order is paid (the rules between an order and
+    its legs read the database: ``integration/test_order_follow_up.py``)."""
+    monkeypatch.setattr(
+        tracking_routes.shipping_route_tracking_router.crud,
+        "read",
+        AsyncMock(return_value=SimpleNamespace(order_id=uuid.uuid4())),
+    )
+    monkeypatch.setattr(tracking_routes, "require_paid_order", AsyncMock())
+
+
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("leg_of_a_paid_order")
 async def test_tracking_update_status_passes_harmonized_signature(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -193,6 +206,7 @@ async def test_tracking_update_status_passes_harmonized_signature(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("leg_of_a_paid_order")
 async def test_tracking_update_status_maps_record_not_found_to_404(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -218,6 +232,7 @@ async def test_tracking_update_status_maps_record_not_found_to_404(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("leg_of_a_paid_order")
 async def test_tracking_update_status_maps_value_error_to_400(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

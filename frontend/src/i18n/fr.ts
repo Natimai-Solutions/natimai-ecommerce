@@ -1271,7 +1271,6 @@ const fr = {
       'Le solde est demandé à la réception des articles ; il peut être réglé dès maintenant.',
     balance_login: 'Pour régler le solde, connectez-vous à votre espace client.',
     balance_paid: 'Réglé',
-    consolidated: 'Regroupé dans un envoi consolidé',
     cutoff: 'Clôture des commandes le {date}',
     delivery: 'Livraison',
     departure: 'Départ groupé « {name} »',

@@ -73,6 +73,13 @@
                 :tone="statusTone(props.row.status_code)"
                 :icon="toneIcon(statusTone(props.row.status_code))"
               />
+              <!-- Left before the payment (earlier versions): nothing more moves. -->
+              <StatusTag
+                v-if="props.row.order_unpaid"
+                tone="warn"
+                icon="ph:warning"
+                :label="$t('shipping.order_unpaid')"
+              />
               <!-- Order cancelled or refunded: parcel to recover, then cancel. -->
               <StatusTag
                 v-if="isOrderEnded(props.row.order_status)"
@@ -114,7 +121,7 @@
               no-caps
               icon="ph:truck"
               :label="$t('shipping.hand_over')"
-              :disable="isTerminal(props.row) || isShipped(props.row)"
+              :disable="isTerminal(props.row) || isShipped(props.row) || props.row.order_unpaid"
               @click="openShipTracking(props.row)"
             >
               <q-tooltip max-width="320px">
@@ -127,7 +134,7 @@
               no-caps
               icon="ph:skip-forward"
               :label="$t('shipping.next_leg')"
-              :disable="isTerminal(props.row) || props.row.is_final_leg"
+              :disable="isTerminal(props.row) || props.row.is_final_leg || props.row.order_unpaid"
               @click="advanceTrackingRow(props.row)"
             >
               <q-tooltip v-if="props.row.is_final_leg" max-width="280px">
@@ -140,11 +147,11 @@
               no-caps
               icon="ph:check-circle"
               :label="$t('shipping.deliver')"
-              :disable="isTerminal(props.row) || !props.row.is_final_leg"
+              :disable="!props.row.can_deliver"
               @click="deliver(props.row)"
             >
-              <q-tooltip v-if="!props.row.is_final_leg" max-width="280px">
-                {{ $t('shipping.last_only') }}
+              <q-tooltip v-if="deliverBlocker(props.row)" max-width="280px">
+                {{ deliverBlocker(props.row) }}
               </q-tooltip>
             </q-btn>
           </q-td>
@@ -260,7 +267,7 @@
               no-caps
               icon="ph:skip-forward"
               :label="$t('shipping.next_leg')"
-              :disable="isTerminal(props.row)"
+              :disable="isTerminal(props.row) || props.row.to_customer"
               @click="advanceConsolidationRow(props.row)"
             />
             <q-btn
@@ -269,9 +276,13 @@
               no-caps
               icon="ph:check-circle"
               :label="$t('shipping.deliver')"
-              :disable="isTerminal(props.row)"
+              :disable="isTerminal(props.row) || !props.row.can_deliver"
               @click="deliverConsolidationRow(props.row)"
-            />
+            >
+              <q-tooltip v-if="!isTerminal(props.row) && !props.row.can_deliver" max-width="280px">
+                {{ $t('shipping.lot_last_only') }}
+              </q-tooltip>
+            </q-btn>
           </q-td>
         </template>
         <template #no-data>
@@ -562,6 +573,17 @@ function isShipped(row: { status_code: string | null }): boolean {
   return row.status_code === 'shipped';
 }
 
+/** Why « Livrer » is greyed out, null when it is not (or the leg is over). */
+function deliverBlocker(row: PendingTracking): string | null {
+  if (row.can_deliver || isTerminal(row)) return null;
+  if (row.order_unpaid) return t('shipping.unpaid_blocked');
+  return row.is_final_leg ? t('shipping.not_arrived') : t('shipping.last_only');
+}
+/** What a lot action did, and the unpaid orders' parcels it left aside. */
+function withUnpaid(text: string, unpaid: number): string {
+  return unpaid ? `${text} ${t('shipping.lot_unpaid', { n: unpaid })}` : text;
+}
+
 // Les tronçons/lots terminés sont masqués par défaut (toggle pour l'historique).
 const showCompleted = ref(false);
 const visiblePending = computed(() =>
@@ -573,7 +595,7 @@ const visibleConsolidations = computed(() =>
 // A terminal leg (finished, or cancelled with its order) goes in no lot: shown
 // with « Afficher les terminés », it cannot be selected for « Créer un lot ».
 watch(selected, (rows) => {
-  const groupable = rows.filter((r) => !isTerminal(r));
+  const groupable = rows.filter((r) => !isTerminal(r) && !r.order_unpaid);
   if (groupable.length !== rows.length) selected.value = groupable;
 });
 
@@ -612,13 +634,14 @@ async function submitShip() {
   saving.value = true;
   dialogError.value = null;
   try {
+    let unpaid = 0;
     if (shipTarget.value.type === 'tracking') {
       await shipTracking(shipTarget.value.id, ref, carrierId);
     } else {
-      await shipConsolidation(shipTarget.value.id, ref, carrierId);
+      ({ unpaid } = await shipConsolidation(shipTarget.value.id, ref, carrierId));
     }
     shipDialog.value = false;
-    notice.value = t('shipping.handed_over');
+    notice.value = withUnpaid(t('shipping.handed_over'), unpaid);
     await load();
   } catch (err) {
     dialogError.value = extractApiError(err) ?? t('shipping.ship_failed');
@@ -718,11 +741,14 @@ async function submitAdvanceConsolidation() {
       ungroupChoice.value === 'ungroup',
     );
     const counts = { advanced: res.advanced, total: res.total };
-    notice.value = res.regrouped_into
-      ? t('shipping.lot_advanced_regrouped', { ...counts, code: res.regrouped_into })
-      : res.not_grouped
-        ? t('shipping.lot_advanced_not_grouped', counts)
-        : t('shipping.lot_advanced', counts);
+    notice.value = withUnpaid(
+      res.regrouped_into
+        ? t('shipping.lot_advanced_regrouped', { ...counts, code: res.regrouped_into })
+        : res.not_grouped
+          ? t('shipping.lot_advanced_not_grouped', counts)
+          : t('shipping.lot_advanced', counts),
+      res.unpaid,
+    );
     ungroupDialog.value = false;
     await load();
   } catch (err) {
@@ -743,7 +769,7 @@ function deliverConsolidationRow(c: Consolidation) {
       error.value = null;
       try {
         const res = await deliverConsolidation(c.id);
-        notice.value = t('shipping.lot_delivered', { n: res.delivered });
+        notice.value = withUnpaid(t('shipping.lot_delivered', { n: res.delivered }), res.unpaid);
         await load();
       } catch (err) {
         error.value = extractApiError(err) ?? t('common.op_failed');

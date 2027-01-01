@@ -23,6 +23,7 @@ from app.features.payment.crud.payment import crud_payment
 from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.shipping.crud.status import crud_status_definition
 from app.features.shipping.services.order_journey import (
+    JourneyKey,
     link_fulfillment_segments_to_tracking,
 )
 from app.features.user.models.user import User
@@ -62,7 +63,7 @@ def _stub_order_number(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.anyio
-async def test_link_segments_creates_tracking_entries_with_consolidation(
+async def test_link_segments_creates_one_leg_per_segment_and_no_lot(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     order_id = uuid4()
@@ -71,13 +72,11 @@ async def test_link_segments_creates_tracking_entries_with_consolidation(
 
     address = SimpleNamespace(id=uuid4())
     pending_route_tracking_status = SimpleNamespace(id=uuid4())
-    pending_consolidation_status = SimpleNamespace(id=uuid4())
 
     local_route = SimpleNamespace(id=uuid4())
     consolidation_route = SimpleNamespace(id=uuid4())
 
     create_tracking_mock = AsyncMock(return_value=SimpleNamespace(id=uuid4()))
-    create_consolidation_mock = AsyncMock(return_value=SimpleNamespace(id=uuid4()))
 
     async def resolve_route_for_segment(
         session: object,
@@ -94,13 +93,7 @@ async def test_link_segments_creates_tracking_entries_with_consolidation(
         "app.features.shipping.services.order_journey._resolve_tracking_address_for_checkout",
         AsyncMock(return_value=address),
     )
-    # Looked up in this order: the leg's status, then the lot's.
-    get_status_mock = AsyncMock(
-        side_effect=[
-            pending_route_tracking_status,
-            pending_consolidation_status,
-        ]
-    )
+    get_status_mock = AsyncMock(return_value=pending_route_tracking_status)
     monkeypatch.setattr(crud_status_definition, "get_by_code", get_status_mock)
     monkeypatch.setattr(
         "app.features.shipping.services.order_journey._resolve_tracking_route_for_segment",
@@ -110,10 +103,6 @@ async def test_link_segments_creates_tracking_entries_with_consolidation(
         "app.features.shipping.services.order_journey.crud_shipping_route_tracking.create_draft",
         create_tracking_mock,
     )
-    monkeypatch.setattr(
-        "app.features.shipping.services.order_journey.crud_shipping_route_tracking_consolidation.create_draft",
-        create_consolidation_mock,
-    )
 
     await link_fulfillment_segments_to_tracking(
         session=session,
@@ -121,17 +110,16 @@ async def test_link_segments_creates_tracking_entries_with_consolidation(
         current_user=current_user,
         shipping_address="Papeete, PF",
         segment_totals={
-            (FulfillmentSegment.LOCAL, None): Decimal("1.00"),
-            (FulfillmentSegment.VIA_MAIN_WAREHOUSE, None): Decimal("2.00"),
+            JourneyKey(FulfillmentSegment.LOCAL, None): Decimal("1.00"),
+            JourneyKey(FulfillmentSegment.VIA_MAIN_WAREHOUSE, None): Decimal("2.00"),
         },
     )
 
     assert create_tracking_mock.await_count == 2
-    assert create_consolidation_mock.await_count == 1
     assert [
         (call.kwargs["entity"], call.kwargs["code"])
         for call in get_status_mock.await_args_list
-    ] == [("route_tracking", "pending"), ("consolidation", "pending")]
+    ] == [("route_tracking", "pending")]
 
     local_tracking_data = create_tracking_mock.await_args_list[0].kwargs["data"]
     consolidation_tracking_data = create_tracking_mock.await_args_list[1].kwargs["data"]
@@ -145,7 +133,8 @@ async def test_link_segments_creates_tracking_entries_with_consolidation(
 
     assert consolidation_tracking_data.route_id == consolidation_route.id
     assert consolidation_tracking_data.sequence_order == 2
-    assert consolidation_tracking_data.consolidation_id is not None
+    # Free to be grouped with other orders' parcels.
+    assert consolidation_tracking_data.consolidation_id is None
 
 
 @pytest.mark.anyio
@@ -280,6 +269,6 @@ async def test_checkout_calls_tracking_linker_with_segment_totals(
     assert kwargs["order_id"] == order_id
     assert kwargs["shipping_address"] == "Paris, France"
     assert kwargs["segment_totals"] == {
-        (FulfillmentSegment.LOCAL, None): Decimal("1.00"),
-        (FulfillmentSegment.SUPPLIER_DIRECT, None): Decimal("2.00"),
+        JourneyKey(FulfillmentSegment.LOCAL, None): Decimal("1.00"),
+        JourneyKey(FulfillmentSegment.SUPPLIER_DIRECT, None): Decimal("2.00"),
     }

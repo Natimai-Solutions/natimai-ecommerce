@@ -46,8 +46,9 @@ from app.outbox.decorators import outbox_handler
 
 logger = logging.getLogger(__name__)
 
-#: Order status at which the balance of a deposit order is asked for.
-BALANCE_TRIGGER_STATUS = "Received"
+#: Order statuses at which the balance of a deposit order is asked for: the
+#: goods received, or handed over without that step having been recorded.
+BALANCE_TRIGGER_STATUSES = frozenset({"Received", "Delivered"})
 
 EVENT_PAYMENT_CAPTURED = "payment.captured"
 EVENT_PAYMENT_REJECTED = "payment.rejected"
@@ -334,9 +335,9 @@ async def request_balance(session: AsyncSession, order: Order) -> bool:
 async def on_order_received_request_balance(
     session: AsyncSession, payload: dict[str, Any]
 ) -> None:
-    """When the goods are received, a deposit order is asked for its balance
+    """Once the goods are received, a deposit order is asked for its balance
     (once — the admin can re-send it from the order page)."""
-    if str(payload.get("new_status") or "") != BALANCE_TRIGGER_STATUS:
+    if str(payload.get("new_status") or "") not in BALANCE_TRIGGER_STATUSES:
         return
     try:
         order = await session.get(Order, uuid.UUID(str(payload.get("order_id"))))

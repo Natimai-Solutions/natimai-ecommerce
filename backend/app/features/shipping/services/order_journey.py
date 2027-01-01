@@ -10,23 +10,21 @@ import logging
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import NamedTuple
 
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
-from app.core.operator_messages import operator_text
 from app.features.base.status import get_or_create_status
 from app.features.order.services.fulfillment import FulfillmentSegment
 from app.features.shipping.crud import (
     crud_shipping_route,
     crud_shipping_route_tracking,
-    crud_shipping_route_tracking_consolidation,
     crud_status_definition,
 )
 from app.features.shipping.models.route import ShippingRoute
 from app.features.shipping.models.route_tracking import (
-    ShippingRouteTrackingConsolidationCreate,
     ShippingRouteTrackingCreate,
 )
 from app.features.shipping.services.origin import get_main_warehouse
@@ -35,6 +33,16 @@ from app.features.user.models.address import Address, AddressCreate
 from app.features.user.models.user import User
 
 logger = logging.getLogger(__name__)
+
+
+class JourneyKey(NamedTuple):
+    """Goods of an order that travel together."""
+
+    segment: FulfillmentSegment
+    origin_place_id: uuid.UUID | None = None
+    #: The import route their price was computed on (None: no import freight
+    #: in the price, or no import route).
+    import_route_id: uuid.UUID | None = None
 
 
 _FULFILLMENT_SEGMENT_PRIORITY: dict[FulfillmentSegment, int] = {
@@ -127,8 +135,13 @@ async def _resolve_tracking_path_for_segment(
     *,
     segment: FulfillmentSegment,
     origin_place_id: uuid.UUID | None = None,
+    import_route_id: uuid.UUID | None = None,
 ) -> list[ShippingRoute]:
     """Upstream legs (in order) bringing a segment's goods to the main warehouse.
+
+    ``import_route_id``: the import route the customer paid for. The journey
+    goes through it, whatever shorter path exists: an order paid « by sea »
+    was followed « by air » when that route had the best priority.
 
     When the allocation's origin place is known (e.g. a supplier's warehouse),
     the legs are the optimal path from that origin to the main warehouse — every
@@ -136,6 +149,13 @@ async def _resolve_tracking_path_for_segment(
     back to the generic single-route heuristic when no origin / no path is
     found. Empty when nothing can be resolved.
     """
+    if import_route_id is not None:
+        paid_path = await _path_through(
+            session, import_route_id, origin_place_id=origin_place_id
+        )
+        if paid_path:
+            return paid_path
+
     if origin_place_id is not None:
         main_warehouse_id = await _get_main_warehouse_place_id(session)
         if main_warehouse_id is not None and main_warehouse_id != origin_place_id:
@@ -152,6 +172,39 @@ async def _resolve_tracking_path_for_segment(
         session=session, segment=segment, origin_place_id=None
     )
     return [fallback] if fallback is not None else []
+
+
+async def _path_through(
+    session: AsyncSession,
+    import_route_id: uuid.UUID,
+    *,
+    origin_place_id: uuid.UUID | None,
+) -> list[ShippingRoute]:
+    """The import route, with the legs that lead to it from the goods' origin
+    and from it to the main warehouse, when such legs are configured."""
+    route = await session.get(ShippingRoute, import_route_id)
+    if route is None:
+        return []
+
+    async def between(
+        start: uuid.UUID | None, end: uuid.UUID | None
+    ) -> list[ShippingRoute]:
+        if start is None or end is None or start == end:
+            return []
+        return list(
+            await crud_shipping_route.get_optimal_route_between_places(
+                session=session,
+                from_place_id=start,
+                to_place_id=end,
+                is_to_customer=False,
+            )
+            or []
+        )
+
+    warehouse_id = await _get_main_warehouse_place_id(session)
+    before = await between(origin_place_id, route.from_place_id)
+    after = await between(route.to_place_id, warehouse_id)
+    return [*before, route, *after]
 
 
 async def _resolve_tracking_route_for_segment(
@@ -221,7 +274,7 @@ async def link_fulfillment_segments_to_tracking(
     current_user: User,
     shipping_address: str | None,
     shipping_address_id: uuid.UUID | None = None,
-    segment_totals: dict[tuple[FulfillmentSegment, uuid.UUID | None], Decimal],
+    segment_totals: dict[JourneyKey, Decimal],
     last_leg_route: ShippingRoute | None = None,
     last_leg_arranged: bool = False,
 ) -> None:
@@ -253,16 +306,14 @@ async def link_fulfillment_segments_to_tracking(
     route_tracking_status = await get_or_create_status(
         session, crud_status_definition, ("route_tracking", "pending")
     )
-    consolidation_status = await get_or_create_status(
-        session, crud_status_definition, ("consolidation", "pending")
-    )
 
     ordered_segments = sorted(
         segment_totals.items(),
         key=lambda item: (
-            _FULFILLMENT_SEGMENT_PRIORITY[item[0][0]],
-            item[0][0].value,
-            str(item[0][1] or ""),
+            _FULFILLMENT_SEGMENT_PRIORITY[item[0].segment],
+            item[0].segment.value,
+            str(item[0].origin_place_id or ""),
+            str(item[0].import_route_id or ""),
         ),
     )
 
@@ -270,7 +321,6 @@ async def link_fulfillment_segments_to_tracking(
         route: ShippingRoute,
         *,
         sequence_order: int,
-        consolidation_id: uuid.UUID | None = None,
     ) -> None:
         await crud_shipping_route_tracking.create_draft(
             session=session,
@@ -279,14 +329,14 @@ async def link_fulfillment_segments_to_tracking(
                 route_id=route.id,
                 status_id=route_tracking_status.id,
                 address_id=shipping_address_record.id,
-                consolidation_id=consolidation_id,
+                # Grouping is staff's decision (« Expéditions »): a lot per
+                # order, made here, kept the leg out of « to group » for good.
+                consolidation_id=None,
                 selected_at=datetime.now(UTC),
                 sequence_order=sequence_order,
                 last_status_update=None,
                 tracking_ref=None,
                 estimated_delivery=None,
-                # `notes` is customer-facing (ShippingRouteTrackingPublic); keep
-                # internal linkage out of it (sequence/route already convey it).
                 notes=None,
             ),
             user=current_user,
@@ -295,7 +345,7 @@ async def link_fulfillment_segments_to_tracking(
     last_leg_known = last_leg_route is not None or last_leg_arranged
     sequence_order = 0
     needs_shared_last_leg = False
-    for (segment, origin_place_id), quantity in ordered_segments:
+    for (segment, origin_place_id, import_route_id), _quantity in ordered_segments:
         if last_leg_known and segment == FulfillmentSegment.LOCAL:
             # Goods already sit in the warehouse: the final leg below is their
             # whole journey.
@@ -321,6 +371,7 @@ async def link_fulfillment_segments_to_tracking(
                 session=session,
                 segment=segment,
                 origin_place_id=origin_place_id,
+                import_route_id=import_route_id,
             )
             # The heuristic may fall back to a customer route; the chosen
             # last leg already covers that hop.
@@ -343,39 +394,9 @@ async def link_fulfillment_segments_to_tracking(
                 )
             continue
 
-        for leg_index, leg in enumerate(legs):
+        for leg in legs:
             sequence_order += 1
-            consolidation_id = None
-            if leg_index == 0 and segment == FulfillmentSegment.VIA_MAIN_WAREHOUSE:
-                consolidation = (
-                    await crud_shipping_route_tracking_consolidation.create_draft(
-                        session=session,
-                        data=ShippingRouteTrackingConsolidationCreate(
-                            route_id=leg.id,
-                            name=operator_text(
-                                "shipping.consolidation.warehouse", order=order_id
-                            ),
-                            consolidation_code=(
-                                f"pf-{str(order_id)[:8]}-{sequence_order}"
-                            ),
-                            status_id=consolidation_status.id,
-                            tracking_ref=None,
-                            total_orders=1,
-                            notes=(
-                                f"Auto-created from checkout segment={segment.value} "
-                                f"quantity={quantity}"
-                            ),
-                        ),
-                        user=current_user,
-                    )
-                )
-                consolidation_id = consolidation.id
-
-            await _create_leg(
-                leg,
-                sequence_order=sequence_order,
-                consolidation_id=consolidation_id,
-            )
+            await _create_leg(leg, sequence_order=sequence_order)
 
     if last_leg_route is not None and needs_shared_last_leg:
         await _create_leg(last_leg_route, sequence_order=sequence_order + 1)
