@@ -34,8 +34,12 @@ from app.features.cart.models.cart import (
 from app.features.cart.models.quote_request import QuoteRequest
 from app.features.cart.services.quote import QuoteDelivery, QuoteIssueBody, QuoteLine
 from app.features.order.models.order import Order
-from app.features.product.models.product import PricingMode
-from app.features.shipping.crud import crud_shipping_route
+from app.features.place.models import Place
+from app.features.product.models.product import PricingMode, Product
+from app.features.shipping.crud import (
+    crud_shipping_route,
+    crud_shipping_route_tracking,
+)
 from app.features.shipping.models.route import (
     ShippingRoute,
     ShippingRouteCreate,
@@ -210,6 +214,61 @@ async def _options(s: AsyncSession, shop: SimpleNamespace, to: str, **kw: Any) -
     return await get_last_leg_options(
         s, await _user(s, shop), address_id=shop.addresses[to], place_id=None, **kw
     )
+
+
+# --- The journey follows the route that was paid ----------------------------
+
+
+@pytest.mark.parametrize(
+    ("levels", "inbound"),
+    [
+        (("",), ["air"]),  # no choice made: the default route is billed
+        (("economique",), ["sea"]),
+        (("economique", "rapide"), ["air", "sea"]),
+    ],
+)
+async def test_an_order_is_followed_on_the_import_route_it_paid(
+    db_session: AsyncSession, levels: tuple[str, ...], inbound: list[str]
+) -> None:
+    """Paid « by sea », an order was followed « by air »: the journey took the
+    shortest path to the warehouse whatever had been billed."""
+    shop = await _shop(db_session)
+    await _fill(db_session, shop, *levels)
+    order = await _buy(db_session, shop, "Tahiti", delivery_type="home_delivery")
+
+    legs = await crud_shipping_route_tracking.get_trackings_by_order_sequence(
+        db_session, order_id=order.id
+    )
+    names = [leg.route.name for leg in legs]
+    assert sorted(names[:-1]) == inbound
+    assert names[-1] == "home_delivery"
+    # No lot of its own: the import legs can be grouped with other orders'.
+    assert all(leg.consolidation_id is None for leg in legs)
+
+
+async def test_goods_of_a_domestic_supplier_take_no_import_route(
+    db_session: AsyncSession,
+) -> None:
+    """No import freight in the price: no import leg in the journey."""
+    shop = await _shop(db_session)
+    local = await f.make_place(
+        db_session, "Local supplier", type="supplier", country="PF"
+    )
+    warehouse = await db_session.get(Place, shop.warehouse)
+    assert warehouse is not None
+    await f.make_route(db_session, local, warehouse, name="van", mode="road")
+    product = await db_session.get(Product, shop.product)
+    assert product is not None
+    product.supplier_place_id = local.id
+    db_session.add(product)
+    await db_session.commit()
+    await _fill(db_session, shop, "economique")
+    order = await _buy(db_session, shop, "Tahiti", delivery_type="home_delivery")
+
+    legs = await crud_shipping_route_tracking.get_trackings_by_order_sequence(
+        db_session, order_id=order.id
+    )
+    assert [leg.route.name for leg in legs] == ["van", "home_delivery"]
 
 
 # --- Destinations no mode serves --------------------------------------------

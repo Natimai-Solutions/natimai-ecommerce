@@ -554,9 +554,9 @@ async def enable_modules(session: AsyncSession, *keys: str) -> None:
 
 
 async def seed_shipping_scenario(
-    session: AsyncSession, *, n_trackings: int = 2
+    session: AsyncSession, *, n_trackings: int = 2, status: str = "Paid"
 ) -> SimpleNamespace:
-    """A superuser's order on a route, and a consolidation holding
+    """A superuser's order (paid unless ``status``) on a route, and a consolidation holding
     ``n_trackings`` pending legs of it. Returns the live admin and the ids."""
     admin = await make_admin(session)
     route = await make_route(
@@ -565,7 +565,7 @@ async def seed_shipping_scenario(
         await make_place(session, "Tahiti"),
         name="FR → PF",
     )
-    order = await make_order(session, admin, currency=None)
+    order = await make_order(session, admin, status=status, currency=None)
     address = await make_address(session, admin)
     pending_leg = await status_definition(session, "route_tracking", "pending")
     pending_lot = await status_definition(session, "consolidation", "pending")

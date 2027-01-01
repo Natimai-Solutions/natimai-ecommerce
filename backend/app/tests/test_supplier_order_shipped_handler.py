@@ -23,9 +23,23 @@ from app.features.shipping.crud import (
 )
 from app.handlers.supplier_order import on_supplier_order_shipped
 
+_SUPPLIER_PLACE = uuid.uuid4()
+
+
+def _session() -> Any:
+    """The handler's only query of its own: the supplier's place."""
+    found = MagicMock()
+    found.first.return_value = _SUPPLIER_PLACE
+    return MagicMock(exec=AsyncMock(return_value=found))
+
 
 def _tracking(status_id: uuid.UUID | None = None) -> Any:
-    return SimpleNamespace(id=uuid.uuid4(), status_id=status_id or uuid.uuid4())
+    """A leg leaving the supplier's place."""
+    return SimpleNamespace(
+        id=uuid.uuid4(),
+        status_id=status_id or uuid.uuid4(),
+        route=SimpleNamespace(from_place_id=_SUPPLIER_PLACE, is_to_customer=False),
+    )
 
 
 def _wire(
@@ -129,12 +143,16 @@ async def test_pending_trackings_are_advanced_to_shipped(
     _get_status, update_status = _wire(
         monkeypatch, shipped_status=shipped, trackings=[pending]
     )
-    session = MagicMock()
+    session = _session()
     order_id = uuid.uuid4()
 
     await on_supplier_order_shipped(
         session,
-        {"local_order_id": str(order_id), "supplier_status_label": "SHIPPED"},
+        {
+            "local_order_id": str(order_id),
+            "supplier_name": "ingram_micro",
+            "supplier_status_label": "SHIPPED",
+        },
     )
 
     update_status.assert_awaited_once()
@@ -159,7 +177,10 @@ async def test_already_shipped_trackings_are_left_alone(
         trackings=[_tracking(status_id=shipped.id)],
     )
 
-    await on_supplier_order_shipped(MagicMock(), {"local_order_id": str(uuid.uuid4())})
+    await on_supplier_order_shipped(
+        _session(),
+        {"local_order_id": str(uuid.uuid4()), "supplier_name": "ingram_micro"},
+    )
 
     update_status.assert_not_awaited()
 
@@ -190,7 +211,10 @@ async def test_a_refused_transition_does_not_stop_the_other_trackings(
         crud_shipping_route_tracking, "update_status", AsyncMock(side_effect=_update)
     )
 
-    await on_supplier_order_shipped(MagicMock(), {"local_order_id": str(uuid.uuid4())})
+    await on_supplier_order_shipped(
+        _session(),
+        {"local_order_id": str(uuid.uuid4()), "supplier_name": "ingram_micro"},
+    )
 
     assert calls == [first.id, second.id]
 
@@ -204,7 +228,10 @@ async def test_the_shipped_status_is_looked_up_for_route_tracking(
         monkeypatch, shipped_status=SimpleNamespace(id=uuid.uuid4()), trackings=[]
     )
 
-    await on_supplier_order_shipped(MagicMock(), {"local_order_id": str(uuid.uuid4())})
+    await on_supplier_order_shipped(
+        _session(),
+        {"local_order_id": str(uuid.uuid4()), "supplier_name": "ingram_micro"},
+    )
 
     assert get_status.await_args is not None
     assert get_status.await_args.kwargs == {

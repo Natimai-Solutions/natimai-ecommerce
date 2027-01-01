@@ -110,7 +110,7 @@ from app.features.payment.services.payment_initiation import (
 )
 from app.features.payment.services.status_token import payment_status_token
 from app.features.product.models.price_group import PriceGroup
-from app.features.product.models.product import Product, is_service_product
+from app.features.product.models.product import PricingMode, Product, is_service_product
 from app.features.product.services.group_pricing import resolve_customer_group
 from app.features.product.services.pack_discounts import (
     PackDiscounts,
@@ -125,6 +125,7 @@ from app.features.product.services.pricing import (
 )
 from app.features.shipping.services.import_routes import import_route_for_level
 from app.features.shipping.services.order_journey import (
+    JourneyKey,
     link_fulfillment_segments_to_tracking,
 )
 from app.features.system.modules import module_enabled
@@ -407,7 +408,7 @@ async def _replay_checkout(
 #: Reserved quantities keyed by (segment, origin place), so each distinct
 #: origin (own warehouse, supplier A, supplier B…) gets its own tracking with
 #: its own first leg.
-_SegmentTotals = dict[tuple[FulfillmentSegment, uuid.UUID | None], Decimal]
+_SegmentTotals = dict[JourneyKey, Decimal]
 
 
 @dataclass(frozen=True)
@@ -1107,11 +1108,36 @@ async def _reserve_and_write_lines(
             session, checkout, order=order, item=item, line_discounts=line_discounts
         )
         for segment in line_segments:
-            key = (segment.segment, segment.origin_place_id)
+            key = JourneyKey(
+                segment.segment,
+                segment.origin_place_id,
+                await _paid_import_route_id(session, checkout, item, segment.segment),
+            )
             segment_totals[key] = (
                 segment_totals.get(key, Decimal("0.00")) + segment.quantity
             )
     return segment_totals
+
+
+async def _paid_import_route_id(
+    session: AsyncSession,
+    checkout: _Checkout,
+    item: CartItem,
+    segment: FulfillmentSegment,
+) -> uuid.UUID | None:
+    """The import route the line's price was computed on, for the units it
+    carries: the order is then followed on the route that was paid. None for
+    goods whose price holds no import freight."""
+    if segment is not FulfillmentSegment.VIA_MAIN_WAREHOUSE:
+        return None
+    context = await PricingContext.for_session(session)
+    product = checkout.products_by_id[item.product_id]
+    if context.effective_mode(product) is not PricingMode.IMPORT:
+        return None
+    route = await import_route_for_level(
+        session, getattr(item, "import_service_level", None)
+    )
+    return route.id if route is not None else None
 
 
 async def _write_order_line(
@@ -1201,7 +1227,7 @@ def _detach_local_order_from_departure(
     """An order served entirely from the shop's own stock: nothing is bought
     from the supplier, nothing travels with the departure."""
     if getattr(order, "grouped_departure_id", None) is not None and all(
-        segment is FulfillmentSegment.LOCAL for segment, _place in segment_totals
+        key.segment is FulfillmentSegment.LOCAL for key in segment_totals
     ):
         order.grouped_departure_id = None
         session.add(order)

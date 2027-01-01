@@ -47,7 +47,7 @@ export interface Order {
   balance_paid_at: string | null;
 }
 
-/** One shipping segment of an order (`ShippingRouteTrackingPublic`). */
+/** One shipping segment of an order (`CustomerTrackingSegment`). */
 export interface OrderTrackingSegment {
   id: string;
   order_id: string;
@@ -58,8 +58,6 @@ export interface OrderTrackingSegment {
   estimated_delivery: string | null;
   last_status_update: string | null;
   selected_at: string | null;
-  consolidation_id: string | null;
-  notes: string | null;
   /** Leg details for display, e.g. "France → Papeete (avion)". */
   from_place_name: string | null;
   to_place_name: string | null;
@@ -68,14 +66,6 @@ export interface OrderTrackingSegment {
   /** External carrier name + clickable tracking link (null when self-managed). */
   carrier_name: string | null;
   tracking_url: string | null;
-}
-
-/** Consolidation grouping (`ShippingRouteTrackingConsolidationPublic`). */
-export interface OrderConsolidation {
-  id: string;
-  name: string;
-  consolidation_code: string;
-  status_id: string;
 }
 
 /** Aggregated tracking view (`CustomerOrderTrackingResponse`). */
@@ -87,7 +77,6 @@ export interface OrderTracking {
   overall_status: string;
   /** e.g. `supplier_delay` | `parcel_split` | `segment_failure`. */
   exception_scenarios: string[];
-  consolidations: OrderConsolidation[];
 }
 
 /** One order for its detail page (`MyOrderDetail`): adds the payment method. */

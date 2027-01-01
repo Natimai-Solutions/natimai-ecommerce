@@ -193,7 +193,7 @@ async def test_an_admin_cancellation_cancels_the_pending_shipments(
 async def test_a_customer_cancellation_cancels_the_pending_shipments(
     db_session: AsyncSession,
 ) -> None:
-    seed = await seed_shipping_scenario(db_session, n_trackings=1)
+    seed = await seed_shipping_scenario(db_session, n_trackings=1, status="Pending")
     user_id, order_id, lot_id = seed.admin.id, seed.order_id, seed.consolidation_id
     await db_session.commit()
 
@@ -246,7 +246,7 @@ async def test_a_parcel_with_the_carrier_is_kept_and_reported(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Leg 1 (supplier → warehouse) already shipped, leg 2 still waiting."""
-    seed = await seed_shipping_scenario(db_session, n_trackings=2)
+    seed = await seed_shipping_scenario(db_session, n_trackings=2, status="Pending")
     admin_id, order_id = seed.admin.id, seed.order_id
     shipped = await _status(db_session, "route_tracking", "shipped")
     await _status(db_session, "route_tracking", "completed")
@@ -572,7 +572,7 @@ async def test_a_parcel_shipped_during_a_customer_cancellation_keeps_the_order(
 ) -> None:
     """The first check (unlocked) saw nothing shipped; the parcel left before
     the order was cancelled: the locked check refuses, nothing changes."""
-    seed = await seed_shipping_scenario(db_session, n_trackings=1)
+    seed = await seed_shipping_scenario(db_session, n_trackings=1, status="Pending")
     user_id, order_id = seed.admin.id, seed.order_id
     shipped = await _status(db_session, "route_tracking", "shipped")
     leg = await _leg(db_session, seed.tracking_ids[0])

@@ -65,7 +65,8 @@ async def test_update_status_accepts_new_status_id() -> None:
     update_kwargs = crud.update.await_args.kwargs
     assert update_kwargs["id"] == tracking_id
     assert update_kwargs["data"]["status_id"] == new_status_id
-    assert update_kwargs["data"]["notes"] == "manual update"
+    # The reason is the history's: the customer reads the leg's notes.
+    assert "notes" not in update_kwargs["data"]
     assert "last_status_update" in update_kwargs["data"]
 
     assert crud.create_status_log.await_args is not None
@@ -113,7 +114,7 @@ async def test_update_status_keeps_legacy_new_status_code() -> None:
 
     assert crud.update.await_args is not None
     update_kwargs = crud.update.await_args.kwargs
-    assert update_kwargs["data"]["notes"] == "legacy note"
+    assert "notes" not in update_kwargs["data"]
 
     assert crud.create_status_log.await_args is not None
     log_kwargs = crud.create_status_log.await_args.kwargs

@@ -1058,7 +1058,7 @@ const fr = {
     pricing_promotion_title: 'Promotion',
     pricing_title: 'Ce que paie le client',
     shipping_deliver:
-      'Sur le dernier tronçon, remettez au transporteur, puis « Livrer » quand le client a reçu ou retiré son colis. Il reçoit l’e-mail de livraison.',
+      'Sur le dernier tronçon, remettez au transporteur, puis « Livrer » quand le client a reçu ou retiré son colis. Le dernier colis livré passe la commande à « Livrée », et le client en reçoit l’e-mail.',
     shipping_deliver_title: 'Livrer',
     shipping_group:
       'Sélectionnez des tronçons du même trajet pour créer une consolidation : un envoi, un numéro de suivi. Aucun e-mail au client.',
@@ -1070,7 +1070,7 @@ const fr = {
       "À l'arrivée au lieu suivant : ce tronçon se termine, le suivant démarre et le client est prévenu. Pour un lot, « Garder le groupage » regroupe les tronçons suivants dans un nouveau lot quand leur trajet est commun.",
     shipping_next_title: 'Tronçon suivant',
     shipping_note:
-      'Ces actions ne changent pas le statut de la commande. Les e-mails suivent les préférences de notification du client.',
+      'Une commande non payée n’apparaît pas ici. Quand une commande avance (à la main ou avec son départ groupé), ses tronçons suivent. Les e-mails de tronçon suivent les préférences de notification du client.',
     shipping_title: "Le parcours d'un colis",
     suppliers_api:
       "Le catalogue se synchronise seul à la cadence choisie ; la commande fournisseur peut partir d'elle-même au paiement du client.",
@@ -3302,7 +3302,8 @@ const fr = {
     current: 'en cours',
     deliver: 'Livrer',
     deliver_batch: 'Livrer le lot',
-    deliver_batch_msg: 'Chaque colis sera dégroupé et marqué « livré ». Continuer ?',
+    deliver_batch_msg:
+      'Chaque colis sera dégroupé et marqué « livré », et sa commande avec lui. Continuer ?',
     delivered: 'Colis marqué livré.',
     ended_legs: '{n} colis de commande annulée',
     ended_legs_hint:
@@ -3334,7 +3335,14 @@ const fr = {
     no_leg: 'Aucun tronçon.',
     none: 'Aucun colis à traiter.',
     order: 'Commande',
+    lot_last_only:
+      'Réservé à un lot en livraison chez le client, une fois ses articles arrivés. Sinon, « Tronçon suivant ».',
+    lot_unpaid: '{n} colis de commande non payée retiré(s) du lot.',
+    not_arrived:
+      "Les articles ne sont pas encore arrivés : terminez d'abord les tronçons précédents.",
     order_ended: 'Commande : {status}',
+    order_unpaid: 'Commande non payée',
+    unpaid_blocked: 'Commande non payée : son colis ne peut pas partir avant le paiement.',
     ref: 'réf.',
     route: 'Parcours',
     route_failed: 'Chargement du parcours impossible.',

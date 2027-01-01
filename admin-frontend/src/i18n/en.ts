@@ -1051,7 +1051,7 @@ const en: MessageSchema = {
     pricing_promotion_title: 'Promotion',
     pricing_title: 'What the customer pays',
     shipping_deliver:
-      'On the last leg, hand over to the carrier, then “Deliver” once the customer has received or collected the parcel. They get the delivery email.',
+      'On the last leg, hand over to the carrier, then “Deliver” once the customer has received or collected the parcel. The last parcel delivered moves the order to “Delivered”, and the customer gets its email.',
     shipping_deliver_title: 'Deliver',
     shipping_group:
       'Select legs of the same route to create a consolidation: one shipment, one tracking number. No email to the customer.',
@@ -1063,7 +1063,7 @@ const en: MessageSchema = {
       'On arrival at the next place: this leg ends, the next one starts and the customer is told. For a lot, “Keep the grouping” groups the next legs into a new lot when they share a route.',
     shipping_next_title: 'Next leg',
     shipping_note:
-      'These actions do not change the order status. Emails follow the customer notification preferences.',
+      'An unpaid order is not listed here. When an order moves on (by hand or with its grouped departure), its legs follow. Leg emails follow the customer notification preferences.',
     shipping_title: 'The path of a parcel',
     suppliers_api:
       'The catalogue syncs by itself at the chosen interval; the supplier order can go out on its own when the customer pays.',
@@ -3273,7 +3273,8 @@ const en: MessageSchema = {
     current: 'current',
     deliver: 'Deliver',
     deliver_batch: 'Deliver the batch',
-    deliver_batch_msg: 'Each parcel will be ungrouped and marked “delivered”. Continue?',
+    deliver_batch_msg:
+      'Each parcel will be ungrouped and marked “delivered”, and its order with it. Continue?',
     delivered: 'Parcel marked delivered.',
     ended_legs: '{n} parcel(s) of a cancelled order',
     ended_legs_hint:
@@ -3304,7 +3305,13 @@ const en: MessageSchema = {
     no_leg: 'No legs.',
     none: 'No parcels to handle.',
     order: 'Order',
+    lot_last_only:
+      'Only for a batch on its way to the customer, once its goods have arrived. Otherwise, “Next leg”.',
+    lot_unpaid: '{n} parcel(s) of an unpaid order taken out of the batch.',
+    not_arrived: 'The goods have not arrived yet: finish the previous legs first.',
     order_ended: 'Order: {status}',
+    order_unpaid: 'Order not paid',
+    unpaid_blocked: 'Order not paid: its parcel cannot leave before the payment.',
     ref: 'ref.',
     route: 'Route',
     route_failed: 'Could not load the route.',

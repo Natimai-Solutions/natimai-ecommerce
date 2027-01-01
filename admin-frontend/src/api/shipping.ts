@@ -10,6 +10,10 @@ export interface PendingTracking {
   tracking_ref: string | null;
   /** Dernier tronçon du parcours (livraison client) : se clôt par « Livrer ». */
   is_final_leg: boolean;
+  /** « Livrer » is accepted now: last leg, its goods arrived, order paid. */
+  can_deliver: boolean;
+  /** The order is not paid: its parcel can neither leave nor move on. */
+  order_unpaid: boolean;
   /** Order status ("Cancelled", "Refunded"…). */
   order_status: string | null;
 }
@@ -38,6 +42,10 @@ export interface Consolidation {
   status_name: string | null;
   total_orders: number;
   tracking_ref: string | null;
+  /** Its route reaches the customer: closed with « Livrer », never « Tronçon suivant ». */
+  to_customer: boolean;
+  /** « Livrer » is accepted now: last leg of its parcels, goods arrived. */
+  can_deliver: boolean;
   /** Parcels of the lot to recover then cancel (order cancelled or refunded). */
   ended_order_legs: EndedOrderLeg[];
 }
@@ -101,15 +109,23 @@ export async function addTrackings(consolidationId: string, trackingIds: string[
   });
 }
 
+/** What handing a whole lot over did (`message`: its English text). */
+export interface ShipConsolidationResult {
+  message: string;
+  shipped: number;
+  /** Parcels taken out of the lot: their order is not paid. */
+  unpaid: number;
+}
+
 export async function shipConsolidation(
   consolidationId: string,
   trackingRef: string | null,
   carrierId: string | null,
-): Promise<void> {
-  await http.post(`/admin/shipping/consolidations/${consolidationId}/ship-all`, {
-    tracking_ref: trackingRef,
-    carrier_id: carrierId,
-  });
+): Promise<ShipConsolidationResult> {
+  return http.post<ShipConsolidationResult>(
+    `/admin/shipping/consolidations/${consolidationId}/ship-all`,
+    { tracking_ref: trackingRef, carrier_id: carrierId },
+  );
 }
 
 export async function shipTracking(
@@ -161,6 +177,8 @@ export interface AdvanceConsolidationResult {
   regrouped_into: string | null;
   /** The grouping was kept but the next legs differ: parcels not grouped. */
   not_grouped: boolean;
+  /** Parcels taken out of the lot: their order is not paid. */
+  unpaid: number;
 }
 
 /** Advance every parcel of a consolidation to its next leg. */
@@ -178,6 +196,8 @@ export async function advanceConsolidation(
 export interface DeliverConsolidationResult {
   message: string;
   delivered: number;
+  /** Parcels taken out of the lot: their order is not paid. */
+  unpaid: number;
 }
 
 export async function deliverConsolidation(
@@ -212,6 +232,10 @@ export interface JourneyLeg {
   /** Closes with « Livrer » (customer delivery route or last sequence). */
   is_final_leg: boolean;
   is_terminal: boolean;
+  /** « Livrer » is accepted now: last leg, its goods arrived, order paid. */
+  can_deliver: boolean;
+  /** The order is not paid: its parcel can neither leave nor move on. */
+  order_unpaid: boolean;
   /** Order cancelled or refunded and leg not finished: can be cancelled by hand. */
   can_cancel_by_hand: boolean;
 }

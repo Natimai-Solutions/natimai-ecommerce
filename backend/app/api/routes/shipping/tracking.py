@@ -30,6 +30,16 @@ from app.features.shipping.models.route_tracking import (
     ShippingRouteTrackingUpdate,
 )
 from app.features.shipping.models.status import StatusDefinition
+from app.features.shipping.services.cancellation import (
+    FINISHED_TRACKING_CODES,
+    WITH_CARRIER_CODES,
+)
+from app.features.shipping.services.progress import (
+    CODE_DELIVERED,
+    deliver_order_if_complete,
+    require_deliverable,
+    require_paid_order,
+)
 from app.outbox.registry import outbox_registry
 
 _SUPPLIER_DELAY_STATUS_CODES = {
@@ -356,15 +366,36 @@ class ShippingRouteTrackingRouter(
             session: SessionDep,
             current_user: CurrentSuperUser,
         ):
-            """Update tracking status with transition validation."""
+            """Update tracking status with transition validation, under the
+            rules of « Expéditions »: an unpaid order's parcel does not move,
+            only the last leg is delivered, and it delivers the order."""
             try:
+                tracking = await self.crud.read(session=session, id=tracking_id)
+                wanted = await session.get(StatusDefinition, request.new_status_id)
+                wanted_code = wanted.code if wanted is not None else None
+                if wanted_code in FINISHED_TRACKING_CODES | WITH_CARRIER_CODES:
+                    await require_paid_order(session, order_id=tracking.order_id)
+                if wanted_code == CODE_DELIVERED:
+                    await require_deliverable(session, tracking)
+                changed_by_id = current_user.id
                 updated_tracking = await self.crud.update_status(
                     session=session,
                     tracking_id=tracking_id,
                     new_status_id=request.new_status_id,
-                    changed_by=str(current_user.id),
+                    changed_by=str(changed_by_id),
                     reason=request.reason,
                 )
+                if wanted_code == CODE_DELIVERED and await deliver_order_if_complete(
+                    session,
+                    order_id=updated_tracking.order_id,
+                    changed_by_id=changed_by_id,
+                ):
+                    # The order's own e-mail tells the customer.
+                    result = ShippingRouteTrackingPublic.model_validate(
+                        updated_tracking
+                    )
+                    await session.commit()
+                    return result
 
                 # Resolve the new status code to include in the outbox payload
                 status_defs = await crud_status_definition.get_by_entity(
@@ -389,7 +420,7 @@ class ShippingRouteTrackingRouter(
                             else None
                         ),
                         "reason": request.reason,
-                        "changed_by": str(current_user.id),
+                        "changed_by": str(changed_by_id),
                     },
                     correlation_id=updated_tracking.id,
                 )
@@ -473,6 +504,9 @@ class ShippingRouteTrackingRouter(
             current_user: CurrentSuperUser,
         ):
             """Activate the next route in a multi-hop tracking sequence."""
+            tracking = await session.get(ShippingRouteTracking, tracking_id)
+            if tracking is not None:
+                await require_paid_order(session, order_id=tracking.order_id)
             try:
                 next_tracking = await self.crud.activate_next_route(
                     session=session,

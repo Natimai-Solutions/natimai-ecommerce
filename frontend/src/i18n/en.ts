@@ -1250,7 +1250,6 @@ const en: MessageSchema = {
     balance_later_text: 'The balance is due when the items arrive; it can be paid now.',
     balance_login: 'To pay the balance, sign in to your account.',
     balance_paid: 'Paid',
-    consolidated: 'Grouped in a consolidated shipment',
     cutoff: 'Orders close on {date}',
     delivery: 'Delivery',
     departure: 'Grouped departure “{name}”',

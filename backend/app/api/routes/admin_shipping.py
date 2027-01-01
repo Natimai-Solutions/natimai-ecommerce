@@ -35,6 +35,7 @@ from app.features.shipping.models.route_tracking import (
 )
 from app.features.shipping.models.status import StatusDefinition
 from app.features.shipping.services.cancellation import (
+    CANCELLABLE_TRACKING_CODES,
     CODE_CANCELLED,
     ENDED_ORDER_STATUSES,
     HandCancelRefusedError,
@@ -42,6 +43,15 @@ from app.features.shipping.services.cancellation import (
     cancel_leg_by_hand,
     order_status_names,
     tracking_is_cancelled,
+)
+from app.features.shipping.services.progress import (
+    blocker_error,
+    deliver_order_if_complete,
+    delivery_blockers,
+    order_unpaid_error,
+    require_deliverable,
+    require_paid_order,
+    unpaid_order_ids,
 )
 from app.features.shipping.services.tracking_url import (
     carrier_tracking_url,
@@ -78,6 +88,16 @@ class AdminPendingTrackingItem(BaseModel):
             "sequence) — close it with “Deliver”, not “Next leg”."
         ),
     )
+    can_deliver: bool = Field(
+        default=False,
+        description=(
+            "“Deliver” is accepted now: last leg, its goods arrived, order paid."
+        ),
+    )
+    order_unpaid: bool = Field(
+        default=False,
+        description="The order is not paid: its parcel can neither leave nor move on.",
+    )
     order_status: str | None = Field(
         default=None,
         description=(
@@ -108,6 +128,20 @@ class AdminConsolidationItem(BaseModel):
     status_name: str | None = None
     total_orders: int
     tracking_ref: str | None = None
+    to_customer: bool = Field(
+        default=False,
+        description=(
+            "The lot's route reaches the customer: it is closed with “Deliver”, "
+            "never “Next leg”."
+        ),
+    )
+    can_deliver: bool = Field(
+        default=False,
+        description=(
+            "“Deliver” is accepted now: the lot is on its parcels' last leg and "
+            "their goods have arrived."
+        ),
+    )
     ended_order_legs: list[EndedOrderLeg] = Field(
         default_factory=list,
         description=(
@@ -169,7 +203,26 @@ class OkResponse(BaseModel):
     message: str
 
 
-class AdvanceConsolidationResponse(OkResponse):
+class LotOutcome(OkResponse):
+    """What an action on a whole lot left aside."""
+
+    unpaid: int = Field(
+        default=0,
+        description=(
+            "Parcels taken out of the lot because their order is not paid: "
+            "they neither leave nor move on."
+        ),
+    )
+
+
+class ShipConsolidationResponse(LotOutcome):
+    """Outcome of handing a consolidation over to a carrier."""
+
+    #: Parcels handed over.
+    shipped: int
+
+
+class AdvanceConsolidationResponse(LotOutcome):
     """Outcome of advancing a consolidation: what the admin is told."""
 
     #: Parcels moved to their next leg, out of ``total``.
@@ -181,7 +234,7 @@ class AdvanceConsolidationResponse(OkResponse):
     not_grouped: bool = False
 
 
-class DeliverConsolidationResponse(OkResponse):
+class DeliverConsolidationResponse(LotOutcome):
     """Outcome of delivering a consolidation."""
 
     #: Parcels detached from the lot and marked delivered.
@@ -217,6 +270,10 @@ class AdminJourneyLeg(BaseModel):
     # a terminal leg has no action left.
     is_final_leg: bool = False
     is_terminal: bool = False
+    # « Livrer » is accepted now: last leg, its goods arrived, order paid.
+    can_deliver: bool = False
+    # The order is not paid: its parcel can neither leave nor move on.
+    order_unpaid: bool = False
     # The order was cancelled or refunded and the leg is not finished: staff
     # may cancel it by hand once the parcel is recovered or stopped.
     can_cancel_by_hand: bool = False
@@ -371,6 +428,42 @@ async def _live_tracking_ids(
     ]
 
 
+async def _paid_lot_legs(
+    session: SessionDep, consolidation_id: uuid.UUID
+) -> tuple[list[ShippingRouteTracking], list[uuid.UUID]]:
+    """``(legs to act on, ids of the unpaid orders' legs)`` of a lot.
+
+    Without the legs cancelled with their order. Refused when every order of
+    the lot is unpaid."""
+    trackings = await crud_shipping_route_tracking.get_trackings_for_consolidation(
+        session=session, consolidation_id=consolidation_id
+    )
+    live_ids = set(await _live_tracking_ids(session, trackings))
+    live = [t for t in trackings if t.id in live_ids]
+    unpaid_orders = await unpaid_order_ids(session, {t.order_id for t in live})
+    paid = [t for t in live if t.order_id not in unpaid_orders]
+    if live and not paid:
+        raise order_unpaid_error(unpaid_orders)
+    return paid, [t.id for t in live if t.order_id in unpaid_orders]
+
+
+async def _take_out_of_lot(session: SessionDep, tracking_ids: list[uuid.UUID]) -> None:
+    """Put the unpaid orders' parcels aside, each on its own."""
+    for tracking_id in tracking_ids:
+        await crud_shipping_route_tracking_consolidation.remove_tracking_from_consolidation(
+            session=session, tracking_id=tracking_id
+        )
+
+
+def _last_leg_error(tracking_id: uuid.UUID, route_id: uuid.UUID) -> AppError:
+    return AppError(
+        code="shipping.advance.last_leg",
+        status_code=400,
+        message="Last leg (customer delivery): use “Deliver” to confirm the delivery.",
+        details={"tracking_id": str(tracking_id), "route_id": str(route_id)},
+    )
+
+
 async def _advance_tracking(
     session: SessionDep,
     *,
@@ -382,7 +475,7 @@ async def _advance_tracking(
     tracking_ref: str | None = None,
     carrier_id: uuid.UUID | None = None,
     reason: str | None = None,
-) -> ShippingRouteTracking:
+) -> bool:
     """Set a tracking's status (forced, no transition-table dependency), stamp the
     carrier ref, and publish the customer notification event.
 
@@ -392,11 +485,20 @@ async def _advance_tracking(
     fatal in a ship-all loop where the same status is reused for every tracking.
 
     A leg cancelled with its order is refused: shipping or delivering it
-    would revive a shipment nobody is to receive.
+    would revive a shipment nobody is to receive. So is the parcel of an
+    order not paid yet, and the delivery of a leg that is not the last one or
+    whose goods have not arrived.
+
+    The last delivery moves the order to « Delivered » (returned True): the
+    customer then gets the order's e-mail, not a second one for the parcel.
     """
     tracking = await _locked_tracking_or_404(session, tracking_id)
     if await tracking_is_cancelled(session, tracking):
         raise _tracking_cancelled_error(tracking_id)
+    order_id = tracking.order_id
+    await require_paid_order(session, order_id=order_id)
+    if status_code == _CODE_DELIVERED:
+        await require_deliverable(session, tracking)
     try:
         updated = await crud_shipping_route_tracking.update_status(
             session=session,
@@ -429,6 +531,10 @@ async def _advance_tracking(
     if tracking_ref or carrier_id is not None:
         session.add(updated)
 
+    if status_code == _CODE_DELIVERED and await deliver_order_if_complete(
+        session, order_id=order_id, changed_by_id=admin_id
+    ):
+        return True
     await _publish_tracking_status_changed(
         session,
         tracking=updated,
@@ -437,7 +543,7 @@ async def _advance_tracking(
         reason=reason,
         changed_by=admin_id,
     )
-    return updated
+    return False
 
 
 async def _ended_order_legs_by_lot(
@@ -477,6 +583,29 @@ async def _ended_order_legs_by_lot(
     return by_lot
 
 
+async def _deliverable_lots(
+    session: SessionDep, lot_ids: set[uuid.UUID]
+) -> set[uuid.UUID]:
+    """Those of ``lot_ids`` whose every parcel still to move can be delivered."""
+    if not lot_ids:
+        return set()
+    legs = (
+        await session.exec(
+            select(ShippingRouteTracking).where(
+                col(ShippingRouteTracking.consolidation_id).in_(lot_ids),
+                col(ShippingRouteTracking.is_active).is_(True),
+            )
+        )
+    ).all()
+    live_ids = set(await _live_tracking_ids(session, list(legs)))
+    live = [leg for leg in legs if leg.id in live_ids]
+    unpaid = await unpaid_order_ids(session, {leg.order_id for leg in live})
+    live = [leg for leg in live if leg.order_id not in unpaid]
+    blockers = await delivery_blockers(session, live)
+    blocked = {leg.consolidation_id for leg in live if blockers[leg.id] is not None}
+    return {leg.consolidation_id for leg in live if leg.consolidation_id} - blocked
+
+
 # --------------------------------------------------------------------------- #
 # Endpoints
 # --------------------------------------------------------------------------- #
@@ -485,11 +614,23 @@ async def list_pending_grouping(
     session: SessionDep,
     _admin: CurrentLogisticsAdmin,
 ) -> list[AdminPendingTrackingItem]:
-    """Trackings not yet attached to a consolidation (ready to group)."""
+    """Trackings not yet attached to a consolidation (ready to group).
+
+    The legs of an unpaid order that have not left are kept out: there is
+    nothing to prepare before the money is in."""
     trackings = await crud_shipping_route_tracking.get_unconsolidated_trackings(
         session=session
     )
     status_by_id = await _status_map(session, entity=_ENTITY_TRACKING)
+    unpaid = await unpaid_order_ids(session, {t.order_id for t in trackings})
+    trackings = [
+        t
+        for t in trackings
+        if t.order_id not in unpaid
+        or getattr(status_by_id.get(t.status_id), "code", None)
+        not in CANCELLABLE_TRACKING_CODES
+    ]
+    blockers = await delivery_blockers(session, trackings)
 
     # Final-leg detection: customer-delivery route (is_to_customer) or highest
     # sequence of the order's journey. The UI closes those with « Livrer ».
@@ -532,6 +673,10 @@ async def list_pending_grouping(
                 status_name=status.name if status else None,
                 tracking_ref=t.tracking_ref,
                 is_final_leg=is_final,
+                can_deliver=blockers[t.id] is None
+                and t.order_id not in unpaid
+                and not (status is not None and status.is_terminal),
+                order_unpaid=t.order_id in unpaid,
                 order_status=order_statuses.get(t.order_id),
             )
         )
@@ -552,6 +697,24 @@ async def list_consolidations(
     consolidations = list(result.all())
     status_by_id = await _status_map(session, entity=_ENTITY_CONSOLIDATION)
     ended_by_lot = await _ended_order_legs_by_lot(session)
+    deliverable = await _deliverable_lots(
+        session,
+        {
+            c.id
+            for c in consolidations
+            if not getattr(status_by_id.get(c.status_id), "is_terminal", False)
+        },
+    )
+    to_customer = set(
+        (
+            await session.exec(
+                select(ShippingRoute.id).where(
+                    col(ShippingRoute.id).in_({c.route_id for c in consolidations}),
+                    col(ShippingRoute.is_to_customer).is_(True),
+                )
+            )
+        ).all()
+    )
     items: list[AdminConsolidationItem] = []
     for c in consolidations:
         status = status_by_id.get(c.status_id)
@@ -565,6 +728,8 @@ async def list_consolidations(
                 status_name=status.name if status else None,
                 total_orders=c.total_orders,
                 tracking_ref=c.tracking_ref,
+                to_customer=c.route_id in to_customer,
+                can_deliver=c.id in deliverable,
                 ended_order_legs=ended_by_lot.get(c.id, []),
             )
         )
@@ -784,8 +949,21 @@ async def add_trackings(
     session: SessionDep,
     _admin: CurrentLogisticsAdmin,
 ) -> OkResponse:
-    """Bulk-attach trackings to a consolidation."""
+    """Bulk-attach trackings to a consolidation. Refused when one of their
+    orders is not paid: its parcel would leave with the lot."""
     await _active_consolidation_or_409(session, consolidation_id)
+    order_ids = set(
+        (
+            await session.exec(
+                select(ShippingRouteTracking.order_id).where(
+                    col(ShippingRouteTracking.id).in_(body.tracking_ids)
+                )
+            )
+        ).all()
+    )
+    unpaid = await unpaid_order_ids(session, order_ids)
+    if unpaid:
+        raise order_unpaid_error(unpaid)
     added = 0
     for tracking_id in body.tracking_ids:
         tracking = await session.get(ShippingRouteTracking, tracking_id)
@@ -802,18 +980,25 @@ async def add_trackings(
     return OkResponse(message=f"{added} tracking(s) added to the consolidation")
 
 
-@router.post("/consolidations/{consolidation_id}/ship-all", response_model=OkResponse)
+@router.post(
+    "/consolidations/{consolidation_id}/ship-all",
+    response_model=ShipConsolidationResponse,
+)
 async def ship_consolidation(
     consolidation_id: uuid.UUID,
     body: ShipRequest,
     session: SessionDep,
     admin: CurrentLogisticsAdmin,
-) -> OkResponse:
+) -> ShipConsolidationResponse:
     """Mark all trackings of a consolidation as shipped and stamp the carrier ref.
+
+    The parcels of unpaid orders stay: they are taken out of the lot.
 
     A leg cancelled with its order while the lot is processed is skipped; a
     lot all of whose legs were cancelled meanwhile stays cancelled."""
     await _active_consolidation_or_409(session, consolidation_id)
+    paid_legs, unpaid_ids = await _paid_lot_legs(session, consolidation_id)
+    tracking_ids = [leg.id for leg in paid_legs]
 
     shipped_tracking = await get_or_create_status(
         session, crud_status_definition, (_ENTITY_TRACKING, _CODE_SHIPPED)
@@ -822,13 +1007,9 @@ async def ship_consolidation(
         session, crud_status_definition, (_ENTITY_CONSOLIDATION, _CODE_SHIPPED)
     )
 
-    trackings = await crud_shipping_route_tracking.get_trackings_for_consolidation(
-        session=session, consolidation_id=consolidation_id
-    )
     # Capture everything as plain values BEFORE the loop: each _advance_tracking
     # commits, which expires the shared status instances and the tracking rows —
     # re-reading their attributes afterwards would raise MissingGreenlet.
-    tracking_ids = await _live_tracking_ids(session, trackings)
     shipped_status_id = shipped_tracking.id
     shipped_status_code = shipped_tracking.code
     shipped_status_name = shipped_tracking.name
@@ -836,6 +1017,7 @@ async def ship_consolidation(
     # admin is the CurrentLogisticsAdmin ORM instance — it is also expired by the
     # per-tracking commits below, so capture its id before the loop.
     admin_id = admin.id
+    await _take_out_of_lot(session, unpaid_ids)
 
     shipped = 0
     for tid in tracking_ids:
@@ -869,8 +1051,10 @@ async def ship_consolidation(
             consolidation.carrier_id = body.carrier_id
         session.add(consolidation)
     await session.commit()
-    return OkResponse(
+    return ShipConsolidationResponse(
         message=f"{shipped} tracking(s) marked shipped",
+        shipped=shipped,
+        unpaid=len(unpaid_ids),
     )
 
 
@@ -905,7 +1089,8 @@ async def deliver_tracking(
     session: SessionDep,
     admin: CurrentLogisticsAdmin,
 ) -> OkResponse:
-    """Mark a single tracking as delivered (terminal)."""
+    """Mark a single tracking as delivered (terminal). The last parcel of an
+    order delivers the order."""
     delivered = await get_or_create_status(
         session, crud_status_definition, (_ENTITY_TRACKING, _CODE_DELIVERED)
     )
@@ -934,18 +1119,12 @@ async def advance_tracking(
     tracking = await _locked_tracking_or_404(session, tracking_id)
     if await tracking_is_cancelled(session, tracking):
         raise _tracking_cancelled_error(tracking_id)
+    await require_paid_order(session, order_id=tracking.order_id)
     # A customer-delivery leg has no « next »: advancing it would mark it
     # `completed` (terminal) and the delivery could never be confirmed.
     route = await session.get(ShippingRoute, tracking.route_id)
     if route is not None and route.is_to_customer:
-        raise AppError(
-            code="shipping.advance.last_leg",
-            status_code=400,
-            message=(
-                "Last leg (customer delivery): use “Deliver” to confirm the delivery."
-            ),
-            details={"tracking_id": str(tracking_id), "route_id": str(route.id)},
-        )
+        raise _last_leg_error(tracking_id, route.id)
 
     try:
         next_tracking = await crud_shipping_route_tracking.activate_next_route(
@@ -1032,13 +1211,16 @@ async def advance_consolidation(
     """
     current = await _active_consolidation_or_409(session, consolidation_id)
     lot_name, lot_notes = current.name, current.notes
-    trackings = await crud_shipping_route_tracking.get_trackings_for_consolidation(
-        session=session, consolidation_id=consolidation_id
-    )
+    paid_legs, unpaid_ids = await _paid_lot_legs(session, consolidation_id)
+    lot_route = await session.get(ShippingRoute, current.route_id)
+    if lot_route is not None and lot_route.is_to_customer and paid_legs:
+        # Like a single parcel: « completed » would close it undelivered.
+        raise _last_leg_error(paid_legs[0].id, lot_route.id)
     # Capture before the loop: each activate_next_route commits and expires the
     # tracking rows and the admin user (MissingGreenlet otherwise).
-    tracking_ids = await _live_tracking_ids(session, trackings)
+    tracking_ids = [leg.id for leg in paid_legs]
     admin_id = admin.id
+    await _take_out_of_lot(session, unpaid_ids)
 
     advanced = 0
     # (next tracking id, its route) — read right away: the next iteration's
@@ -1089,6 +1271,7 @@ async def advance_consolidation(
         total=len(tracking_ids),
         regrouped_into=regrouped,
         not_grouped=not_grouped,
+        unpaid=len(unpaid_ids),
     )
 
 
@@ -1132,25 +1315,28 @@ async def deliver_consolidation(
 
     Delivery is always individual, so each parcel is detached from the lot
     (forced ungroup) and marked delivered (terminal). A leg cancelled with
-    its order meanwhile is skipped.
+    its order meanwhile is skipped. Refused, with nothing changed, for a lot
+    that is not on its parcels' last leg or whose goods have not arrived.
     """
     await _active_consolidation_or_409(session, consolidation_id)
+    paid_legs, unpaid_ids = await _paid_lot_legs(session, consolidation_id)
+    for leg_id, blocker in (await delivery_blockers(session, paid_legs)).items():
+        if blocker is not None:
+            raise blocker_error(blocker, leg_id)
     delivered = await get_or_create_status(
         session, crud_status_definition, (_ENTITY_TRACKING, _CODE_DELIVERED)
     )
     delivered_consolidation = await get_or_create_status(
         session, crud_status_definition, (_ENTITY_CONSOLIDATION, _CODE_DELIVERED)
     )
-    trackings = await crud_shipping_route_tracking.get_trackings_for_consolidation(
-        session=session, consolidation_id=consolidation_id
-    )
     # Capture before the per-tracking commits (MissingGreenlet otherwise).
-    tracking_ids = await _live_tracking_ids(session, trackings)
+    tracking_ids = [leg.id for leg in paid_legs]
     delivered_status_id = delivered.id
     delivered_status_code = delivered.code
     delivered_status_name = delivered.name
     consolidation_status_id = delivered_consolidation.id
     admin_id = admin.id
+    await _take_out_of_lot(session, unpaid_ids)
 
     delivered_count = 0
     for tid in tracking_ids:
@@ -1185,6 +1371,7 @@ async def deliver_consolidation(
     return DeliverConsolidationResponse(
         message=f"{delivered_count} parcel(s) split and delivered",
         delivered=delivered_count,
+        unpaid=len(unpaid_ids),
     )
 
 
@@ -1251,6 +1438,8 @@ async def order_journey(
     order_ended = (await order_status_names(session, {order_id})).get(
         order_id
     ) in ENDED_ORDER_STATUSES
+    order_unpaid = bool(await unpaid_order_ids(session, {order_id}))
+    blockers = await delivery_blockers(session, trackings)
 
     legs: list[AdminJourneyLeg] = []
     for t in trackings:
@@ -1280,6 +1469,10 @@ async def order_journey(
                 is_final_leg=bool(route and route.is_to_customer)
                 or t.sequence_order >= max_sequence,
                 is_terminal=bool(st is not None and st.is_terminal),
+                can_deliver=blockers[t.id] is None
+                and not order_unpaid
+                and not (st is not None and st.is_terminal),
+                order_unpaid=order_unpaid,
                 can_cancel_by_hand=order_ended
                 and not (st is not None and st.is_terminal),
             )

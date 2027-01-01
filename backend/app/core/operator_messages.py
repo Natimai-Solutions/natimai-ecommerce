@@ -423,10 +423,6 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "Leg activated in the sequence",
         "Tronçon activé dans la séquence",
     ),
-    "shipping.consolidation.warehouse": (
-        "Warehouse consolidation {order}",
-        "Regroupement entrepôt {order}",
-    ),
     "gift_card.note.bought": (
         "Bought — order {order}",
         "Achetée — commande {order}",

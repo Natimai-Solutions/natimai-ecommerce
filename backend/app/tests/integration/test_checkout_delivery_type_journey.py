@@ -32,6 +32,7 @@ from app.features.place.models import Place
 from app.features.shipping.models.route import ShippingRoute
 from app.features.shipping.models.route_tracking import ShippingRouteTracking
 from app.features.shipping.services.order_journey import (
+    JourneyKey,
     link_fulfillment_segments_to_tracking,
 )
 from app.features.user.models.user import User
@@ -133,7 +134,9 @@ async def test_local_stock_gets_one_leg_on_the_chosen_carrier(
         order_id=shop.order_id,
         current_user=shop.user,
         shipping_address="1 rue de la Paix, Paris, FR",
-        segment_totals={(FulfillmentSegment.LOCAL, shop.warehouse_id): Decimal("2")},
+        segment_totals={
+            JourneyKey(FulfillmentSegment.LOCAL, shop.warehouse_id): Decimal("2")
+        },
         last_leg_route=shop.standard,
     )
 
@@ -152,8 +155,10 @@ async def test_supplier_goods_travel_to_warehouse_then_to_customer(
         current_user=shop.user,
         shipping_address="1 rue de la Paix, Paris, FR",
         segment_totals={
-            (FulfillmentSegment.LOCAL, shop.warehouse_id): Decimal("1"),
-            (FulfillmentSegment.VIA_MAIN_WAREHOUSE, shop.supplier_id): Decimal("1"),
+            JourneyKey(FulfillmentSegment.LOCAL, shop.warehouse_id): Decimal("1"),
+            JourneyKey(
+                FulfillmentSegment.VIA_MAIN_WAREHOUSE, shop.supplier_id
+            ): Decimal("1"),
         },
         last_leg_route=shop.standard,
     )
@@ -163,8 +168,8 @@ async def test_supplier_goods_travel_to_warehouse_then_to_customer(
         (1, shop.inbound.id),
         (2, shop.standard.id),
     ]
-    # Regrouped at the warehouse: the inbound leg carries a lot, the last leg none.
-    assert journey[0][2] is not None
+    # Staff group parcels, the checkout does not.
+    assert journey[0][2] is None
     assert journey[1][2] is None
 
 
@@ -182,7 +187,9 @@ async def test_dropship_goods_go_straight_from_supplier_to_customer(
         current_user=shop.user,
         shipping_address="1 rue de la Paix, Paris, FR",
         segment_totals={
-            (FulfillmentSegment.SUPPLIER_DIRECT, shop.supplier_id): Decimal("1"),
+            JourneyKey(FulfillmentSegment.SUPPLIER_DIRECT, shop.supplier_id): Decimal(
+                "1"
+            ),
         },
         last_leg_route=shop.express,
     )
@@ -214,8 +221,10 @@ async def test_dropship_uses_the_supplier_customer_route_when_configured(
         current_user=shop.user,
         shipping_address="1 rue de la Paix, Paris, FR",
         segment_totals={
-            (FulfillmentSegment.LOCAL, shop.warehouse_id): Decimal("1"),
-            (FulfillmentSegment.SUPPLIER_DIRECT, shop.supplier_id): Decimal("1"),
+            JourneyKey(FulfillmentSegment.LOCAL, shop.warehouse_id): Decimal("1"),
+            JourneyKey(FulfillmentSegment.SUPPLIER_DIRECT, shop.supplier_id): Decimal(
+                "1"
+            ),
         },
         last_leg_route=shop.standard,
     )
@@ -226,7 +235,7 @@ async def test_dropship_uses_the_supplier_customer_route_when_configured(
 
 
 @pytest.mark.asyncio
-async def test_consolidated_supplier_goods_keep_their_lot_upstream_only(
+async def test_supplier_goods_are_left_free_to_be_grouped(
     db_session: AsyncSession,
 ) -> None:
     shop = await _seed_shop(db_session)
@@ -237,7 +246,9 @@ async def test_consolidated_supplier_goods_keep_their_lot_upstream_only(
         current_user=shop.user,
         shipping_address="BP 1, Papeete, PF",
         segment_totals={
-            (FulfillmentSegment.VIA_MAIN_WAREHOUSE, shop.supplier_id): Decimal("1"),
+            JourneyKey(
+                FulfillmentSegment.VIA_MAIN_WAREHOUSE, shop.supplier_id
+            ): Decimal("1"),
         },
         last_leg_route=shop.express,
     )
@@ -247,9 +258,8 @@ async def test_consolidated_supplier_goods_keep_their_lot_upstream_only(
         (1, shop.inbound.id),
         (2, shop.express.id),
     ]
-    # The lot groups the inbound leg; the customer leg is never consolidated.
-    assert journey[0][2] is not None
-    assert journey[1][2] is None
+    # A lot of its own, made at checkout, kept every order out of « to group ».
+    assert [lot for _seq, _route, lot in journey] == [None, None]
 
 
 @pytest.mark.asyncio
@@ -263,7 +273,9 @@ async def test_without_delivery_type_legacy_heuristic_is_unchanged(
         order_id=shop.order_id,
         current_user=shop.user,
         shipping_address="1 rue de la Paix, Paris, FR",
-        segment_totals={(FulfillmentSegment.LOCAL, shop.warehouse_id): Decimal("2")},
+        segment_totals={
+            JourneyKey(FulfillmentSegment.LOCAL, shop.warehouse_id): Decimal("2")
+        },
     )
 
     # Legacy: the first customer route by priority.
@@ -300,8 +312,10 @@ async def test_a_delivery_the_shop_arranges_borrows_no_other_carrier(
         current_user=shop.user,
         shipping_address="BP 1, Rangiroa, PF",
         segment_totals={
-            (FulfillmentSegment.LOCAL, shop.warehouse_id): Decimal("1"),
-            (FulfillmentSegment.VIA_MAIN_WAREHOUSE, shop.supplier_id): Decimal("1"),
+            JourneyKey(FulfillmentSegment.LOCAL, shop.warehouse_id): Decimal("1"),
+            JourneyKey(
+                FulfillmentSegment.VIA_MAIN_WAREHOUSE, shop.supplier_id
+            ): Decimal("1"),
         },
         last_leg_arranged=True,
     )

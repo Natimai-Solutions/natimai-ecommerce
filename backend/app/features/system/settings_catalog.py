@@ -536,7 +536,7 @@ register(
         "Automatic capture of card authorisations",
         "With PayZen's manual validation, the card is only authorised at "
         "checkout: the debit (capture) leaves by itself when the order reaches "
-        "this step. Empty = capture by hand from Payments.",
+        "this step or a later one. Empty = capture by hand from Payments.",
         default="InTransit",
         choices=(
             "",

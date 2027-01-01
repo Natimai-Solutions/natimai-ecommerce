@@ -203,12 +203,6 @@
                   <span v-if="segment.estimated_delivery" class="leg__meta">
                     {{ $t('tracking.leg_eta', { date: formatDate(segment.estimated_delivery) }) }}
                   </span>
-                  <span v-if="segment.consolidation_id" class="leg__meta">
-                    {{ $t('tracking.consolidated') }}
-                  </span>
-                  <span v-if="customerNote(segment.notes)" class="leg__meta">
-                    {{ customerNote(segment.notes) }}
-                  </span>
                   <span v-if="segment.last_status_update" class="leg__time">
                     {{
                       $t('tracking.updated', { date: formatDateTime(segment.last_status_update) })
@@ -217,16 +211,6 @@
                 </div>
               </li>
             </ol>
-
-            <ul v-if="tracking.consolidations.length" class="app-rows consolidations">
-              <li v-for="c in tracking.consolidations" :key="c.id" class="app-row">
-                <q-icon name="ph:stack" size="20px" class="text-subtle" />
-                <div class="app-row__main">
-                  <span class="app-row__title">{{ c.name }}</span>
-                  <span class="app-row__meta font-mono">{{ c.consolidation_code }}</span>
-                </div>
-              </li>
-            </ul>
           </section>
         </div>
 
@@ -655,14 +639,6 @@ function legLabel(segment: OrderTrackingSegment): string | null {
   return mode ? `${from} → ${to} (${mode})` : `${from} → ${to}`;
 }
 
-/** Seules les vraies notes transporteur s'affichent, pas les métadonnées
- * internes historiquement rangées au même endroit (« origin=…; sequence=1 »). */
-function customerNote(note: string | null): string | null {
-  if (!note) return null;
-  if (/\b(origin|segment|sequence|quantity)=/.test(note)) return null;
-  return note;
-}
-
 const SCENARIO_LABELS = new Set(['supplier_delay', 'parcel_split', 'segment_failure']);
 
 function scenarioLabel(code: string): string {
@@ -1066,10 +1042,6 @@ watch(returnsOn, (on, was) => {
 .leg__time {
   font-size: 12px;
   color: var(--n-ink-3);
-}
-
-.consolidations {
-  margin-top: 24px;
 }
 
 .summary__title {

@@ -2456,6 +2456,9 @@ export interface paths {
         /**
          * List Pending Grouping
          * @description Trackings not yet attached to a consolidation (ready to group).
+         *
+         *     The legs of an unpaid order that have not left are kept out: there is
+         *     nothing to prepare before the money is in.
          */
         get: operations["admin-shipping-list_pending_grouping"];
         put?: never;
@@ -2551,7 +2554,8 @@ export interface paths {
         put?: never;
         /**
          * Add Trackings
-         * @description Bulk-attach trackings to a consolidation.
+         * @description Bulk-attach trackings to a consolidation. Refused when one of their
+         *     orders is not paid: its parcel would leave with the lot.
          */
         post: operations["admin-shipping-add_trackings"];
         delete?: never;
@@ -2572,6 +2576,8 @@ export interface paths {
         /**
          * Ship Consolidation
          * @description Mark all trackings of a consolidation as shipped and stamp the carrier ref.
+         *
+         *     The parcels of unpaid orders stay: they are taken out of the lot.
          *
          *     A leg cancelled with its order while the lot is processed is skipped; a
          *     lot all of whose legs were cancelled meanwhile stays cancelled.
@@ -2614,7 +2620,8 @@ export interface paths {
         put?: never;
         /**
          * Deliver Tracking
-         * @description Mark a single tracking as delivered (terminal).
+         * @description Mark a single tracking as delivered (terminal). The last parcel of an
+         *     order delivers the order.
          */
         post: operations["admin-shipping-deliver_tracking"];
         delete?: never;
@@ -2710,7 +2717,8 @@ export interface paths {
          *
          *     Delivery is always individual, so each parcel is detached from the lot
          *     (forced ungroup) and marked delivered (terminal). A leg cancelled with
-         *     its order meanwhile is skipped.
+         *     its order meanwhile is skipped. Refused, with nothing changed, for a lot
+         *     that is not on its parcels' last leg or whose goods have not arrived.
          */
         post: operations["admin-shipping-deliver_consolidation"];
         delete?: never;
@@ -12076,6 +12084,18 @@ export interface components {
             /** Tracking Ref */
             tracking_ref?: string | null;
             /**
+             * To Customer
+             * @description The lot's route reaches the customer: it is closed with “Deliver”, never “Next leg”.
+             * @default false
+             */
+            to_customer: boolean;
+            /**
+             * Can Deliver
+             * @description “Deliver” is accepted now: the lot is on its parcels' last leg and their goods have arrived.
+             * @default false
+             */
+            can_deliver: boolean;
+            /**
              * Ended Order Legs
              * @description Parcels of the lot whose order was cancelled or refunded and that are not finished (to recover, then cancel by hand).
              */
@@ -12170,6 +12190,16 @@ export interface components {
              * @default false
              */
             is_terminal: boolean;
+            /**
+             * Can Deliver
+             * @default false
+             */
+            can_deliver: boolean;
+            /**
+             * Order Unpaid
+             * @default false
+             */
+            order_unpaid: boolean;
             /**
              * Can Cancel By Hand
              * @default false
@@ -12666,6 +12696,18 @@ export interface components {
              * @default false
              */
             is_final_leg: boolean;
+            /**
+             * Can Deliver
+             * @description “Deliver” is accepted now: last leg, its goods arrived, order paid.
+             * @default false
+             */
+            can_deliver: boolean;
+            /**
+             * Order Unpaid
+             * @description The order is not paid: its parcel can neither leave nor move on.
+             * @default false
+             */
+            order_unpaid: boolean;
             /**
              * Order Status
              * @description Status of the leg's order (“Cancelled”, “Refunded”…): a leg of a cancelled or refunded order can be cancelled by hand.
@@ -13343,6 +13385,12 @@ export interface components {
         AdvanceConsolidationResponse: {
             /** Message */
             message: string;
+            /**
+             * Unpaid
+             * @description Parcels taken out of the lot because their order is not paid: they neither leave nor move on.
+             * @default 0
+             */
+            unpaid: number;
             /** Advanced */
             advanced: number;
             /** Total */
@@ -16564,15 +16612,13 @@ export interface components {
              */
             order_id: string;
             /** Trackings */
-            trackings?: components["schemas"]["ShippingRouteTrackingPublic"][];
+            trackings?: components["schemas"]["CustomerTrackingSegment"][];
             /** Current Route Sequence */
             current_route_sequence?: number | null;
             /** Overall Status */
             overall_status: string;
             /** Exception Scenarios */
             exception_scenarios?: string[];
-            /** Consolidations */
-            consolidations?: components["schemas"]["ShippingRouteTrackingConsolidationPublic"][];
         };
         /**
          * CustomerPanel
@@ -16591,6 +16637,58 @@ export interface components {
             loyalty_points?: number | null;
             /** Phone */
             phone?: string | null;
+        };
+        /**
+         * CustomerTrackingSegment
+         * @description One leg of the journey, as the customer reads it.
+         *
+         *     Neither the leg's notes nor the lot it travels in: both are the shop's
+         *     own working texts (« Leg activated in the sequence », a lot named after
+         *     other orders).
+         */
+        CustomerTrackingSegment: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Route Id
+             * Format: uuid
+             */
+            route_id: string;
+            /**
+             * Status Id
+             * Format: uuid
+             */
+            status_id: string;
+            /** Sequence Order */
+            sequence_order: number;
+            /** Selected At */
+            selected_at?: string | null;
+            /** Last Status Update */
+            last_status_update?: string | null;
+            /** Estimated Delivery */
+            estimated_delivery?: string | null;
+            /** Tracking Ref */
+            tracking_ref?: string | null;
+            /** From Place Name */
+            from_place_name?: string | null;
+            /** To Place Name */
+            to_place_name?: string | null;
+            /** Mode */
+            mode?: string | null;
+            /** Route Label */
+            route_label?: string | null;
+            /** Carrier Name */
+            carrier_name?: string | null;
+            /** Tracking Url */
+            tracking_url?: string | null;
         };
         /**
          * CustomsRateAssignBody
@@ -16745,6 +16843,12 @@ export interface components {
         DeliverConsolidationResponse: {
             /** Message */
             message: string;
+            /**
+             * Unpaid
+             * @description Parcels taken out of the lot because their order is not paid: they neither leave nor move on.
+             * @default 0
+             */
+            unpaid: number;
             /** Delivered */
             delivered: number;
         };
@@ -26621,6 +26725,22 @@ export interface components {
             confirmable: boolean;
         };
         /**
+         * ShipConsolidationResponse
+         * @description Outcome of handing a consolidation over to a carrier.
+         */
+        ShipConsolidationResponse: {
+            /** Message */
+            message: string;
+            /**
+             * Unpaid
+             * @description Parcels taken out of the lot because their order is not paid: they neither leave nor move on.
+             * @default 0
+             */
+            unpaid: number;
+            /** Shipped */
+            shipped: number;
+        };
+        /**
          * ShipRequest
          * @description Carrier + reference for a shipment (both optional — may be self-managed).
          */
@@ -35120,7 +35240,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkResponse"];
+                    "application/json": components["schemas"]["ShipConsolidationResponse"];
                 };
             };
             /** @description Validation Error */

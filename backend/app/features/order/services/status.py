@@ -63,6 +63,9 @@ BEFORE_PAYMENT_STATUSES: frozenset[str] = frozenset(
     {"Pending", "AwaitingPayment", "PaymentFailed", "PartiallyPaid"}
 )
 
+#: Nothing may leave for the customer: unpaid, or a payment in doubt.
+AWAITING_MONEY_STATUSES: frozenset[str] = BEFORE_PAYMENT_STATUSES | {"PaymentReview"}
+
 
 class OrderStatusTransitionError(ValueError):
     """A move the order's lifecycle does not allow."""
@@ -229,8 +232,12 @@ async def set_order_status(
 
     Returns False (and does nothing) when the order is already there. Does not
     commit: the caller owns the transaction. A move to ``Cancelled`` also
-    releases what the order held (:func:`release_cancelled_order_holds`).
+    releases what the order held (:func:`release_cancelled_order_holds`); a
+    fulfilment step closes the legs of the journey it leaves behind
+    (:func:`~app.features.shipping.services.progress.align_legs_with_order`).
     """
+    from app.features.shipping.services.progress import align_legs_with_order
+
     if status_name not in ALL_ORDER_STATUSES:
         raise ValueError(f"unknown order status '{status_name}'")
     if status_name == ORDER_STATUS_CANCELLED:
@@ -258,6 +265,13 @@ async def set_order_status(
     elif status_name in _BEFORE_DELIVERY_STATUSES:
         order.delivered_at = None
     session.add(order)
+    await align_legs_with_order(
+        session,
+        order_id=order.id,
+        old_status=old_name,
+        new_status=status_name,
+        changed_by=str(changed_by_id) if changed_by_id else "system",
+    )
 
     payload: dict[str, Any] = {
         "order_id": str(order.id),
