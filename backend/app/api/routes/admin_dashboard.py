@@ -23,7 +23,7 @@ the number on the home page is the number of rows the admin finds there:
   (``requested``), the « Retours » queue filtered on that status.
 
 Activity counts the orders that count as sales for the grouped-departure
-dashboard (``RECEIVABLE_STATUSES``: paid, on the way or handed over — neither
+dashboard (``SUPPLIER_PURCHASE_STATUSES``: paid, on the way or handed over — neither
 unpaid, failed, refunded nor cancelled), by creation date. « Today » starts at
 local midnight in the shop's time zone (``LOCAL_TZ``, the one the departure
 reminders use); the 7- and 30-day windows are rolling. Revenue is the sum of
@@ -61,7 +61,6 @@ from app.features.cart.models.cart import Cart
 from app.features.cart.models.quote_request import CLOSED_QUOTE_STATUSES, QuoteRequest
 from app.features.departure.crud import crud_grouped_departure
 from app.features.departure.models import GroupedDeparture
-from app.features.departure.reception import RECEIVABLE_STATUSES
 from app.features.departure.services import LOCAL_TZ
 from app.features.integrations.models.supplier_order import (
     SupplierOrder,
@@ -72,7 +71,10 @@ from app.features.inventory.services.availability import (
 )
 from app.features.order.models.order import Order
 from app.features.order.models.order_status import OrderStatus
-from app.features.order.services.status import ORDERS_TO_PROCESS_STATUSES
+from app.features.order.services.status import (
+    ORDERS_TO_PROCESS_STATUSES,
+    SUPPLIER_PURCHASE_STATUSES,
+)
 from app.features.payment.models.payment import Payment
 from app.features.payment.models.payment_status import PaymentStatus
 from app.features.payment.services.capture_service import PAYMENT_STATUS_AUTHORIZED
@@ -248,7 +250,7 @@ async def _activity(session: AsyncSession, now: datetime) -> DashboardActivity:
         )
         .where(
             col(Order.is_active).is_(True),
-            col(Order.order_status_id).in_(_status_ids(RECEIVABLE_STATUSES)),
+            col(Order.order_status_id).in_(_status_ids(SUPPLIER_PURCHASE_STATUSES)),
             created_at >= since_30d,
         )
         .group_by(col(Order.currency), window)

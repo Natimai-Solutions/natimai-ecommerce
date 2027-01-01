@@ -204,6 +204,15 @@ interface LastLegOptionsResponse {
   options: LastLegOption[];
   /** Frais de dédouanement facturés une fois par expédition ('0' si aucun). */
   customs_declaration_fee: string;
+  /**
+   * Why no option is offered although the shop delivers: the order is refused.
+   * `not_served` (ask for a quote), `zone_missing` (the address has no
+   * delivery zone), `quote_destination` (the quote was made for another zone).
+   */
+  unserved_reason?: string | null;
+  /** The options are the issued quote's (none: the shop arranges the delivery). */
+  quoted?: boolean;
+  quoted_place_name?: string | null;
 }
 
 /** Priced last-leg delivery options for the current cart (shown at checkout).
@@ -215,10 +224,12 @@ interface LastLegOptionsResponse {
 export async function getLastLegOptions(
   addressId?: string | null,
   placeId?: string | null,
+  quoteRequestId?: string | null,
 ): Promise<LastLegOptionsResponse> {
   const params: Record<string, string> = {};
   if (addressId) params.address_id = addressId;
   else if (placeId) params.place_id = placeId;
+  if (quoteRequestId) params.quote_request_id = quoteRequestId;
   return http.get<LastLegOptionsResponse>('/cart/me/last-leg-options', {
     params,
   });

@@ -21,11 +21,11 @@ import pytest
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.features.cart.models.cart import CheckoutShippingPreference
 from app.features.order.models.order import Order
 from app.features.order.models.order_status import OrderStatus
 from app.features.order.services.checkout_shipping import (
-    select_checkout_routes_by_preference,
+    DeliveryOffer,
+    delivery_offer_for_address,
 )
 from app.features.order.services.fulfillment import FulfillmentSegment
 from app.features.place.models import Place
@@ -118,38 +118,6 @@ async def _journey(
         .order_by(col(ShippingRouteTracking.sequence_order).asc())
     )
     return [(t.sequence_order, t.route_id, t.consolidation_id) for t in result.all()]
-
-
-@pytest.mark.asyncio
-async def test_preference_never_adds_a_second_last_leg(
-    db_session: AsyncSession,
-) -> None:
-    shop = await _seed_shop(db_session)
-
-    # With a delivery_type in the checkout, the preference must leave the
-    # customer routes alone: only the upstream (non-customer) leg is picked.
-    selected = await select_checkout_routes_by_preference(
-        session=db_session,
-        preference=CheckoutShippingPreference.FASTEST,
-        total_weight_kg=Decimal("1"),
-        declared_value=Decimal("100"),
-        currency="EUR",
-        destination_chain=[],
-        include_customer_routes=False,
-    )
-    assert [r.id for r in selected] == [shop.inbound.id]
-    assert not any(r.is_to_customer for r in selected)
-
-    # Legacy callers without delivery_type keep the fastest customer route.
-    legacy = await select_checkout_routes_by_preference(
-        session=db_session,
-        preference=CheckoutShippingPreference.FASTEST,
-        total_weight_kg=Decimal("1"),
-        declared_value=Decimal("100"),
-        currency="EUR",
-        destination_chain=[],
-    )
-    assert [r.id for r in legacy] == [shop.inbound.id, shop.express.id]
 
 
 @pytest.mark.asyncio
@@ -309,9 +277,34 @@ async def test_a_delivery_mode_is_required_when_one_is_offered(
     """Functional audit, November 2026: when the storefront failed to load
     the delivery modes, the order left with none (no last leg billed). The
     checkout now refuses it whenever a mode is offered."""
-    from app.features.order.services.checkout_shipping import delivery_modes_offered
-
     shop = await _seed_shop(db_session)
-    assert await delivery_modes_offered(
-        db_session, user_id=shop.user.id, address_id=None
+    assert (
+        await delivery_offer_for_address(
+            db_session, user_id=shop.user.id, address_id=None
+        )
+        is DeliveryOffer.OFFERED
     )
+
+
+@pytest.mark.asyncio
+async def test_a_delivery_the_shop_arranges_borrows_no_other_carrier(
+    db_session: AsyncSession,
+) -> None:
+    """An issued quote for a destination no mode serves: the goods reach the
+    warehouse, then no leg of a carrier serving somewhere else."""
+    shop = await _seed_shop(db_session)
+
+    await link_fulfillment_segments_to_tracking(
+        session=db_session,
+        order_id=shop.order_id,
+        current_user=shop.user,
+        shipping_address="BP 1, Rangiroa, PF",
+        segment_totals={
+            (FulfillmentSegment.LOCAL, shop.warehouse_id): Decimal("1"),
+            (FulfillmentSegment.VIA_MAIN_WAREHOUSE, shop.supplier_id): Decimal("1"),
+        },
+        last_leg_arranged=True,
+    )
+
+    journey = await _journey(db_session, shop.order_id)
+    assert [(seq, route) for seq, route, _ in journey] == [(1, shop.inbound.id)]

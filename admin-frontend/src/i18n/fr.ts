@@ -561,6 +561,9 @@ const fr = {
     setup_import_routes_mode: 'Mode des routes vers la douane',
     setup_import_routes_mode_hint:
       '{n} route(s) active(s) vers un lieu de dédouanement sans mode : leur fret n’est facturé nulle part. Choisissez leur mode ou désactivez-les.',
+    setup_import_freight_rate: 'Prix des routes d’import',
+    setup_import_freight_rate_hint:
+      '{n} route(s) d’import sans prix au kg ni forfait réparti, ou avec une grille au poids ou un franco qui ne s’appliquent pas : le fret manque dans le prix des articles.',
     setup_import_fixed_cost: 'Forfait des routes d’import',
     setup_import_fixed_cost_hint:
       '{n} route(s) d’import avec un forfait par expédition sans poids de départ au seuil : ce forfait n’est facturé nulle part.',
@@ -702,6 +705,10 @@ const fr = {
     col_order: 'Commande',
     col_orders: 'Commandes · total',
     col_product: 'Produit',
+    col_unpaid: 'Non payées',
+    add_po_close_first: 'Clôturez d’abord le départ : il reste ouvert aux commandes.',
+    po_paid_only:
+      'Seules les commandes payées sont à acheter ; les unités des commandes en attente de paiement sont données à part.',
     col_qty: 'Qté',
     col_received: 'Reçu',
     col_serials: 'N° de série',
@@ -2889,6 +2896,13 @@ const fr = {
     to: 'Au (inclus)',
   },
   quotes: {
+    delivery_zone: 'Zone de livraison (île)',
+    delivery_mode: 'Mode de livraison',
+    delivery_arranged: 'Organisée par la boutique, ou rien à livrer',
+    delivery_hint:
+      'Choisissez ce que le prix de la livraison couvre : le client commandera avec ce mode, dans cette zone.',
+    delivery_failed: 'Les modes de livraison n’ont pas pu être chargés.',
+    delivery_any_zone: 'Aucune zone précise',
     logistics_missing:
       'Poids / taux de douane manquant : à vérifier pour la livraison et la douane',
     source: 'Provenance',

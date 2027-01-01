@@ -36,7 +36,7 @@ async def test_bare_close_of_an_open_departure_is_refused(
     monkeypatch.setattr(
         departures_routes,
         "_get_or_404",
-        AsyncMock(return_value=SimpleNamespace(status=status)),
+        AsyncMock(return_value=SimpleNamespace(id=uuid.uuid4(), status=status)),
     )
     update = AsyncMock()
     monkeypatch.setattr(crud_grouped_departure, "update", update)

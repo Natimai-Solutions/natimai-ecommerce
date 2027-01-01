@@ -92,6 +92,17 @@ def check_status_transition(old: str | None, new: str) -> None:
 DEPARTURE_FOLLOWER_STATUSES: frozenset[str] = frozenset(
     {"Paid", "DepositPaid", "OrderedFromSupplier", "InTransit", "AtCustoms", "Received"}
 )
+#: Orders whose goods are bought from the supplier: the money is in and the
+#: order still stands, wherever it has got to since. One set for the purchase
+#: order of a departure, its close, its goods receipt and its dashboard, so
+#: that the quantity ordered is the quantity expected. (An order is no longer
+#: moved to « PartiallyRefunded »; older ones still carry it.)
+SUPPLIER_PURCHASE_STATUSES: frozenset[str] = DEPARTURE_FOLLOWER_STATUSES | {
+    "Backordered",
+    "ReadyForPickup",
+    "Delivered",
+    "PartiallyRefunded",
+}
 #: « Commandes à préparer » (admin dashboard): paid, in full or by deposit,
 #: and no fulfilment step taken yet — the next move (ordering from the
 #: supplier) is the admin's.

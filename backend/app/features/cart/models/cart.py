@@ -3,7 +3,6 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from enum import StrEnum
 from typing import Any
 
 from sqlmodel import Field, SQLModel, UniqueConstraint
@@ -283,14 +282,6 @@ class CartDetailPublic(SQLModel):
     price_changes: list[CartPriceChange] = Field(default_factory=list)
 
 
-class CheckoutShippingPreference(StrEnum):
-    """Represents checkout shipping preference."""
-
-    FASTEST = "fastest"
-    ECO_FRIENDLY = "eco_friendly"
-    CHEAPEST = "cheapest"
-
-
 class CheckoutRequest(SQLModel):
     """Represents checkout request."""
 
@@ -363,14 +354,6 @@ class CheckoutRequest(SQLModel):
             "(cgv_accepted_at / cgv_version) so it is opposable, and an API "
             "call that bypasses the UI is refused."
         ),
-    )
-    shipping_route_ids: list[uuid.UUID] = Field(
-        default_factory=list,
-        description=("Ordered list of selected shipping routes for this checkout path"),
-    )
-    shipping_preference: CheckoutShippingPreference | None = Field(
-        default=None,
-        description=("Automatic selection preference when shipping_route_ids is empty"),
     )
     delivery_type: str | None = Field(
         default=None,
@@ -652,3 +635,22 @@ class LastLegOptionsResponse(SQLModel):
             "total at checkout, on top of the delivery mode."
         ),
     )
+    unserved_reason: str | None = Field(
+        default=None,
+        description=(
+            "Why no option is offered although the shop delivers: "
+            "“not_served” (no mode serves this destination: ask for a quote), "
+            "“zone_missing” (the destination has no delivery zone), "
+            "“quote_destination” (the issued quote being ordered was made for "
+            "another zone, quoted_place_name). The checkout refuses the order. "
+            "Null with no option: the shop has no delivery mode, free delivery."
+        ),
+    )
+    quoted: bool = Field(
+        default=False,
+        description=(
+            "The options are the issued quote's: its mode at its fee, or none "
+            "when the shop arranges the delivery"
+        ),
+    )
+    quoted_place_name: str | None = None

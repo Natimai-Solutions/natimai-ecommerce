@@ -153,6 +153,13 @@ class QuoteRequestSubmit(SQLModel):
     """Represents quote request submit payload."""
 
     shipping_address: str | None = Field(default=None, max_length=500)
+    shipping_address_id: uuid.UUID | None = Field(
+        default=None,
+        description=(
+            "One of the customer's saved addresses: its delivery zone is "
+            "proposed for the quote's delivery"
+        ),
+    )
     notes: str | None = Field(default=None, max_length=2000)
 
 

@@ -245,6 +245,7 @@
 
       <div v-if="!showUnassigned" class="detail-block">
         <h3 class="admin-subtitle">{{ $t('departures.po_title') }}</h3>
+        <p class="text-caption text-muted q-mb-sm">{{ $t('departures.po_paid_only') }}</p>
         <q-table
           :rows="sku"
           :columns="isAdmin ? skuColumns : skuColumns.filter((c) => c.name !== 'cost')"
@@ -275,8 +276,14 @@
             no-caps
             icon="ph:plus"
             :label="$t('departures.add_po')"
+            :disable="selected.status === 'draft' || selected.status === 'open'"
+            data-testid="departure-add-po"
             @click="openPo"
-          />
+          >
+            <q-tooltip v-if="selected.status === 'draft' || selected.status === 'open'">{{
+              $t('departures.add_po_close_first')
+            }}</q-tooltip>
+          </q-btn>
         </div>
         <q-list
           v-if="selected.supplier_orders?.length"
@@ -1177,6 +1184,14 @@ const skuColumns = computed<QTableColumn[]>(() => [
     classes: 'font-mono',
   },
   {
+    name: 'unpaid',
+    label: t('departures.col_unpaid'),
+    field: 'unpaid_quantity',
+    align: 'right',
+    classes: 'font-mono',
+    format: (n: number) => (n ? String(n) : '—'),
+  },
+  {
     name: 'orders',
     label: t('departures.col_n_orders'),
     field: 'orders_count',
@@ -1815,8 +1830,12 @@ const departureModeOptions = computed(() => [
 ]);
 const statusOptions = computed(() => {
   const current = editId.value ? departures.value.find((d) => d.id === editId.value) : null;
-  const closable = !current || current.status === 'draft' || current.status === 'open';
-  return DEPARTURE_STATUSES.filter((s) => !(closable && s === 'closed')).map((s) => ({
+  // An existing departure moves one step at a time (`next_statuses`).
+  const offered = (s: string) =>
+    current?.next_statuses
+      ? s === current.status || current.next_statuses.includes(s)
+      : s !== 'closed';
+  return DEPARTURE_STATUSES.filter(offered).map((s) => ({
     label: departureStatusLabel(s),
     value: s,
   }));

@@ -560,6 +560,9 @@ const en: MessageSchema = {
     setup_import_routes_mode: 'Mode of routes into customs',
     setup_import_routes_mode_hint:
       '{n} active route(s) into a customs clearance place without a mode: their freight is billed nowhere. Choose their mode or switch them off.',
+    setup_import_freight_rate: 'Import routes price',
+    setup_import_freight_rate_hint:
+      '{n} import route(s) with neither a price per kg nor a spread fixed cost, or with weight bands or a free threshold that do not apply: the freight is missing from the articles’ price.',
     setup_import_fixed_cost: 'Import routes fixed fee',
     setup_import_fixed_cost_hint:
       '{n} import route(s) with a fee per shipment but no departure weight at threshold: that fee is billed nowhere.',
@@ -697,6 +700,10 @@ const en: MessageSchema = {
     col_order: 'Order',
     col_orders: 'Orders · total',
     col_product: 'Product',
+    col_unpaid: 'Unpaid',
+    add_po_close_first: 'Close the departure first: it still takes orders.',
+    po_paid_only:
+      'Only paid orders are to be bought; the units of orders awaiting payment are given apart.',
     col_qty: 'Qty',
     col_received: 'Received',
     col_serials: 'Serial no.',
@@ -2866,6 +2873,13 @@ const en: MessageSchema = {
     to: 'To (inclusive)',
   },
   quotes: {
+    delivery_zone: 'Delivery zone (island)',
+    delivery_mode: 'Delivery mode',
+    delivery_arranged: 'Arranged by the shop, or nothing to deliver',
+    delivery_hint:
+      'Choose what the delivery price covers: the customer will order with this mode, in this zone.',
+    delivery_failed: 'The delivery modes could not be loaded.',
+    delivery_any_zone: 'No particular zone',
     logistics_missing: 'Weight / customs rate missing: check them for the delivery and the customs',
     source: 'Source',
     source_cart: 'Cart',

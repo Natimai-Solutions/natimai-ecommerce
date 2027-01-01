@@ -255,6 +255,15 @@ const fr = {
     tax_id: 'N° {id}',
     delivery_load_failed: 'Les modes de livraison n’ont pas pu être chargés.',
     delivery_retry: 'Réessayer',
+    not_served:
+      'Aucun mode de livraison ne dessert cette adresse. Demandez un devis : la boutique vous proposera un transport et son prix.',
+    zone_missing:
+      "Cette adresse n'a pas de zone de livraison (île) : complétez-la pour voir les modes et les prix de livraison.",
+    quote_destination:
+      'Votre devis a été établi pour une livraison à {place}. Choisissez une adresse de cette zone, ou demandez un nouveau devis.',
+    delivery_arranged: 'La boutique organise la livraison au prix indiqué sur votre devis.',
+    complete_address: "Compléter l'adresse",
+    ask_quote: 'Demander un devis',
     edit_cart: 'Modifier le panier',
     back_to_cart: 'Panier',
     title_done: 'Commande enregistrée',
@@ -372,7 +381,8 @@ const fr = {
     eta: '{n} jour | {n} jours',
     failed: "L'estimation n'a pas pu être calculée : elle le sera à la commande.",
     island: 'Votre île',
-    none: 'Aucun mode de livraison ne dessert encore cette île : contactez-nous.',
+    free: 'Livraison offerte.',
+    none: 'Aucun mode de livraison ne dessert encore cette île : livraison sur devis.',
     pick: 'Choisissez votre île pour voir le prix de la livraison, sans créer de compte.',
     title: 'Livraison',
   },
@@ -684,6 +694,7 @@ const fr = {
     zone: 'Île / zone de livraison',
     zone_detected: 'Zone de livraison détectée : {zone}',
     zone_unknown: 'Code postal non reconnu. Indiquez votre île ou zone de livraison.',
+    zone_rule: 'Choisissez votre île ou zone de livraison.',
   },
   auth: {
     reset_link_sent:

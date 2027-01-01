@@ -7,7 +7,13 @@ import type { StatusTone } from '@app/ui/statusTone';
 export type QuoteContext = 'cart' | 'brand' | 'product' | 'pack' | 'article';
 
 /** The sources, in the order of the filter. */
-export const QUOTE_CONTEXTS: readonly QuoteContext[] = ['cart', 'brand', 'product', 'pack', 'article'];
+export const QUOTE_CONTEXTS: readonly QuoteContext[] = [
+  'cart',
+  'brand',
+  'product',
+  'pack',
+  'article',
+];
 
 /** Cycle de vie d'une demande, aligné sur QuoteRequestStatus côté backend. */
 export type QuoteRequestStatus =
@@ -78,6 +84,12 @@ export interface AdminQuoteRequestDetail extends AdminQuoteRequestListItem {
   quote_snapshot: {
     lines: QuoteLine[];
     shipping_fee_amount: string;
+    /** What the fee pays for (absent: issued before it was recorded). */
+    delivery?: QuoteDelivery & {
+      label: string | null;
+      pickup_place_name: string | null;
+      place_name: string | null;
+    };
     subtotal_amount: string;
     total_amount: string;
     customer_message: string;
@@ -87,11 +99,36 @@ export interface AdminQuoteRequestDetail extends AdminQuoteRequestListItem {
   proposed_lines: QuoteLine[];
   /** Validité appliquée quand « valable jusqu'au » reste vide (réglage). */
   default_validity_days?: number;
+  /** Zone of the address the customer asked a delivery to, when known. */
+  destination_place_id?: string | null;
+}
+
+/** The delivery a quote prices. No `delivery_type`: arranged by the shop. */
+export interface QuoteDelivery {
+  delivery_type: string | null;
+  pickup_place_id: string | null;
+  place_id: string | null;
+}
+
+export interface QuoteDeliveryOption {
+  delivery_type: string;
+  label: string | null;
+  amount: string;
+  pickup_place?: { place_id: string; name: string } | null;
+}
+
+/** The delivery modes serving a zone, priced for the quote's lines. */
+export async function quoteDeliveryOptions(
+  id: string,
+  body: { lines: QuoteLine[]; place_id: string | null },
+): Promise<{ options: QuoteDeliveryOption[]; customs_declaration_fee: string }> {
+  return http.post(`/admin/quote-requests/${id}/delivery-options`, body);
 }
 
 export interface QuoteIssueBody {
   lines: QuoteLine[];
   shipping_fee_amount: string;
+  delivery: QuoteDelivery;
   valid_until?: string | null;
   customer_message?: string | null;
   send_email: boolean;

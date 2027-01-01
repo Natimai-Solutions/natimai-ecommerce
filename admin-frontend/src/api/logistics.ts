@@ -92,6 +92,19 @@ export interface ShippingRouteCreate {
   is_active?: boolean;
 }
 
+export interface PlaceTreeNode {
+  id: string;
+  name: string;
+  type: string;
+  children: PlaceTreeNode[];
+}
+
+/** Geographic zones (country → archipelago → island): the public tree. */
+export async function getGeoTree(): Promise<PlaceTreeNode[]> {
+  const data = await http.get<{ roots: PlaceTreeNode[] }>('/place/geo/tree');
+  return data.roots;
+}
+
 // --- Places --------------------------------------------------------------- //
 export async function listPlaces(): Promise<Place[]> {
   return http.list<Place>('/place/', { params: { limit: 500 } });

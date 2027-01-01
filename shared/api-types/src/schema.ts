@@ -1388,6 +1388,29 @@ export interface paths {
         patch: operations["admin-quote-requests-update_quote_request"];
         trace?: never;
     };
+    "/api/v1/admin/quote-requests/{quote_id}/delivery-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quote Delivery Options
+         * @description The delivery modes serving a zone, priced for the quote's lines at
+         *     their quoted prices as the checkout would: the starting point of the
+         *     quote's delivery fee (declaration fee apart). A free line, which has no
+         *     weight, is left out. Writes nothing.
+         */
+        post: operations["admin-quote-requests-quote_delivery_options"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/quote-requests/{quote_id}/issue": {
         parameters: {
             query?: never;
@@ -1819,7 +1842,7 @@ export interface paths {
         };
         /**
          * Sku Summary Csv
-         * @description Same aggregation as ``/sku-summary``, as a downloadable CSV.
+         * @description The lines to buy of ``/sku-summary``, as a downloadable CSV.
          */
         get: operations["admin-order-sku_summary_csv"];
         put?: never;
@@ -1979,9 +2002,10 @@ export interface paths {
          * @description Partial update: dates, publication, status, thresholds, notes.
          *
          *     A status change is pushed to the orders that follow the departure
-         *     (paid or already on the way) and each one e-mails its customer. Closing
-         *     a draft or open departure is refused here: it goes through
-         *     ``POST /{id}/close``.
+         *     (paid or already on the way) and each one e-mails its customer. A draft
+         *     or open departure cannot go past « open » here: it is closed first, with
+         *     ``POST /{id}/close``. Then the steps follow one another
+         *     (``DEPARTURE_TRANSITIONS``).
          */
         patch: operations["admin-grouped-departures-update_departure"];
         trace?: never;
@@ -2041,7 +2065,8 @@ export interface paths {
          * Add Supplier Order
          * @description Record the real purchase order placed with a supplier (number, date,
          *     amount). The first one moves the departure to « ordered » (and its
-         *     orders to « commandée au fournisseur »).
+         *     orders to « commandée au fournisseur »). Refused while the departure
+         *     still takes orders: it is closed first.
          */
         post: operations["admin-grouped-departures-add_supplier_order"];
         delete?: never;
@@ -12718,6 +12743,8 @@ export interface components {
              * @default 15
              */
             default_validity_days: number;
+            /** Destination Place Id */
+            destination_place_id?: string | null;
         };
         /**
          * AdminQuoteRequestListItem
@@ -15671,13 +15698,6 @@ export interface components {
              */
             cgv_accepted: boolean;
             /**
-             * Shipping Route Ids
-             * @description Ordered list of selected shipping routes for this checkout path
-             */
-            shipping_route_ids?: string[];
-            /** @description Automatic selection preference when shipping_route_ids is empty */
-            shipping_preference?: components["schemas"]["CheckoutShippingPreference"] | null;
-            /**
              * Delivery Type
              * @description Last-leg delivery mode tagged on a route by the admin (free-form, e.g. home_delivery / air_freight / sea_freight)
              */
@@ -15866,12 +15886,6 @@ export interface components {
              */
             message: string;
         };
-        /**
-         * CheckoutShippingPreference
-         * @description Represents checkout shipping preference.
-         * @enum {string}
-         */
-        CheckoutShippingPreference: "fastest" | "eco_friendly" | "cheapest";
         /**
          * CloseRequest
          * @description ``force`` closes even when a minimum threshold is not reached.
@@ -18686,6 +18700,8 @@ export interface components {
              * @default 0
              */
             orders_total: string;
+            /** Next Statuses */
+            next_statuses?: string[];
             /**
              * Orders Updated
              * @default 0
@@ -19517,6 +19533,19 @@ export interface components {
              * @default 0.00
              */
             customs_declaration_fee: string;
+            /**
+             * Unserved Reason
+             * @description Why no option is offered although the shop delivers: “not_served” (no mode serves this destination: ask for a quote), “zone_missing” (the destination has no delivery zone), “quote_destination” (the issued quote being ordered was made for another zone, quoted_place_name). The checkout refuses the order. Null with no option: the shop has no delivery mode, free delivery.
+             */
+            unserved_reason?: string | null;
+            /**
+             * Quoted
+             * @description The options are the issued quote's: its mode at its fee, or none when the shop arranges the delivery
+             * @default false
+             */
+            quoted: boolean;
+            /** Quoted Place Name */
+            quoted_place_name?: string | null;
         };
         /** LineDeductionIn */
         LineDeductionIn: {
@@ -25183,6 +25212,29 @@ export interface components {
          */
         QuoteContext: "cart" | "brand" | "product" | "pack" | "article";
         /**
+         * QuoteDelivery
+         * @description The delivery the quote's fee pays for. No ``delivery_type``: the shop
+         *     arranges it (a destination no mode serves, a special transport).
+         */
+        QuoteDelivery: {
+            /** Delivery Type */
+            delivery_type?: string | null;
+            /** Pickup Place Id */
+            pickup_place_id?: string | null;
+            /** Place Id */
+            place_id?: string | null;
+        };
+        /**
+         * QuoteDeliveryOptionsBody
+         * @description The quote being written: what ships, and where.
+         */
+        QuoteDeliveryOptionsBody: {
+            /** Lines */
+            lines: components["schemas"]["QuoteLine"][];
+            /** Place Id */
+            place_id?: string | null;
+        };
+        /**
          * QuoteIssueBody
          * @description What the admin fills in to issue (or re-issue) the quote.
          */
@@ -25194,6 +25246,7 @@ export interface components {
              * @default 0.00
              */
             shipping_fee_amount: number | string;
+            delivery?: components["schemas"]["QuoteDelivery"];
             /** Valid Until */
             valid_until?: string | null;
             /** Customer Message */
@@ -25274,6 +25327,8 @@ export interface components {
              * @default 15
              */
             default_validity_days: number;
+            /** Destination Place Id */
+            destination_place_id?: string | null;
             /**
              * Email Sent
              * @default false
@@ -25338,6 +25393,11 @@ export interface components {
         QuoteRequestSubmit: {
             /** Shipping Address */
             shipping_address?: string | null;
+            /**
+             * Shipping Address Id
+             * @description One of the customer's saved addresses: its delivery zone is proposed for the quote's delivery
+             */
+            shipping_address_id?: string | null;
             /** Notes */
             notes?: string | null;
         };
@@ -27904,6 +27964,11 @@ export interface components {
             quantity: number;
             /** Orders Count */
             orders_count: number;
+            /**
+             * Unpaid Quantity
+             * @default 0
+             */
+            unpaid_quantity: number;
             /** Unit Cost */
             unit_cost?: number | null;
             /** Cost Currency */
@@ -33017,6 +33082,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminQuoteRequestDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "admin-quote-requests-quote_delivery_options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteDeliveryOptionsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastLegOptionsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -40556,6 +40656,8 @@ export interface operations {
                 address_id?: string | null;
                 /** @description Destination zone (island) when no address is chosen yet */
                 place_id?: string | null;
+                /** @description Issued quote being ordered: its own delivery, at its fee */
+                quote_request_id?: string | null;
             };
             header?: never;
             path?: never;

@@ -153,12 +153,11 @@ async def _options_eta(
 ) -> dict[str, int | None]:
     response = await price_last_legs(
         session,
-        products=[line.product for line in lines],
+        lines=lines,
         declared_value=Decimal("0"),
         total_weight_kg=Decimal("1"),
         currency="XPF",
         destination_chain=[],
-        estimate_lines=lines,
     )
     return {option.delivery_type: option.order_eta_days for option in response.options}
 

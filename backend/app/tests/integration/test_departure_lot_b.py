@@ -211,16 +211,28 @@ async def test_supplier_order_is_recorded_and_moves_the_departure_to_ordered(
     db_session: AsyncSession,
 ) -> None:
     seed = await _seed(db_session)
+    entry = SupplierOrderEntry(
+        supplier_name="ingram_micro",
+        order_number="IM-123456",
+        ordered_at=NOW,
+        total_amount=Decimal("2400.50"),
+        currency="EUR",
+    )
+
+    # Still taking orders: closed first (thresholds, shortages, recurrence).
+    with pytest.raises(AppError) as refused:
+        await add_supplier_order(seed.departure_id, entry, db_session, seed.admin)
+    assert refused.value.code == "grouped_departure.close_required"
+    departure = await db_session.get(GroupedDeparture, seed.departure_id)
+    assert departure is not None
+    await db_session.refresh(departure)
+    assert (departure.status, departure.supplier_orders) == ("open", None)
+    departure.status = "closed"
+    await db_session.commit()
 
     result = await add_supplier_order(
         seed.departure_id,
-        SupplierOrderEntry(
-            supplier_name="ingram_micro",
-            order_number="IM-123456",
-            ordered_at=NOW,
-            total_amount=Decimal("2400.50"),
-            currency="EUR",
-        ),
+        entry,
         db_session,
         seed.admin,
     )

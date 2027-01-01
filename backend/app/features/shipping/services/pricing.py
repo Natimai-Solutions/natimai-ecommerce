@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -440,6 +440,34 @@ def calculate_shipping_for_routes(
         eta_days=eta_days,
         carbon_footprint_kg_co2e=carbon_footprint,
         customs_declaration_fees=declaration_fees,
+    )
+
+
+def fixed_fee_summary(
+    summary: ShippingCostSummary, fee: Decimal
+) -> ShippingCostSummary:
+    """The same routes at a delivery fee agreed beforehand (an issued quote):
+    carried by the last leg, whatever its tariff, so that what the order
+    records adds up to what it bills."""
+    fee = quantize_amount(fee, summary.currency)
+    zero = quantize_amount(Decimal("0"), summary.currency)
+    last = len(summary.breakdown) - 1
+    return replace(
+        summary,
+        total_fee=fee,
+        customs_declaration_fees=(),
+        breakdown=[
+            replace(
+                segment,
+                fixed_fee=fee if index == last else zero,
+                weight_fee=zero,
+                value_fee=zero,
+                total_fee=fee if index == last else zero,
+                weight_band_max_kg=None,
+                free_shipping_applied=False,
+            )
+            for index, segment in enumerate(summary.breakdown)
+        ],
     )
 
 

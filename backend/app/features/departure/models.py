@@ -35,6 +35,24 @@ DEPARTURE_STATUSES: tuple[str, ...] = (
 )
 
 
+#: The steps a departure may go to from each one, by the « next step » button,
+#: the edit form or a purchase order. Taking orders → closed is the assisted
+#: close (``POST /{id}/close``) and nothing else: jumping over it skipped the
+#: thresholds, the shortages and the next departure of a recurring one. Then
+#: one step at a time, customs being the only one a shipment may not have;
+#: one step back undoes a mistake (a closed departure may take orders again).
+DEPARTURE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "draft": ("open",),
+    "open": ("draft",),
+    "closed": ("open", "ordered"),
+    "ordered": ("closed", "in_transit"),
+    "in_transit": ("ordered", "at_customs", "received"),
+    "at_customs": ("in_transit", "received"),
+    "received": ("in_transit", "at_customs", "distributed"),
+    "distributed": ("received",),
+}
+
+
 def _tz_datetime(*, index: bool = False, nullable: bool = True) -> Column:  # type: ignore[type-arg]
     return Column(DateTime(timezone=True), index=index, nullable=nullable)
 
@@ -199,6 +217,9 @@ class GroupedDeparturePublic(GroupedDepartureBase, BasePublic):
     id: uuid.UUID
     orders_count: int = 0
     orders_total: Decimal = Decimal("0")
+    # Steps this departure may be moved to (the close excepted, which has its
+    # own endpoint): what the edit form offers.
+    next_statuses: list[str] = Field(default_factory=list)
     # Orders moved by the status change of this update (PATCH only).
     orders_updated: int = 0
 

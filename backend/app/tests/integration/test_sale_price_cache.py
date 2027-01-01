@@ -31,6 +31,7 @@ from app.features.product.models.product import (
     ProductUpdate,
 )
 from app.features.product.models.tax_rate import TaxRate
+from app.features.product.services.lead_times import EstimateLine
 from app.features.product.services.pricing import (
     PricingContext,
     calculate_sale_price,
@@ -41,6 +42,10 @@ from app.tasks.pricing_tasks import refresh_sale_prices
 from app.tests.factories import make_admin
 
 TODAY = date.today()
+
+
+def _lines(*products: Product) -> list[EstimateLine]:
+    return [EstimateLine(product, 1) for product in products]
 
 
 def _tax(code: str, rate: str) -> TaxRate:
@@ -294,6 +299,6 @@ async def test_declaration_fee_follows_the_pricing_mode(
     db_session.add_all([fixed, domestic, imported])
     await db_session.flush()
 
-    assert await customs_declaration_fees(db_session, [fixed, domestic]) == []
-    billed = await customs_declaration_fees(db_session, [fixed, imported])
+    assert await customs_declaration_fees(db_session, _lines(fixed, domestic)) == []
+    billed = await customs_declaration_fees(db_session, _lines(fixed, imported))
     assert [fee.amount for fee in billed] == [Decimal("1500")]

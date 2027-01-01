@@ -13,6 +13,7 @@ from app.features.order.crud.order_crud import crud_order
 from app.features.order.crud.order_line_crud import crud_order_line
 from app.features.order.crud.order_status_crud import crud_order_status
 from app.features.order.services.checkout_pricing import _snapshot_checkout_amounts
+from app.features.order.services.checkout_shipping import DeliveryOffer
 from app.features.payment.crud.payment import crud_payment
 from app.features.payment.crud.payment_status import crud_payment_status
 from app.features.user.models.user import User
@@ -22,8 +23,8 @@ from app.features.user.models.user import User
 def _no_delivery_mode_offered(monkeypatch: pytest.MonkeyPatch) -> None:
     """These mock sessions serve no shipping route: no mode to require."""
     monkeypatch.setattr(
-        "app.features.order.services.checkout.delivery_modes_offered",
-        AsyncMock(return_value=False),
+        "app.features.order.services.checkout.delivery_offer_for_address",
+        AsyncMock(return_value=DeliveryOffer.FREE),
     )
     # …nor any import route: the mode recorded on the order line is none.
     monkeypatch.setattr(
@@ -212,7 +213,7 @@ async def test_checkout_freezes_subtotal_and_fees_into_order_and_payment(
 
 
 @pytest.mark.anyio
-async def test_checkout_calculates_shipping_from_selected_routes(
+async def test_checkout_bills_the_chosen_last_leg(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     user_id = uuid4()
@@ -284,16 +285,8 @@ async def test_checkout_calculates_shipping_from_selected_routes(
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
-        "app.features.order.services.checkout_pricing.resolve_selected_checkout_routes",
-        AsyncMock(return_value=[selected_route]),
-    )
-    monkeypatch.setattr(
-        "app.features.order.services.checkout_pricing.select_checkout_routes_by_preference",
-        AsyncMock(return_value=[]),
-    )
-    monkeypatch.setattr(
-        "app.features.order.services.checkout.link_selected_routes_to_tracking",
-        AsyncMock(return_value=None),
+        "app.features.order.services.checkout_pricing.resolve_last_leg_route",
+        AsyncMock(return_value=selected_route),
     )
     monkeypatch.setattr(crud_order, "create_draft", create_order_mock)
     monkeypatch.setattr(crud_order_line, "create_draft", create_order_line_mock)
@@ -326,7 +319,7 @@ async def test_checkout_calculates_shipping_from_selected_routes(
         payload=CheckoutRequest(
             shipping_fee_amount=Decimal("999.99"),
             payment_fee_amount=Decimal("1.25"),
-            shipping_route_ids=[selected_route.id],
+            delivery_type="home_delivery",
             cgv_accepted=True,
         ),
     )

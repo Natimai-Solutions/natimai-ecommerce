@@ -410,6 +410,47 @@
                 })
               "
             />
+            <!-- What the delivery price pays for: the customer orders the
+                 quote with this mode, in this zone, and no other. -->
+            <div class="row q-col-gutter-sm q-mb-sm">
+              <q-select
+                v-model="deliveryPlaceId"
+                class="col-6"
+                :options="shownZones"
+                :label="$t('quotes.delivery_zone')"
+                :placeholder="deliveryPlaceId ? undefined : $t('quotes.delivery_any_zone')"
+                stack-label
+                use-input
+                hide-selected
+                fill-input
+                input-debounce="0"
+                emit-value
+                map-options
+                clearable
+                dense
+                outlined
+                data-testid="quote-delivery-zone"
+                @filter="filterZones"
+                @update:model-value="onDeliveryZone"
+              />
+              <q-select
+                :model-value="deliveryKey"
+                class="col-6"
+                :options="deliveryChoices"
+                :label="$t('quotes.delivery_mode')"
+                :hint="deliveryError ? undefined : $t('quotes.delivery_hint')"
+                :error="!!deliveryError"
+                :error-message="deliveryError ?? ''"
+                :loading="deliveryLoading"
+                emit-value
+                map-options
+                dense
+                outlined
+                data-testid="quote-delivery-mode"
+                @popup-show="loadDeliveryOptions"
+                @update:model-value="chooseDelivery"
+              />
+            </div>
             <div class="row q-col-gutter-sm">
               <q-input
                 v-model="issueForm.shipping_fee_amount"
@@ -454,7 +495,7 @@
                 icon="ph:paper-plane-tilt"
                 :label="detail.quote_number ? $t('quotes.reissue') : $t('quotes.issue')"
                 :loading="issuing"
-                :disable="issueLines.length === 0"
+                :disable="issueLines.length === 0 || deliveryKey === null"
                 @click="issue"
               />
             </div>
@@ -532,13 +573,17 @@ import {
   updateQuoteRequest,
   type AdminQuoteRequestDetail,
   type AdminQuoteRequestListItem,
+  quoteDeliveryOptions,
   type QuoteCatalogueItem,
+  type QuoteDeliveryOption,
   QUOTE_CONTEXTS,
   type QuoteContext,
   type QuoteLine,
   type QuoteRequestStatus,
 } from '@/api/quoteRequests';
+import { getGeoTree, type PlaceTreeNode } from '@/api/logistics';
 import { extractApiError } from '@/api/errors';
+import { deliveryTypeLabel } from '@/utils/deliveryModes';
 import { useAccessStore } from '@/stores/access';
 
 const { t } = useI18n();
@@ -558,6 +603,102 @@ const issueForm = ref({
   customer_message: '',
   send_email: true,
 });
+// The delivery the fee pays for. No mode is chosen in the operator's place
+// (`null`): a quote with no word on its delivery was ordered to any island.
+const ARRANGED = 'arranged';
+const zones = ref<{ label: string; value: string }[]>([]);
+const shownZones = ref<{ label: string; value: string }[]>([]);
+const deliveryPlaceId = ref<string | null>(null);
+const deliveryKey = ref<string | null>(null);
+const deliveryOptions = ref<QuoteDeliveryOption[]>([]);
+const declarationFee = ref(0);
+const deliveryLoading = ref(false);
+const deliveryError = ref<string | null>(null);
+
+function optionKey(type: string, pickupPlaceId?: string | null): string {
+  return pickupPlaceId ? `${type}@${pickupPlaceId}` : type;
+}
+function optionLabel(o: QuoteDeliveryOption): string {
+  const name = o.label || deliveryTypeLabel(o.delivery_type, t);
+  return o.pickup_place ? `${name} · ${o.pickup_place.name}` : name;
+}
+const deliveryChoices = computed(() => [
+  ...deliveryOptions.value.map((o) => ({
+    label: `${optionLabel(o)} — ${Number(o.amount) + declarationFee.value} ${detail.value?.currency ?? ''}`,
+    value: optionKey(o.delivery_type, o.pickup_place?.place_id),
+  })),
+  { label: t('quotes.delivery_arranged'), value: ARRANGED },
+]);
+
+async function loadZones() {
+  if (zones.value.length) return;
+  const found: { label: string; value: string }[] = [];
+  const walk = (nodes: PlaceTreeNode[], parent: string | null) => {
+    for (const node of nodes) {
+      found.push({ label: parent ? `${node.name} (${parent})` : node.name, value: node.id });
+      walk(node.children, node.name);
+    }
+  };
+  try {
+    walk(await getGeoTree(), null);
+    zones.value = found.sort((a, b) => a.label.localeCompare(b.label));
+    shownZones.value = zones.value;
+  } catch (err) {
+    deliveryError.value = extractApiError(err) ?? t('quotes.delivery_failed');
+  }
+}
+function filterZones(term: string, update: (fn: () => void) => void) {
+  update(() => {
+    const needle = term.trim().toLowerCase();
+    shownZones.value = zones.value.filter((z) => z.label.toLowerCase().includes(needle));
+  });
+}
+
+let latestDelivery = 0;
+/** The modes serving the zone, priced for the lines as they stand. */
+async function loadDeliveryOptions() {
+  if (!detail.value || issueLines.value.length === 0) return;
+  const call = ++latestDelivery;
+  deliveryLoading.value = true;
+  deliveryError.value = null;
+  try {
+    const res = await quoteDeliveryOptions(detail.value.quote_request_id, {
+      lines: linesPayload(),
+      place_id: deliveryPlaceId.value,
+    });
+    if (call !== latestDelivery) return;
+    deliveryOptions.value = res.options;
+    declarationFee.value = Number(res.customs_declaration_fee) || 0;
+    if (!deliveryChoices.value.some((c) => c.value === deliveryKey.value)) {
+      deliveryKey.value = null; // the mode does not serve this zone
+    }
+  } catch (err) {
+    if (call === latestDelivery) {
+      deliveryError.value = extractApiError(err) ?? t('quotes.delivery_failed');
+    }
+  } finally {
+    if (call === latestDelivery) deliveryLoading.value = false;
+  }
+}
+async function onDeliveryZone() {
+  // The price was the other zone's: chosen again.
+  deliveryKey.value = null;
+  await loadDeliveryOptions();
+}
+function selectedOption(): QuoteDeliveryOption | undefined {
+  return deliveryOptions.value.find(
+    (o) => optionKey(o.delivery_type, o.pickup_place?.place_id) === deliveryKey.value,
+  );
+}
+/** Choosing a mode proposes its price, customs declaration included. */
+function chooseDelivery(key: string) {
+  deliveryKey.value = key;
+  const option = selectedOption();
+  if (option) {
+    issueForm.value.shipping_fee_amount = String(Number(option.amount) + declarationFee.value);
+  }
+}
+
 const issuing = ref(false);
 const issueNotice = ref<string | null>(null);
 
@@ -584,21 +725,54 @@ function prefillIssue(loaded: AdminQuoteRequestDetail) {
     customer_message: snapshot?.customer_message ?? '',
     send_email: true,
   };
+  const delivery = snapshot?.delivery;
+  deliveryPlaceId.value = delivery ? delivery.place_id : (loaded.destination_place_id ?? null);
+  deliveryKey.value = !delivery
+    ? null
+    : delivery.delivery_type
+      ? optionKey(delivery.delivery_type, delivery.pickup_place_id)
+      : ARRANGED;
+  // Shown until the modes are read again (opening the list).
+  deliveryOptions.value = delivery?.delivery_type
+    ? [
+        {
+          delivery_type: delivery.delivery_type,
+          label: delivery.label,
+          amount: snapshot?.shipping_fee_amount ?? '0',
+          pickup_place: delivery.pickup_place_id
+            ? { place_id: delivery.pickup_place_id, name: delivery.pickup_place_name ?? '—' }
+            : null,
+        },
+      ]
+    : [];
+  declarationFee.value = 0;
+  deliveryError.value = null;
+  void loadZones();
+}
+
+function linesPayload(): QuoteLine[] {
+  return issueLines.value.map((l) => ({
+    product_id: l.product_id,
+    product_name: l.product_name.trim() || t('quotes.item'),
+    quantity: Math.max(1, Math.floor(Number(l.quantity) || 1)),
+    unit_price: String(Number(l.unit_price) || 0),
+    import_service_level: l.import_service_level ?? null,
+  }));
 }
 
 async function issue() {
-  if (!detail.value) return;
+  if (!detail.value || deliveryKey.value === null) return;
+  const option = selectedOption();
   issuing.value = true;
   saveError.value = null;
   try {
     const result = await issueQuote(detail.value.quote_request_id, {
-      lines: issueLines.value.map((l) => ({
-        product_id: l.product_id,
-        product_name: l.product_name.trim() || t('quotes.item'),
-        quantity: Math.max(1, Math.floor(Number(l.quantity) || 1)),
-        unit_price: String(Number(l.unit_price) || 0),
-        import_service_level: l.import_service_level ?? null,
-      })),
+      lines: linesPayload(),
+      delivery: {
+        delivery_type: option?.delivery_type ?? null,
+        pickup_place_id: option?.pickup_place?.place_id ?? null,
+        place_id: deliveryPlaceId.value,
+      },
       shipping_fee_amount: String(Number(issueForm.value.shipping_fee_amount) || 0),
       valid_until: issueForm.value.valid_until || null,
       customer_message: issueForm.value.customer_message.trim() || null,

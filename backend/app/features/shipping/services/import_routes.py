@@ -54,6 +54,8 @@ class ImportRoute:
     base_price: Decimal = Decimal("0")
     fixed_basis_kg: Decimal | None = None
     carbon_footprint_kg_co2e: float | None = None
+    #: Where the goods land: the place whose customs clear them.
+    to_place_id: uuid.UUID | None = None
 
 
 def _snapshot(route: ShippingRoute) -> ImportRoute:
@@ -73,6 +75,7 @@ def _snapshot(route: ShippingRoute) -> ImportRoute:
             else None
         ),
         carbon_footprint_kg_co2e=route.carbon_footprint_kg_co2e,
+        to_place_id=getattr(route, "to_place_id", None),
     )
 
 

@@ -18,6 +18,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
+from app.core.errors import AppError
 from app.core.webhook import WebhookOutcome, post_json
 from app.features.departure.crud import (
     DEAD_ORDER_STATUSES,
@@ -26,6 +27,7 @@ from app.features.departure.crud import (
 )
 from app.features.departure.models import (
     DEFAULT_REMINDERS,
+    DEPARTURE_TRANSITIONS,
     DepartureReminder,
     DepartureReminderWrite,
     GroupedDeparture,
@@ -37,7 +39,10 @@ from app.features.order.models.order import Order
 from app.features.order.models.order_line import OrderLine
 from app.features.order.models.order_status import OrderStatus
 from app.features.order.services.fulfillment import supplier_quantity
-from app.features.order.services.status import DEPARTURE_FOLLOWER_STATUSES
+from app.features.order.services.status import (
+    SUPPLIER_PURCHASE_STATUSES,
+    propagate_departure_status,
+)
 from app.features.product.models.product import Product
 
 logger = logging.getLogger(__name__)
@@ -46,6 +51,56 @@ SOCIAL_WEBHOOK_SETTING_KEY = "social_webhook_url"
 #: The shop's clock: cut-off days, reminder hour (``SHOP_TIMEZONE``).
 LOCAL_TZ = ZoneInfo(settings.SHOP_TIMEZONE or "Pacific/Tahiti")
 REMINDER_HOUR = time(9, 0)
+
+
+# --- Steps ------------------------------------------------------------------
+
+
+def check_departure_transition(departure: GroupedDeparture, new: str) -> None:
+    """Refuse a step the departure cannot take from where it stands
+    (``DEPARTURE_TRANSITIONS``). Whatever the way in (next step, edit form,
+    purchase order), a departure taking orders is first closed."""
+    old = departure.status
+    if new == old or new in DEPARTURE_TRANSITIONS.get(old, ()):
+        return
+    details = {"departure_id": str(departure.id), "status": old, "requested": new}
+    if old in ("draft", "open"):
+        raise AppError(
+            code="grouped_departure.close_required",
+            status_code=409,
+            message=(
+                "Close this departure with “Close the departure”: thresholds, supplier stock and the next departure are handled there."
+            ),
+            details=details,
+        )
+    raise AppError(
+        code="grouped_departure.step_not_allowed",
+        status_code=409,
+        message="A departure moves one step at a time, forward or back.",
+        details=details,
+    )
+
+
+async def move_departure(
+    session: AsyncSession,
+    *,
+    departure: GroupedDeparture,
+    status: str,
+    changed_by_id: uuid.UUID | None,
+) -> int:
+    """Move the departure to ``status`` and its orders with it; returns the
+    number of orders moved. Does not commit."""
+    check_departure_transition(departure, status)
+    if departure.status == status:
+        return 0
+    departure.status = status
+    session.add(departure)
+    return await propagate_departure_status(
+        session,
+        departure_id=departure.id,
+        departure_status=status,
+        changed_by_id=changed_by_id,
+    )
 
 
 # --- Assisted close ---------------------------------------------------------
@@ -191,8 +246,10 @@ async def close_departure(
     commit.
     """
     attached = await _attached_orders(session, departure.id)
-    followers = [o for o, name in attached if name in DEPARTURE_FOLLOWER_STATUSES]
-    unpaid = [o.id for o, name in attached if name not in DEPARTURE_FOLLOWER_STATUSES]
+    # The orders of the purchase order: what the thresholds and the live stock
+    # are compared with is what is bought.
+    followers = [o for o, name in attached if name in SUPPLIER_PURCHASE_STATUSES]
+    unpaid = [o.id for o, name in attached if name not in SUPPLIER_PURCHASE_STATUSES]
     total = sum((o.total_amount for o in followers), Decimal(0))
     units = 0
     if followers:
@@ -562,9 +619,11 @@ __all__ = [
     "Shortage",
     "add_default_reminders",
     "add_reminder",
+    "check_departure_transition",
     "close_departure",
     "crud_grouped_departure",
     "find_shortages",
+    "move_departure",
     "publish_due_reminders",
     "publish_reminder",
     "reminder_fire_time",

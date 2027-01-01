@@ -48,7 +48,12 @@ from app.features.cart.services.line_pricing import (
     get_active_product_or_404,
     line_level,
 )
-from app.features.cart.services.quote import quoted_levels, quoted_prices
+from app.features.cart.services.quote import (
+    QuotedDelivery,
+    quoted_delivery,
+    quoted_levels,
+    quoted_prices,
+)
 from app.features.cart.services.quote_cart import (
     install_quote_in_cart,
     load_convertible_quote,
@@ -78,7 +83,13 @@ from app.features.order.services.checkout_pricing import (
     resolve_checkout_discount,
     settle_discounts,
 )
-from app.features.order.services.checkout_shipping import delivery_modes_offered
+from app.features.order.services.checkout_shipping import (
+    DeliveryOffer,
+    check_quoted_delivery,
+    delivery_offer_for_address,
+    destination_chain_for_address,
+    load_user_address,
+)
 from app.features.order.services.customer_kind import customer_kind_for
 from app.features.order.services.fulfillment import (
     FulfillmentAllocation,
@@ -115,7 +126,6 @@ from app.features.product.services.pricing import (
 from app.features.shipping.services.import_routes import import_route_for_level
 from app.features.shipping.services.order_journey import (
     link_fulfillment_segments_to_tracking,
-    link_selected_routes_to_tracking,
 )
 from app.features.system.modules import module_enabled
 from app.features.user.models.address import Address
@@ -408,6 +418,8 @@ class _IssuedQuote:
     id: uuid.UUID
     #: The quote's own shipping fee, billed instead of a priced delivery.
     shipping_fee: Decimal
+    #: The delivery that fee pays for (None: issued before it was recorded).
+    delivery: QuotedDelivery | None
 
 
 @dataclass(frozen=True)
@@ -441,6 +453,8 @@ class _Checkout:
     pricing: _Pricing
     cgv_version: str
     cgv_accepted_at: datetime
+    #: An issued quote whose delivery the shop arranges: no last-leg mode.
+    delivery_arranged: bool = False
 
 
 @dataclass(frozen=True)
@@ -531,6 +545,11 @@ async def place_order(
         items=items,
         products_by_id=products_by_id,
         issued_quote_id=issued_quote.id if issued_quote is not None else None,
+        delivery_arranged=(
+            issued_quote is not None
+            and issued_quote.delivery is not None
+            and issued_quote.delivery.delivery_type is None
+        ),
         live_supplier_quantities=live_supplier_quantities,
         pricing=pricing,
         cgv_version=cgv_version,
@@ -631,6 +650,7 @@ async def _cart_to_order(
         shipping_fee=Decimal(
             str((issued_quote.quote_snapshot or {}).get("shipping_fee_amount") or 0)
         ),
+        delivery=quoted_delivery(issued_quote),
     )
     cart_id = cart.id
     await install_quote_in_cart(
@@ -754,12 +774,10 @@ async def _price_checkout(
         quote_ordered=issued_quote is not None,
     )
     fixed_shipping_fee = issued_quote.shipping_fee if issued_quote is not None else None
-    await _require_delivery_mode(
-        session,
-        payload=payload,
-        user_id=user_id,
-        fixed_shipping_fee=fixed_shipping_fee,
-    )
+    if not all(is_service_product(p) for p in products_by_id.values()):
+        await _require_delivery(
+            session, payload=payload, user_id=user_id, issued_quote=issued_quote
+        )
     price_group = await resolve_customer_group(session, current_user)
     # The reference price's margin comes from the default group.
     reference_group = await resolve_default_price_group(session)
@@ -773,13 +791,12 @@ async def _price_checkout(
         delivery_type=payload.delivery_type,
         payment_method_id=payload.payment_method_id,
         pickup_place_id=payload.pickup_place_id,
-        shipping_route_ids=payload.shipping_route_ids,
-        shipping_preference=payload.shipping_preference,
         discount=applied_discount,
         pack_discount=pack_discount,
         deposit_policy=await deposit_policy_for(session, price_group),
         payment_plan=payload.payment_plan,
         fixed_shipping_fee=fixed_shipping_fee,
+        delivery_quoted=issued_quote.delivery if issued_quote is not None else None,
         store_credit_available=(
             await store_credit.balance(session, user_id)
             if payload.use_store_credit
@@ -839,30 +856,60 @@ async def _checkout_discounts(
     return applied_discount, pack_discount
 
 
-async def _require_delivery_mode(
+async def _require_delivery(
     session: AsyncSession,
     *,
     payload: CheckoutRequest,
     user_id: uuid.UUID,
-    fixed_shipping_fee: Decimal | None,
+    issued_quote: _IssuedQuote | None,
 ) -> None:
-    """A delivery is chosen whenever one is offered: when the storefront
-    failed to load the modes, the order left with no delivery_type — no last
-    leg billed, no mode to deliver by (functional audit, November 2026). A
-    quote carries its own shipping fee; an API client names its routes."""
-    if (
-        not payload.delivery_type
-        and not payload.shipping_route_ids
-        and fixed_shipping_fee is None
-        and await delivery_modes_offered(
-            session, user_id=user_id, address_id=payload.shipping_address_id
-        )
-    ):
+    """What ships has a delivery that was priced for its destination.
+
+    A mode is chosen whenever one is offered: when the storefront failed to
+    load the modes, the order left with no delivery_type — no last leg
+    billed, no mode to deliver by (functional audit, November 2026). A
+    destination no mode serves, or an address without a zone, has no price:
+    it is quoted, not delivered free of charge. An issued quote is ordered
+    with the delivery it was made for."""
+    if issued_quote is not None:
+        if issued_quote.delivery is not None:
+            address = await load_user_address(
+                session, user_id=user_id, address_id=payload.shipping_address_id
+            )
+            check_quoted_delivery(
+                issued_quote.delivery,
+                delivery_type=payload.delivery_type or None,
+                pickup_place_id=payload.pickup_place_id,
+                destination_chain=await destination_chain_for_address(
+                    session, address=address
+                ),
+            )
+        return
+    if payload.delivery_type:
+        return  # checked against the destination when it is priced
+    offer = await delivery_offer_for_address(
+        session, user_id=user_id, address_id=payload.shipping_address_id
+    )
+    if offer is DeliveryOffer.OFFERED:
         raise AppError(
             code="checkout.delivery_type.required",
             status_code=400,
             message="Choose a delivery mode.",
             details={},
+        )
+    if offer is DeliveryOffer.NOT_SERVED:
+        raise AppError(
+            code="checkout.destination.not_served",
+            status_code=409,
+            message=("No delivery mode serves this destination: ask for a quote."),
+            details={"shipping_address_id": str(payload.shipping_address_id)},
+        )
+    if offer is DeliveryOffer.ZONE_MISSING:
+        raise AppError(
+            code="checkout.address_zone.required",
+            status_code=400,
+            message="Choose the delivery zone (island) of this address.",
+            details={"shipping_address_id": str(payload.shipping_address_id)},
         )
 
 
@@ -1166,41 +1213,14 @@ async def _link_tracking(
     order: Order,
     segment_totals: _SegmentTotals,
 ) -> None:
-    """The order's journey: the routes chosen at checkout, else one tracking
-    per segment and origin. Best effort, in a savepoint (audit 2026-11): a
+    """The order's journey: one tracking per segment and origin, ending on the
+    chosen last leg. Best effort, in a savepoint (audit 2026-11): a
     failure used to leave the transaction aborted and the checkout answered
     500."""
     current_user = checkout.current_user
     payload = checkout.payload
-    selected_routes = checkout.pricing.quote.selected_routes
     last_leg_route = checkout.pricing.quote.last_leg_route
-    if selected_routes:
-        # The journey ends on the chosen last leg (once), whatever the
-        # explicit / preference-selected upstream legs.
-        tracking_routes = list(selected_routes)
-        if last_leg_route is not None and all(
-            route.id != last_leg_route.id for route in tracking_routes
-        ):
-            tracking_routes.append(last_leg_route)
-        try:
-            async with session.begin_nested():
-                await link_selected_routes_to_tracking(
-                    session=session,
-                    order_id=order.id,
-                    current_user=current_user,
-                    shipping_address=payload.shipping_address,
-                    shipping_address_id=payload.shipping_address_id,
-                    selected_routes=tracking_routes,
-                )
-        except Exception as tracking_exc:
-            log_structured_event(
-                logger,
-                level="warning",
-                event="checkout_selected_routes_tracking_linkage_failed",
-                order_id=order.id,
-                error=str(tracking_exc),
-            )
-    elif segment_totals:
+    if segment_totals:
         try:
             async with session.begin_nested():
                 await link_fulfillment_segments_to_tracking(
@@ -1211,6 +1231,7 @@ async def _link_tracking(
                     shipping_address_id=payload.shipping_address_id,
                     segment_totals=segment_totals,
                     last_leg_route=last_leg_route,
+                    last_leg_arranged=checkout.delivery_arranged,
                 )
         except Exception as tracking_exc:
             log_structured_event(
@@ -1353,7 +1374,7 @@ async def _commit_order(
     quote = checkout.pricing.quote
     # Capture ORM-derived values for the response/log BEFORE the commit
     # expires these instances (post-commit attribute access triggers a sync
-    # lazy-load → MissingGreenlet). selected_routes / shipping_cost_summary
+    # lazy-load → MissingGreenlet). last_leg_route / shipping_cost_summary
     # are not refreshed below, so they must be read here.
     shipping_cost_summary = quote.shipping_cost_summary
     applied_shipping_route_ids = [route.id for route in quote.priced_routes]

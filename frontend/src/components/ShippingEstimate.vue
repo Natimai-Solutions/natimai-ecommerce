@@ -46,7 +46,9 @@
           <span class="font-mono">{{ money(option.amount) }}</span>
         </li>
       </ul>
-      <p v-else class="ship-estimate__hint">{{ $t('ship_estimate.none') }}</p>
+      <p v-else class="ship-estimate__hint" data-testid="ship-estimate-none">
+        {{ estimate.unserved_reason ? $t('ship_estimate.none') : $t('ship_estimate.free') }}
+      </p>
       <p v-if="productId && estimate.options.length > 0" class="ship-estimate__hint">
         {{ $t('ship_estimate.for_product') }}
       </p>

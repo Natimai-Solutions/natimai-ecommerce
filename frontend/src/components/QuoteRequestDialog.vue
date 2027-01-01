@@ -3,7 +3,11 @@
     <q-card class="app-dialog">
       <q-card-section class="app-dialog__head">
         <h2 class="app-dialog__title">
-          {{ context ? $t('quote_request.title_about', { name: context.name }) : $t('quote_request.title') }}
+          {{
+            context
+              ? $t('quote_request.title_about', { name: context.name })
+              : $t('quote_request.title')
+          }}
         </h2>
         <p class="app-dialog__subtitle">
           {{ context ? $t('quote_request.intro_page') : $t('quote_request.intro') }}
@@ -81,7 +85,9 @@
             type="textarea"
             :label="needRequired ? $t('quote_request.need') : $t('quote_request.notes')"
             :hint="context ? $t('quote_request.need_hint') : $t('quote_request.notes_hint')"
-            :rules="needRequired ? [(v: string) => !!v.trim() || $t('quote_request.need_missing')] : []"
+            :rules="
+              needRequired ? [(v: string) => !!v.trim() || $t('quote_request.need_missing')] : []
+            "
             outlined
             dense
             autogrow
@@ -114,6 +120,7 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import AppNotice from '@app/ui/AppNotice.vue';
+import type { Address } from '@/api/addresses';
 import { createDirectQuoteRequest, createQuoteRequest, replaceMyCartItems } from '@/api/cart';
 import { useTurnstile } from '@/composables/useTurnstile';
 import { useAuthStore } from '@/stores/auth';
@@ -147,6 +154,8 @@ const props = defineProps<{
   modelValue: boolean;
   context?: QuoteContextRef | null;
   items?: QuoteDialogItem[];
+  /** Saved address of the checkout the delivery is asked to. */
+  address?: Address | null;
 }>();
 const emit = defineEmits<{ 'update:modelValue': [open: boolean] }>();
 
@@ -171,7 +180,14 @@ const lines = ref<QuoteDialogItem[]>([]);
 watch(
   () => props.modelValue,
   (open) => {
-    if (open) lines.value = (props.items ?? []).map((item) => ({ ...item }));
+    if (!open) return;
+    lines.value = (props.items ?? []).map((item) => ({ ...item }));
+    if (props.address) {
+      const { street, postal_code, city, state, country } = props.address;
+      shippingAddress.value = [street, `${postal_code} ${city}`.trim(), state, country]
+        .filter(Boolean)
+        .join(', ');
+    }
   },
   { immediate: true },
 );
@@ -235,6 +251,7 @@ async function submit() {
         })),
       });
       await createQuoteRequest({
+        shipping_address_id: props.address?.id ?? null,
         shipping_address: shippingAddress.value.trim() || null,
         notes: notes.value.trim() || null,
       });

@@ -26,9 +26,9 @@ from app.features.cart.models.cart import (
     CartItem,
     CheckoutPackDiscount,
     CheckoutQuoteResponse,
-    CheckoutShippingPreference,
 )
 from app.features.cart.services.line_pricing import get_active_product_or_404
+from app.features.cart.services.quote import QuotedDelivery, quoted_delivery
 from app.features.cart.services.quote_cart import (
     load_convertible_quote,
     quote_lines_as_items,
@@ -39,13 +39,13 @@ from app.features.discount.services.checkout_discount import (
     resolve_coupon,
 )
 from app.features.order.services.checkout_shipping import (
+    check_quoted_delivery,
     compute_checkout_declared_value_and_weight,
     customs_declaration_fees,
     destination_chain_for_address,
+    lines_of,
     load_user_address,
     resolve_last_leg_route,
-    resolve_selected_checkout_routes,
-    select_checkout_routes_by_preference,
 )
 from app.features.payment.models.payment_method import PaymentMethod
 from app.features.payment.services import store_credit
@@ -70,6 +70,7 @@ from app.features.shipping.services import (
     CustomsDeclarationFee,
     ShippingCostSummary,
     calculate_shipping_for_routes,
+    fixed_fee_summary,
     serialize_shipping_cost_summary,
 )
 from app.features.system.modules import module_enabled
@@ -158,7 +159,6 @@ class CheckoutQuote:
     declared_value: Decimal
     total_weight_kg: Decimal
     last_leg_route: ShippingRoute | None
-    selected_routes: list[ShippingRoute]
     priced_routes: list[ShippingRoute]
     declaration_fees: list[CustomsDeclarationFee]
     shipping_cost_summary: ShippingCostSummary | None
@@ -329,12 +329,11 @@ async def quote_checkout(
     delivery_type: str | None,
     payment_method_id: uuid.UUID | None,
     pickup_place_id: uuid.UUID | None = None,
-    shipping_route_ids: list[uuid.UUID] | None = None,
-    shipping_preference: CheckoutShippingPreference | None = None,
     discount: AppliedDiscount | None = None,
     deposit_policy: DepositPolicy | None = None,
     payment_plan: str | None = None,
     fixed_shipping_fee: Decimal | None = None,
+    delivery_quoted: QuotedDelivery | None = None,
     store_credit_available: Decimal = Decimal("0.00"),
     use_store_credit: bool = False,
     pack_discount: PackDiscounts | None = None,
@@ -346,7 +345,8 @@ async def quote_checkout(
     the debited amount if they diverge, so they cannot.
 
     Raises ``checkout.delivery_type.unavailable`` when the chosen delivery
-    mode does not serve the address' destination, and
+    mode does not serve the address' destination, ``quote.delivery_mismatch``
+    when it is not the one the issued quote was made for, and
     ``checkout.deposit.unavailable`` when a deposit is asked for outside the
     customer's policy.
     """
@@ -367,6 +367,18 @@ async def quote_checkout(
     destination_chain = await destination_chain_for_address(
         session, address=checkout_address
     )
+    ships_nothing = bool(items) and all(
+        is_service_product(products_by_id[item.product_id]) for item in items
+    )
+    # Only once chosen: the recap renders before the address and the mode are
+    # (the order itself requires them, ``_require_delivery``).
+    if delivery_quoted is not None and delivery_type and not ships_nothing:
+        check_quoted_delivery(
+            delivery_quoted,
+            delivery_type=delivery_type,
+            pickup_place_id=pickup_place_id,
+            destination_chain=destination_chain,
+        )
     last_leg_route = await resolve_last_leg_route(
         session,
         delivery_type=delivery_type,
@@ -387,43 +399,20 @@ async def quote_checkout(
             },
         )
 
-    # Explicit route ids (API clients) win; otherwise a preference may pick the
-    # upstream legs — but never a second last leg when delivery_type already
-    # names it (that used to bill both and track the wrong carrier).
-    selected_routes = await resolve_selected_checkout_routes(
-        session=session,
-        shipping_route_ids=list(shipping_route_ids or []),
-        destination_chain=destination_chain or [],
+    # The last leg is the only route billed here: the import leg is in the unit
+    # price, the legs in between are the shop's. Services only (installation,
+    # configuration…): nothing ships, so no route is billed nor tracked.
+    priced_routes = (
+        [last_leg_route] if last_leg_route is not None and not ships_nothing else []
     )
-    if not selected_routes:
-        selected_routes = await select_checkout_routes_by_preference(
-            session=session,
-            preference=shipping_preference,
-            total_weight_kg=total_weight_kg,
-            declared_value=declared_value,
-            currency=currency,
-            destination_chain=destination_chain or [],
-            include_customer_routes=last_leg_route is None,
-        )
-
-    # Price the import/intermediate legs together with the chosen last leg.
-    priced_routes = list(selected_routes)
-    if last_leg_route is not None and all(
-        route.id != last_leg_route.id for route in priced_routes
-    ):
-        priced_routes.append(last_leg_route)
-    # Services only (installation, configuration…): nothing ships, so no
-    # route is billed nor tracked.
-    if items and all(
-        is_service_product(products_by_id[item.product_id]) for item in items
-    ):
-        selected_routes = []
-        priced_routes = []
 
     # Per-declaration customs charges: once per shipment, whatever the routing
     # and the number of lines (F3) — none when nothing crosses customs.
-    declaration_fees = await customs_declaration_fees(
-        session, list(products_by_id.values())
+    # An issued quote's fee is the whole delivery, the declaration included.
+    declaration_fees = (
+        await customs_declaration_fees(session, lines_of(items, products_by_id))
+        if fixed_shipping_fee is None
+        else []
     )
 
     shipping_cost_summary: ShippingCostSummary | None = None
@@ -441,10 +430,21 @@ async def quote_checkout(
         )
         shipping_fee_input = shipping_cost_summary.total_fee
         shipping_cost_breakdown = serialize_shipping_cost_summary(shipping_cost_summary)
-    # An issued quote names its own delivery fee: the routes are still
-    # resolved (tracking), their tariff is not billed.
+    # An issued quote names its own delivery fee: the route is still resolved
+    # (tracking, pickup place, delay), its tariff is not billed, and the
+    # recap shows the fee billed.
     if fixed_shipping_fee is not None:
         shipping_fee_input = fixed_shipping_fee
+        shipping_cost_summary = fixed_fee_summary(
+            calculate_shipping_for_routes(
+                routes=priced_routes,
+                total_weight_kg=total_weight_kg,
+                declared_value=declared_value,
+                currency=currency,
+            ),
+            fixed_shipping_fee,
+        )
+        shipping_cost_breakdown = serialize_shipping_cost_summary(shipping_cost_summary)
 
     # The fee belongs to the payment method, never to the caller.
     resolved_payment_fee = await _resolve_payment_fee(
@@ -509,7 +509,6 @@ async def quote_checkout(
         declared_value=declared_value,
         total_weight_kg=total_weight_kg,
         last_leg_route=last_leg_route,
-        selected_routes=selected_routes,
         priced_routes=priced_routes,
         declaration_fees=declaration_fees,
         shipping_cost_summary=shipping_cost_summary,
@@ -713,12 +712,14 @@ async def cart_checkout_quote(
 
     items = await crud_cart_item.get_by_cart_id(session=session, cart_id=cart.id)
     fixed_shipping_fee: Decimal | None = None
+    delivery_quoted: QuotedDelivery | None = None
     # isinstance: called directly (tests) the FastAPI defaults are Query objects.
     if isinstance(quote_request_id, uuid.UUID):
         issued = await load_convertible_quote(session, quote_request_id, current_user)
         fixed_shipping_fee = Decimal(
             str((issued.quote_snapshot or {}).get("shipping_fee_amount") or 0)
         )
+        delivery_quoted = quoted_delivery(issued)
         # The checkout rebuilds the cart from the quote: the recap prices the
         # quote's lines, not the cart's (a quantity or a mode changed on the
         # cart page since does not reach the debit, so not the recap either).
@@ -766,6 +767,7 @@ async def cart_checkout_quote(
         deposit_policy=policy,
         payment_plan=payment_plan,
         fixed_shipping_fee=fixed_shipping_fee,
+        delivery_quoted=delivery_quoted,
         store_credit_available=credit_available,
         use_store_credit=use_store_credit is True,
         pack_discount=pack_discount,
